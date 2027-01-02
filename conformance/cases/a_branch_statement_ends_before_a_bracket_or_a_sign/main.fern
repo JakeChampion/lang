@@ -1,0 +1,98 @@
+// An `if … else` or a `match` of which no branch gives a value is a statement.
+// It ends at its last `}`, also when the next line starts with a token that
+// can continue an expression.
+
+enum Kind { Low, High }
+
+function after_if(a: i32): i32 {
+  let b = 0;
+  if a > 1 {
+    b = 2;
+  } else {
+    b = 3;
+  }
+  return (a + b) * 2;
+}
+
+function after_chain(a: i32): i32 {
+  let b = a;
+  if a == 1 {
+    b = 10;
+  } else if a == 2 {
+    b = 20;
+  } else {
+    b = 30;
+  }
+  return -b;
+}
+
+function after_if_let(o: Option[i32]): i32 {
+  let b = 0;
+  if let Some(x) = o {
+    b = x;
+  } else {
+    b = 7;
+  }
+  return -b + 1;
+}
+
+function after_match(k: Kind): i32 {
+  let b = 0;
+  match k {
+    Low => {
+      b = 1;
+    },
+    High => {
+      b = 2;
+    }
+  }
+  return (b + 1) * 2;
+}
+
+function before_an_array(a: i32): i32[] {
+  let b = 0;
+  if a > 1 {
+    b = 2;
+  } else {
+    b = 3;
+  }
+  return [a, b];
+}
+
+function in_a_value_block(a: i32): i32 {
+  let r = {
+    let b = 0;
+    if a > 1 {
+      b = 4;
+    } else {
+      b = 5;
+    }
+    (b - 1) * 3
+  };
+  let f = (n: i32): i32 => {
+    let c = n;
+    if n > 1 {
+      c = 1;
+    } else {
+      c = 2;
+    }
+    return -c;
+  };
+  r + f(a)
+}
+
+// A branch that gives a value is still an operand.
+function operand(a: i32): i32 {
+  (if a > 1 { 1 } else { 2 }) - 3
+}
+
+function main(): i32 {
+  print(f"{after_if(1)} {after_if(5)}");
+  print(f"{after_chain(1)} {after_chain(2)} {after_chain(3)}");
+  print(f"{after_if_let(Some(4))} {after_if_let(None)}");
+  print(f"{after_match(Low)} {after_match(High)}");
+  print(f"{before_an_array(1)[1]} {before_an_array(2)[1]}");
+  print(f"{in_a_value_block(1)} {in_a_value_block(2)}");
+  print(f"{operand(1)} {operand(2)}");
+  0
+}
