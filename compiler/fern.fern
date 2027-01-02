@@ -4791,6 +4791,38 @@ function load_checked(s: Sources, root: string, target: platforms.Target, embed_
     }
     return Loaded { b: b, refused: errors_of(b.errs) };
   }
+  load_merged(b, embed_dir)
+}
+
+// The bundle `b` with the text `src` of its entry. None when the new text needs
+// more than the modules that `b` has.
+function load_again(b: Bundle, src: string, target: platforms.Target, prefixes: string[], embed_dir: string): Option[Loaded] {
+  let parsed = emitforms.entry_module(parser.parse_module(lexer.tokenize(src)), target);
+  if import_lines(parsed) != import_lines(b.entry) || emitforms.http_entry_refused(parsed, target).message.len() > 0 {
+    return None;
+  }
+  let imports: ast.Import[] = [];
+  for i in 0..parsed.imports.len() {
+    imports = imports.append(ast.Import { ...parsed.imports[i], resolved: b.entry.imports[i].resolved });
+  }
+  let entry = ast.Module { ...parsed, imports: imports };
+  let now = Bundle { ...b, entry: entry, srcs: b.srcs.with(0, src) };
+  let faults = parse_findings(entry);
+  if faults.len() > 0 {
+    return Some(Loaded { b: now, refused: faults });
+  }
+  if visibility.reexport_diags(entry, b.loaded).len() > 0 {
+    return None;
+  }
+  Some(load_merged(Bundle { ...now, merged: merged_module(entry, b.loaded, target, prefixes, b.package_roots) }, embed_dir))
+}
+
+function import_lines(mod: ast.Module): string {
+  mod.imports.map((imp: ast.Import): string => imp.path + "\t" + imp.alias + "\t" + (if imp.is_reexport { "pub\t" } else { "" }) + imp.reexport_names.join("\t")).join("\n")
+}
+
+// What the merged module of `b` has wrong before a check of its types.
+function load_merged(b: Bundle, embed_dir: string): Loaded {
   let imported = errors_of(asmcore.imported_parse_errors(flatten.modules(b.loaded)));
   if imported.len() > 0 {
     return Loaded { b: b, refused: imported };
@@ -4897,7 +4929,7 @@ function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, t
   let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
   // None when the typed program reaches a body that the check did not read.
   let bodies = (typed: ast.Module): Option[semsource.BodyCheck] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_check(typed, util.name_index([]), semsource.no_hands())) };
-  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: how.jobs, known: checker.no_facts(), changed: util.name_index([]), facts: how.facts }, bodies);
+  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: how.jobs, known: checker.no_facts(), changed: util.name_index([]), decls: false, facts: how.facts }, bodies);
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(checked_target_diags(merged, mt, target));
@@ -5546,10 +5578,15 @@ struct Server {
 
 // A document that takes edits without a new load. `open` has the texts of the
 // load, and `found` what the last full check of the document found. `lines`
-// has the line now of each line that this check read. `quick` is set when a
-// quick check has to read the last edit. `facts` is of the last full check that
+// has the line now of each line that this check read. `next` is
+// what a quick check has to read. `facts` is of the last full check that
 // gave them.
-struct Live { uri: string, open: Texts, b: Bundle, edits: lspedit.Edits, found: Checked, lines: i32[], quick: bool, prefixes: string[], facts: Option[Facts], near: Option[NearBase] }
+struct Live { uri: string, open: Texts, b: Bundle, edits: lspedit.Edits, found: Checked, lines: i32[], next: Unread, prefixes: string[], facts: Option[Facts], near: Option[NearBase] }
+
+// What no quick check of a live document has read: an edit in the body of a
+// function, or any other change, which needs a load of the new text.
+@derive(cmp.Eq)
+enum Unread { NoEdit, BodyEdit, TextEdit }
 
 // What the near checks of a document have in common: the merged module, where
 // each function that is not `open` has no body, and its table of names. A
@@ -5686,7 +5723,7 @@ struct Found { uri: string, c: Checked, loaded: bool }
 // Whether the next check is a quick one.
 function lsp_quick(s: Server): bool {
   if let Some(l) = s.live {
-    return l.quick && s.unchecked.len() > 0 && s.unchecked[0] == l.uri;
+    return l.next != NoEdit && s.unchecked.len() > 0 && s.unchecked[0] == l.uri;
   }
   false
 }
@@ -5755,7 +5792,7 @@ function lsp_settled(s: Server, f: Found): Server {
   if let Some(l) = s.live {
     if l.edits.text == s.open.srcs[util.index_of_str(s.open.uris, f.uri)] {
       let facts = newer_facts(l.facts, f.c.facts);
-      return Server { ...s, live: Some(Live { ...l, edits: lspedit.settled(l.edits, has_hands(f.c.facts)), found: f.c, lines: lspedit.line_numbers(l.edits.text), quick: false, facts: facts, near: near_base(facts, l.b.merged) }) };
+      return Server { ...s, live: Some(Live { ...l, edits: lspedit.settled(l.edits, has_hands(f.c.facts)), found: f.c, lines: lspedit.line_numbers(l.edits.text), next: NoEdit, facts: facts, near: near_base(facts, l.b.merged) }) };
     }
   }
   Server { ...s, found: Some(f) }
@@ -5777,12 +5814,12 @@ function lsp_revived(s: Server): Server {
   let (edits, facts) = (lspedit.none(text), f.c.facts);
   if let Some(l) = s.live {
     if l.uri == f.uri && !has_hands(facts) {
-      edits = lspedit.after(text, b.entry, l.edits, l.b.entry);
+      edits = lspedit.after(text, b.entry, l.edits, l.b.entry, false);
       facts = newer_facts(l.facts, facts);
     }
   }
   lsp_trace("loaded");
-  Server { ...s, found: None, live: Some(Live { uri: f.uri, open: s.open, b: b, edits: edits, found: f.c, lines: lspedit.line_numbers(text), quick: false, prefixes: flatten.assign_prefixes(b.loaded), facts: facts, near: near_base(facts, b.merged) }) }
+  Server { ...s, found: None, live: Some(Live { uri: f.uri, open: s.open, b: b, edits: edits, found: f.c, lines: lspedit.line_numbers(text), next: NoEdit, prefixes: flatten.assign_prefixes(b.loaded), facts: facts, near: near_base(facts, b.merged) }) }
 }
 
 function has_hands(facts: Option[Facts]): bool {
@@ -5811,9 +5848,9 @@ function lsp_edited(live: Option[Live], uri: string, src: string): Option[Live] 
     return None;
   }
   let Some(e) = lspedit.edited(l.edits, l.b.entry, src) else {
-    return Some(Live { ...l, quick: false });
+    return Some(Live { ...l, next: if l.near.is_some() { TextEdit } else { NoEdit } });
   };
-  Some(Live { ...l, edits: e, lines: lspedit.moved(l.lines, e.last), quick: true })
+  Some(Live { ...l, edits: e, lines: lspedit.moved(l.lines, e.last), next: BodyEdit })
 }
 
 // Does the quick check of the live document. Gives a worker when the check must
@@ -5821,13 +5858,16 @@ function lsp_edited(live: Option[Live], uri: string, src: string): Option[Live] 
 function lsp_near_checked(s: Server): Result[(Server, Option[worker.Worker[Option[Found]]]), IoError] {
   let found: Option[Found] = None;
   if let Some(l) = s.live {
+    let open = s.open;
+    if l.next == TextEdit {
+      return Ok((s, Some(worker.spawn((): Option[Found] => lsp_text_found(l, open)))));
+    }
     match lsp_quick_found(l) {
       Near(f) => {
         found = Some(f);
       },
       Cone(merged, focus) => {
-        let jobs = s.open.jobs;
-        return Ok((s, Some(worker.spawn((): Option[Found] => lsp_cone_found(l, merged, focus, jobs)))));
+        return Ok((s, Some(worker.spawn((): Option[Found] => lsp_cone_found(l, merged, focus, open.jobs)))));
       },
       Far => {}
     }
@@ -5835,28 +5875,31 @@ function lsp_near_checked(s: Server): Result[(Server, Option[worker.Worker[Optio
   Ok((lsp_quick_checked(s, found)?, None))
 }
 
-// Publishes what a quick check found, with what the last full check found
-// outside the functions that changed.
+// Publishes what a quick check found.
 function lsp_quick_checked(s: Server, found: Option[Found]): Result[Server, IoError] {
   let Some(l) = s.live else {
     return Ok(s);
   };
-  s = Server { ...s, live: Some(Live { ...l, quick: false }) };
-  if let Some(f) = found {
-    let files = lsp_checked_files(f.c, s.open.root);
-    let path = lsp_doc_path(l.uri);
-    let kept: Finding[] = [];
-    for k in l.found.findings {
-      if f.loaded && (util.pos_file_index(k.diag.line) > 0 || k.diag.line <= 0 || l.lines[k.diag.line - 1] > 0) {
-        kept = kept.append(k);
-      }
+  s = Server { ...s, live: Some(Live { ...l, next: NoEdit }) };
+  let Some(f) = found else {
+    return Ok(s);
+  };
+  lsp_trace("quick check");
+  let doc = util.index_of_str(s.open.uris, l.uri);
+  lsp_publish(s, doc, lsp_diagnostics(s.open, f.c, lsp_checked_files(f.c, s.open.root), lsp_doc_path(l.uri), s.open.srcs[doc]))
+}
+
+// `f` with what the last full check of `l` found in the lines that stay.
+// `lines` has the line now of each line that this check read, or 0.
+function lsp_with_old(l: Live, lines: i32[], f: Found): Found {
+  let kept: Finding[] = [];
+  for k in l.found.findings {
+    if f.loaded && (util.pos_file_index(k.diag.line) > 0 || k.diag.line <= 0 || lines[k.diag.line - 1] > 0) {
+      kept = kept.append(k);
     }
-    let old = Checked { ...l.found, findings: kept, maps: l.found.maps.with(0, lspedit.line_map(path, l.lines)) };
-    let all = Checked { ...f.c, findings: lsp_joined(lsp_placed(old), lsp_placed(f.c)), maps: [] };
-    lsp_trace("quick check");
-    return lsp_publish(s, util.index_of_str(s.open.uris, l.uri), lsp_diagnostics(s.open, all, files, path, l.edits.text));
   }
-  Ok(s)
+  let old = Checked { ...l.found, findings: kept, maps: l.found.maps.with(0, lspedit.line_map(lsp_doc_path(l.uri), lines)) };
+  Found { ...f, c: Checked { ...f.c, findings: lsp_joined(lsp_placed(old), lsp_placed(f.c)), maps: [] } }
 }
 
 // `old` and each finding of `new` that it does not have.
@@ -5888,7 +5931,8 @@ function lsp_trace(text: string): () {
 enum Quick { Near(Found), Cone(ast.Module, i32[]), Far }
 
 // What the unsettled functions of a live document have wrong, from their bodies
-// and the facts of the last full check.
+// and the facts of the last full check. An edited function that had a finding can
+// have it in its declaration, so the check then reads the declarations too.
 function lsp_quick_found(l: Live): Quick {
   let b = l.b;
   let path = lsp_doc_path(l.uri);
@@ -5916,7 +5960,9 @@ function lsp_quick_found(l: Live): Quick {
   };
   let focus = lspedit.places_of(l.edits, places, l.edits.unsettled);
   let stale = lspedit.stale_places(b.merged, b.entry, l.edits, places);
-  match near_findings(merged, places, focus, stale, l.near, path) {
+  let decls = l.found.findings.any((f: Finding): bool => lsp_line_now(l, f) == 0);
+  let twins = if decls { lspedit.twins(merged, focus) } else { [] };
+  match near_findings(merged, places, util.append_all(focus, twins), util.append_all(stale, twins), l.near, path, decls) {
     Some(fs) => Near(lsp_live_found(l, util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true)),
     None => Cone(merged, focus),
   }
@@ -5930,27 +5976,76 @@ function lsp_cone_found(l: Live, merged: ast.Module, focus: i32[], jobs: i32): O
   Some(lsp_live_found(l, util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true))
 }
 
+// The line now of a finding of the last full check in the live document, 0 when
+// the line is in an edited function, and -1 for a place outside the document.
+function lsp_line_now(l: Live, f: Finding): i32 {
+  if util.pos_file_index(f.diag.line) > 0 || f.diag.line <= 0 { -1 } else { l.lines[f.diag.line - 1] }
+}
+
 function lsp_live_found(l: Live, fs: Finding[], loaded: bool): Found {
   let path = lsp_doc_path(l.uri);
   let maps = l.b.maps.with(0, lspedit.line_map(path, l.edits.lines));
-  Found { uri: l.uri, c: Checked { findings: fs, entry: path, files: l.b.files, maps: maps, ok: fs.len() == 0, facts: None }, loaded: loaded }
+  lsp_with_old(l, l.lines, Found { uri: l.uri, c: Checked { findings: fs, entry: path, files: l.b.files, maps: maps, ok: fs.len() == 0, facts: None }, loaded: loaded })
+}
+
+function lsp_loaded_again(l: Live, open: Texts, text: string): Loaded {
+  match load_again(l.b, text, open.target, l.prefixes, open.embed_dir) {
+    Some(ld) => ld,
+    None => load_source(lsp_doc_path(l.uri), text, lsp_buffers(open), open.root, open.target, open.embed_dir),
+  }
+}
+
+// What a document has wrong after a change that `l` cannot take. It loads the
+// text in `open`. Then it checks the declarations, the functions that changed
+// and the ones that name a changed declaration. None when this needs more.
+function lsp_text_found(l: Live, open: Texts): Option[Found] {
+  let path = lsp_doc_path(l.uri);
+  let text = open.srcs[util.index_of_str(open.uris, l.uri)];
+  let ld = lsp_loaded_again(l, open, text);
+  let b = ld.b;
+  let found = Found { uri: l.uri, c: Checked { findings: ld.refused, entry: path, files: b.files, maps: b.maps, ok: false, facts: None }, loaded: false };
+  if ld.refused.len() > 0 {
+    return Some(found);
+  }
+  if b.files.join("\n") != l.b.files.join("\n") {
+    return None;
+  }
+  // A finding with no line is in a derived function, and its text is not in the
+  // document.
+  let placed = l.found.findings.filter((f: Finding): bool => f.diag.line > 0);
+  let edits = lspedit.after(text, b.entry, l.edits, l.b.entry, placed.len() < l.found.findings.len());
+  let changed = lspedit.stale_places(b.merged, b.entry, edits, []);
+  let fs = near_findings(b.merged, changed, changed, changed, near_base(l.facts, b.merged), path, true)?;
+  let lines = util.filled(l.lines.len(), 0);
+  for f in placed {
+    let now = lsp_line_now(l, f);
+    if now > 0 {
+      lines = lines.with(f.diag.line - 1, lspedit.kept_line(edits, b.entry, l.edits, l.b.entry, now));
+    }
+  }
+  let old = Live { ...l, found: Checked { ...l.found, findings: placed } };
+  Some(lsp_with_old(old, lines, Found { ...found, c: Checked { ...found.c, findings: util.append_all(fs, todo_warnings(b.entry.todo_sites, path)) }, loaded: true }))
 }
 
 // What a check of a part finds. `facts` has the facts of its functions.
 struct PartCheck { findings: Finding[], facts: Option[Facts] }
 
+// What a part has that its facts do not know: the functions with a key in
+// `keys`, and with `decls` also other declarations.
+struct PartNew { keys: util.NameIndex, decls: bool }
+
 // None when the check needs a body that the part does not have.
 function part_findings(part: treeshake.Part, entry_path: string, jobs: i32): Option[Finding[]] {
-  Some(part_checked(part, entry_path, CheckHow { jobs: jobs, facts: false }, no_facts(), util.name_index([]))?.findings)
+  Some(part_checked(part, entry_path, CheckHow { jobs: jobs, facts: false }, no_facts(), PartNew { keys: util.name_index([]), decls: false })?.findings)
 }
 
 function no_facts(): Facts {
   Facts { bodies: checker.no_facts(), hands: None }
 }
 
-function part_checked(part: treeshake.Part, entry_path: string, how: CheckHow, known: Facts, changed: util.NameIndex): Option[PartCheck] {
+function part_checked(part: treeshake.Part, entry_path: string, how: CheckHow, known: Facts, new: PartNew): Option[PartCheck] {
   let bodies = (typed: ast.Module): Option[semsource.BodyCheck] => if treeshake.part_reaches_unread(typed, part.unread) { None } else { Some(semlower.body_check(typed, treeshake.given_keys(part), known.hands.unwrap_or(semsource.no_hands()))) };
-  let (mt, passed) = checker.check_module_beside(part.mod, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: part.given, jobs: how.jobs, known: known.bodies, changed: changed, facts: how.facts }, bodies);
+  let (mt, passed) = checker.check_module_beside(part.mod, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: part.given, jobs: how.jobs, known: known.bodies, changed: new.keys, decls: new.decls, facts: how.facts }, bodies);
   let Some(made) = passed else {
     let facts = facts_of(mt.facts, None);
     return if mt.diags.len() > 0 { Some(PartCheck { findings: errors_of(mt.diags), facts: facts }) } else { None };
@@ -5970,8 +6065,9 @@ function same_hands(old: Option[semsource.Hands], new: Option[semsource.Hands], 
 // The findings of the functions `focus` from their bodies and the facts in
 // `base`. `places` has the edited functions, and `stale` the ones whose facts
 // are old. None when this needs more: a fact of a changed function is not the
-// one in `base`, and a callee reaches it.
-function near_findings(merged: ast.Module, places: i32[], focus: i32[], stale: i32[], base: Option[NearBase], entry_path: string): Option[Finding[]] {
+// one in `base`, and another function that the check needs reaches it. With
+// `decls`, the check reads the declarations too.
+function near_findings(merged: ast.Module, places: i32[], focus: i32[], stale: i32[], base: Option[NearBase], entry_path: string, decls: bool): Option[Finding[]] {
   let b = base?;
   let funcs = b.mod.funcs;
   let open = b.open;
@@ -5983,7 +6079,7 @@ function near_findings(merged: ast.Module, places: i32[], focus: i32[], stale: i
   }
   let changed = util.name_index(stale.map((fi: i32): string => ast.decl_key(merged.funcs[fi])));
   let part = treeshake.near_part(ast.Module { ...b.mod, funcs: funcs }, b.names, focus, stale, open);
-  let near = part_checked(part, entry_path, CheckHow { jobs: 1, facts: true }, b.facts, changed)?;
+  let near = part_checked(part, entry_path, CheckHow { jobs: 1, facts: true }, b.facts, PartNew { keys: changed, decls: decls })?;
   // A check gives no facts of a module with a field that it cannot resolve, and
   // it then finds nothing about ownership.
   let Some(now) = near.facts else {
@@ -5993,7 +6089,7 @@ function near_findings(merged: ast.Module, places: i32[], focus: i32[], stale: i
     return None;
   }
   let moved = stale.filter((fi: i32): bool => !checker.same_facts(b.facts.bodies, now.bodies, merged.funcs[fi]) || !same_hands(b.facts.hands, now.hands, ast.decl_key(merged.funcs[fi])));
-  if moved.len() > 0 && treeshake.callees_reach(merged, focus, moved) {
+  if moved.len() > 0 && treeshake.callees_reach(merged, util.append_all(stale, focus), moved) {
     return None;
   }
   lsp_trace("near");
@@ -9751,7 +9847,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
   let unread_at = treeshake.source_keys(merged, unread);
   let steps = PrepareSteps { target: target, shared: shared, emit: emit, export_list: export_list, jni: jni, pkg_findings: pkg_findings, cover_on: cover_on, files: b.files, entry_path: entry_path, optimize: optimize, unread_at: unread_at };
-  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs, known: checker.no_facts(), changed: util.name_index([]), facts: false }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.mark(pc, "check")));
+  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs, known: checker.no_facts(), changed: util.name_index([]), decls: false, facts: false }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.mark(pc, "check")));
   if eprint_findings(st, errors_of(gate_diags), entry_path, b.files, b.maps) {
     return 1;
   }

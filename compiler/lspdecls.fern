@@ -1,0 +1,99 @@
+// What changed between the declarations of two loads of a document, for the
+// quick check of the language server.
+import "./ast";
+import "./typeref";
+import "./util";
+import "std/array";
+
+// A declaration with the name `name`. `shape` has what a body can see of it,
+// and `parts` its fields or methods.
+struct Item { key: string, name: string, shape: string, parts: Part[] }
+
+struct Part { name: string, shape: string }
+
+// The names of `old` and `new` that stand for another thing in the other one:
+// each declaration that came, went or changed, and each of its fields and
+// methods that changed. The value of a constant is not a part of this.
+pub function changed_names(old: ast.Module, new: ast.Module): util.NameIndex {
+  let (before, now) = (items_of(old), items_of(new));
+  with_changed(with_changed(util.name_index([]), before, now), now, before)
+}
+
+// `out` with the names of `items` that `others` does not have in the same form.
+function with_changed(own out: util.NameIndex, items: Item[], others: Item[]): util.NameIndex {
+  let keys = util.name_index(others.map((it: Item): string => it.key));
+  for it in items {
+    let at = keys.find(it.key);
+    if at >= 0 && others[at].shape == it.shape {
+      continue;
+    }
+    out = with_name(out, it.name);
+    if at < 0 {
+      continue;
+    }
+    for p in it.parts {
+      if !others[at].parts.any((o: Part): bool => o.name == p.name && o.shape == p.shape) {
+        out = with_name(out, p.name);
+      }
+    }
+  }
+  out
+}
+
+function with_name(own names: util.NameIndex, name: string): util.NameIndex {
+  if name.len() == 0 || names.has(name) { names } else { util.grown(names, name) }
+}
+
+function items_of(mod: ast.Module): Item[] {
+  let out: Item[] = [];
+  for st in mod.structs {
+    let parts = st.fields.map((f: ast.StructFieldDecl): Part => Part { name: f.name, shape: typeref.fn_tag_spelling(f.type_name, f.sig) });
+    let flags = [flag(st.must_consume), flag(st.secret), flag(st.value_type), flag(st.opaque), flag(st.is_pub)];
+    let shape = shape_of([list(st.type_params), list(st.const_params), list(st.derives), list(st.variant_field_names), list(flags), list_of(parts)]);
+    out = out.append(Item { key: "struct " + st.enum_owner + "." + st.name, name: st.name, shape: shape, parts: parts });
+  }
+  for en in mod.enums {
+    let flags = [flag(en.must_consume), flag(en.try_marker), flag(en.is_pub)];
+    out = out.append(Item { key: "enum " + en.name, name: en.name, shape: shape_of([list(en.variant_names), list(en.type_params), list(en.const_params), list(flags)]), parts: [] });
+    for v in en.variant_names {
+      out = out.append(Item { key: "variant " + en.name + "." + v, name: v, shape: "", parts: [] });
+    }
+  }
+  for tr in mod.trait_decls {
+    let parts = tr.methods.map((fd: ast.FuncDecl): Part => Part { name: fd.name, shape: signature(fd) });
+    out = out.append(Item { key: "trait " + tr.name, name: tr.name, shape: shape_of([list(tr.type_params), list(tr.supertraits), list(tr.assoc_types), list_of(parts)]), parts: parts });
+  }
+  for im in mod.impls {
+    out = out.append(Item { key: "impl " + im.trait_spelling + " " + im.impl_type, name: im.impl_type, shape: shape_of([list(im.bounds), list(im.assoc_names), list(im.assoc_values)]), parts: [] });
+  }
+  for imp in mod.imports {
+    out = out.append(Item { key: "import " + imp.path, name: if imp.alias.len() > 0 { imp.alias } else { util.path_base(imp.path) }, shape: shape_of([imp.alias, list(imp.reexport_names)]), parts: [] });
+  }
+  for fd in mod.funcs {
+    out = out.append(Item { key: ast.decl_key(fd), name: fd.name, shape: signature(fd), parts: [] });
+  }
+  out
+}
+
+// What a caller sees of a function.
+function signature(fd: ast.FuncDecl): string {
+  let params = fd.params.map((p: ast.ParamDecl): string => list([p.name, typeref.fn_tag_spelling(p.type_name, p.sig), flag(p.own), flag(p.send), flag(p.default_value.is_some())]));
+  let flags = [flag(fd.receiver_own), flag(fd.ret_own), flag(fd.fip), flag(fd.fbip), flag(fd.async), flag(fd.is_const), flag(fd.is_pub), flag(fd.is_unsafe)];
+  shape_of([fd.receiver_type, list(params), typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), list(fd.all_type_params), list(fd.bound_traits), list(flags)])
+}
+
+function shape_of(parts: string[]): string {
+  parts.join("\n")
+}
+
+function list(names: string[]): string {
+  names.join("\t")
+}
+
+function list_of(parts: Part[]): string {
+  parts.map((p: Part): string => p.name + ":" + p.shape).join("\t")
+}
+
+function flag(on: bool): string {
+  if on { "1" } else { "0" }
+}

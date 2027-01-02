@@ -1008,11 +1008,19 @@ pub function near_part(mod: ast.Module, t: Table, focus: i32[], read: i32[], ope
   Part { ...part, unread: unread }
 }
 
-// Whether the functions that the bodies of `focus` name reach a function of
-// `found`.
-pub function callees_reach(mod: ast.Module, focus: i32[], found: i32[]): bool {
+// Whether a function that the bodies of `read` name, and that is not one of
+// them, reaches a function of `found`.
+pub function callees_reach(mod: ast.Module, read: i32[], found: i32[]): bool {
   let t = table(mod);
-  let keep = ts_kept_mask(mod, t, ts_body_roots(mod, t, focus));
+  let named: i32[] = [];
+  for root in ts_body_roots(mod, t, read) {
+    for at in t.keys.entries(root) {
+      if !util.has_i32(read, t.rows[at]) {
+        named = named.append(t.rows[at]);
+      }
+    }
+  }
+  let keep = ts_kept_mask(mod, t, ts_body_roots(mod, t, named));
   found.any((fi: i32): bool => keep[fi])
 }
 

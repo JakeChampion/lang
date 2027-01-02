@@ -29680,12 +29680,12 @@ pub struct GateResult { diags: util.Diag[], typed: ast.Module }
 // module.
 // `known` has facts of `unread` functions, which the check then does not take
 // from their bodies, except for the functions with a key in `changed`. The
-// check that gave these facts read the declarations, so the check does not read
-// them again. With `facts`, the types have the facts of the module.
-pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32, known: BodyFacts, changed: util.NameIndex, facts: bool }
+// check that gave these facts read the declarations, so the check reads them
+// again only with `decls`. With `facts`, the types have the facts of the module.
+pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32, known: BodyFacts, changed: util.NameIndex, decls: bool, facts: bool }
 
 function one_process(entry_file: string, raw_floor: bool): GateInput {
-  GateInput { entry_file: entry_file, raw_floor: raw_floor, unread: [], jobs: 1, known: no_facts(), changed: util.name_index([]), facts: false }
+  GateInput { entry_file: entry_file, raw_floor: raw_floor, unread: [], jobs: 1, known: no_facts(), changed: util.name_index([]), decls: false, facts: false }
 }
 
 pub function build_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
@@ -52730,7 +52730,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   let focus = facts.focus;
   let unions = env.unions.unions;
   let tsc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs).for_diagnostics();
-  let whole = work.fixed.len() == 0;
+  let whole = work.fixed.len() == 0 || work.input.decls;
   let body_diags = if whole { util.append_diags(unsafe_impl_diags(mod), field_arity_diags(mod)) } else { [] };
   let signature_diags: util.Diag[] = [];
   for ei in 0..mod.funcs.len() {
