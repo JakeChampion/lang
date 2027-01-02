@@ -19,8 +19,14 @@ func (c *checker) settleLitRead(e ast.Expr, want ast.Type) {
 		if slices.ContainsFunc(parts, func(p ast.Expr) bool { return floatLitAtInt(p, want) }) {
 			return
 		}
+		taken := true
 		for _, p := range parts {
+			call := c.openCallPlace(p)
 			c.settleNumeric(p, want)
+			taken = taken && (!call || ast.Equal(c.settledProjectionType(p), want))
+		}
+		if !taken {
+			return
 		}
 		c.retypeLitStructs(e)
 		c.noteSettledRead(e, want)
@@ -224,21 +230,29 @@ func (c *checker) openCallPart(e ast.Expr) bool {
 // for `[[1, 2]][0]`. It is empty when a part is another expression.
 func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
 	parts := c.litReadParts(e)
-	for _, p := range parts {
-		if _, ok := c.info.EnumConstructions[p]; ok || c.openCallPart(p) || c.openCompositeRead(p) {
-			continue
-		}
-		switch x := p.(type) {
-		case *ast.ArrayLit, *ast.TupleLit:
-		case *ast.StructLit:
-			if x.Base != nil {
-				return nil
-			}
-		default:
-			return nil
-		}
+	if slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.compositePart(p) }) {
+		return nil
 	}
 	return parts
+}
+
+// compositePart reports whether p is a composite literal, an open generic call,
+// a read of one of these, or a branch value of them.
+func (c *checker) compositePart(p ast.Expr) bool {
+	if _, ok := c.info.EnumConstructions[p]; ok || c.openCallPart(p) || c.openCompositeRead(p) || c.openCallPlace(p) {
+		return true
+	}
+	switch x := p.(type) {
+	case *ast.ArrayLit, *ast.TupleLit:
+		return true
+	case *ast.StructLit:
+		return x.Base == nil
+	case *ast.Index, *ast.FieldAccess:
+		return len(c.litCompositeReadParts(p)) > 0
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		return !slices.ContainsFunc(valueLeaves(p), func(leaf ast.Expr) bool { return leaf == p || !c.compositePart(leaf) })
+	}
+	return false
 }
 
 // readSources gives es with each read of a composite literal that yields
@@ -473,6 +487,16 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	return parts
 }
 
+// openElement reports whether the element el of an array literal has no type of
+// its own, so that a read of the array can give it one.
+func (c *checker) openElement(el ast.Expr) bool {
+	switch el.(type) {
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		return !slices.ContainsFunc(valueLeaves(el), func(leaf ast.Expr) bool { return leaf == el || !c.openElement(leaf) })
+	}
+	return emptyArrayLit(el) || unsettledNumericShape(el) || c.litReadRoot(el) || c.openIntLitRead(el) || c.openFloatLitRead(el) || c.openLitRead(el) || c.openCompositeRead(el) || c.openCallPlace(el)
+}
+
 // scanReadParts is litReadParts with no memo for e.
 func (c *checker) scanReadParts(e ast.Expr) []ast.Expr {
 	switch x := e.(type) {
@@ -491,7 +515,7 @@ func (c *checker) scanReadParts(e ast.Expr) []ast.Expr {
 				return nil
 			}
 			for _, el := range elems {
-				if !emptyArrayLit(el) && !unsettledNumericShape(el) && !c.litReadRoot(el) && !c.openIntLitRead(el) && !c.openFloatLitRead(el) && !c.openLitRead(el) && !c.openCompositeRead(el) {
+				if !c.openElement(el) {
 					return nil
 				}
 				out = append(out, el)
