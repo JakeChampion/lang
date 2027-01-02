@@ -16,6 +16,9 @@ func TestLiteralMapLocalTakesItsFirstTypedUse(t *testing.T) {
 		{"get", `let m = Map { 1: 2 }; let o: Option[u8] = m.get(1);`},
 		{"get then unwrap_or", `let m = Map { 1: 2 }; let x: u8 = m.get(1).unwrap_or(0);`},
 		{"get_or", `let m = Map { 1: 2 }; let x: u8 = m.get_or(1, 0);`},
+		{"result of insert", `let m = Map { "a": 1 }; let n = m.insert("b", 2); let k: Map[string, u8] = n;`},
+		{"result of remove", `let m = Map { "a": 1 }; let n = m.remove("b"); let k: Map[string, u8] = n;`},
+		{"float element of values", `let m = Map { 1: 2.5 }; let x: f32 = m.values()[0];`},
 		{"typed insert value", `let m = Map { "a": 1 }; let x: u8 = 5; m = m.insert("b", x);`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -27,6 +30,7 @@ func TestLiteralMapLocalTakesItsFirstTypedUse(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, body, want string }{
 		{"second use", `let m = Map { "a": 1 }; let k: Map[string, u8] = m; let j: Map[string, i64] = m;`, "expected Map[string, i64], got Map[string, u8]"},
+		{"result and local", `let m = Map { "a": 1 }; let n = m.insert("b", 2); let k: Map[string, u8] = n; let j: Map[string, i64] = m;`, "expected Map[string, i64], got Map[string, u8]"},
 		{"literal past the use", `let m = Map { "a": 300 }; let k: Map[string, u8] = m;`, "literal 300 does not fit in u8"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

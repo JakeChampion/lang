@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./ast";
 import "./lexer";
 import "./parser";
@@ -164,6 +165,8 @@ pub struct EmitState {
   profile: rtprofile.Recording,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
+  // ssa_notes puts the notes of ssanotes in the text.
+  ssa_notes: bool,
   ssa_report: bool,
   ssa_alloc: string,
   // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
@@ -297,8 +300,7 @@ pub function seccomp_allowlist(s: EmitState): i32[] {
     return [];
   }
   if seccomp_filter_len(s, s.syscalls) > 260 {
-    eprint("fern: internal error: the seccomp filter has " + util.i32_to_string(seccomp_filter_len(s, s.syscalls)) + " instructions; the u8 jump offset caps it at 260");
-    exit(3);
+    internalerror.stop("instruction selection", "the seccomp filter has " + util.i32_to_string(seccomp_filter_len(s, s.syscalls)) + " instructions; the u8 jump offset caps it at 260");
     return [];
   }
   s.syscalls
@@ -494,8 +496,7 @@ pub function (s: EmitState) lower_runtime(m: ast.Module): physicalbody.Lowered {
 }
 
 pub function no_rt_lower(mod: ast.Module): physicalbody.Lowered {
-  eprint("fern: internal error: a runtime helper was appended with no typed lowering to lower it");
-  exit(3);
+  internalerror.stop("instruction selection", "a runtime helper was appended with no typed lowering to lower it");
   physicalbody.empty()
 }
 
@@ -773,6 +774,7 @@ pub function new_state(): EmitState {
     backtrace: false,
     profile: rtprofile.recording(),
     ssa_deny: ssa_deny_env(),
+    ssa_notes: util.debug_flag("FERN_DEBUG_SSA_NOTES", ""),
     ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
     ssa_alloc: match util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC") { Some(v) => v, None => "" },
     sha_ext: !util.debug_flag("FERN_DEBUG_NO_SHA_EXT", "FERN_NO_SHA_EXT"),
@@ -1392,8 +1394,7 @@ pub function sysno(k: Kernel, name: string): string {
     Arm64DarwinKernel => sysno_arm64_darwin(name),
   };
   if n == "-1" {
-    eprint("fern: error: internal: a runtime body asks for the " + platforms.name(kernel_target(k)) + " syscall number of " + name + ", which the sysno table has no row for");
-    exit(3);
+    internalerror.stop("instruction selection", "a runtime body asks for the " + platforms.name(kernel_target(k)) + " syscall number of " + name + ", which the sysno table has no row for");
   }
   n
 }
@@ -3998,8 +3999,7 @@ pub function with_cfi_stub(s: EmitState, target: string, sig: i32): EmitState {
   let at = util.index_of_str(s.cfi_stubs, target);
   if at >= 0 {
     if s.cfi_sigs[at] != sig {
-      eprint("fern: internal error: the CFI stub of " + target + " takes signature words " + util.i32_to_string(s.cfi_sigs[at]) + " and " + util.i32_to_string(sig));
-      exit(3);
+      internalerror.stop("instruction selection", "the CFI stub of " + target + " takes signature words " + util.i32_to_string(s.cfi_sigs[at]) + " and " + util.i32_to_string(sig));
     }
     return s;
   }

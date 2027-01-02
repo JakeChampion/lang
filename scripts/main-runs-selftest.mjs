@@ -16,7 +16,7 @@ const next = load("main-next.yml");
 const newest = load("main-newest.yml");
 
 // `runs` is newest first, as the API lists them. `self` is the run that asks.
-async function run(script, { runs = [], self = {}, head = "b", attempt = "1", fail = false }) {
+async function run(script, { runs = [], pushes = [], self = {}, head = "b", attempt = "1", fail = false }) {
   const dispatched = [];
   const outputs = {};
   const github = {
@@ -26,6 +26,10 @@ async function run(script, { runs = [], self = {}, head = "b", attempt = "1", fa
         listWorkflowRuns: async (args) => {
           if (fail) throw new Error("boom");
           assert.equal(args.branch, "main");
+          if (script === start && args.workflow_id === 5) {
+            assert.equal(args.event, "push");
+            return { data: { workflow_runs: pushes } };
+          }
           assert.equal(args.event, "workflow_dispatch", "only main-start.yml and main-next.yml start the runs");
           return { data: { workflow_runs: runs } };
         },
@@ -64,6 +68,12 @@ check("a last job that runs can have read main already", await starts({ runs: ac
 check("a last job that ended covers nothing", await starts({ runs: active([{ name: "Next / start", status: "completed" }]) }), both);
 check("a run that GitHub left covers nothing", await starts({ runs: active([], "2020-01-01T00:00:00Z") }), both);
 check("an API error starts both", await starts({ fail: true }), both);
+const push = (run_number, status, conclusion = null) => ({ run_number, status, conclusion });
+const pushed = async (...pushes) => starts({ self: { run_number: 30 }, pushes });
+check("a later push that waits decides", await pushed(push(31, "queued"), push(30, "in_progress")), []);
+check("a later push that decided is enough", await pushed(push(31, "completed", "success")), []);
+check("a later push whose run failed decided nothing", await pushed(push(31, "completed", "failure")), both);
+check("an earlier push does not decide", await pushed(push(30, "in_progress"), push(29, "queued")), both);
 
 const follows = async (args) => (await run(next, { self: { run_number: 20, head_sha: "a" }, ...args })).dispatched;
 const waiting = (run_number, status = "pending", created_at = now) => ({ run_number, status, created_at });

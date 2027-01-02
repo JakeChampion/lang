@@ -107,15 +107,22 @@ type Info struct {
 }
 
 // constructsFailure is true when e is a constructor call of the failure variant
-// of the `?`-able enum t. Such a call gives no success type.
+// of the `?`-able enum t, or a value block with one in each branch. Such a value
+// gives no success type.
 func (c *checker) constructsFailure(e ast.Expr, t ast.EnumType) bool {
-	call, ok := e.(*ast.Call)
-	if !ok || !call.IsVariantCall {
-		return false
+	switch n := e.(type) {
+	case *ast.IfExpr:
+		return c.constructsFailure(n.Then, t) && c.constructsFailure(n.Else, t)
+	case *ast.MatchExpr:
+		return !slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return !c.constructsFailure(arm.Body, t) })
+	case *ast.BlockExpr:
+		return n.Tail != nil && c.constructsFailure(n.Tail, t)
+	case *ast.Call:
+		ed := c.info.Enums[t.Name]
+		id, ok := n.Callee.(*ast.Ident)
+		return ok && n.IsVariantCall && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
 	}
-	ed := c.info.Enums[t.Name]
-	id, ok := call.Callee.(*ast.Ident)
-	return ok && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
+	return false
 }
 
 // tryOperandWant is the type that `e?` expects of e when want is the type that
@@ -2217,6 +2224,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		c.info.Methods["Map."+methodName] = mangled
 		fullParams := append([]ast.Type{mapKV}, params...)
 		c.info.FuncSigs[mangled] = &ast.FuncType{Params: fullParams, Result: result}
+		decl := &ast.FuncDecl{Name: mangled, TypeParams: []string{"K", "V"}, ReturnType: result, MethodRecv: "Map"}
+		for _, p := range fullParams {
+			decl.Params = append(decl.Params, ast.Param{Type: p})
+		}
+		c.info.GenericFuncs[mangled] = decl
 	}
 	registerMapMethod("len", nil, ast.NumberType{})
 	registerMapMethod("contains", []ast.Type{keyParam}, ast.BoolType{})
@@ -16512,7 +16524,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.settleOpenMapByCall(n, fa, s)
 			c.settleOpenArrayByCall(n, fa, callExpected, s)
 			c.settleOpenCallByMethod(n, fa, s)
-			c.settleLitMapByCall(n, fa, callExpected, s)
 			recvHint := c.settleLitArrayByCall(n, fa, callExpected, s)
 			if recvHint != nil {
 				c.setElemHintFor(fa.Target, recvHint)
@@ -17818,22 +17829,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return rtt
 				}
 				c.errfCode(n.P, "E009", "unary `-` is not defined for %s — %s", t, opTraitHint(tn, "neg"))
-				return t
+				return nil
 			}
-			c.requireInteger(n.P, t, n.Op)
-			if nt, ok := t.(ast.NumberType); ok {
-				return nt
+			if _, ok := t.(ast.NumberType); !ok {
+				c.requireInteger(n.P, t, n.Op)
+				return nil
 			}
-			return ast.NumberType{}
+			return t
 		case "!":
 			c.requireBool(n.P, t, n.Op)
 			return ast.BoolType{}
 		case "~":
-			c.requireInteger(n.P, t, n.Op)
-			if nt, ok := t.(ast.NumberType); ok {
-				return nt
+			if _, ok := t.(ast.NumberType); !ok {
+				c.requireInteger(n.P, t, n.Op)
+				return nil
 			}
-			return ast.NumberType{}
+			return t
 		}
 		return nil
 	case *ast.Assign:
@@ -19813,8 +19824,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
 		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
-		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
-		if isCompositeType(hint) {
+		if isCompositeType(hint) || isFloat(hint) {
 			c.settleGenericCallByHint(ix, hint)
 		}
 		c.settleWholeElement(ix, hint)
@@ -20794,11 +20804,6 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if t := c.litPlaceType(x, prior); t != nil {
 			return t
 		}
-		if call, ok := x.Array.(*ast.Call); ok && !x.IsSlice {
-			if i := mapColumn(call); i >= 0 {
-				return call.TypeArgs[i]
-			}
-		}
 		if t := c.stepPart(x); t != nil && !holdsPolymorphicNumeric(t) {
 			return t
 		}
@@ -20846,6 +20851,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ast.FloatType{Width: x.FloatWidth}
 		}
 	case *ast.Unary:
+		if prior == nil {
+			return nil
+		}
 		return c.postSettleType(x.Operand, prior)
 	case *ast.TryOp:
 		if payload := c.declaredPayload(c.postSettleType(x.Inner, x.SrcEnum)); payload != nil {
@@ -20895,9 +20903,6 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	case *ast.Call:
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
-		}
-		if i := mapColumn(x); i >= 0 {
-			return ast.ArrayType{Elem: x.TypeArgs[i]}
 		}
 		if ll := c.litCalls[x]; ll != nil && ll.fixed {
 			if ll.float {
@@ -21650,7 +21655,6 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
 		c.settleLitArrayStepCall(e, hint)
-		c.settleMapColumnCall(e, hint)
 		return
 	}
 	refused := map[int]map[string]ast.Type{}
@@ -21725,38 +21729,6 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		call.TypeArgs[i] = want
 	}
 	c.errRefusedArgs(call, fn, refused)
-}
-
-// mapColumn is the index of the type argument of the map that the call
-// `m.keys()` or `m.values()` gives the elements of, or -1 for another call.
-func mapColumn(call *ast.Call) int {
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok || len(call.TypeArgs) != 2 || len(call.Args) != 1 {
-		return -1
-	}
-	return slices.Index([]string{"__method_Map_keys", "__method_Map_values"}, id.Name)
-}
-
-// settleMapColumnCall gives the open literals in the keys or the values of a
-// map the element type of hint, such as the `2` of `m` in
-// `let v: u8[] = m.values();`.
-func (c *checker) settleMapColumnCall(e ast.Expr, hint ast.Type) {
-	call, ok := e.(*ast.Call)
-	want, isArray := hint.(ast.ArrayType)
-	if !ok || !isArray {
-		return
-	}
-	i := mapColumn(call)
-	if i < 0 || !holdsPolymorphicNumeric(call.TypeArgs[i]) || !openPartsTake(call.TypeArgs[i], want.Elem) {
-		return
-	}
-	args := slices.Clone(call.TypeArgs)
-	args[i] = want.Elem
-	recv := ast.StructType{Name: "Map", Args: args}
-	c.settleNumeric(call.Args[0], recv)
-	if st, ok := c.postSettleType(call.Args[0], recv).(ast.StructType); ok && len(st.Args) == len(args) {
-		call.TypeArgs = st.Args
-	}
 }
 
 // promoteLiteralParts makes the integer literals of a call such as `mk(2)`

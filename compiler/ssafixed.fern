@@ -1,3 +1,5 @@
+import "./internalerror";
+
 // `before` holds a register for each value whose interval contains a marked
 // position, the two ends included. `clobbers` holds one only for values live strictly
 // across a marked position, so the position's own operands and result may use it.
@@ -30,14 +32,12 @@ pub function empty(t: Table): bool {
 
 function rows(first: i32, count: i32, masks: i32[]): i32[][] {
   if first < 0 || count < 1 || count > 31 {
-    eprint("SSA fixed-register table: invalid register range");
-    exit(3);
+    internalerror.stop("register allocation", "SSA fixed-register table: invalid register range");
   }
   let any = 0;
   for mask in masks {
     if mask < 0 || mask >> count != 0 {
-      eprint("SSA fixed-register table: mask outside register range");
-      exit(3);
+      internalerror.stop("register allocation", "SSA fixed-register table: mask outside register range");
     }
     any |= mask;
   }
@@ -90,13 +90,11 @@ pub function validate(t: Table, nregs: i32, positions: i32): () {
 
 function validate_rows(first: i32, rows: i32[][], nregs: i32, positions: i32): () {
   if first < 0 || rows.len() > nregs || first > nregs - rows.len() {
-    eprint("SSA fixed-register table: range outside caller registers");
-    exit(3);
+    internalerror.stop("register allocation", "SSA fixed-register table: range outside caller registers");
   }
   for row in rows {
     if row.len() != positions + 1 {
-      eprint("SSA fixed-register table: incorrect position count");
-      exit(3);
+      internalerror.stop("register allocation", "SSA fixed-register table: incorrect position count");
     }
   }
 }

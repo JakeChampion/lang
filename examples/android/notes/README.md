@@ -1,6 +1,6 @@
 # Fern Notes
 
-This app is for notes and drawings, with a pen or a finger. A page has no end: two fingers move it and make it larger or smaller. The app has no permission, and a note does not go out of the phone.
+This app is for notes and drawings, with a pen or a finger. A page has no end: two fingers move it and make it larger or smaller. The app has no permission, and a note goes out of the phone only when a person shares it.
 
 ## What it does
 
@@ -11,6 +11,7 @@ This app is for notes and drawings, with a pen or a finger. A page has no end: t
 - The palm of the hand draws nothing while a pen is in use. After the first touch of a pen, a finger only moves the page. The switch "A finger draws" changes this.
 - The app saves a note 1.5 seconds after the last line, and when the app goes away. After a new start, the same note is open.
 - The list shows a picture of each note. Hold a note to rename it or to delete it.
+- A note goes to another app as a PNG picture or as a PDF file with pages of A4. A sheet of the PDF file ends between two lines of text. The phone keeps a copy in `Pictures/Fern Notes` or `Documents/Fern Notes`.
 - The page and its inks follow the dark theme of the phone. Black ink is white on a dark page.
 
 ## How it draws
@@ -24,7 +25,8 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 ## Limits
 
 - The app does not use the angle of the pen.
-- The app cannot export a note as a picture or a PDF file.
+- Android 9 and earlier cannot share a note.
+- The PDF file has pictures of the ink at 150 dots for each inch, not curves.
 - The line can be some milliseconds behind the pen. The app does not guess the next place of the pen.
 
 ## The files
@@ -38,15 +40,16 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 | `stage.fern` | The tiles of the page on the GPU. |
 | `shelf.fern` | The files of the notes. |
 | `notes.fern` | The program of `std/android/ui`: its state and its pages. |
+| `send.fern` | A note as a PNG picture or a PDF file. |
 | `icons.fern` | The pictures of the buttons. |
 | `app.fern` | The phone. |
 
 ## Tests
 
-`ink_test.fern`, `hand_test.fern` and `notes_test.fern` run on a computer:
+`ink_test.fern`, `hand_test.fern`, `send_test.fern` and `notes_test.fern` run on a computer:
 
 ```
 fern -run examples/android/notes/notes_test.fern
 ```
 
-`gpu_test.fern` compares the tiles with the same page in one piece, with the OpenGL ES of Mesa. `emulator_check.py` draws a line on an Android emulator.
+`gpu_test.fern` compares the tiles with the same page in one piece, with the OpenGL ES of Mesa. `emulator_check.py` draws a line on an Android emulator and shares the note.

@@ -357,7 +357,7 @@ func TestSelfHostWorkflowExportsDriverSizeReport(t *testing.T) {
 	}
 	if exports != 1 || checks != 1 {
 		t.Errorf("%d job(s) export FERN_DRIVER_SIZE_REPORT and %d invoke ci-check-driver-sizes — "+
-			"want exactly one of each, both in the driver-sizes job (#7519)", exports, checks)
+			"want exactly one of each, in the drivers job and in the driver-sizes job (#7519)", exports, checks)
 	}
 	job := driverSizesJob(t, src)
 	for _, want := range []struct{ needle, why string }{
@@ -370,6 +370,9 @@ func TestSelfHostWorkflowExportsDriverSizeReport(t *testing.T) {
 		if n := strings.Count(src, want.needle); n != 1 {
 			t.Errorf("%s is set in %d places; a second job setting it makes the enforcing one ambiguous", want.needle, n)
 		}
+	}
+	if regexp.MustCompile(`needs:[^\n]*\bdriver-sizes\b|needs\.driver-sizes\b`).MatchString(src) {
+		t.Error("a job needs driver-sizes, so a size that moved skips that job and hides its failures")
 	}
 	step := enforcingStep(t, job)
 	if strings.Contains(step, "continue-on-error") {

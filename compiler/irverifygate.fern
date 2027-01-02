@@ -1,4 +1,5 @@
 import "./ast";
+import "./internalerror";
 import "./ir";
 import "./irtables";
 import "./util";
@@ -151,9 +152,8 @@ pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i3
   if ps.len() == 0 {
     return 0;
   }
-  eprint("FERN_IR_VERIFY: " + fn_name + " lowered to malformed IR (#6639):"
+  internalerror.stop("IR verifier", "FERN_IR_VERIFY: " + fn_name + " lowered to malformed IR (#6639):"
     + irverify.format_problems(ps, 20));
-  exit(4);
   0
 }
 
@@ -191,19 +191,16 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
   }
   dump_if_asked(fn_name, f);
   let out = "FERN_RC_CERTIFY: " + fn_name + " emits unbalanced reference counting (#11908):";
-  let i = 0;
-  while i < r.findings.len() && i < 20 {
+  let shown = if r.findings.len() > 20 { 20 } else { r.findings.len() };
+  for i in 0..shown {
     out = out + "\n    " + rccertify.render(fn_name, r.findings[i]);
-    i += 1;
   }
-  eprint(out);
-  exit(5);
+  internalerror.stop("count certifier", out);
   0
 }
 
 function refuse_uncertified(fn_name: string, why: string): () {
-  eprint("FERN_RC_CERTIFY: " + fn_name + " cannot be certified (#14570): " + why);
-  exit(5);
+  internalerror.stop("count certifier", "FERN_RC_CERTIFY: " + fn_name + " cannot be certified (#14570): " + why);
 }
 
 function report_one(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate): () {

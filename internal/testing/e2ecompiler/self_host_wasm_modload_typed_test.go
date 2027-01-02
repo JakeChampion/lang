@@ -271,8 +271,8 @@ function main(): i32 {
 }
 `)
 		_, se, code := drive(t, entry, nil, "-per-module-emit", "0")
-		if code != 3 || !strings.Contains(se, "FERN_SEM_IR: first$str: a view is lent, never retained") {
-			t.Fatalf("emit: exit %d, want 3 naming the refusal\n%s", code, se)
+		if code != 70 || !strings.Contains(se, "FERN_SEM_IR: first$str: a view is lent, never retained") {
+			t.Fatalf("emit: exit %d, want 70 naming the refusal\n%s", code, se)
 		}
 	})
 

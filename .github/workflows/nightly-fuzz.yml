@@ -487,7 +487,7 @@ jobs:
           # The self-host answer to parse/check above (#7967). Its own gate
           # env because the target skips without it, and x86-64 only: the
           # driver is emitted as x86-64 asm and takes host paths as argv.
-          - { runner: ubuntu-24.04,     host: x86_64,  slug: selfhost, pkg: ./internal/testing/e2e,       target: FuzzSelfHostFrontEnd,         wasmtime: "false", selfhost: "1" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: selfhost, pkg: ./internal/testing/e2e,       target: FuzzSelfHostCompiler,         wasmtime: "false", selfhost: "1" }
           # The SEC-040 input boundaries. fuzz-diff.yml runs each for 30 s
           # from the seeds on every PR. The drivers run natively, so x86-64 only.
           - { runner: ubuntu-24.04,     host: x86_64,  slug: manifest, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostManifest,       wasmtime: "false" }
@@ -648,7 +648,7 @@ jobs:
   # Every `fuzz` row above steers by Go's coverage instrumentation, which
   # cannot see inside a Fern binary — so the self-host compiler, the one
   # `docs/NATIVE-CONVERGENCE.md` makes the definition once the freeze lands,
-  # had no coverage-guided lane at all. `FuzzSelfHostFrontEnd` says as much in
+  # had no coverage-guided lane at all. `FuzzSelfHostCompiler` says as much in
   # its own comment. `-cover` closes it: the instrumented self-host binary
   # dumps its counters at exit, one process per input, and the loop keeps the
   # inputs that reached counters nothing had reached before.

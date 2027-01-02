@@ -185,6 +185,9 @@ function __parse_state(v: string): Option[string] {
     if eq == 0 || !__state_key(m.take(eq)) || !__state_value(m.drop(eq + 1)) {
       return None;
     }
+    if keys.len() == 32 {
+      return None;
+    }
     let key = m.take(eq);
     for k in keys {
       if k == key {
@@ -193,9 +196,6 @@ function __parse_state(v: string): Option[string] {
     }
     keys = keys.append(key);
     members = members.append(m);
-  }
-  if members.len() > 32 {
-    return None;
   }
   Some(members.join(","))
 }

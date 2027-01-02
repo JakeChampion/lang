@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./ast";
 import "./platforms";
 import "./astwalk";
@@ -73,16 +74,14 @@ function load_files(files: Files, roots: string, keys: string[], values: ast.Exp
   let index = files.index;
   let indices = files.indices;
   if indices.len() == 0 {
-    eprint("fern: internal error: no runtime module for " + files.label);
-    exit(3);
+    internalerror.stop("runtime modules", "no runtime module for " + files.label);
   }
   let pending: string[] = [];
   for root in roots.split(" ") {
     if root.len() > 0 {
       let at = index.find(root);
       if at < 0 || indices[at] < 0 {
-        eprint("fern: internal error: no runtime declaration " + root + " for " + files.label);
-        exit(3);
+        internalerror.stop("runtime modules", "no runtime declaration " + root + " for " + files.label);
       }
       pending = pending.append(root);
     }

@@ -108,7 +108,7 @@ func TestSelfHostFloatConversionsAgreeWithInterp(t *testing.T) {
 func TestSelfHostFloatConversionInstructions(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "convert.fern")
-	program := floatConvertFuncs + "function main(): i32 { return (scale(3, 0.5) + scale64(3i64, 0.5) + scale_u32(3u32, 0.5) + scale_u64(3u64, 0.5) + scale32(3, 0.5 as f32) as f64 + total(4, 0.5)) as i32 + whole(1.0, 2.0) + whole64(1.0, 2.0) as i32 + whole_u32(1.0, 2.0) as i32 + whole_u64(1.0, 2.0) as i32; }\n"
+	program := floatConvertFuncs + "function main(): i32 { let n = args().len(); return (scale(n + 2, 0.5) + scale64(3i64, 0.5) + scale_u32(3u32, 0.5) + scale_u64(3u64, 0.5) + scale32(n + 2, 0.5 as f32) as f64 + total(n + 3, 0.5)) as i32 + whole(1.0, 2.0) + whole64(1.0, 2.0) as i32 + whole_u32(1.0, 2.0) as i32 + whole_u64(1.0, 2.0) as i32; }\n"
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
