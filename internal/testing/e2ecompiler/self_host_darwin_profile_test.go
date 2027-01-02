@@ -31,6 +31,7 @@ func TestSelfHostDarwinProfile(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			source, want := cpuProfileHot, "-1611139248354046463\n"
 			if strings.HasPrefix(mode, "alloc") {
+				heapBoxes(t)
 				source, want = allocationProfileProgram, "523776\n"
 			}
 			dir := t.TempDir()
