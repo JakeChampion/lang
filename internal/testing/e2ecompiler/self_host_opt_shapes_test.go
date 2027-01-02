@@ -572,7 +572,7 @@ function main(): i32 { return sum([3, 5, 7]); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %r\w+, %r\w+`}, "arm64-linux": {`\bsxtw x\d+, w\d+`}},
 		forbid: map[string][]string{"x86-64-linux": {`movq %r\w+, %r\w+\n\s+movslq`}, "arm64-linux": {`\bmov x\d+, x\d+\n\s+sxtw`}}},
-	{name: "match_loads_the_shape_once", fn: "area", exit: 9, src: `
+	{name: "match_loads_the_shape_once", fn: "area", exit: 16, src: `
 enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
 @noinline function area(s: Shape): i32 {
     match (s) {
@@ -582,7 +582,7 @@ enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
         Line(l) => { return l; }
     }
 }
-function main(): i32 { return area(Line(7)) + area(Tri(4)); }
+function main(): i32 { let n = args().len(); return area(Line(n + 6)) + area(Tri(n + 3)) + area(Circle(n)) + area(Square(n + 1)); }
 `,
 		want: map[string][]string{
 			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$65537, %r\w+`},
