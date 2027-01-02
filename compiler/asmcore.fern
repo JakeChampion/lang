@@ -2592,25 +2592,11 @@ pub function is_map(t: Ty): bool {
 }
 
 pub function map_key_is_i32(t: Ty): bool {
-  match t {
-    TyMapI32(_) => {
-      return true;
-    },
-    _ => {
-      return false;
-    }
-  }
+  if let TyMapI32(_) = t { true } else { false }
 }
 
 pub function is_option(t: Ty): bool {
-  match t {
-    TyOption(_) => {
-      return true;
-    },
-    _ => {
-      return false;
-    }
-  }
+  if let TyOption(_) = t { true } else { false }
 }
 
 pub function is_result(t: Ty): bool {
