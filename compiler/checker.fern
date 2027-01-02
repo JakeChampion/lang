@@ -56234,6 +56234,10 @@ function receiver_before_annotate(c: ast.ExprCall, dest: typeinfo.Type, s: Scope
   let ast.ExprFieldAccess(fa) = c.callee else {
     return c;
   };
+  // An entry gives no type to its map, and its chain has all the entries before it.
+  if literal_insert(c) {
+    return c;
+  }
   if !lambda_in_chain(fa.obj) {
     return c;
   }
