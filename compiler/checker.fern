@@ -24042,6 +24042,19 @@ function variant_payload_dests(c: ast.ExprCall, dest: typeinfo.Type, s: Scope, d
   out
 }
 
+// array_index_arg_diags checks the argument at `i` of a built-in array method
+// that takes an index or a length there.
+function array_index_arg_diags(c: ast.ExprCall, i: i32, method: string, s: Scope): util.Diag[] {
+  let arg = c.args[i];
+  let want = typeinfo.t_i32();
+  let out = dest_value_diags(arg, want, s);
+  let have = check_expr(arg, s);
+  if !is_unknown(have) && !settles_to_dest(arg, want, s) && !coercible(have, want, s) {
+    out = out.append(dg_at("E038", "argument " + util.i32_to_string(i + 1) + " to \"" + method + "\": expected i32, got " + type_label(have), expr_line(arg), expr_col(arg)));
+  }
+  out
+}
+
 function array_builtin_arity(method: string, view: bool): i32 {
   if method == "len" {
     return 0;
@@ -24477,10 +24490,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = util.append_diags(out, array_elem_check(array_elem_type_of(ar.elem), c.args[0], s));
       }
       if !ar.view && mfa.field == "with" && c.args.len() == 2 && !is_unknown(ar.elem) {
-        let wit = check_expr(c.args[0], s);
-        if !is_unknown(wit) && !settles_to_dest(c.args[0], typeinfo.t_i32(), s) && !coercible(wit, typeinfo.t_i32(), s) {
-          out = out.append(dg_at("E038", "argument 1 to \"with\": expected i32, got " + type_label(wit), expr_line(c.args[0]), expr_col(c.args[0])));
-        }
+        out = util.append_diags(out, array_index_arg_diags(c, 0, "with", s));
         let wvt = type_at(c.args[1], ar.elem, s);
         out = util.append_diags(out, dest_value_diags(c.args[1], ar.elem, s));
         if !is_unknown(wvt) && !settles_to_dest(c.args[1], ar.elem, s) && !value_fits(c.args[1], wvt, ar.elem, s) {
@@ -24489,17 +24499,11 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
         out = util.append_diags(out, array_elem_check(array_elem_type_of(ar.elem), c.args[1], s));
       }
       if !ar.view && mfa.field == "truncate" && c.args.len() == 1 {
-        let tnt = check_expr(c.args[0], s);
-        if !is_unknown(tnt) && !settles_to_dest(c.args[0], typeinfo.t_i32(), s) && !coercible(tnt, typeinfo.t_i32(), s) {
-          out = out.append(dg_at("E038", "argument 1 to \"truncate\": expected i32, got " + type_label(tnt), expr_line(c.args[0]), expr_col(c.args[0])));
-        }
+        out = util.append_diags(out, array_index_arg_diags(c, 0, "truncate", s));
       }
       if !ar.view && mfa.field == "swap" && c.args.len() == 2 {
         for si in 0..2 {
-          let sit = check_expr(c.args[si], s);
-          if !is_unknown(sit) && !settles_to_dest(c.args[si], typeinfo.t_i32(), s) && !coercible(sit, typeinfo.t_i32(), s) {
-            out = out.append(dg_at("E038", "argument " + util.i32_to_string(si + 1) + " to \"swap\": expected i32, got " + type_label(sit), expr_line(c.args[si]), expr_col(c.args[si])));
-          }
+          out = util.append_diags(out, array_index_arg_diags(c, si, "swap", s));
         }
       }
       if s.method_missing(recv, mfa.field) {
@@ -67163,6 +67167,14 @@ function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   None
 }
 
+// array_keep_sig is the signature of `truncate` or `swap`, the builtin methods
+// that give an array of the elements of the receiver.
+function array_keep_sig(name: string, s: Scope): MethodSig {
+  let params: string[] = if name == "swap" { ["i32", "i32"] } else { ["i32"] };
+  let at = (t: string): typeinfo.Type => type_from_name_subst(t, ["T"], erased_tparams(["T"]), s.type_names());
+  MethodSig { ret_own: false, name: name, receiver_type: "T[]", receiver_own: false, param_types: params.map(at), param_own: params.map((_: string): bool => false), ret_type: at("T[]"), ret_type_name: "T[]", param_type_names: params, all_type_params: ["T"], type_params: [], type_bounds: [], module: "", impl_trait: "", line: 0, col: 0, file: "", is_unsafe: false, is_pub: true, is_package: false }
+}
+
 // gcall_method is the method that fa names on an array, a tuple or a generic
 // struct or enum, or the generic method that fa names on another struct or
 // enum.
@@ -67172,6 +67184,9 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
     t = read_place_type(fa.obj, s);
   }
   if let typeinfo.TypeArray(a) = t {
+    if !a.view && (fa.field == "truncate" || fa.field == "swap") {
+      return Some(array_keep_sig(fa.field, s));
+    }
     return array_method_sig(s, fa.field, a.view);
   }
   if let typeinfo.TypeMap(_) = t {

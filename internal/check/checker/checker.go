@@ -2272,22 +2272,22 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 	c.info.Methods["Array.append"] = "__method_Array_push"
 	c.info.Methods["Array.with"] = "__method_Array_set"
-	c.info.Methods["Array.truncate"] = "__method_Array_truncate"
-	c.info.FuncSigs["__method_Array_truncate"] = &ast.FuncType{
-		Params: []ast.Type{
-			ast.ArrayType{Elem: arrayElemParam},
-			ast.NumberType{},
-		},
-		Result: ast.ArrayType{Elem: arrayElemParam},
-	}
-	c.info.Methods["Array.swap"] = "__method_Array_swap"
-	c.info.FuncSigs["__method_Array_swap"] = &ast.FuncType{
-		Params: []ast.Type{
-			ast.ArrayType{Elem: arrayElemParam},
-			ast.NumberType{},
-			ast.NumberType{},
-		},
-		Result: ast.ArrayType{Elem: arrayElemParam},
+	// A built-in method that stores no element takes its type argument as a
+	// declared generic method does.
+	for _, keep := range []struct {
+		name   string
+		counts int
+	}{{"truncate", 1}, {"swap", 2}} {
+		mangled := "__method_Array_" + keep.name
+		whole := ast.ArrayType{Elem: arrayElemParam}
+		params := append([]ast.Type{whole}, slices.Repeat([]ast.Type{ast.NumberType{}}, keep.counts)...)
+		c.info.Methods["Array."+keep.name] = mangled
+		c.info.FuncSigs[mangled] = &ast.FuncType{Params: params, Result: whole}
+		decl := &ast.FuncDecl{Name: mangled, TypeParams: []string{"T"}, ReturnType: whole, MethodRecv: "Array"}
+		for _, p := range params {
+			decl.Params = append(decl.Params, ast.Param{Type: p})
+		}
+		c.info.GenericFuncs[mangled] = decl
 	}
 	delete(c.info.Methods, "Map.set")
 	delete(c.info.Methods, "Map.clear")

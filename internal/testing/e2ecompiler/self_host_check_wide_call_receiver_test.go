@@ -81,3 +81,43 @@ func TestSelfHostCheckStepOnOpenCallAgreesWithGo(t *testing.T) {
 		"let n: i32 = [(1, 1.5), (ident(5000000000), 2.5)].len();",
 	})
 }
+
+// truncate and swap give an array of the elements of the receiver, so they
+// pass a type to open literals as a declared generic method does (#22379).
+func TestSelfHostCheckTruncateAndSwapPassATypeAgreesWithGo(t *testing.T) {
+	before := "import \"std/array\";\nfunction ident[T](x: T): T { x }\n" +
+		"function main(): i32 {\n  let b: i64 = 3;\n  let a: i32[] = [1];\n  let x = [1, 2];\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let n: u8[] = [1].truncate(1);",
+		"let n: u8[] = [1, 2].swap(0, 1);",
+		"let n: f64[] = [1, 2].swap(0, 1);",
+		"let n: u8[] = [300].truncate(1);",
+		"let n: u8 = [1, 2].truncate(1)[0];",
+		"let n: u8[] = [1, 2].truncate(1).append(3);",
+		"let n: u8[] = [1, 2].append(3).truncate(1);",
+		"let n: u8[] = ident([1]).truncate(1);",
+		"let n = [1, 2].truncate(1).append(5000000000); let q: i64[] = n;",
+		"let n = [1, 2].swap(0, 1).append(5000000000); let q: i64[] = n;",
+		"let n = ident([1, 2]).swap(0, 1).append(5000000000); let q: i64[] = n;",
+		"let n = [1].truncate(1).append(b); let q: i64[] = n;",
+		"let n: u8[] = x.truncate(1);",
+		"let n: i64[] = x.swap(0, 1);",
+		"let n = x.truncate(1).append(5000000000); let q: i64[] = n;",
+		"let n: u8[] = a.truncate(1);",
+		"let n = a.swap(0, 0).append(5000000000);",
+		"let n = a.truncate(5000000000);",
+		"let n = a.truncate(-5000000000);",
+		"let n = a.swap(0, 5000000000);",
+		"let n = a.swap(5000000000, 0);",
+		"let n = a.with(5000000000, 0);",
+		"let n = a.with(5000000000, 6000000000);",
+		"let n = a.truncate(b);",
+		"let n = a.truncate(ident(5000000000));",
+		"let n = a.truncate(if b > 2 { 5000000000 } else { 1 });",
+		"let n = a.truncate(a.len() - 1);",
+		"let n = a.truncate();",
+		"let n = a.swap(0);",
+		"let n = a.swap(0, \"b\");",
+		"let n = a[0:1].truncate(1);",
+	})
+}

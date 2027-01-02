@@ -2110,6 +2110,7 @@ trait_function_on_type_keyword                       0
 trait_method_bound_wins                              0
 treeshake_keeps_method_of_pattern_bound_name         0
 trmc_map                                             0
+truncate_and_swap_give_open_literals_the_type_of_the_destination 0
 try_binding_takes_its_success_payload                0
 try_op_in_closure                                    0
 try_result_struct_payload                            0
