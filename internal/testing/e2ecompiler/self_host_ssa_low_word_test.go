@@ -29,6 +29,7 @@ func TestSelfHostSSALowWordIndex(t *testing.T) {
 
 function main(): i32 {
   let w: u8[] = [10, 20, 30];
+  if (args().len() > 99) { return at(w, 9, 9) + put([1], 9, 9)[0] + count(9u32) as i32; }
 `
 	cases := []struct {
 		name, body string

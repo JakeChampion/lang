@@ -56,7 +56,8 @@ function main(): i32 {
   let a: u8[] = [1u8, 2u8, 3u8, 4u8];
   let b: u8[] = [1u8, 2u8, 5u8];
   let c: u8[] = [1u8, 2u8, 3u8];
-  if (scan(a, 0, b, 0, 3) != 2 || scan_view(a, 1, b, 1, 2) != 1) { return 1; }
+  let n = args().len();
+  if (scan(a, n - 1, b, n - 1, n + 2) != 2 || scan_view(a, n, b, n, n + 1) != 1) { return 1; }
   if (run(a, b) != 998 || run(a, c) != 1001) { return 2; }
   if (run_view(a, b) != -2 || run_view(a, c) != 1) { return 3; }
   if (run_loop(a) != -2 || run_loop([13u8, 1u8, 13u8, 10u8]) != 4) { return 4; }
