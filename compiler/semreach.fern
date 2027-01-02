@@ -98,15 +98,15 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
     }
     out = out.append(r.f);
     changed = changed.append(r.changed);
-    arguments = arguments.append(if w.reach[i] { known_arguments(w.params[i]) } else { [] });
+    arguments = arguments.append(if w.reach[i] { known_arguments(funcs[i], w.params[i]) } else { [] });
   }
   Reached { funcs: out, live: w.reach, rewritten: changed, arguments: arguments, ok: true }
 }
 
-function known_arguments(params: i64[]): Argument[] {
+function known_arguments(f: ssasem.Func, params: i64[]): Argument[] {
   let out: Argument[] = [];
   for v in 0..params.len() {
-    if known(params[v]) {
+    if known(params[v]) && is_scalar(f.values[v]) {
       out = out.append(Argument { param: v, value: params[v] as i32 });
     }
   }
@@ -147,8 +147,18 @@ function none(): i64 {
   top()
 }
 
+// The value of an i32 or a bool is its constant. The value of an enum, an
+// Option or a Result is the key of the variant that it holds.
 function tracked(t: typeinfo.Type): bool {
+  is_scalar(t) || is_union(t)
+}
+
+function is_scalar(t: typeinfo.Type): bool {
   ssasem.is_bool(t) || ssasem.is_i32(t)
+}
+
+function is_union(t: typeinfo.Type): bool {
+  if let typeinfo.TypeUnion(_) = t { true } else { false }
 }
 
 // A variant key's siblings are the keys from variant_first to variant_last,
@@ -743,7 +753,7 @@ function zero_fields(u: Universe, own fields: i64[], zeros: typeinfo.Type[]): i6
     while r >= 0 && k < u.recs[r].fields.len() {
       let at = u.fields.find(field_key(t, k));
       if at >= 0 {
-        fields = fields.with(at, join(fields[at], konst(0)));
+        fields = fields.with(at, join(fields[at], if is_union(u.recs[r].fields[k].ty) { any() } else { konst(0) }));
       }
       k += 1;
     }
@@ -1077,7 +1087,7 @@ function scalar_value(f: ssasem.Func, wk: Walk, pos: i32, ins: ssa.SInst): i64 {
   let k = ins.kind_tag;
   // A wide literal has its value in `str`.
   if k == ssa.ConstIntIns || k == ssa.ConstBoolIns {
-    return if ins.str == "" { konst(ins.imm) } else { any() };
+    return if ins.str == "" && !is_union(f.values[ins.result]) { konst(ins.imm) } else { any() };
   }
   if k == ssa.ParamIns {
     return wk.vals[ins.result];
@@ -1150,9 +1160,13 @@ function semantic_value(ctx: Ctx, w: World, wk: Walk, ins: ssa.SInst): i64 {
     }
     return w.fields[fk];
   }
+  if k == ssa.VariantNewSem || k == ssa.VariantUpSem {
+    let vk = wk.keys[ins.result];
+    return if vk < 0 { any() } else { konst(vk) };
+  }
   if k == ssa.VariantIsSem {
     let vk = wk.keys[ins.result];
-    return if vk < 0 { any() } else { test_value(w, vk, ctx.u.variant_first[vk]) };
+    return if vk < 0 { any() } else { test_value(ctx, w, vk, wk.vals[ins.args[0]]) };
   }
   if k == ssa.CallSem {
     return call_value(wk, w, ins);
@@ -1166,10 +1180,18 @@ function semantic_value(ctx: Ctx, w: World, wk: Walk, ins: ssa.SInst): i64 {
   any()
 }
 
-// The answer of a test for `vk`, a variant of the enum whose first key is
-// `first`. It has no value while the enum can still get its first variant: a 0
-// now and a 1 later would join to an unknown answer.
-function test_value(w: World, vk: i32, first: i32): i64 {
+// The answer of a test for the variant `vk` of a value that holds `held`. When
+// the variant of the value is not known, the variants that a walk built decide.
+// The test has no value while the enum can still get its first variant: a 0 now
+// and a 1 later would join to an unknown answer.
+function test_value(ctx: Ctx, w: World, vk: i32, held: i64): i64 {
+  let first = ctx.u.variant_first[vk];
+  if held == none() {
+    return none();
+  }
+  if held != any() && held >= first as i64 && held <= ctx.u.variant_last[vk] as i64 {
+    return konst(if held == vk as i64 { 1 } else { 0 });
+  }
   if w.kinds[first] == 0 && !w.sealed {
     return none();
   }
@@ -1498,7 +1520,7 @@ function is_known_value(f: ssasem.Func, wk: Walk, ins: ssa.SInst): bool {
   if k != ssa.RecordGetSem && k != ssa.LengthSem && k != ssa.BinaryIns && k != ssa.UnaryIns && k != ssa.SelectIns && k != ssa.PhiIns && k != ssa.CopyIns {
     return false;
   }
-  known(wk.vals[ins.result]) && tracked(f.values[ins.result])
+  known(wk.vals[ins.result]) && is_scalar(f.values[ins.result])
 }
 
 function is_kept(kept: bool[], ins: ssa.SInst): bool {

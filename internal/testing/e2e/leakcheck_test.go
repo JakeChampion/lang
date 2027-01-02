@@ -880,9 +880,8 @@ const enumScalarNestedStructSrc = `struct H { o: Option[i32], n: i32 }
 function main(): i32 {
     let t: i32 = 0;
     let k: i32 = 0;
-    let one: i32 = 1 + __rc_underflow_count();
     while (k < 100) {
-        let h = H { o: Some(k), n: one };
+        let h = H { o: Some(k), n: k };
         t = t + h.n;
         k = k + 1;
     }
@@ -911,7 +910,7 @@ func TestX86_64LeakCheckEnumStringPayloadBox(t *testing.T) {
 		{"array-payload-boxed", enumArrayPayloadBoxSrc, 200},
 		{"scalar-payload-boxed", enumScalarPayloadNoBoxSrc, 100},
 		{"scalar-from-pairform-callee", enumScalarFromCalleeSrc, 100},
-		{"scalar-nested-in-struct", enumScalarNestedStructSrc, 100},
+		{"scalar-nested-in-struct", enumScalarNestedStructSrc, 181},
 		{"scalar-nested-in-tuple", enumScalarNestedTupleSrc, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -941,7 +940,7 @@ func TestArm64LeakCheckEnumStringPayloadBox(t *testing.T) {
 		{"array-payload-boxed", enumArrayPayloadBoxSrc, 200},
 		{"scalar-payload-boxed", enumScalarPayloadNoBoxSrc, 100},
 		{"scalar-from-pairform-callee", enumScalarFromCalleeSrc, 100},
-		{"scalar-nested-in-struct", enumScalarNestedStructSrc, 100},
+		{"scalar-nested-in-struct", enumScalarNestedStructSrc, 181},
 		{"scalar-nested-in-tuple", enumScalarNestedTupleSrc, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

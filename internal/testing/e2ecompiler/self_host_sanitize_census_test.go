@@ -28,7 +28,8 @@ const censusShapeLeakSrc = `enum Chain { Link(i32, Chain), End }
 @noinline function make(n: i32): Chain { return Link(n, Link(n + 1, End)); }
 @noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
 function main(): i32 {
-  let c = make(args().len() + 2);
+  let c = make(3);
+  if sum(make(4)) != 9 { return 1; }
   unsafe {
     let q: usize = __alloc(16);
     __store_i32(q + 12, TAG);
@@ -45,7 +46,8 @@ struct Pt { x: i32, y: i32 }
 @noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
 @noinline function pt(n: i32): Pt { return Pt { x: n, y: n + 1 }; }
 function main(): i32 {
-  let cs: Chain[] = [make(args().len() + 2)];
+  let cs: Chain[] = [make(3)];
+  if sum(make(4)) != 9 { return 1; }
   let ps: Pt[] = [pt(4), pt(5)];
   unsafe {
     __fern_rc_inc(__load_ptr(cs as usize + 8));
