@@ -575,6 +575,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	if len(clonedEnumNames) > 0 {
 		ast.WalkProgram(prog, func(n ast.Node) bool {
 			switch x := n.(type) {
+			case *ast.Call:
+				// Written type arguments name the instance.
+				if id, ok := x.Callee.(*ast.Ident); ok && clonedEnumNames[id.EnumName] && len(x.TypeArgs) > 0 {
+					id.EnumName = ast.MangleInst(id.EnumName, x.TypeArgs)
+					x.TypeArgs = nil
+				}
 			case *ast.Ident:
 				if clonedEnumNames[x.EnumName] {
 					x.EnumName = ""
@@ -584,6 +590,10 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					x.EnumName = ""
 				}
 			case *ast.StructLit:
+				if clonedEnumNames[x.EnumName] && len(x.TypeArgs) > 0 {
+					x.EnumName = ast.MangleInst(x.EnumName, x.TypeArgs)
+					x.TypeArgs = nil
+				}
 				if clonedEnumNames[x.EnumName] {
 					x.EnumName = ""
 				}

@@ -119,3 +119,47 @@ func TestValueBranchHoldsAssertAndTodo(t *testing.T) {
 		t.Errorf("want 3 todo sites, got %d", n)
 	}
 }
+
+// An if-else or a match with no value in a branch is never an operand, so the
+// next token does not join it to the line that follows.
+func TestValuelessBranchIsNeverAnOperand(t *testing.T) {
+	branches := map[string]string{
+		"if":    `if n > 1 { b = 2; } else { b = 3; }`,
+		"chain": `if n > 1 { b = 2; } else if n > 0 { b = 3; } else { b = 4; }`,
+		"match": `match n { 0 => { b = 2; }, _ => { b = 3; } }`,
+	}
+	for name, branch := range branches {
+		for _, tail := range []string{"(b + n) * 2", "-b", "[b, n][0]", "b"} {
+			for _, body := range []string{branch + "\n" + tail, "let r = { " + branch + "\n" + tail + " };\nr"} {
+				t.Run(name+"/"+tail, func(t *testing.T) {
+					prog, err := Parse("function f(n: i32): i32 {\nlet b = 0;\n" + body + "\n}")
+					if err != nil {
+						t.Fatal(err)
+					}
+					statements := 0
+					ast.WalkProgram(prog, func(n ast.Node) bool {
+						switch n.(type) {
+						case *ast.If, *ast.Match:
+							statements++
+						case *ast.IfExpr, *ast.MatchExpr:
+							t.Errorf("the branch is an expression in\n%s", body)
+						}
+						return true
+					})
+					if statements == 0 {
+						t.Errorf("no branch statement in\n%s", body)
+					}
+				})
+			}
+		}
+	}
+	prog, err := Parse("function f(n: i32): i32 {\nif n > 1 { 1 } else { 2 } - 3\n}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := prog.Funcs[0].Body.Stmts[0].(*ast.Return); !ok {
+		t.Errorf("a branch that gives a value is an operand, got %T", prog.Funcs[0].Body.Stmts[0])
+	} else if _, ok := r.Value.(*ast.Binary); !ok {
+		t.Errorf("want a subtraction, got %T", r.Value)
+	}
+}

@@ -11,7 +11,6 @@ func TestSelfHostSSALayoutReadySuccessor(t *testing.T) {
 import "./ir";
 import "./ssa";
 import "./ssalayout";
-import "./ssadeps";
 function br(target: i32): ssa.STerm {
   return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] };
 }
@@ -30,7 +29,7 @@ function graph(blocks: ssa.SBlock[]): ssa.SFunc {
   return ssa.SFunc { name: "layout", nparams: 1, nvals: 1, entry: 0, takes_env: false, blocks: blocks };
 }
 function matches(g: ssa.SFunc, want: i32[], ends: i32[]): bool {
-  let layout = ssalayout.compute(g, ssadeps.dominates(g));
+  let layout = ssalayout.compute(g);
   if (!layout.ok || layout.order.len() != want.len() || layout.loop_end.len() != ends.len()) { return false; }
   let i: i32 = 0;
   while (i < want.len()) {
@@ -54,7 +53,7 @@ function main(): i32 {
   if (!matches(nested, [0, 1, 2, 3, 4, 5, 6, 7], [-1, 6, 4, -1, -1, -1, -1, -1])) { return 3; }
   let irreducible = graph([block(0, [], branch(1, 2)), block(1, [0, 2], br(2)),
     block(2, [0, 1], branch(1, 3)), block(3, [2], ret())]);
-  if (ssalayout.compute(irreducible, ssadeps.dominates(irreducible)).ok) { return 4; }
+  if (ssalayout.compute(irreducible).ok) { return 4; }
   // A loop holds two loops, and the second of them holds a loop of one block.
   let deep = graph([block(9, [1], ret()), block(5, [4, 5], branch(5, 6)), block(3, [2], br(2)),
     block(0, [], br(1)), block(8, [7], br(1)), block(6, [5], br(4)), block(2, [1, 3], branch(3, 4)),

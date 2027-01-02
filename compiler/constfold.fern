@@ -223,16 +223,31 @@ pub function fold_module(mod: ast.Module): ast.Module {
   ast.Module { ...mod, funcs: funcs }
 }
 
+// The module without the statements of a branch that no run takes. An `if` that
+// gives a value keeps its two arms, because the type of the value can come from
+// either one.
 pub function prune_literal_branches(mod: ast.Module): ast.Module {
+  pruned_module(mod, false)
+}
+
+// The module with only the branches that a run can take, for a scan of the
+// calls. An `if` that gives a value can lose an arm, so no pass can type or
+// lower the result.
+pub function taken_branches(mod: ast.Module): ast.Module {
+  pruned_module(mod, true)
+}
+
+function pruned_module(mod: ast.Module, values: bool): ast.Module {
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body, values) });
   }
   ast.Module { ...mod, funcs: funcs }
 }
 
-function prune_block(body: ast.Stmt[]): ast.Stmt[] {
-  let (out, a) = astwalk.map_stmts_where(body, 0, prune_stmt, keep_expr, keep_applies);
+// `values` also prunes an `if` that gives a value.
+function prune_block(body: ast.Stmt[], values: bool): ast.Stmt[] {
+  let (out, a) = astwalk.map_stmts_where(body, values, prune_stmt, keep_expr, keep_applies);
   out
 }
 
@@ -244,16 +259,17 @@ function keep_applies(e: ast.Expr): bool {
   false
 }
 
-function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, bool) {
+function keep_expr(e: ast.Expr, values: bool): (ast.Expr, bool, bool) {
   match e {
     ast.ExprLambda(lm) => {
       if lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda {
-        return (ast.ExprLambda(ast.ExprLambda { ...lm, body: prune_arm(lm.body) }), a, true);
+        let body = if values { prune_block(lm.body, true) } else { prune_arm(lm.body) };
+        return (ast.ExprLambda(ast.ExprLambda { ...lm, body: body }), values, true);
       }
-      return (e, a, false);
+      return (e, values, false);
     },
     _ => {
-      return (e, a, false);
+      return (e, values, false);
     }
   }
 }
@@ -266,14 +282,14 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
   for i in 0..body.len() - 1 {
     leading = leading.append(body[i]);
   }
-  let out = prune_block(leading);
+  let out = prune_block(leading, false);
   let last = body[body.len() - 1];
   match last {
     ast.StmtIf(f) => {
       return out.append(ast.StmtIf(ast.StmtIf { ...f, cond: fold_expr(f.cond), then_body: prune_arm(f.then_body), else_body: prune_arm(f.else_body) }));
     },
     _ => {
-      for st in prune_block([last]) {
+      for st in prune_block([last], false) {
         out = out.append(st);
       }
       return out;
@@ -281,13 +297,13 @@ function prune_arm(body: ast.Stmt[]): ast.Stmt[] {
   }
 }
 
-function prune_stmt(s: ast.Stmt, a: i32): (ast.Stmt, i32, bool) {
+function prune_stmt(s: ast.Stmt, values: bool): (ast.Stmt, bool, bool) {
   match s {
     ast.StmtIf(f) => {
-      return (pruned_if(f), a, true);
+      return (pruned_if(f, values), values, true);
     },
     _ => {
-      return (s, a, false);
+      return (s, values, false);
     }
   }
 }
@@ -323,17 +339,17 @@ function decided(cond: ast.Expr): Option[Decided] {
   None
 }
 
-function pruned_if(f: ast.StmtIf): ast.Stmt {
+function pruned_if(f: ast.StmtIf, values: bool): ast.Stmt {
   let cond = fold_expr(f.cond);
   let none: ast.Stmt[] = [];
   let Some(d) = decided(cond) else {
-    return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) });
+    return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body, values), else_body: prune_block(f.else_body, values) });
   };
   let taken: ast.Stmt[] = [];
   if let Some(before) = d.before {
     taken = taken.append(ast.StmtIf(ast.StmtIf { ...f, cond: before, then_body: none, else_body: none, else_chained: false }));
   }
-  for st in prune_block(if d.value { f.then_body } else { f.else_body }) {
+  for st in prune_block(if d.value { f.then_body } else { f.else_body }, values) {
     taken = taken.append(st);
   }
   ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: taken, else_body: none, else_chained: false })

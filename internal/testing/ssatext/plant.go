@@ -2,6 +2,8 @@ package ssatext
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -131,11 +133,51 @@ func (p *program) swap(f *function, i int32, try tryPlant) {
 	try(f, nil, edit, fmt.Sprintf("line %d: `%s` and `%s` with the targets exchanged", p.lines[i].no, a, b))
 }
 
-func (p *program) save(f *function, i int32, sums *summaries, try tryPlant) {
-	_, reg, slot, ok := p.move(i)
-	if !ok {
-		return
+// word is one register that an instruction moves to or from memory. rest is
+// the text of the instruction without that move.
+type word struct {
+	from, to, rest string
+}
+
+// words splits a move into its words: two for an ldp or an stp of x registers.
+func (p *program) words(i int32) []word {
+	if _, from, to, ok := p.move(i); ok {
+		return []word{{from, to, "nop"}}
 	}
+	l := p.lines[i]
+	name, rest, _ := strings.Cut(l.text, " ")
+	o := splitOperands(rest)
+	if l.kind != instLine || name != "ldp" && name != "stp" || len(o) != 3 || !strings.HasPrefix(o[0], "x") {
+		return nil
+	}
+	m := pairAddress.FindStringSubmatch(o[2])
+	if m == nil {
+		return nil
+	}
+	off, _ := strconv.Atoi(m[2])
+	slots := [2]string{o[2], fmt.Sprintf("[%s, #%d]", m[1], off+8)}
+	var out []word
+	for k, reg := range o[:2] {
+		other := fmt.Sprintf("%sr %s, %s", name[:2], o[1-k], slots[1-k])
+		if name == "stp" {
+			out = append(out, word{reg, slots[k], other})
+		} else {
+			out = append(out, word{slots[k], reg, other})
+		}
+	}
+	return out
+}
+
+var pairAddress = regexp.MustCompile(`^\[(\w+)(?:, ?#(\d+))?\]$`)
+
+func (p *program) save(f *function, i int32, sums *summaries, try tryPlant) {
+	for _, w := range p.words(i) {
+		p.saveOf(f, i, w, sums, try)
+	}
+}
+
+func (p *program) saveOf(f *function, i int32, w word, sums *summaries, try tryPlant) {
+	reg, slot := w.from, w.to
 	r, isReg := p.isa.place(reg)
 	if !isReg || r.reg < 0 || !strings.ContainsAny(slot, "([") {
 		return
@@ -154,9 +196,11 @@ func (p *program) save(f *function, i int32, sums *summaries, try tryPlant) {
 		}
 	}
 	for k := call + 1; p.lines[k].kind == instLine; k++ {
-		if _, from, to, ok := p.move(k); ok && from == slot && to == reg {
-			try(f, &plant{at: k + 1, clobber: r.reg}, map[int32]string{i: "nop"}, fmt.Sprintf("line %d: no `%s`", p.lines[i].no, p.lines[i].text))
-			return
+		for _, back := range p.words(k) {
+			if back.from == slot && back.to == reg {
+				try(f, &plant{at: k + 1, clobber: r.reg}, map[int32]string{i: w.rest}, fmt.Sprintf("line %d: no %s in `%s`", p.lines[i].no, reg, p.lines[i].text))
+				return
+			}
 		}
 	}
 }

@@ -1123,6 +1123,34 @@ func PruneDeadArms(prog *ast.Program) {
 		}
 		return true
 	})
+	w := ast.ScopeWalker{Visit: pruneLiteralIfExpr}
+	for _, fn := range prog.Funcs {
+		w.WalkFunc(fn)
+	}
+}
+
+// pruneLiteralIfExpr replaces an `if` expression whose condition is always the
+// same with the arm that it takes.
+func pruneLiteralIfExpr(slot *ast.Expr, _ *ast.ScopeWalker) bool {
+	for {
+		x, ok := (*slot).(*ast.IfExpr)
+		if !ok {
+			return true
+		}
+		value, before, ok := decided(x.Cond)
+		if !ok {
+			return true
+		}
+		taken := x.Else
+		if value {
+			taken = x.Then
+		}
+		if before != nil {
+			first := &ast.If{P: x.P, Cond: before, Then: &ast.Block{P: x.P}}
+			taken = &ast.BlockExpr{P: x.P, Stmts: []ast.Stmt{first}, Tail: taken}
+		}
+		*slot = taken
+	}
 }
 
 func pruneLiteralIf(x *ast.If) {
