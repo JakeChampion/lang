@@ -33,6 +33,17 @@ func (c *checker) takeDest(e ast.Expr, have, want ast.Type) bool {
 	return true
 }
 
+// elemsTake reports whether each of the array elements elems can have the type
+// want. types gives the type of each one.
+func (c *checker) elemsTake(elems []ast.Expr, types []ast.Type, want ast.Type) bool {
+	for i, el := range elems {
+		if _, ok := c.valueTakes(el, types[i], want, nil); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // destGivenCalls adds to given the call and each generic call in its arguments
 // that takes the type arguments of the destination want. The receiver of a
 // method keeps its type.
@@ -159,7 +170,7 @@ func (c *checker) valueTakes(e ast.Expr, have, want ast.Type, given []givenCall)
 	if c.floatLitTree(e) {
 		return given, isFloat(want)
 	}
-	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want)) && c.intLiteralTree(e)
+	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want) && !c.integral(e)) && c.intLiteralTree(e)
 }
 
 // typedArgRefuses reports whether argument i is a composite literal for a bare

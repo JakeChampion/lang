@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -16062,6 +16063,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var prefix litPrefixScan
 		var litLead ast.Type
 		var beside []int
+		taken := 0
 		for i, el := range n.Elems[1:] {
 			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
@@ -16129,6 +16131,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				beside = nil
+				continue
+			}
+			if c.joinExpects(elemExpected) && isCompositeType(elemExpected) && c.elemsTake(n.Elems[taken:i+2], elemTypes[taken:], elemExpected) {
+				elemT, taken = elemExpected, i+2
 				continue
 			}
 			invalid = true
@@ -17675,11 +17681,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
-			c.floatLiteralOperand(n.Right, lt.(ast.FloatType))
+			c.promoteIntLiterals(n.Right, lt)
 			rt = lt
 		}
 		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
-			c.floatLiteralOperand(n.Left, rt.(ast.FloatType))
+			c.promoteIntLiterals(n.Left, rt)
 			lt = rt
 		}
 		if isOpenProj(lt) || isOpenProj(rt) {
@@ -18135,6 +18141,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
 				lt = c.litIdents[id].width
+			} else if ok {
+				c.linkLitOperands(id, n.Value, n.P)
 			}
 			if c.wideCallPart(n.Value) {
 				// The wide part is an i64, and the local takes its width later.
@@ -19228,6 +19236,25 @@ func betterRefinement(existing, candidate ast.Type) bool {
 			return false
 		}
 		return len(e.Args) < len(c.Args)
+	case ast.ArrayType, ast.TupleType:
+		if reflect.TypeOf(existing) != reflect.TypeOf(candidate) {
+			return false
+		}
+		have, give := typeChildren(existing), typeChildren(candidate)
+		if len(have) != len(give) {
+			return false
+		}
+		better := false
+		for i, h := range have {
+			if h != nil && give[i] != nil && ast.Equal(h, give[i]) {
+				continue
+			}
+			if !betterRefinement(h, give[i]) {
+				return false
+			}
+			better = true
+		}
+		return better
 	}
 	return false
 }
@@ -19273,7 +19300,8 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
 	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		locals, open := c.litTreeLocals(e, nil)
-		return open && len(locals) > 0 && c.readsLiteralPart(e)
+		_, call := readRoot(e).(*ast.Call)
+		return open && len(locals) > 0 && (call || c.readsLiteralPart(e))
 	case *ast.Call:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && firstLocal(locals) != nil
@@ -21223,7 +21251,10 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ll.width
 		}
 		if step, _ := c.builtinStep(x); step != nil && holdsPolymorphicNumeric(prior) {
-			return ast.ArrayType{Elem: step.TypeArgs[0]}
+			// A float literal keeps its type at an integer destination.
+			if given := (ast.ArrayType{Elem: step.TypeArgs[0]}); !intPartToFloat(given, prior) {
+				return given
+			}
 		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {
@@ -22271,9 +22302,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		// An integer literal local does not become a float, so the type
 		// argument that it binds stays an integer. The check of the instance
-		// reports a read of a literal beside a float.
+		// reports a read of a literal beside a float, and a local after one.
 		beside := isFloat(call.TypeArgs[i])
-		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && c.readsLiteralPart(a)) }) {
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && (a != bound[0] || c.readsLiteralPart(a))) }) {
 			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
 			continue
 		}
@@ -23406,16 +23437,6 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
 	return ok && n.Polymorphic && (c.intLiteralTree(e) || c.intLiteralCallPart(e))
-}
-
-// floatLiteralOperand makes the integer literal operand e a float beside a
-// float literal local. A part of a call keeps its width open, as the local does.
-func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
-	if c.intLiteralTree(e) && readRoot(signedOperand(e)) == signedOperand(e) {
-		c.settleFloat(e, t)
-	} else {
-		c.promoteIntLiterals(e, t)
-	}
 }
 
 // intLiteralCallPart reports whether e reads a part of a generic call whose
