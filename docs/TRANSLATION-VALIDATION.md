@@ -277,6 +277,9 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `replaced-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
 | `return-calls` | not validated | It changes the blocks or the branches. |
 | `select-branches` | not validated | It changes the blocks or the branches. |
+| `self-compare-identities` | not validated | It is local, but the test does not prove it yet. |
+| `self-compare-phis` | not validated | It is local, but the test does not prove it yet. |
+| `self-compares` | not validated | It is local, but the test does not prove it yet. |
 | `shape-loads` | not validated | It moves a load or a check, or gives a load the value of a different one. |
 | `shared-lengths` | not validated | It moves a load or a check, or gives a load the value of a different one. |
 | `shared-static-boxes` | not validated | It removes a call or a store, or changes its form. |

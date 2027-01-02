@@ -37,7 +37,8 @@ The module does not paint `textPath`, the attributes `rotate` and `textLength`, 
 
 - A drawing with no `width` and no `height` has the size of its `viewBox`, and `stretches` is true. A browser gives such a drawing the full width of its column. With no `viewBox` also, its size is 300 by 150.
 - A picture has `MAX_PIXELS` pixels at most. `render` gives a picture of 0 by 0 pixels for a larger one, and for a side less than 1.
-- The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. An element that refers to itself, and a small file that repeats an element very many times, thus come to an end.
+- The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. A small file that repeats an element very many times thus comes to an end.
+- A `use` element or a mask in the content that it refers to gives no paint.
 - The paint does not go into more than 64 elements, each in the one before it.
 - The content of a pattern has one paint, in a picture with about the pixels of one tile. A side of that picture has 4,096 pixels at most, thus a larger tile is not sharp. A tile that does not agree with the pixels of the drawing gets a mean of the 4 pixels around each point.
 - Patterns and markers are 8 deep at most together. A pattern in its own tile gives the second colour, and a marker in its own content gives no paint.
@@ -854,7 +855,7 @@ const XLINK: string = "http://www.w3.org/1999/xlink";
 const DEPTH: i32 = 64;
 
 // The work to read an element.
-const ELEMENT: i64 = 640i64;
+const ELEMENT: i64 = 2560i64;
 
 // An XML document with drawings. `rules` is the count of the rules in its
 // style sheets. `ids` has the element of each identifier. `above` has the
@@ -1056,9 +1057,9 @@ function (s: Source) way_to(n: i32): i32[] {
 
 // The work to read the element `n` and to find its declarations.
 function (s: Source) cost(n: i32): i64 {
-  let out = ELEMENT + 4i64 * s.rules;
+  let out = ELEMENT + 16i64 * s.rules;
   for a in s.document.attributes(n) {
-    out += 8i64 * (a.value.len() as i64);
+    out += 32i64 * (a.value.len() as i64);
   }
   out
 }
@@ -1593,7 +1594,7 @@ function (own r: Run) tiled(s: Source, m: vector.Mask, k: Ink, t: Tile): Run {
   let (w, h) = (pixels_for(t.size.width * t.to.a.hypot(t.to.b), TILE), pixels_for(t.size.height * t.to.c.hypot(t.to.d), TILE));
   let grown = vector.scaling(w as f64 / t.size.width, h as f64 / t.size.height);
   let (over, left) = s.look_over(t.node, t.port, r.budget - 4i64 * (w as i64) * (h as i64));
-  let v = View { to: t.inside.then(grown), port: t.port, depth: k.view.depth + 1, open: k.view.open.append(t.node), around: [] };
+  let v = View { to: t.inside.then(grown), port: t.port, depth: k.view.depth + 1, within: k.view.within.append(t.node), open: k.view.open.append(t.node), around: [] };
   let cell = Run { out: __alloc_u8(4 * w * h), w: w, h: h, clip: raster.no_clip(), budget: left };
   let made = cell.contents(s, t.node, over.with(s.properties(t.node), t.port), v);
   let Run { out, w: across, h: down, clip, budget: _ } = r;
@@ -1790,7 +1791,7 @@ function (own r: Run) marked_from(s: Source, id: string, width: f64, at: Vertex[
   let (x, y) = inside.apply(l.x("refX"), l.y("refY"));
   let scale = if is_value(own_properties, "markerUnits", "userSpaceOnUse", false) { 1.0 } else { width };
   let base = vector.translation(0.0 - x, 0.0 - y).then(vector.scaling(scale, scale));
-  let to = View { ...v, depth: v.depth + 1, open: v.open.append(n) };
+  let to = View { ...v.deeper(n), open: v.open.append(n) };
   let e = Subject { node: n, name: "marker", lengths: l, look: look };
   for k in first..end {
     if r.budget < 0i64 {
@@ -2023,14 +2024,23 @@ const NEST: i32 = 8;
 struct Run { out: u8[], w: i32, h: i32, clip: raster.Clip, budget: i64 }
 
 // Where an element is: `to` moves a point of the user to the picture, and
-// `depth` is the count of the elements around the element. `open` has the
+// `depth` is the count of the elements around the element. `within` has the
+// elements whose content has the element, so a reference to one of them is
+// not correct and has no effect. `open` has the
 // patterns and the markers whose content has the element. `around` has the
 // fill and the stroke of the shape of the nearest marker or of the nearest
 // `use` element, or no item.
-struct View { to: vector.Matrix, port: Port, depth: i32, open: i32[], around: Ink[] }
+struct View { to: vector.Matrix, port: Port, depth: i32, within: i32[], open: i32[], around: Ink[] }
 
 function (v: View) moved(m: vector.Matrix): View {
   View { ...v, to: m.then(v.to) }
+}
+
+// The element that the element `n` of the view `v` refers to, or -1. An
+// element whose content has `n` also gives -1.
+function (s: Source) used_in(n: i32, v: View): i32 {
+  let to = s.used(n);
+  if v.within.contains(to) { -1 } else { to }
 }
 
 // The view of the content with the `viewBox` rectangle `shape` in the
@@ -2039,9 +2049,13 @@ function (v: View) framed(shape: Box, b: Box, aspect: string): View {
   View { ...v.moved(fitted(shape, b, aspect)), port: Port { width: shape.width, height: shape.height } }
 }
 
-// The view of the elements in the element with the view `v`.
-function (v: View) deeper(): View {
-  View { ...v, depth: v.depth + 1 }
+// The view of the elements in the element `n` with the view `v`.
+function (v: View) deeper(n: i32): View {
+  View { ...v.holding(n), depth: v.depth + 1 }
+}
+
+function (v: View) holding(n: i32): View {
+  View { ...v, within: v.within.append(n) }
 }
 
 function (own r: Run) spent(work: i64): Run {
@@ -2178,7 +2192,7 @@ function (s: Source) cut(own c: Cut, n: i32, look: Look, v: View, budget: i64): 
   let l = Lengths { own_properties: own_properties, size: next.size, port: v.port };
   let to = v.moved(transform_in(own_properties));
   if s.document.has_local(n, "use") {
-    return s.cut(c, s.used(n), next, to.moved(offset(l)).deeper(), left);
+    return s.cut(c, s.used_in(n, to), next, to.moved(offset(l)).deeper(n), left);
   }
   let shapes: Piece[] = [];
   if let Some(p) = l.shape(s.document.local(n)) {
@@ -2216,13 +2230,13 @@ function (s: Source) look_over(n: i32, port: Port, budget: i64): (Look, i64) {
 // `r` with the clip of the element `n`, a `clipPath`, on its own clip.
 // `box` is the box of the element that has the clip.
 function (own r: Run) clipped(s: Source, n: i32, box: Box, v: View): Run {
-  if n < 0 || v.depth > DEPTH || !s.document.has_local(n, "clipPath") {
+  if n < 0 || v.depth > DEPTH || v.within.contains(n) || !s.document.has_local(n, "clipPath") {
     return r;
   }
   let own_properties = s.properties(n);
-  r = r.referred(s, own_properties, box, v.deeper());
+  r = r.referred(s, own_properties, box, v.deeper(n));
   let units = is_value(own_properties, "clipPathUnits", "objectBoundingBox", false);
-  let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).moved(transform_in(own_properties)).deeper();
+  let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).moved(transform_in(own_properties)).deeper(n);
   let area = raster.region_of(r.clip, r.w, r.h);
   let c = Cut { box: area, coverage: __alloc_u8(area.width * area.height) };
   let (over, rest) = s.look_over(n, v.port, r.budget);
@@ -2287,9 +2301,9 @@ function (s: Source) extent(n: i32, look: Look, v: View, budget: i64): (Box, i64
     let t = s.typed(n, next, l, left);
     return (moved_box(t.box(), to), t.budget);
   }
-  let inside = View { ...v, to: to, depth: v.depth + 1 };
+  let inside = View { ...v.deeper(n), to: to };
   if name == "use" {
-    return s.extent(s.used(n), next, inside.moved(offset(l)), left);
+    return s.extent(s.used_in(n, v), next, inside.moved(offset(l)), left);
   }
   if !["g", "a", "svg", "symbol"].contains(name) {
     return (around, left);
@@ -2356,7 +2370,7 @@ function (own r: Run) mask_values(s: Source, n: i32, box: Box, v: View): (raster
   let l = Lengths { own_properties: own_properties, size: 16.0, port: if user { v.port } else { Port { width: 1.0, height: 1.0 } } };
   let area = Box { x: l.at("x", l.port.width).unwrap_or(-0.1 * l.port.width), y: l.at("y", l.port.height).unwrap_or(-0.1 * l.port.height), width: l.at("width", l.port.width).unwrap_or(1.2 * l.port.width), height: l.at("height", l.port.height).unwrap_or(1.2 * l.port.height) };
   let units = is_value(own_properties, "maskContentUnits", "objectBoundingBox", false);
-  let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).deeper();
+  let inside = v.moved(if units { unit_box(box) } else { vector.identity() }).deeper(n);
   let kept = r.clip;
   let (below, over) = r.boxed(area, if user { v.to } else { unit_box(box).then(v.to) }, true).opened();
   let (look, left) = s.look_over(n, v.port, over.budget);
@@ -2450,7 +2464,7 @@ function (own r: Run) framed(s: Source, n: i32, b: Box, look: Look, v: View): Ru
 // `r` with the element that the `use` element with the lengths `l`
 // refers to.
 function (own r: Run) reused(s: Source, n: i32, l: Lengths, look: Look, v: View): Run {
-  let to = s.used(n);
+  let to = s.used_in(n, v);
   if to < 0 {
     return r;
   }
@@ -2462,7 +2476,7 @@ function (own r: Run) reused(s: Source, n: i32, l: Lengths, look: Look, v: View)
   let inner = Lengths { own_properties: own_properties, size: l.size, port: l.port };
   let width = l.at("width", l.port.width).unwrap_or(inner.at("width", l.port.width).unwrap_or(l.port.width));
   let height = l.at("height", l.port.height).unwrap_or(inner.at("height", l.port.height).unwrap_or(l.port.height));
-  r.framed(s, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at)
+  r.framed(s, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at.holding(to))
 }
 
 // The element that a paint works on: its number, its name, its lengths
@@ -2487,10 +2501,10 @@ function (own r: Run) inside(s: Source, e: Subject, p: Option[vector.Path], v: V
     "marker" => r.framed(s, e.node, l.marker_box(), e.look, v),
     "use" => {
       let (box, left) = if is_server(e.look.fill) || is_server(e.look.stroke) { s.box_in(e, None, e.look, v, r.budget) } else { (NO_BOX, r.budget) };
-      Run { ...r, budget: left }.reused(s, e.node, l, e.look, v.around_with(e.look, box).deeper())
+      Run { ...r, budget: left }.reused(s, e.node, l, e.look, v.around_with(e.look, box).deeper(e.node))
     },
-    "svg" => r.framed(s, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper()),
-    _ => r.contents(s, e.node, e.look, v.deeper()),
+    "svg" => r.framed(s, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper(e.node)),
+    _ => r.contents(s, e.node, e.look, v.deeper(e.node)),
   }
 }
 
@@ -2571,6 +2585,9 @@ function (own r: Run) effected(s: Source, e: Subject, p: Option[vector.Path], lo
   let has_clip = reference(value(own_properties, "clip-path").unwrap_or("")).is_some();
   let mask = if let Some((id, _)) = reference(value(own_properties, "mask").unwrap_or("")) { s.ids.get(id).unwrap_or(-1) } else { -1 };
   let has_mask = mask >= 0 && s.document.has_local(mask, "mask");
+  if has_mask && v.within.contains(mask) {
+    return r;
+  }
   let layer = has_mask || e.is_layer(opacity, p.is_some());
   if !has_clip && !layer {
     return r.inside(s, e, p, v, opacity);
@@ -2584,7 +2601,7 @@ function (own r: Run) effected(s: Source, e: Subject, p: Option[vector.Path], lo
   }
   let values = raster.no_clip();
   if has_mask {
-    let (found, after) = r.mask_values(s, mask, box, v.deeper());
+    let (found, after) = r.mask_values(s, mask, box, v.deeper(e.node));
     values = found;
     let Run { out, w, h, clip, budget } = after;
     r = Run { out: out, w: w, h: h, clip: raster.within(clip, raster.region_of(found, w, h)), budget: budget };
@@ -2611,9 +2628,9 @@ pub function (g: Drawing) render(width: i32, height: i32, images: Image[]): Pict
   let shape = view_box(s.document.attribute(g.node, "viewBox").unwrap_or(""));
   let view = if let Some(b) = shape {
     let to = fitted(b, Box { x: 0.0, y: 0.0, width: w, height: h }, s.document.attribute(g.node, "preserveAspectRatio").unwrap_or(""));
-    View { to: to, port: Port { width: b.width, height: b.height }, depth: 0, open: [], around: [] }
+    View { to: to, port: Port { width: b.width, height: b.height }, depth: 0, within: [g.node], open: [], around: [] }
   } else {
-    View { to: vector.scaling(w / g.width, h / g.height), port: Port { width: g.width, height: g.height }, depth: 0, open: [], around: [] }
+    View { to: vector.scaling(w / g.width, h / g.height), port: Port { width: g.width, height: g.height }, depth: 0, within: [g.node], open: [], around: [] }
   };
   let own_properties = s.properties(g.node);
   let (over, left) = s.look_over(g.node, view.port, r.budget);

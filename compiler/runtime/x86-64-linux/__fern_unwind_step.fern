@@ -1,13 +1,12 @@
 // Moves the walk of a backtrace to the caller of a frame. `st` has the program
 // counter, the stack pointer and %rbp of the frame, and then work space. `pc`
-// is the address to look up and `top` is __fern_stack_top, which has the first
-// stack pointer of the process above it. The unwind table of the image gives
-// the frame. Code with no entry there has a frame record at %rbp. Returns 0
-// when the walk ends.
-function __fern_unwind_step(st: usize, pc: usize, top: usize): i32 {
+// is the address to look up, `top` is __fern_stack_top and `image` is the ELF
+// header of the image. The unwind table of the image gives the frame. Code with
+// no entry there has a frame record at %rbp. Returns 0 when the walk ends.
+function __fern_unwind_step(st: usize, pc: usize, top: usize, image: usize): i32 {
   let sp = __load_i64(st + 8) as usize;
   let bp = __load_i64(st + 16) as usize;
-  let fde = __fern_unwind_entry(__fern_unwind_table(__load_i64(top + 8) as usize), pc);
+  let fde = __fern_unwind_entry(__fern_unwind_table(image), pc);
   __store_i64(st + 24, 6i64);
   __store_i64(st + 32, 16i64);
   __store_i64(st + 40, 2i64);
@@ -27,36 +26,13 @@ function __fern_unwind_step(st: usize, pc: usize, top: usize): i32 {
   1
 }
 
-// The address of .eh_frame_hdr, from the program headers that the auxiliary
-// vector names, or 0.
-function __fern_unwind_table(first: usize): usize {
-  if first == 0 {
-    return 0;
-  }
-  let p = first + 16 + __load_i64(first) as usize * 8;
-  while __load_i64(p) != 0i64 {
-    p += 8;
-  }
-  p += 8;
-  let heads: usize = 0;
-  let count: usize = 0;
-  while __load_i64(p) != 0i64 {
-    if __load_i64(p) == 3i64 {
-      heads = __load_i64(p + 8) as usize;
-    }
-    if __load_i64(p) == 5i64 {
-      count = __load_i64(p + 8) as usize;
-    }
-    p += 16;
-  }
-  if heads == 0 { 0 } else { __fern_unwind_segment(heads, count) }
-}
-
-function __fern_unwind_segment(heads: usize, count: usize): usize {
+// The address of .eh_frame_hdr, from the program headers of the image, or 0.
+function __fern_unwind_table(image: usize): usize {
   let low: usize = 0;
   let found: usize = 0;
-  let p = heads;
-  while p < heads + count * 56 {
+  let p = image + 64;
+  let end = p + (__load_i32(image + 56) & 65535) as usize * 56;
+  while p < end {
     if __load_i32(p) == 1 && __load_i64(p + 8) == 0i64 {
       low = __load_i64(p + 16) as usize;
     }
@@ -65,7 +41,7 @@ function __fern_unwind_segment(heads: usize, count: usize): usize {
     }
     p += 56;
   }
-  if found == 0 { 0 } else { heads - 64 - low + found }
+  if found == 0 { 0 } else { image - low + found }
 }
 
 // The entry of the function that holds `pc`, or 0.

@@ -1,0 +1,98 @@
+// A call can name the generic type of an associated function with no type
+// arguments. The arguments of the call, or the expected type, give them.
+struct Wrap[T] { v: T }
+
+struct Buf[const N: i32] { v: i32 }
+
+struct Ring[const N: i32, T] { v: T }
+
+struct Pair[A, B] { a: A, b: B }
+
+enum Tree[T] { Leaf(T), Empty }
+
+trait Name {
+  function name(): string;
+}
+
+impl Name for i32 {
+  function name(): string {
+    "i32"
+  }
+}
+
+impl Name for string {
+  function name(): string {
+    "string"
+  }
+}
+
+trait Tell {
+  function tell(x: Self): string;
+}
+
+trait Make {
+  function make(v: i32): Self;
+}
+
+impl[T] Tell for Wrap[T] {
+  function tell(x: Wrap[T]): string {
+    "wrap"
+  }
+}
+
+impl[T] Tell for Tree[T] {
+  function tell(x: Tree[T]): string {
+    match x {
+      Leaf(_) => "leaf",
+      Empty => "empty",
+    }
+  }
+}
+
+impl[const Size: i32] Tell for Buf[Size] {
+  function tell(x: Buf[Size]): string {
+    f"buf {Size}"
+  }
+}
+
+impl[const N: i32] Make for Buf[N] {
+  function make(v: i32): Buf[N] {
+    Buf { v: v + N }
+  }
+}
+
+impl[const N: i32, T: Name] Tell for Ring[N, T] {
+  function tell(x: Ring[N, T]): string {
+    f"ring {N} {T.name()}"
+  }
+}
+
+impl[B: Name, A: Name] Tell for Pair[A, B] {
+  function tell(x: Pair[A, B]): string {
+    f"{A.name()} {B.name()}"
+  }
+}
+
+function of_buf[const N: i32](b: Buf[N]): string {
+  Buf.tell(b) + "!"
+}
+
+function of_pair[T: Name](x: T): string {
+  Pair.tell(Pair { a: x, b: 1 })
+}
+
+function of_bound[T: Tell](x: T): string {
+  T.tell(x)
+}
+
+function main(): i32 {
+  let words: Wrap[string] = Wrap { v: "a" };
+  let empty: Tree[string] = Empty;
+  let made: Buf[4] = Buf.make(1);
+  let b = Buf[6] { v: 0 };
+  print(f"{Wrap.tell(Wrap { v: 0 })}, {Wrap.tell(words)}, {Tree.tell(Leaf(1))}, {Tree.tell(empty)}");
+  print(f"{Buf.tell(b)}, {Buf.tell(made)}, {made.v}, {of_buf(b)}, {of_bound(b)}");
+  print(f"{Ring.tell(Ring[5, string] { v: "a" })}, {Ring.tell(Ring[7, i32] { v: 1 })}");
+  print(f"{Pair.tell(Pair { a: 1, b: "x" })}, {of_pair("q")}, {of_pair(2)}");
+  0
+}

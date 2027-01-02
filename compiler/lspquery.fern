@@ -176,7 +176,8 @@ function trait_text(td: ast.TraitDecl): string {
 // The signature of a method as a call sees it, with no receiver.
 pub function signature(name: string, fd: ast.FuncDecl): string {
   let params = fd.params.filter((pd: ast.ParamDecl): bool => !pd.recv).map((pd: ast.ParamDecl): string => pd.type_name);
-  parts_text(name, Parts { params: params, ret: if fd.ret_type.len() > 0 { fd.ret_type } else { "()" } })
+  let ret = ast.result_spelling(fd);
+  parts_text(name, Parts { params: params, ret: if ret.len() > 0 { ret } else { "()" } })
 }
 
 pub struct Query { v: checker.QueryView, site: Site, quals: flatten.Qualifiers, f: Option[Found] }
@@ -785,7 +786,7 @@ pub function parts_text(name: string, parts: Parts): string {
 }
 
 pub function func_parts(sig: checker.FuncSig): Parts {
-  Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: label(sig.ret_type, sig.ret_type_name) }
+  Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: if sig.never { "never" } else { label(sig.ret_type, sig.ret_type_name) } }
 }
 
 pub function method_parts(ms: checker.MethodSig): Parts {

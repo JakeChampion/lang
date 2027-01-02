@@ -58,6 +58,11 @@ func TestDifferential_TranslationValidationStrengthSeed212216(t *testing.T) {
 	proveStrengthSeeds(t, []uint64{212216})
 }
 
+// A shift replaces a multiplication by 256 before a symbolic multiplication.
+func TestDifferential_TranslationValidationStrengthSeed271306(t *testing.T) {
+	proveStrengthSeeds(t, []uint64{271306})
+}
+
 func proveStrengthSeeds(t *testing.T, seeds []uint64) {
 	t.Helper()
 	z3 := tv.Z3(t)
