@@ -62,6 +62,11 @@ Unsupported constructs refuse the whole function with a reason.
     and true when nothing builds its siblings. An `Option` or a `Result` that a built-in
     makes, such as the `Some` of a map lookup, has all its variants built.
     So a server that never calls `with_tls` links no TLS.
+  - A field, a parameter and a result of an `Option`, a `Result` or a declared
+    enum also hold the one variant that reaches them. A test of such a value
+    has a known answer, although the program builds other variants of the type.
+    So `std/serve` links no HTTP/3 when the QUIC socket of a server is always
+    `None`, although its supervisor makes `Some` of other sockets.
   - Roots are the tree-shaker's (`main`, exports, Drop
     finalizers, async entries), plus the runtime helpers and live map keys'
     `hash` and `eq`. A derived method is not a root: a call, a dyn arm or a
