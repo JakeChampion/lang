@@ -11,6 +11,7 @@ import "std/clock";
 import "std/etc2";
 import "std/filesystem";
 import "std/i32";
+import "std/mvt";
 import "std/option";
 import "std/png";
 import "std/process";
@@ -155,12 +156,13 @@ function one_color(c: i32[]): u8[] {
   etc2.encode(cloud.SIDE, cloud.SIDE, pixels).unwrap_or([])
 }
 
-// A tile of the level 14 has a photo of brick and a road from its left to its right. The
-// tile above has a photo of grass, and the server has no tile below.
+// A tile of the level 14 has a photo of brick, a road from its left to its right, and a
+// house below the middle of the road. The tile above has a photo of grass, and the server has no tile below.
 function with_photos(t: camera.Tile): cloud.Cloud {
   let dir = filesystem.make_temporary_directory("fern-photos").unwrap_or("");
   let put = (t: camera.Tile, kind: string, data: u8[]): () => { let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.{kind}", data); };
-  put(t, "mvt", drawn.layer("transportation", [(2, [("class", "primary")], [9, 0, 4096, 10, 8192, 0])]));
+  let house = drawn.layer("building", [(3, [], [9, 4176, 4216, 26, 160, 0, 0, 280, 159, 0, 15])]);
+  put(t, "mvt", drawn.layer("transportation", [(2, [("class", "primary")], [9, 0, 4096, 10, 8192, 0])]).concat(house));
   put(t, "photo", one_color(BRICK));
   put(t.above(13), "photo", one_color(GRASS));
   for k in 0..4 {
@@ -171,7 +173,8 @@ function with_photos(t: camera.Tile): cloud.Cloud {
 
 // Whether the best photo of a place shows with the road on it, and the photo above it
 // shows where there is no better one. A place with no photo is as on the plain map. The
-// dark map has a darker photo.
+// dark map has a darker photo. The house shows only on a photo that is too large for its
+// detail.
 function photographed(c: gl.Canvas, world: Option[archive.MapFile]): bool {
   let (x, y) = camera.place_of(2.0, 47.0);
   let even = (v: f64): i32 => (v * 16384.0) as i32 & -2;
@@ -182,12 +185,54 @@ function photographed(c: gl.Canvas, world: Option[archive.MapFile]): bool {
   let before = picture(st, c, plain, false, "no-photo");
   let day = picture(st, c, look.Look { ...plain, ground: look.Photos }, false, "photo");
   let night = picture(st, c, look.Look { ...plain, ground: look.Photos, dark: true }, false, "photo-night");
+  let close = picture(st, c, look.Look { ...at(longitude, latitude, 17.2, 0.0, false), ground: look.Photos }, false, "photo-close");
   let is = (f: draw.Frame, x: i32, y: i32, c: i32[], part: f64): bool => testkit.near(f.pixel(x, y), draw.rgb((c[0] as f64 * part) as i32, (c[1] as f64 * part) as i32, (c[2] as f64 * part) as i32), 6);
   let photos = is(day, 700, 1200, BRICK, 1.0) && is(day, 700, 1900, GRASS, 1.0) && is(night, 700, 1200, BRICK, 0.8);
   // The red, the green and the blue of the road are more than those of the brick.
   let road = day.pixel(700, H / 2);
-  let out = photos && (road >> 8 & 255) > 150 && (road & 255) > 90 && testkit.near(day.pixel(700, 100), before.pixel(700, 100), 3) && !is(before, 700, 1200, BRICK, 1.0);
-  for f in [before, day, night] {
+  let houses = is(day, 566, 1043, BRICK, 1.0) && is(close, 781, 1392, [214, 172, 152], 1.0) && is(close, 300, 1392, BRICK, 1.0);
+  let out = photos && houses && (road >> 8 & 255) > 150 && (road & 255) > 90 && testkit.near(day.pixel(700, 100), before.pixel(700, 100), 3) && !is(before, 700, 1200, BRICK, 1.0);
+  for f in [before, day, night, close] {
+    draw.release(f);
+  }
+  stage.trim(st);
+  out
+}
+
+// A tile of the level 14 with one building in its middle, which is 60 m high. A road goes
+// behind it from the left to the right.
+function with_tower(t: camera.Tile): cloud.Cloud {
+  let dir = filesystem.make_temporary_directory("fern-tower").unwrap_or("");
+  let house = (3, [("render_height", mvt.Whole(60i64))], [9, 3996, 3996, 26, 200, 0, 0, 200, 199, 0, 15]);
+  let road = drawn.layer("transportation", [(2, [("class", "primary")], [9, 0, 3960, 10, 8192, 0])]);
+  let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.mvt", drawn.of_values("building", [house]).concat(road));
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+}
+
+// Whether a building has a roof above its place and a wall below the roof when the map
+// leans, and hides the road behind it. The road shows through it when there is a trip. A
+// flat map has no wall.
+function built(c: gl.Canvas, world: Option[archive.MapFile]): bool {
+  let (x, y) = camera.place_of(2.0, 47.0);
+  let t = camera.Tile { z: 14, x: (x * 16384.0) as i32, y: (y * 16384.0) as i32, copy: 0 };
+  let st = stage.new(stage.Source { world: world, regions: [] }, Some(with_tower(t)), (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let (longitude, latitude) = camera.degrees_of((t.x as f64 + 0.5) / 16384.0, (t.y as f64 + 0.5) / 16384.0);
+  let leans = at(longitude, latitude, 17.0, 0.8, false);
+  let flat = picture(st, c, at(longitude, latitude, 17.0, 0.0, false), false, "flat");
+  let day = picture(st, c, leans, false, "tower");
+  let night = picture(st, c, look.Look { ...leans, dark: true }, false, "tower-night");
+  let world_at = (dx: f64): i32 => ((t.x as f64 + dx) / 16384.0 * graph.WORLD) as i32;
+  let row = ((t.y as f64 + 0.4834) / 16384.0 * graph.WORLD) as i32;
+  stage.show_way(st, [world_at(0.2), row, world_at(0.8), row]);
+  let trip = picture(st, c, leans, false, "tower-trip");
+  // How much more red than blue a pixel has. The road is yellow, and the trip is blue.
+  let warm = (f: draw.Frame, x: i32, y: i32): i32 => (f.pixel(x, y) & 255) - (f.pixel(x, y) >> 16 & 255);
+  let light = (f: draw.Frame, y: i32): i32 => f.pixel(W / 2, y) >> 8 & 255;
+  let (roof, wall, road) = (700, 1000, 880);
+  let shape = (f: draw.Frame): bool => light(f, roof) > light(f, wall) + 20 && !testkit.near(f.pixel(W / 2, roof), f.pixel(W / 2, 1200), 4);
+  let hides = warm(day, 300, road) > 80 && warm(day, W / 2, road) < 50;
+  let out = shape(day) && shape(night) && hides && warm(trip, 300, road) < -100 && warm(trip, W / 2, road) < -40 && testkit.near(flat.pixel(W / 2, roof), day.pixel(W / 2, 1200), 3);
+  for f in [flat, day, night, trip] {
     draw.release(f);
   }
   stage.trim(st);
@@ -202,7 +247,9 @@ function photographed(c: gl.Canvas, world: Option[archive.MapFile]): bool {
 // 5. The map is the same after the system took the memory.
 // 6. The line of a trip and the arrow of the car show, and the line goes away.
 // 7. The view of the hills has light, shade and names on the lines.
-// 8. The view of the photos has the photos with a road on them.
+// 8. The view of the photos has the photos with a road on them, and the houses on a photo
+//    with too little detail.
+// 9. A building has a roof and a wall when the map leans.
 pub function check(): i32 {
   let Some(c) = gl.open_offscreen(W, H) else {
     return 0;
@@ -257,6 +304,7 @@ pub function check(): i32 {
   out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && same(first, sixth) { 1 } else { 0 });
   out = 10 * out + (if hilly(c, world) { 1 } else { 0 });
   out = 10 * out + (if photographed(c, world) { 1 } else { 0 });
+  out = 10 * out + (if built(c, world) { 1 } else { 0 });
   for f in [first, second, third, fourth, fifth, sixth] {
     draw.release(f);
   }
