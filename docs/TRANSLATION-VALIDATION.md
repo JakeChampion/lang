@@ -191,6 +191,17 @@ branches.
 A checked access becomes a check and an access without one. A pass can then move
 the load of the length, or share it between two checks.
 
+Floats and lanes have a meaning too (`internal/testing/tv/ssafloat.go`):
+
+- The arithmetic of two floats is a function with no known result, with one
+  fact: a product with 2 is the sum of two equal operands.
+- The model holds an `f32` as the `f64` of the same value, in a register of each
+  precision. So a value keeps its number when a pass makes it single.
+- An operation on two `f32` values is the `f64` operation and a round. This is
+  correct because an `f64` has more than two times the digits of an `f32`.
+- A lane register has two halves of 64 bits. A scalar in a float register is its
+  own low half.
+
 A pass can also change the blocks and the branches
 (`internal/testing/tv/ssaflow.go`). The two graphs then start in one block that
 they share. Each graph goes along a path to the next block that they share. The
@@ -218,6 +229,8 @@ The model has these assumptions:
 - **A call changes no field of a record that is there before the call.** A value
   does not change, and the compiler uses a record again only when no other value
   holds it. A call can change each other word.
+- **The bits of a NaN are not specified.** `docs/FLOAT-SEMANTICS.md` says this. So
+  the model can give a NaN different bits than the processor does.
 - **An access is in range.** An access with no check is in range, because
   "Removed bounds checks" proves it. A length is below 2^31. The function
   indexes only arrays and strings, so their length words are lengths.
@@ -244,8 +257,8 @@ The tests:
 - `TestSSAPassTable` (`internal/testing/tv`) fails when a pass has no row in the
   table below.
 
-On 2027-01-02, Z3 proved 3458 of the 3480 changes of the first test. The other
-22 change a store or a call, and the model does not have them. In 768 fernsmith
+On 2027-01-02, Z3 proved 4070 of the 4090 changes of the first test. The other
+20 change a store or a call, and the model does not have them. In 512 fernsmith
 programs it proved each change that the model has.
 
 ### The passes
@@ -266,7 +279,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `entry-homes` | validated |  |
 | `extended-indices` | validated |  |
 | `extended-reads` | validated |  |
-| `f32-round-trips` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `f32-round-trips` | validated |  |
 | `field-loads` | validated |  |
 | `fold-constant-operations` | validated |  |
 | `fold-extensions` | validated |  |
@@ -290,9 +303,9 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `known-tests` | validated |  |
 | `lane-addresses` | not validated | It removes a call or a store, or changes its form. |
 | `lane-counts` | not validated | It removes a call or a store, or changes its form. |
-| `lane-identities` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `lane-identities` | validated |  |
 | `lane-limits` | not validated | It removes a call or a store, or changes its form. |
-| `lane-shuffles` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `lane-shuffles` | validated |  |
 | `lane-wraps` | validated |  |
 | `lift` | not validated | It is the first graph, so it has no graph before it. |
 | `literal-counts` | not validated | It removes a call or a store, or changes its form. |
@@ -307,7 +320,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `prune-dead` | validated |  |
 | `range-branches` | validated |  |
 | `range-selects` | validated |  |
-| `replaced-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `replaced-splats` | validated |  |
 | `return-calls` | validated |  |
 | `select-branches` | validated |  |
 | `self-compare-identities` | validated |  |
@@ -318,7 +331,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `shared-static-boxes` | not validated | It removes a call or a store, or changes its form. |
 | `shifted-products` | validated |  |
 | `signed-conversions` | validated |  |
-| `singles` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `singles` | validated |  |
 | `sink-loads` | validated |  |
 | `slot-calls` | not validated | It removes a call or a store, or changes its form. |
 | `split-spilled` | not validated | It removes a call or a store, or changes its form. |
@@ -335,7 +348,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `without-lines` | not validated | It removes only the line numbers, which have no effect. |
 | `word-pairs` | not validated | It removes a call or a store, or changes its form. |
 | `word-pushes` | not validated | It removes a call or a store, or changes its form. |
-| `zero-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `zero-splats` | validated |  |
 
 ## CI
 

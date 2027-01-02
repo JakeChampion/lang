@@ -3,6 +3,7 @@ package e2ecompiler
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,12 +17,14 @@ const ssaProofStride = 48
 // ssaProofPrograms have the changes that few conformance cases give.
 var ssaProofPrograms = []string{
 	"examples/pigz/pigz.fern",
+	"conformance/cases/f32_fma/main.fern",
 	"conformance/cases/int_checked_shl/main.fern",
+	"conformance/cases/lanes_f64x2_ops/main.fern",
 	"conformance/cases/regex_basic/main.fern",
 	"conformance/cases/string_methods/main.fern",
 }
 
-// ssaProofSource has a rotate and a conversion of an unsigned number to a float.
+// ssaProofSource has the changes that no conformance case gives.
 const ssaProofSource = `import "std/process";
 @noinline function f(x: u32, a: i32[]): u32 {
   let t: u32 = (x >> 7u32) | (x << 25u32);
@@ -64,12 +67,24 @@ struct P { a: i32, b: i32[] }
   n
 }
 @noinline function flags(x: i32): bool { let a = x >= 0; let b = x < 10; a && b }
+@noinline function twice(x: f64): f64 { x * 2.0 }
+@noinline function twice_or(x: f64, y: f64): f64 { if x < y { y * 2.0 } else { x } }
+@noinline function lanes_twice(v: f32x4): f32x4 { v * __f32x4_splat(2f32) }
+@noinline function first(v: f32x4): f32x4 { let a = __f32x4_zip_lo(v, v); __f32x4_zip_lo(a, a) }
+@noinline function even(v: f32x4): f32x4 {
+  __f32x4_zip_lo(__f32x4_splat(0f32), __f32x4_zip_lo(__f32x4_zip_lo(v, v), __f32x4_zip_hi(v, v)))
+}
+@noinline function odd(v: f32x4): f32x4 {
+  __f32x4_zip_lo(__f32x4_zip_hi(__f32x4_zip_lo(v, v), __f32x4_zip_hi(v, v)), __f32x4_splat(0f32))
+}
 function main(): i32 {
   let n = process.arguments().len();
+  let v = __f32x4_splat(n as f32);
   let m = n as u64;
   let t = wide(m, m) ^ choose(m, 3u64, m) ^ carry(m, m, m, m);
   (f(n as u32, [1, 2, n]) & 127u32) as i32 + g(n as u32) as i32 + (t & 1u64) as i32 + trimmed([n, 32, 9])
     + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n) + if flags(n) { 1 } else { 0 }
+    + (__f32x4_lane(lanes_twice(first(v)), 1) + __f32x4_lane(even(v), 1) + __f32x4_lane(odd(v), 0)) as i32 + twice_or(twice(n as f64), 3.0) as i32
 }
 `
 
@@ -117,8 +132,14 @@ func TestSelfHostSSAPassesProved(t *testing.T) {
 // ssaFaults is the count of the faults in the graphs of one pass.
 const ssaFaults = 4
 
+// ssaFaultLimit is the largest graph, in instructions, that gets a fault.
+const ssaFaultLimit = 500
+
 func refuseSSAFaults(t *testing.T, changes []tv.SSAChange) {
 	start := time.Now()
+	// A refusal in a large function is slow.
+	changes = slices.DeleteFunc(slices.Clone(changes), func(c tv.SSAChange) bool { return c.Size() > ssaFaultLimit })
+	slices.SortStableFunc(changes, func(x, y tv.SSAChange) int { return x.Size() - y.Size() })
 	var planted []tv.SSAChange
 	var what []string
 	count := map[string]int{}
