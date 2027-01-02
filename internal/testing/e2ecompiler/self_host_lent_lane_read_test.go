@@ -41,7 +41,7 @@ function main(): i32 {
     for i in 0..80 {
         px = px.with(i, (i * 3) as u8);
     }
-    let g = Gray { width: 10, height: 8, pixels: px };
+    let g = Gray { width: 10, height: args().len() * 8, pixels: px };
     return (viewed(g) + direct(g) * 3) % 251;
 }
 `
