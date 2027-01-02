@@ -670,6 +670,9 @@ The next table uses `-jobs 1`.
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,013,869,843 | 65,915,000,246 | -0.15% |
 | The certifier keeps each list of live slots one time, and reads only the instructions that use a paid root | The program that imports `std/fetch` | 40,804,413,708 | 40,651,292,663 | -0.38% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,153,605,129 | 65,892,543,112 | -0.39% |
+| The split of live ranges, the question whether an enum has no fields, and the search for the implementation of a trait do less work | `compiler/fern.fern` | 269,488,092,874 | 268,061,895,230 | -0.53% |
+| The same change | The program that imports `std/fetch` | 40,986,614,848 | 40,951,994,916 | -0.08% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,787,192,328 | 66,724,886,192 | -0.09% |
 
 Negative results:
 
