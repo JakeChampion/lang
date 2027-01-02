@@ -578,9 +578,87 @@ pub function with_frame_names(s: asmcore.EmitState, funcs: ast.FuncDecl[], cache
     names = names.append(frame_name_row(kept, slice_unchecked(name, kept, name.len()).to_owned()));
     prior = name;
   }
-  let table = "    .long " + util.i32_to_string(offsets.len() + 1) + "\n" + offsets.join("") + "    .long .Lframe_end - .Lframe_first\n" + names.join("") + frame_name_row(0, "");
+  let table = "    .long " + util.i32_to_string(offsets.len() + 1) + "\n" + offsets.join("") + "    .long .Lframe_end - .Lframe_first\n" + names.join("") + frame_name_row(0, "") + frame_lines(s);
   asmcore.EmitState { ...s, frame_names: "    .section .rodata\n    .p2align 2\n.Lframe_names:\n" + table }.write(".Lframe_end:\n")
 }
+
+// The table that __fern_frame_line reads. It has a byte for the number of
+// files, each file as a length and a path, the number of blocks, and the
+// blocks. A block has the offset of its start from .Lframe_first, a byte for
+// the number of rows, and the rows. A row has 16 bits for its offset from the
+// start of the block, and then the change of the line from the row before it:
+// 1 to 254 is the change plus 127, 255 comes before a 16-bit change, and 0
+// comes before a byte for the file and 32 bits for the line.
+function frame_lines(s: asmcore.EmitState): string {
+  if !asmcore.lines_on(s) {
+    return "";
+  }
+  let t = LineText { files: [], paths: [], blocks: [], open: [], start: "", start_at: 0, line: 0, file: -1 };
+  for i in 0..s.lines.labels.len() {
+    t = with_line_row(t, s, i);
+  }
+  t = close_block(t);
+  let files: string[] = [];
+  for path in t.paths {
+    files = files.append("    .byte " + util.i32_to_string(path.len()) + "\n    .ascii \"" + asmcore.escape_for_ascii(path) + "\"\n");
+  }
+  ".Lframe_lines:\n    .byte " + util.i32_to_string(files.len()) + "\n" + files.join("") + "    .long " + util.i32_to_string(t.blocks.len() + 1) + "\n" + t.blocks.join("") + "    .long .Lframe_end - .Lframe_first\n    .byte 0\n"
+}
+
+struct LineText { files: i32[], paths: string[], blocks: string[], open: string[], start: string, start_at: i32, line: i32, file: i32 }
+
+// A row of a block is at most 65535 bytes after the start of the block. An
+// instruction of a body is much shorter than 300 bytes on average.
+const BLOCK_INSTS: i32 = 200;
+
+function with_line_row(t: LineText, s: asmcore.EmitState, i: i32): LineText {
+  let label = s.lines.labels[i];
+  let at = s.lines.ats[i];
+  if s.lines.lines[i] < 0 || at < t.start_at || at - t.start_at > BLOCK_INSTS || t.open.len() == 255 {
+    t = LineText { ...close_block(t), start: label, start_at: at };
+  }
+  if s.lines.lines[i] < 0 { t } else { with_place(t, s, label, s.lines.lines[i]) }
+}
+
+function close_block(t: LineText): LineText {
+  if t.start == "" {
+    return t;
+  }
+  let head = "    .long " + t.start + " - .Lframe_first\n    .byte " + util.i32_to_string(t.open.len()) + "\n";
+  LineText { ...t, blocks: t.blocks.append(head + t.open.join("")), open: [], start: "" }
+}
+
+function with_place(t: LineText, s: asmcore.EmitState, label: string, pos: i32): LineText {
+  let (doc, _) = util.doc_pos(s.line_maps, pos, 1);
+  let line = util.pos_line(doc);
+  let source = util.pos_file_index(pos);
+  let file = util.index_of_i32(t.files, source);
+  if file < 0 && t.files.len() < 255 && source < s.switches.line_files.len() {
+    file = t.files.len();
+    t = LineText { ...t, files: t.files.append(source), paths: t.paths.append(path_end(s.switches.line_files[source])) };
+  }
+  // A line of 0 has no text in the report.
+  if file < 0 {
+    file = 0;
+    line = 0;
+  }
+  let change = line - t.line;
+  let text = if file != t.file || change < -32768 || change > 32767 {
+    "    .byte 0, " + util.i32_to_string(file) + "\n    .long " + util.i32_to_string(line) + "\n"
+  } else if change < -126 || change > 127 {
+    "    .byte 255, " + util.i32_to_string(change & 255) + ", " + util.i32_to_string(change >> 8 & 255) + "\n"
+  } else {
+    "    .byte " + util.i32_to_string(change + 127) + "\n"
+  };
+  LineText { ...t, open: t.open.append("    .short " + label + " - " + t.start + "\n" + text), line: line, file: file }
+}
+
+// The end of a path, so that a report line has one size limit.
+function path_end(path: string): string {
+  if path.len() > FRAME_PATH_MAX { slice_unchecked(path, path.len() - FRAME_PATH_MAX, path.len()).to_owned() } else { path }
+}
+
+const FRAME_PATH_MAX: i32 = 120;
 
 function shared_head(a: string, b: string): i32 {
   for i in 0..a.len() {
