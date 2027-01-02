@@ -10,12 +10,13 @@ import (
 )
 
 const backtraceNamesSrc = `import "std/array";
+import "std/process";
 import "./shop";
 @noinline
 function total(b: shop.Basket, n: i32): i32 { return b.price(n + 7) + n; }
 function main(): i32 {
   let b = shop.Basket { prices: [3, 4] };
-  let sums = [args().len()].map((n: i32): i32 => total(b, n) + 1);
+  let sums = [process.arguments().len()].map((n: i32): i32 => total(b, n) + 1);
   return sums[0] + 1;
 }
 `
@@ -66,16 +67,14 @@ func TestSelfHostBacktraceNames(t *testing.T) {
 	for target, run := range runs {
 		t.Run(target, func(t *testing.T) {
 			report, names := backtraceNames(t, cli, target, run)
-			if len(names) == 0 || names[0] != "shop.Basket.price" {
-				t.Fatalf("names %q, want shop.Basket.price first:\n%s", names, report)
+			want := []string{"shop.Basket.price", "total"}
+			if target == "x86-64-linux" {
+				want = []string{"shop.at", "shop.Basket.price", "total"}
 			}
-			// An x86-64 function with no frame pointer is not in the walk.
-			if target == "arm64-linux" {
-				if want := []string{"shop.Basket.price", "total"}; !slices.Equal(names[:2], want) || !slices.Contains(names, "main") {
-					t.Errorf("names %q, want %q, then main below the map:\n%s", names, want, report)
-				}
+			if len(names) <= len(want) || !slices.Equal(names[:len(want)], want) || !slices.Contains(names, "main") {
+				t.Fatalf("names %q, want %q, then main below the map:\n%s", names, want, report)
 			}
-			if last := names[len(names)-1]; target == "arm64-linux" && last != "" {
+			if last := names[len(names)-1]; last != "" {
 				t.Errorf("the startup code has the name %q:\n%s", last, report)
 			}
 		})
@@ -89,5 +88,46 @@ func TestSelfHostBacktraceNames(t *testing.T) {
 				t.Errorf("-backtrace=false has frames:\n%s", report)
 			}
 		})
+	}
+}
+
+// TestSelfHostBacktraceSplitFrameX86_64 checks the walk out of a function that
+// makes its frame on one path only. -g keeps the frame on each path, so the
+// test reads the names and not the symbol table.
+func TestSelfHostBacktraceSplitFrameX86_64(t *testing.T) {
+	const src = `import "std/process";
+@noinline function step(n: i64): i64 { return n * 3 + 1; }
+@noinline function pick(xs: i32[], n: i32): i64 {
+  if n == 0 { return 7; }
+  let a = step(n as i64);
+  let b = step(a);
+  return step(b) + xs[n + 8] as i64 + a + b;
+}
+function main(): i32 { let xs = [1, 2, 3]; let n = process.arguments().len(); return (pick(xs, n - 1) + pick(xs, n)) as i32; }
+`
+	cli := buildSelfHostCLI(t)
+	path := filepath.Join(t.TempDir(), "split.fern")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asm, err := os.ReadFile(cli.emit(t, path, "x86-64-linux"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _, _ := strings.Cut(asmFuncBody(t, string(asm), "__fn_pick.r"), "ret")
+	if strings.Contains(entry, "pushq") {
+		t.Fatalf("pick makes its frame on each path, so it does not test the split:\n%s", entry)
+	}
+	bin := strings.TrimSuffix(path, ".fern")
+	if out, err := runX86_64Bin(cli.runner, cli.bin, "-target", "x86-64-linux", "-o", bin, path, cli.stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("self-host CLI: %v\n%s", err, out)
+	}
+	report, _ := runX86_64Bin(cli.runner, bin).CombinedOutput()
+	var names []string
+	for _, line := range abortFrameRe.FindAllStringSubmatch(string(report), -1) {
+		names = append(names, line[2])
+	}
+	if want := []string{"pick", "main", ""}; !slices.Equal(names, want) {
+		t.Errorf("names %q, want %q:\n%s", names, want, report)
 	}
 }

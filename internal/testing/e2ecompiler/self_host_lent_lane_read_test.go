@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -56,7 +55,6 @@ func TestSelfHostLentLaneReadReadsTheArray(t *testing.T) {
 	if err := os.WriteFile(src, []byte(lentLaneReadProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	abort := regexp.MustCompile(`oob_abort\.l\d+`)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		out := filepath.Join(dir, target+".s")
 		if combined, err := exec.Command(h.cli, "-O", "-target", target, "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {
@@ -66,8 +64,8 @@ func TestSelfHostLentLaneReadReadsTheArray(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		viewed := abort.ReplaceAllString(strings.ReplaceAll(condBranchBody(t, string(asm), "viewed"), "viewed", "direct"), "oob_abort")
-		direct := abort.ReplaceAllString(condBranchBody(t, string(asm), "direct"), "oob_abort")
+		viewed := strings.ReplaceAll(condBranchBody(t, string(asm), "viewed"), "viewed", "direct")
+		direct := condBranchBody(t, string(asm), "direct")
 		if viewed != direct {
 			t.Errorf("%s: a lane read through a lend of the array is not the read of the array\nviewed:\n%s\ndirect:\n%s", target, viewed, direct)
 		}

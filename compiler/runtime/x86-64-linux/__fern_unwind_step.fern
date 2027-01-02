@@ -1,0 +1,183 @@
+// Moves the walk of a backtrace to the caller of a frame. `st` has the program
+// counter, the stack pointer and %rbp of the frame, and then work space. `pc`
+// is the address to look up and `top` is __fern_stack_top, which has the first
+// stack pointer of the process above it. The unwind table of the image gives
+// the frame. Code with no entry there has a frame record at %rbp. Returns 0
+// when the walk ends.
+function __fern_unwind_step(st: usize, pc: usize, top: usize): i32 {
+  let sp = __load_i64(st + 8) as usize;
+  let bp = __load_i64(st + 16) as usize;
+  let fde = __fern_unwind_entry(__fern_unwind_table(__load_i64(top + 8) as usize), pc);
+  __store_i64(st + 24, 6i64);
+  __store_i64(st + 32, 16i64);
+  __store_i64(st + 40, 2i64);
+  if fde != 0 && !__fern_unwind_rules(st, fde, pc) {
+    return 0;
+  }
+  let cfa = (if __load_i64(st + 24) == 7i64 { sp } else { bp }) + __load_i64(st + 32) as usize;
+  if cfa <= sp + 7 || cfa > top || (cfa & 7) != 0 {
+    return 0;
+  }
+  let kept = __load_i64(st + 40) as usize * 8;
+  if kept != 0 {
+    __store_i64(st + 16, __load_i64(cfa - kept));
+  }
+  __store_i64(st, __load_i64(cfa - 8));
+  __store_i64(st + 8, cfa as i64);
+  1
+}
+
+// The address of .eh_frame_hdr, from the program headers that the auxiliary
+// vector names, or 0.
+function __fern_unwind_table(first: usize): usize {
+  if first == 0 {
+    return 0;
+  }
+  let p = first + 16 + __load_i64(first) as usize * 8;
+  while __load_i64(p) != 0i64 {
+    p += 8;
+  }
+  p += 8;
+  let heads: usize = 0;
+  let count: usize = 0;
+  while __load_i64(p) != 0i64 {
+    if __load_i64(p) == 3i64 {
+      heads = __load_i64(p + 8) as usize;
+    }
+    if __load_i64(p) == 5i64 {
+      count = __load_i64(p + 8) as usize;
+    }
+    p += 16;
+  }
+  if heads == 0 { 0 } else { __fern_unwind_segment(heads, count) }
+}
+
+function __fern_unwind_segment(heads: usize, count: usize): usize {
+  let low: usize = 0;
+  let found: usize = 0;
+  let p = heads;
+  while p < heads + count * 56 {
+    if __load_i32(p) == 1 && __load_i64(p + 8) == 0i64 {
+      low = __load_i64(p + 16) as usize;
+    }
+    if __load_i32(p) == 1685382480 {
+      found = __load_i64(p + 16) as usize;
+    }
+    p += 56;
+  }
+  if found == 0 { 0 } else { heads - 64 - low + found }
+}
+
+// The entry of the function that holds `pc`, or 0.
+function __fern_unwind_entry(table: usize, pc: usize): usize {
+  if table == 0 || __load_i32(table) != 990059265 {
+    return 0;
+  }
+  let fde: usize = 0;
+  let row = table + 12;
+  let end = row + __load_i32(table + 8) as usize * 8;
+  while row < end && table + __load_i32(row) as usize <= pc {
+    fde = table + __load_i32(row + 4) as usize;
+    row += 8;
+  }
+  if fde == 0 || pc >= __fern_unwind_start(fde) + __load_i32(fde + 12) as usize {
+    return 0;
+  }
+  fde
+}
+
+function __fern_unwind_start(fde: usize): usize {
+  fde + 8 + __load_i32(fde + 8) as usize
+}
+
+// Runs the rows of the entry up to `pc`. The words at `st` + 24 are the
+// register and the offset of the CFA and the place of %rbp, then the cursor and
+// the number of kept states, and then those states.
+function __fern_unwind_rules(st: usize, fde: usize, pc: usize): bool {
+  __store_i64(st + 24, 7i64);
+  __store_i64(st + 32, 8i64);
+  __store_i64(st + 40, 0i64);
+  __store_i64(st + 48, (fde + 17) as i64);
+  __store_i64(st + 56, 0i64);
+  let end = fde + 4 + __load_i32(fde) as usize;
+  let at = __fern_unwind_start(fde);
+  while __load_i64(st + 48) as usize < end {
+    let p = __load_i64(st + 48) as usize;
+    let op = __load_u8(p) as i32;
+    __store_i64(st + 48, (p + 1) as i64);
+    let wide = if op >= 2 && op <= 4 { 1 << op - 2 } else { 0 };
+    if op >> 6 == 1 || wide > 0 {
+      at += if wide > 0 { __fern_unwind_number(st, wide) } else { (op & 63) as usize };
+      if at > pc {
+        return true;
+      }
+    } else if !__fern_unwind_rule(st, op) {
+      return false;
+    }
+  }
+  true
+}
+
+function __fern_unwind_rule(st: usize, op: i32): bool {
+  if op >> 6 == 2 {
+    let place = __fern_unwind_uleb(st);
+    if op == 134 {
+      __store_i64(st + 40, place);
+    }
+    return true;
+  }
+  if op == 12 || op == 13 {
+    __store_i64(st + 24, __fern_unwind_uleb(st));
+  }
+  if op == 12 || op == 14 {
+    __store_i64(st + 32, __fern_unwind_uleb(st));
+  }
+  if op == 198 {
+    __store_i64(st + 40, 0i64);
+  }
+  if op == 10 || op == 11 {
+    return __fern_unwind_state(st, op == 10);
+  }
+  op == 0 || op >= 12 && op <= 14 || op >> 6 == 3
+}
+
+// Keeps the state of the rows, or takes the last kept one back.
+function __fern_unwind_state(st: usize, keep: bool): bool {
+  let n = __load_i64(st + 56) - (if keep { 0i64 } else { 1i64 });
+  if n < 0i64 || n > 3i64 {
+    return false;
+  }
+  let slot = st + 64 + n as usize * 24;
+  let from = if keep { st + 24 } else { slot };
+  let to = if keep { slot } else { st + 24 };
+  __store_i64(to, __load_i64(from));
+  __store_i64(to + 8, __load_i64(from + 8));
+  __store_i64(to + 16, __load_i64(from + 16));
+  __store_i64(st + 56, if keep { n + 1i64 } else { n });
+  true
+}
+
+function __fern_unwind_number(st: usize, bytes: i32): usize {
+  let p = __load_i64(st + 48) as usize;
+  let v: usize = 0;
+  let i: usize = 0;
+  while i < bytes as usize {
+    v += __load_u8(p + i) as usize << i * 8;
+    i += 1;
+  }
+  __store_i64(st + 48, (p + bytes as usize) as i64);
+  v
+}
+
+function __fern_unwind_uleb(st: usize): i64 {
+  let p = __load_i64(st + 48) as usize;
+  let v = (__load_u8(p) & 127u8) as i64;
+  let shift = 7i64;
+  while __load_u8(p) >= 128u8 {
+    p += 1;
+    v |= (__load_u8(p) & 127u8) as i64 << shift;
+    shift += 7i64;
+  }
+  __store_i64(st + 48, (p + 1) as i64);
+  v
+}
