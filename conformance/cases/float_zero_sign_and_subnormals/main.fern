@@ -1,0 +1,45 @@
+// spec: FS-05
+// spec: FS-06
+
+import "std/f32";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+
+@noinline
+function mul(a: f64, b: f64): f64 {
+  a * b
+}
+
+@noinline
+function add(a: f64, b: f64): f64 {
+  a + b
+}
+
+@noinline
+function halve(a: f64): f64 {
+  a / 2.0
+}
+
+@noinline
+function halve32(a: f32): f32 {
+  a / 2.0
+}
+
+function main(): i32 {
+  // The sign of a zero result.
+  print((f64_bits(mul(-1.0, 0.0)) >> 63).to_string());
+  print((f64_bits(add(-0.0, -0.0)) >> 63).to_string());
+  print((f64_bits(add(-0.0, 0.0)) >> 63).to_string());
+  print((f64_bits(-1.0 * 0.0) >> 63).to_string());
+
+  // Half of the least normal number, and the least subnormal number.
+  print(f64_bits(halve(f64_from_bits(4503599627370496i64))).to_string());
+  print(f64_bits(halve(f64_from_bits(2i64))).to_string());
+  print(f64_bits(add(f64_from_bits(1i64), f64_from_bits(2i64))).to_string());
+  print(f32_bits(halve32(f32_from_bits(8388608))).to_string());
+
+  // Half of the least subnormal number is a tie, which gives the even zero.
+  print(f64_bits(halve(f64_from_bits(1i64))).to_string());
+  0
+}

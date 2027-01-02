@@ -54,25 +54,22 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**217 of 220** claims are pinned by a conformance case. The remaining
-**three are freedoms** — see below. There are no gaps left.
+**219 of 220** claims are pinned by a conformance case. The remaining
+**one is a freedom** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
 
-Three rows are marked `n/a — freedom` rather than `—`. These are
-places where the language deliberately declines to guarantee anything:
-`docs/FLOAT-SEMANTICS.md` under-specifies the NaN bit-pattern, denormal
-handling, and whether `-0.0` survives arithmetic, on the argument that
-cross-backend bit-equality at the IEEE edges costs canonicalisation on
-every NaN-producing op and buys nothing for the programs Fern is for.
+One row is marked `n/a — freedom` rather than `—`. There the language
+guarantees nothing: `docs/FLOAT-SEMANTICS.md` does not specify the bits of a
+NaN. To give the same bits on each target, every operation that can give a NaN
+needs one more instruction.
 
 A freedom cannot be pinned by a conformance case, because a case
 asserts an output and the whole content of the claim is that no
 particular output is owed. The distinction is worth keeping visible:
 a `—` is work someone should do, and a `n/a` is a decision someone
-already made. Collapsing them would turn three deliberate choices into
-three apparent oversights, which is what a bare `—` would have made
-of them.
+already made. The two marks keep a deliberate choice
+apart from an oversight.
 
 ## Claims
 
@@ -119,8 +116,8 @@ of them.
 | `FS-02` | `docs/FLOAT-SEMANTICS.md` | Out-of-range float-to-int saturates to the destination's min / max | `float_to_int_saturating` |
 | `FS-03` | `docs/FLOAT-SEMANTICS.md` | In-range float-to-int truncates toward zero | `float_to_int_saturating` |
 | `FS-04` | `docs/FLOAT-SEMANTICS.md` | The NaN bit-pattern is not specified | n/a — freedom |
-| `FS-05` | `docs/FLOAT-SEMANTICS.md` | Denormal handling is not specified | n/a — freedom |
-| `FS-06` | `docs/FLOAT-SEMANTICS.md` | Whether `-0.0` survives arithmetic is not specified | n/a — freedom |
+| `FS-05` | `docs/FLOAT-SEMANTICS.md` | A subnormal operand or result keeps its value | `float_zero_sign_and_subnormals` |
+| `FS-06` | `docs/FLOAT-SEMANTICS.md` | A zero result has the sign that IEEE 754 gives | `float_zero_sign_and_subnormals` |
 | `FS-07` | `docs/FLOAT-SEMANTICS.md` | Ordinary `+ - * /` and comparisons are portable across backends | `float_pythagoras` |
 | `FS-08` | `docs/FLOAT-SEMANTICS.md` | A float `/` by zero in a `const` initializer folds to the same ±Inf or NaN it gives as code | `const_float_div_by_zero_ieee` |
 | `CC-01` | `docs/CLOSURE-CAPTURE.md` | A mutation of a captured scalar inside a closure is visible outside | `closure_capture_shared_cell` |
