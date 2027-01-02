@@ -594,19 +594,29 @@ Features:
 - **Hover** — types for variables, parameters, fields, methods,
   cross-module references.
 - **Goto-definition** — across files in workspace mode.
+- **Type definition and implementation** — from a value to its type, and
+  from a trait or a method of a trait to each `impl`.
+- **Call hierarchy** — the callers of a function and the functions that it
+  calls.
 - **Completion** — locals, params, top-level decls, variants,
   keywords. Triggered on `.` and Ctrl/Cmd-Space.
 - **Signature help** — function signatures with active-parameter
   highlighting.
 - **Inlay hints** — inferred types for `let x = …`.
 - **Document symbols** — outline view (Cmd-Shift-O in VS Code).
+- **Workspace symbols** — a declaration in any Fern file of the workspace, by
+  a part of its name (Cmd-T in VS Code).
+- **Document highlight** — the other places of the name at the cursor.
+- **Folding** — functions, blocks, comments and imports.
 - **Semantic tokens** — type-aware syntax highlighting.
-- **Find references + rename** — workspace-wide, including method
-  calls / struct fields / enum variants.
+- **Find references + rename** — in the document and each module that it
+  imports, for method calls, struct fields, enum variants and traits too.
 - **Quick fixes** — a diagnostic that carries a suggested edit offers
   it as a code action.
-- **Format on save** — runs the formatter via
-  `textDocument/formatting`.
+- **Organize imports** — sorts the imports and removes the ones that are
+  there twice.
+- **Format on save, or a selection** — runs the formatter via
+  `textDocument/formatting` and `textDocument/rangeFormatting`.
 
 Literate `.fern.md` documents get diagnostics on the document's own
 lines, plus hover, goto-definition, references, completion and signature
@@ -632,6 +642,14 @@ code --install-extension fern-vscode-0.1.0.vsix
 
 The **Fern: Restart Server** command restarts the server, which is useful
 after rebuilding `fern`.
+
+## Neovim, Helix, Zed and Emacs
+
+The directory [`editors`](https://github.com/JakeChampion/lang/tree/main/editors)
+has a configuration for each of these editors, and its README gives the steps.
+Each one starts `fern -lsp`. Colours, folds and indentation come from a
+[tree-sitter](https://tree-sitter.github.io) grammar, `editors/tree-sitter-fern`,
+which other editors and tools can also use.
 
 ## REPL
 

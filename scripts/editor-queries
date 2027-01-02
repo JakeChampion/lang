@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Write the tree-sitter queries of each editor from the ones of the grammar in
+# editors/tree-sitter-fern/queries. The editors give the same things different
+# names. With --check, write nothing, and fail if a file is not up to date.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+from="$root/editors/tree-sitter-fern/queries"
+out="$root/editors"
+if [ "${1:-}" = "--check" ]; then
+  out="$(mktemp -d)"
+  trap 'rm -rf "$out"' EXIT
+fi
+nvim="$out/nvim/queries/fern"
+helix="$out/helix/queries/fern"
+zed="$out/zed/languages/fern"
+mkdir -p "$nvim" "$helix" "$zed"
+
+for name in highlights folds locals; do
+  cp "$from/$name.scm" "$nvim/$name.scm"
+done
+
+sed -e 's/ @none$//' \
+  -e 's/@character/@constant.character/g' \
+  -e 's/@string\.escape/@constant.character.escape/g' \
+  -e 's/@number\.float/@constant.numeric.float/g' \
+  -e 's/@number/@constant.numeric/g' \
+  -e 's/@boolean/@constant.builtin.boolean/g' \
+  -e 's/@module/@namespace/g' \
+  -e 's/@property/@variable.other.member/g' \
+  -e 's/@function\.method\.call/@function.method/g' \
+  -e 's/@function\.call/@function/g' \
+  -e 's/@keyword\.modifier/@keyword.storage.modifier/g' \
+  -e 's/@keyword\.\(import\|conditional\|repeat\|return\)/@keyword.control.\1/g' \
+  "$from/highlights.scm" >"$helix/highlights.scm"
+sed -e 's/\.inner/.inside/g' -e 's/\.outer/.around/g' "$from/textobjects.scm" >"$helix/textobjects.scm"
+
+sed -e 's/ @none$//' -e 's/@character/@string.special/g' "$from/highlights.scm" >"$zed/highlights.scm"
+sed -e '/@parameter/d' -e 's/\.inner/.inside/g' -e 's/\.outer/.around/g' \
+  "$from/textobjects.scm" >"$zed/textobjects.scm"
+
+if [ "$out" != "$root/editors" ]; then
+  (cd "$out" && find . -type f) | while read -r file; do
+    if ! cmp -s "$out/$file" "$root/editors/$file"; then
+      echo "editors/${file#./} is not up to date: run scripts/editor-queries" >&2
+      exit 1
+    fi
+  done
+fi
