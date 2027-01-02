@@ -8,16 +8,17 @@ Most functions on x86-64 keep no `%rbp`. The walk of a backtrace followed the
 - `__fern_unwind_step` gives the caller of each frame from `.eh_frame_hdr` and
   `.eh_frame`. Code with no entry there has a frame record at `%rbp`. The
   helper is in Fern (`compiler/runtime/x86-64-linux/`) and allocates nothing.
-- The startup code writes the first stack pointer of the process into the word
-  above `__fern_stack_top`. The helper finds the program headers from it,
-  through the auxiliary vector.
+- The helper finds the program headers through `__ehdr_start`, the address of
+  the ELF header. The assembler and the system linkers both give this symbol. In
+  a shared object and below a C callback, `__fern_stack_top` is the frame of
+  the C entry, so the stack cannot give the headers.
 
 The traps also changed:
 
 - A failed check jumps to a `call` of its trap at the end of the same function
   (`emit_trap_calls`). The return address of that call is in the function that
   failed. The stubs `.l0` to `.l6`, one for each depth of the stack, are gone.
-- `-size`, a shared object and a split build use the `%rbp` chain, as before.
+- `-size` and a split build use the `%rbp` chain, as before.
 
 A function that ended in a tail call has no frame, so no walk can list it.
 

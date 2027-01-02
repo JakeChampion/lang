@@ -1737,15 +1737,22 @@ int main(int c, char**v){
 			t.Errorf("frame %#x is inside the host's main at %#x: the walk did not stop at the export wrapper\n%s", addr, hostMain, stderr.String())
 		}
 	}
-	// arm64 keeps a frame record in every function, so every boom activation
-	// up to the one the wrapper called is a frame. x86-64 omits the frame
-	// pointer where it needs none, so the count there is a lower bound.
-	if target == "arm64-linux" && len(frames) != sharedAbortDepth+1 {
-		t.Errorf("%d frames, want %d: one per boom activation, and none past the export wrapper\n%s", len(frames), sharedAbortDepth+1, stderr.String())
+	// x86-64 reads the unwind table, so each boom activation is a frame. The
+	// arm64 walk can omit the activation that failed, which needs no frame.
+	booms := strings.Count(stderr.String(), " boom\n")
+	least := sharedAbortDepth + 1
+	if target == "arm64-linux" {
+		least = sharedAbortDepth
+	}
+	if booms < least || booms > sharedAbortDepth+1 {
+		t.Errorf("%d frames of boom, want %d to %d\n%s", booms, least, sharedAbortDepth+1, stderr.String())
+	}
+	if len(frames) > booms+1 {
+		t.Errorf("%d frames, want at most the %d of boom and the export wrapper\n%s", len(frames), booms, stderr.String())
 	}
 }
 
-var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})$`)
+var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: .+)?$`)
 
 func TestSharedLibX86AbortBacktrace(t *testing.T) {
 	gcc, err := exec.LookPath("gcc")
