@@ -54490,7 +54490,7 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   }
   let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(s.impl_selected_call(c), ct, s));
   let targs = stamped_type_args(c, s);
-  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: constructor_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: instance_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
   if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
     call = stamped_at_dest(call, ct, s);
   }
@@ -54503,11 +54503,11 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   Typed { e: call, ty: ct, known: true }
 }
 
-// constructor_args_at is args, the annotated arguments of c, where the literal
-// payload of a constructor takes the type that the type arguments targs of c
-// give to its parameter.
-function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
-  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => constructor_arg(arg, s)) {
+// instance_args_at is args, the annotated arguments of c, where each one that
+// holds_instance takes the type that the type arguments targs of c give to its
+// parameter.
+function instance_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
+  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => holds_instance(arg, s)) {
     return args;
   }
   let Some(sig) = free_generic_sig(c, s) else {
@@ -54519,7 +54519,7 @@ function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[],
   let types = targs.map((t: string): typeinfo.Type => s.resolve_type(t));
   let out: ast.Expr[] = [];
   for i in 0..args.len() {
-    out = out.append(if constructor_arg(args[i], s) {
+    out = out.append(if holds_instance(args[i], s) {
       stamped_at_dest(args[i], type_from_ref_subst(sig_param_ref(sig, i), sig.all_type_params, types, s.type_names()), s)
     } else {
       args[i]
@@ -54528,9 +54528,20 @@ function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[],
   out
 }
 
-function constructor_arg(e: ast.Expr, s: Scope): bool {
+// holds_instance is true for a constructor call or a literal of a generic
+// struct, and for an array or a tuple that holds one.
+function holds_instance(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
     return variant_ctor_call(c, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return generic_struct_lit(sl, s);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any((part: ast.Expr): bool => holds_instance(part, s));
+  }
+  if let ast.ExprTuple(tu) = e {
+    return tu.elements.any((part: ast.Expr): bool => holds_instance(part, s));
   }
   false
 }
@@ -54768,7 +54779,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
   }
   if let ast.ExprStructLit(sl) = e {
-    let written = if open_struct_lit(sl, s) || generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
+    let written = if generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   if let ast.ExprUnary(u) = e {
@@ -54843,6 +54854,50 @@ function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
   sig.type_params.len() > 0 && struct_lit_args(sl, sig, s).any((arg: typeinfo.Type) => holds_open_enum(arg, s))
 }
 
+// with_literal_instances gives each literal of a generic struct in body that
+// has no type arguments yet the ones that its fields give. Each number literal
+// has its type by then, or takes its default type.
+function with_literal_instances(body: ast.Stmt[], s: Scope): ast.Stmt[] {
+  let open = (e: ast.Expr): bool => if let ast.ExprStructLit(sl) = e { sl.written.len() == 0 && generic_struct_lit(sl, s) } else { false };
+  if !body.any((st: ast.Stmt): bool => astwalk.fold_stmt(st, false, (e: ast.Expr, own found: bool): bool => found || open(e))) {
+    return body;
+  }
+  scoped_body(body, ScopedRewrite { s: s, rewrite: with_literal_instance })
+}
+
+function with_literal_instance(e: ast.Expr, s: Scope): ast.Expr {
+  if let ast.ExprCall(c) = e {
+    return with_call_instances(c, s);
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return e;
+  };
+  if sl.written.len() > 0 || !generic_struct_lit(sl, s) {
+    return e;
+  }
+  let own = settled_literal_parts(check_expr(e, s));
+  if type_contains_unknown(own) {
+    return e;
+  }
+  // An enum that no payload settles has its name as its spelling.
+  ast.ExprStructLit(ast.ExprStructLit { ...sl, written: instance_spelling(own, s) })
+}
+
+// A value block gives its type to the literals that it yields, and a generic
+// call gives its type arguments to the literals in its arguments.
+function with_call_instances(c: ast.ExprCall, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprCall(c);
+  if ast.is_value_block(c) {
+    let t = settled_literal_parts(check_expr(e, s));
+    return if is_primitive_type(t) { e } else { stamped_at_dest(e, t, s) };
+  }
+  if c.type_args.len() > 0 || !c.args.any((arg: ast.Expr): bool => holds_instance(arg, s)) {
+    return e;
+  }
+  let targs = type_args_with(c, s, (_: FuncSig, _: string[], types: typeinfo.Type[]) => types.map(settled_literal_parts));
+  ast.ExprCall(ast.ExprCall { ...c, type_args: targs, args: instance_args_at(c, c.args, targs, s) })
+}
+
 // struct_lit_instance is the spelling of dest when it is a settled instance of
 // the struct of sl. In each other case it is what sl writes.
 function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): string {
@@ -54852,7 +54907,11 @@ function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scop
   if ts.name != sl.type_name || holds_open_enum(dest, s) || width_open(dest) {
     return sl.written;
   }
-  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([dest], s)[0]))
+  instance_spelling(dest, s)
+}
+
+function instance_spelling(t: typeinfo.Type, s: Scope): string {
+  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([t], s)[0]))
 }
 
 // open_call_receiver is true when c is a method call on a generic call that
@@ -55669,11 +55728,7 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
   annotate_typed(settle_wide_beside_float(v.init, s), s)
 }
 
-// A literal of a generic struct with no written type arguments.
 function generic_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
-  if sl.written.len() > 0 {
-    return false;
-  }
   let Some(sig) = s.literal_struct(sl) else {
     return false;
   };
@@ -56005,7 +56060,7 @@ function float_array_type(t: typeinfo.Type): bool {
 
 function annotate_func(fd: ast.FuncDecl, env: ModuleEnv): ast.FuncDecl {
   let s = build_func_scope(fd, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-  ast.FuncDecl { ...fd, body: annotate_block(fd.body, s) }
+  ast.FuncDecl { ...fd, body: with_literal_instances(annotate_block(fd.body, s), s) }
 }
 
 // The destination of a variant argument reads the written type arguments of
@@ -57678,86 +57733,84 @@ function route_defaults_in(mod: ast.Module, env: ModuleEnv, focus: Focus): ast.M
     let func = mod.funcs[i];
     if focus.funcs[i] && func.impl_trait.len() > 0 && typeinfer.is_inherited_default(mod.impls, mod.trait_reqs, func) {
       let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-      let d = DefaultBody { s: fs, funcs: mod.funcs, owner: typeref.receiver_namespace(func.receiver_type) };
-      func = ast.FuncDecl { ...func, body: routed_body(func.body, d) };
+      let owner = typeref.receiver_namespace(func.receiver_type);
+      func = ast.FuncDecl { ...func, body: scoped_body(func.body, ScopedRewrite { s: fs, rewrite: (e: ast.Expr, s: Scope): ast.Expr => routed_call(e, mod.funcs, owner, s) }) };
     }
     nfuncs = nfuncs.append(func);
   }
   ast.Module { ...mod, funcs: nfuncs }
 }
 
-// The scope in the body of an inherited default. owner is the namespace of the
-// receiver type.
-struct DefaultBody { s: Scope, funcs: ast.FuncDecl[], owner: string }
-
-function routed_body(stmts: ast.Stmt[], d: DefaultBody): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for st in stmts {
-    let (routed, _, _) = astwalk.map_stmt_where(st, d, routed_stmt, routed_expr, astwalk.descend_all);
-    out = out.append(routed);
-    d = DefaultBody { ...d, s: bind_stmt(routed, d.s) };
-  }
-  out
-}
-
-function routed_in(e: ast.Expr, d: DefaultBody): ast.Expr {
-  let (out, _, _) = astwalk.map_expr_where(e, d, routed_stmt, routed_expr, astwalk.descend_all);
-  out
-}
-
-function routed_stmt(st: ast.Stmt, d: DefaultBody): (ast.Stmt, DefaultBody, bool) {
-  if let ast.StmtIf(f) = st {
-    return (ast.StmtIf(ast.StmtIf { ...f, cond: routed_in(f.cond, d), then_body: routed_body(f.then_body, d), else_body: routed_body(f.else_body, d) }), d, true);
-  }
-  if let ast.StmtWhile(w) = st {
-    return (ast.StmtWhile(ast.StmtWhile { ...w, cond: routed_in(w.cond, d), body: routed_body(w.body, d) }), d, true);
-  }
-  if let ast.StmtFor(fr) = st {
-    let inner = DefaultBody { ...d, s: for_body_scope(fr, d.s) };
-    return (ast.StmtFor(ast.StmtFor { ...fr, iter: routed_in(fr.iter, d), body: routed_body(fr.body, inner) }), d, true);
-  }
-  if let ast.StmtMatch(m) = st {
-    let whole = check_expr(m.scrutinee, d.s);
-    let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
-      let inner = DefaultBody { ...d, s: annotate_arm_scope(arm, d.s, whole) };
-      ast.MatchArm { ...arm, body: routed_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => routed_in(g, inner)) }
-    });
-    return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: routed_in(m.scrutinee, d), arms: arms }), d, true);
-  }
-  (st, d, false)
-}
-
-function routed_expr(e: ast.Expr, d: DefaultBody): (ast.Expr, DefaultBody, bool) {
-  if let ast.ExprLambda(lm) = e {
-    let inner = DefaultBody { ...d, s: lambda_body_scope(lm, d.s) };
-    return (ast.ExprLambda(ast.ExprLambda { ...lm, body: routed_body(lm.body, inner) }), d, true);
-  }
-  if let ast.ExprCall(c) = e {
-    if let ast.ExprFieldAccess(fa) = c.callee {
-      let callee = ast.ExprFieldAccess { ...fa, obj: routed_in(fa.obj, d), field: default_method(fa, d) };
-      return (ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: c.args.map((a: ast.Expr): ast.Expr => routed_in(a, d)) }), d, true);
-    }
-  }
-  (e, d, false)
-}
-
-// The name of the method that the call of fa takes in an inherited default.
-function default_method(fa: ast.ExprFieldAccess, d: DefaultBody): string {
-  let owner = "";
+// The call e in an inherited default, with the name of the method that it takes.
+function routed_call(e: ast.Expr, funcs: ast.FuncDecl[], owner: string, s: Scope): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return e;
+  };
+  let on = "";
   let receiver = true;
   if let ast.ExprIdent(id) = fa.obj {
-    if !d.s.is_bound(id.name) {
+    if !s.is_bound(id.name) {
       receiver = false;
-      owner = id.name;
+      on = id.name;
     }
   }
   if receiver {
-    owner = checked_spelling(member_type(check_expr(fa.obj, d.s)));
+    on = checked_spelling(member_type(check_expr(fa.obj, s)));
   }
-  if owner.len() == 0 || typeref.receiver_namespace(owner) != d.owner {
-    return fa.field;
+  if on.len() == 0 || typeref.receiver_namespace(on) != owner {
+    return e;
   }
-  typeinfer.trait_provider_index(d.funcs, d.owner, [d.s.default_trait], fa.field, receiver).map((at: i32): string => typeinfer.method_spelling(d.funcs[at])).unwrap_or(fa.field)
+  let Some(at) = typeinfer.trait_provider_index(funcs, owner, [s.default_trait], fa.field, receiver) else {
+    return e;
+  };
+  ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, field: typeinfer.method_spelling(funcs[at]) }) })
+}
+
+// ScopedRewrite is a change of each expression of a body, with the scope at
+// the expression. A change is made before the parts of its result change.
+struct ScopedRewrite { s: Scope, rewrite: (ast.Expr, Scope) => ast.Expr }
+
+function scoped_body(stmts: ast.Stmt[], w: ScopedRewrite): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    let changed = scoped_stmt(st, w);
+    out = out.append(changed);
+    w = ScopedRewrite { ...w, s: bind_stmt(changed, w.s) };
+  }
+  out
+}
+
+function scoped_stmt(st: ast.Stmt, w: ScopedRewrite): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, cond: scoped_expr(f.cond, w), then_body: scoped_body(f.then_body, w), else_body: scoped_body(f.else_body, w) });
+  }
+  if let ast.StmtWhile(l) = st {
+    return ast.StmtWhile(ast.StmtWhile { ...l, cond: scoped_expr(l.cond, w), body: scoped_body(l.body, w) });
+  }
+  if let ast.StmtFor(fr) = st {
+    return ast.StmtFor(ast.StmtFor { ...fr, iter: scoped_expr(fr.iter, w), body: scoped_body(fr.body, ScopedRewrite { ...w, s: for_body_scope(fr, w.s) }) });
+  }
+  if let ast.StmtMatch(m) = st {
+    let whole = check_expr(m.scrutinee, w.s);
+    let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
+      let inner = ScopedRewrite { ...w, s: annotate_arm_scope(arm, w.s, whole) };
+      ast.MatchArm { ...arm, body: scoped_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => scoped_expr(g, inner)) }
+    });
+    return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scoped_expr(m.scrutinee, w), arms: arms });
+  }
+  let (out, _, _) = astwalk.map_stmt_where(st, w, (x: ast.Stmt, at: ScopedRewrite): (ast.Stmt, ScopedRewrite, bool) => (x, at, false), (e: ast.Expr, at: ScopedRewrite): (ast.Expr, ScopedRewrite, bool) => (scoped_expr(e, at), at, true), astwalk.descend_all);
+  out
+}
+
+function scoped_expr(e: ast.Expr, w: ScopedRewrite): ast.Expr {
+  let changed = w.rewrite(e, w.s);
+  if let ast.ExprLambda(lm) = changed {
+    return ast.ExprLambda(ast.ExprLambda { ...lm, body: scoped_body(lm.body, ScopedRewrite { ...w, s: lambda_body_scope(lm, w.s) }) });
+  }
+  astwalk.map_expr_children(changed, (part: ast.Expr): ast.Expr => scoped_expr(part, w))
 }
 
 // qualify_variants_in rewrites a bare variant that two visible enums declare to
