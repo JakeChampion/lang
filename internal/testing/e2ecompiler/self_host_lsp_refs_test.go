@@ -333,10 +333,11 @@ func TestSelfHostLSPSemanticTokensX86_64(t *testing.T) {
 	})
 }
 
+// lspFix is a fix with one edit.
 type lspFix struct {
-	Range   lspRange `json:"range"`
-	NewText string   `json:"newText"`
-	Title   string   `json:"title"`
+	Range   lspRange
+	NewText string
+	Title   string
 }
 
 func fixedDiags(t *testing.T, s lspServers, dir string, files []string) map[string][]json.RawMessage {
@@ -369,7 +370,12 @@ func fixedDiags(t *testing.T, s lspServers, dir string, files []string) map[stri
 func fixOf(t *testing.T, d json.RawMessage) (lspFix, bool) {
 	t.Helper()
 	var v struct {
-		Data *lspFix `json:"data"`
+		Data *struct {
+			Title string `json:"title"`
+			Edit  struct {
+				Changes map[string][]lspEdit `json:"changes"`
+			} `json:"edit"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal(d, &v); err != nil {
 		t.Fatal(err)
@@ -377,7 +383,13 @@ func fixOf(t *testing.T, d json.RawMessage) (lspFix, bool) {
 	if v.Data == nil {
 		return lspFix{}, false
 	}
-	return *v.Data, true
+	for _, edits := range v.Data.Edit.Changes {
+		if len(edits) == 1 {
+			return lspFix{edits[0].Range, edits[0].NewText, v.Data.Title}, true
+		}
+	}
+	t.Fatalf("the fix of %s does not have one edit", d)
+	return lspFix{}, false
 }
 
 func TestSelfHostLSPCodeActionX86_64(t *testing.T) {

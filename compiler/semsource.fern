@@ -2796,6 +2796,12 @@ function cast_ascribes(u: ast.ExprUnary, ty: typeinfo.Type): bool {
 // assign a local, and a short-circuit edge does not run each operand.
 struct Cond { s: State, yes: i32[], no: i32[], yes_envs: i32[][], no_envs: i32[][] }
 
+// The test of a `loop`: each turn goes to `yes`.
+function no_cond(s: State, yes: i32): Cond {
+  let (at, env) = (s.cur.id, s.vals);
+  Cond { s: terminate(s, ssa.t_br(yes)), yes: [at], no: [], yes_envs: [env], no_envs: [] }
+}
+
 function cond(e: ast.Expr, s: State, yes: i32, no: i32): Cond {
   if let ast.ExprBinary(b) = e {
     if b.op == ast.AndOp || b.op == ast.OrOp {
@@ -5984,7 +5990,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   s = open_header(s, header, pred, at_header);
   let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: w.label, header: header, next: header, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
-  let c = cond(w.cond, s, body, exit_id);
+  let c = if w.is_loop { no_cond(s, body) } else { cond(w.cond, s, body, exit_id) };
   s = c.s;
   if !s.ok {
     return s;
@@ -6006,6 +6012,9 @@ function iterate(w: ast.StmtWhile, s: State): State {
   for e in l.breaks {
     preds = preds.append(e.block);
     envs = envs.append(e.env);
+  }
+  if preds.len() == 0 {
+    return s;
   }
   merge_env(open(s, exit_id, preds), envs, count)
 }
@@ -6229,7 +6238,7 @@ function stmt(st: ast.Stmt, s: State): State {
       return ret(r, s);
     },
     ast.StmtIf(f) => {
-      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf || f.origin == ast.TodoIf {
         return stmts(f.then_body, s);
       }
       return branch(f, s);

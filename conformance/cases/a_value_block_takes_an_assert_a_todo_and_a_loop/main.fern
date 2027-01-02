@@ -1,0 +1,43 @@
+// The statements of a block that gives a value include `assert` and `todo`,
+// and a `todo` or a loop with no exit can be the whole block.
+import "std/string";
+
+enum Light { Red, Amber, Green }
+
+function wait(l: Light, n: i32): i32 {
+  match l {
+    Red => { assert(n > 0, "a red light waits"); n * 2 },
+    Amber => {
+      let more = n + 1;
+      assert(more > n);
+      more
+    },
+    Green => { todo("go"); },
+  }
+}
+
+function word(known: bool): string {
+  if known { assert(known); "known" } else { todo; }
+}
+
+function first(names: string[], turn: bool): string {
+  let name = if turn { names[0] } else { loop { } };
+  name + "!"
+}
+
+function last(known: bool, parts: string[]): string[] {
+  match known {
+    true => { assert(parts.len() == 2); parts },
+    false => { loop { if parts.len() > 9 { return parts; } } },
+  }
+}
+
+function main(): i32 {
+  let n = { assert(true); 5 };
+  let Some(k) = (if n == 5 { Some(n + 1) } else { None }) else { todo; };
+  print(f"{wait(Red, 3)} {wait(Amber, 3)} {n} {k}");
+  print(word(true));
+  print(first(["a".repeat(3), "b"], true));
+  print(last(true, ["x", "y".repeat(2)])[1]);
+  0
+}

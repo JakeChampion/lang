@@ -2932,7 +2932,9 @@ function branch_stmt_start(p: Par): bool {
   if p.peek_punct() == "{" {
     return true;
   }
-  if p.peek_ident() == "unsafe" && p.advance().peek_punct() == "{" {
+  let word = p.peek_ident();
+  let next = if word.len() > 0 { p.advance().peek_punct() } else { "" };
+  if word == "unsafe" && next == "{" || word == "assert" && next == "(" || word == "todo" && (next == "(" || next == ";") {
     return true;
   }
   let kw = p.peek_keyword();
@@ -2948,8 +2950,8 @@ function branch_stmt_start(p: Par): bool {
   false
 }
 
-// The statements end in a jump on every path: a return, a break, a continue or
-// a loop with no test. A call never counts, as only the scopes tell which
+// The statements end in a jump on every path: a return, a break, a continue, a
+// `todo` or a loop with no test. A call never counts, as only the scopes tell which
 // function a name calls.
 pub function branch_stmts_diverge(stmts: ast.Stmt[]): bool {
   matchdesugar.stmts_exit(stmts, true)
