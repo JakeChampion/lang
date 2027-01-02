@@ -15739,6 +15739,14 @@ function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
   emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
 }
 
+// A target with no host has no terminals, so the answer there is no.
+function emit_isatty(s: asmcore.EmitState): asmcore.EmitState {
+  if asmcore.process_entry(s) {
+    return emit_runtime("__fern_isatty", s);
+  }
+  s.write("__fn___fern_isatty:\n__fn___fern_isatty.r:\n    xorl %eax, %eax\n    ret\n")
+}
+
 // A string write for print or eprint. With a `log` provider it passes the bytes
 // and the length to the provider, and returns the length.
 function emit_log_write(name: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -17330,7 +17338,7 @@ function emit_entry_runtime_part_8(s: asmcore.EmitState): asmcore.EmitState {
   }
   if s.has_need("isatty") {
     s = s.write("    .text\n");
-    s = emit_runtime("__fern_isatty", s);
+    s = emit_isatty(s);
   }
   if s.has_need("process_alive") {
     s = s.write("    .text\n");

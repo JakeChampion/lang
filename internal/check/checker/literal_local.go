@@ -4205,7 +4205,7 @@ func (c *checker) readType(e ast.Expr) ast.Type {
 			return decl.Type
 		}
 	case *ast.StructLit:
-		return ast.StructType{Name: x.TypeName, Args: x.TypeArgs}
+		return writtenLitType(x)
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {
 			if leaf != e {

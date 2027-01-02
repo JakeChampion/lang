@@ -4140,8 +4140,12 @@ func (c *checker) objectSafe(traitName string, pinned map[string]bool) (bool, st
 		}
 	}
 	for _, m := range td.Methods {
-		for i := 1; i < len(m.Params); i++ {
-			if mentionsSelf(m.Params[i].Type) {
+		params := m.Params
+		if !m.Assoc {
+			params = params[1:]
+		}
+		for _, p := range params {
+			if mentionsSelf(p.Type) {
 				return false, fmt.Sprintf("method %q takes Self as a non-receiver parameter", m.Name)
 			}
 		}
@@ -7913,7 +7917,7 @@ func (c *checker) checkVariantLit(n *ast.StructLit, s *scope) (ast.Type, bool) {
 		}
 		return nil, true
 	}
-	call := &ast.Call{P: n.P, Callee: &ast.Ident{P: n.P, Name: n.TypeName, EnumName: vr.enumName}, Args: args}
+	call := &ast.Call{P: n.P, Callee: &ast.Ident{P: n.P, Name: n.TypeName, EnumName: vr.enumName}, Args: args, TypeArgs: n.TypeArgs, TypeArgsWritten: n.TypeArgsWritten}
 	if c.variantLitFields == nil {
 		c.variantLitFields = map[*ast.Call][]string{}
 	}
@@ -14774,7 +14778,15 @@ func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 	return !bound
 }
 
-// writesTypeArgs reports whether the call n of the builtin constructor name
+// calleeIsConstructor reports whether id names cell_new or an enum variant.
+func (c *checker) calleeIsConstructor(id *ast.Ident, s *scope) bool {
+	if id.Name == "cell_new" {
+		return !c.boundLocally(id.Name, s)
+	}
+	return !c.isUserFuncOrLocal(id.Name, s) && len(c.visibleVariants(id.Name)) > 0
+}
+
+// writesTypeArgs reports whether the call n of the constructor name
 // writes its count type arguments. A different number of them is an error.
 func (c *checker) writesTypeArgs(n *ast.Call, name string, count int) bool {
 	if !n.TypeArgsWritten {
@@ -14824,10 +14836,10 @@ func (c *checker) retagIndexAsTypeArgs(n *ast.Call, s *scope) {
 		return
 	}
 	fn, ok := ix.Array.(*ast.Ident)
-	if !ok || !c.calleeIsGenericFunc(fn, s) {
+	if !ok || !c.calleeIsGenericFunc(fn, s) && !c.calleeIsConstructor(fn, s) {
 		return
 	}
-	if gen := c.info.GenericFuncs[fn.Name]; len(gen.TypeParams) > 0 && slices.Contains(gen.ConstParams, gen.TypeParams[0]) {
+	if gen := c.info.GenericFuncs[fn.Name]; gen != nil && len(gen.TypeParams) > 0 && slices.Contains(gen.ConstParams, gen.TypeParams[0]) {
 		n.Callee = fn
 		n.TypeArgs = []ast.Type{c.indexAsConstArg(ix.Idx, s)}
 		n.TypeArgsWritten = true
@@ -16376,6 +16388,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				id.EnumName = vr.enumName
 				ed := c.info.Enums[vr.enumName]
+				written := ed != nil && c.writesTypeArgs(n, "variant "+id.Name, len(ed.TypeParams))
+				if written {
+					// The written type arguments take the place of the destination.
+					callExpected = ast.EnumType{Name: vr.enumName, Args: n.TypeArgs}
+				}
 				sub := map[string]ast.Type{}
 				for i, a := range n.Args {
 					if i >= len(vr.payloads) {
@@ -16393,7 +16410,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
-							if !builtinEnumDecl(ed) && !unboundEnumArg(da[i]) && !containsParamType(da[i]) && !holdsPolymorphicNumeric(da[i]) {
+							if written || !builtinEnumDecl(ed) && !unboundEnumArg(da[i]) && !containsParamType(da[i]) && !holdsPolymorphicNumeric(da[i]) {
 								sub[p] = da[i]
 								seeded[p] = true
 							}
@@ -17138,6 +17155,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
+					} else if i == 0 && genericFn.Body == nil && bareMap(at) {
+						// Nothing gives a `map_new` that is not a local its key and value types.
+						for _, tp := range genericFn.TypeParams {
+							sub[tp] = ast.ParamType{Name: tp}
+						}
 					} else if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && c.joinFailedArrays[al] && containsParamType(expected) {
 						// Its E034 is the report, and it binds only what no other argument binds.
 						failedArrays = append(failedArrays, failedArrayArg{expected, at})
@@ -20964,7 +20986,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		}
 	case *ast.StructLit:
 		if len(x.TypeArgs) > 0 {
-			return ast.StructType{Name: x.TypeName, Args: append([]ast.Type{}, x.TypeArgs...)}
+			return writtenLitType(x)
 		}
 	}
 	return prior

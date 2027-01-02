@@ -1858,6 +1858,24 @@ function type_start_keyword(kw: string): bool {
   kw == "dyn" || is_type_keyword(kw)
 }
 
+struct LiteralPath { name: string, line: i32, col: i32 }
+
+// literal_path is the name that e spells before the `{` of a literal, as
+// `Box`, `module.Box` or `module.Enum.Variant`. The name is empty for any
+// other e.
+function literal_path(e: ast.Expr): LiteralPath {
+  if let ast.ExprIdent(id) = e {
+    return LiteralPath { name: id.name, line: id.line, col: id.col };
+  }
+  if let ast.ExprFieldAccess(fa) = e {
+    let owner = literal_path(fa.obj);
+    if owner.name.len() > 0 {
+      return LiteralPath { ...owner, name: owner.name + "." + fa.field };
+    }
+  }
+  LiteralPath { name: "", line: 0, col: 0 }
+}
+
 function with_written_type_args(callee: ast.Expr, args: string): ast.Expr {
   match callee {
     ast.ExprIdent(id) => {
@@ -2030,24 +2048,22 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
           continue;
         }
         if ta_after == "{" {
-          match base {
-            ast.ExprIdent(bid) => {
-              let glit_name = bid.name;
-              if pending_type_args.len() > 0 {
-                glit_name = glit_name + "[" + pending_type_args + "]";
+          let path = literal_path(base);
+          if path.name.len() > 0 {
+            let glit_name = path.name;
+            if pending_type_args.len() > 0 {
+              glit_name = glit_name + "[" + pending_type_args + "]";
+            }
+            let (glit_expr, glit_p) = parse_struct_lit_body(p, glit_name, path.line, path.col);
+            p = glit_p;
+            base = glit_expr;
+            if let ast.ExprStructLit(gsl) = glit_expr {
+              if written_args.len() > 0 {
+                base = ast.ExprStructLit(ast.ExprStructLit { ...gsl, written: path.name + "[" + written_args.join(", ") + "]" });
               }
-              let (glit_expr, glit_p) = parse_struct_lit_body(p, glit_name, bid.line, bid.col);
-              p = glit_p;
-              base = glit_expr;
-              if let ast.ExprStructLit(gsl) = glit_expr {
-                if written_args.len() > 0 {
-                  base = ast.ExprStructLit(ast.ExprStructLit { ...gsl, written: bid.name + "[" + written_args.join(", ") + "]" });
-                }
-              }
-              pending_type_arg_list = [];
-              pending_type_args = "";
-            },
-            _ => {}
+            }
+            pending_type_arg_list = [];
+            pending_type_args = "";
           }
         }
         continue;
@@ -2095,27 +2111,9 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
         return (fault_expr(p.tables, missing_fault("field name after ."), p.peek_line(), p.peek_col()), p);
       }
       p = p.advance();
-      let qname = "";
-      let qline = 0;
-      let qcol = 0;
-      match base {
-        ast.ExprIdent(qid) => {
-          qname = qid.name;
-          qline = qid.line;
-          qcol = qid.col;
-        },
-        ast.ExprFieldAccess(qfa) => {
-          // `module.Enum.Variant { … }`
-          if let ast.ExprIdent(qmod) = qfa.obj {
-            qname = qmod.name + "." + qfa.field;
-            qline = qmod.line;
-            qcol = qmod.col;
-          }
-        },
-        _ => {}
-      }
-      if qname.len() > 0 && !p.no_struct && p.peek_punct() == "{" {
-        let (qr_expr, qr_p) = parse_struct_lit_body(p, qname + "." + fname, qline, qcol);
+      let path = literal_path(base);
+      if path.name.len() > 0 && !p.no_struct && p.peek_punct() == "{" {
+        let (qr_expr, qr_p) = parse_struct_lit_body(p, path.name + "." + fname, path.line, path.col);
         p = qr_p;
         base = qr_expr;
       } else {
@@ -3152,18 +3150,12 @@ function valueless_branch_tail(p: Par): (bool, ast.Stmt, Par) {
   }
   // A branch that ends in an unterminated expression gives the value.
   let (st, q) = parse_stmt(Par { ...p, strict_semi: true });
+  // With no value in a branch, the item is complete whatever token comes next.
   let clean = q.type_errs.len() == p.type_errs.len();
-  if clean && (q.peek_punct() == "}" || starts_next_item(q) && !stmt_faulted(p, st, q)) {
+  if clean && (q.peek_punct() == "}" || !stmt_faulted(p, st, q)) {
     return (true, st, Par { ...q, strict_semi: p.strict_semi });
   }
   (false, st, p.with_tail(q, p.pos, true))
-}
-
-// starts_next_item is true at a word that cannot continue an expression, so
-// the item before it is complete.
-function starts_next_item(p: Par): bool {
-  let word = p.peek_keyword();
-  word.len() > 0 && word != "as" || p.peek_ident().len() > 0
 }
 
 function match_arms_braced(p: Par): (bool, Par) {

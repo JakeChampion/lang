@@ -29,7 +29,7 @@ TARGETS = ["x86-64-linux", "arm64-linux", "wasm32-wasi"]
 
 # A dimension that grows faster than LIMIT, with the issue that owns it. An
 # entry that no target needs fails the bench.
-KNOWN = {"loop_depth": "#22815"}
+KNOWN = {}
 
 ARG = "(process.arguments().len() as i32)"
 

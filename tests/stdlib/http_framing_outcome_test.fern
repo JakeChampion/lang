@@ -39,6 +39,29 @@ function head_outcome(wire: string): string {
   ""
 }
 
+function head_framing(fields: string): string {
+  match http.parse_request_head_from(("POST /a HTTP/1.1\r\nHost: x\r\n" + fields + "\r\n").bytes(), 0, http.limits(), http.request("GET", "/")) {
+    Complete(h) => {
+      match h.framing {
+        Length(n) => {
+          return n.to_string();
+        },
+        Chunked => {
+          return "chunked";
+        }
+      }
+    },
+    _ => {
+      return "refused";
+    }
+  }
+}
+
+function test_request_head_framing(): test.TestOutcome {
+  let got = head_framing("") + "|" + head_framing("Content-Length: 5\r\n") + "|" + head_framing("Transfer-Encoding: chunked\r\n") + "|" + head_framing("Content-Length: 5\r\nTransfer-Encoding: chunked\r\n");
+  test.assert_eq(got, "0|5|chunked|refused")
+}
+
 function response_outcome(wire: string): string {
   match http.parse_response_framed(wire.bytes(), "GET", false, http.limits()) {
     Complete(f) => {
@@ -193,6 +216,7 @@ function test_response_head_outcomes(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("HTTP framing outcome");
   r = r.it("request framing gives Complete, Incomplete and Malformed", test_request_framing_outcomes);
+  r = r.it("request head framing", test_request_head_framing);
   r = r.it("request head gives Complete, Incomplete and Malformed", test_request_head_outcomes);
   r = r.it("response framing gives Complete, Incomplete and Malformed", test_response_framing_outcomes);
   r = r.it("a body that ends at the close has the body limit while the connection is open", test_response_to_the_close_has_the_body_limit);

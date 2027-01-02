@@ -1233,7 +1233,9 @@ pub function append_bound_name(own acc: string[], name: string): string[] {
   acc
 }
 
-pub struct CallSite { name: string, line: i32, col: i32, method: bool }
+// A call of a name. receiver is the checked type of the receiver of a method
+// call, and is empty in a module that the checker did not annotate.
+pub struct CallSite { name: string, line: i32, col: i32, method: bool, receiver: string }
 
 function call_site_of(e: ast.Expr, want: util.NameIndex, own acc: CallSite[]): CallSite[] {
   match e {
@@ -1241,13 +1243,13 @@ function call_site_of(e: ast.Expr, want: util.NameIndex, own acc: CallSite[]): C
       match c.callee {
         ast.ExprIdent(id) => {
           if want.has(id.name) {
-            return acc.append(CallSite { name: id.name, line: c.line, col: c.col, method: false });
+            return acc.append(CallSite { name: id.name, line: c.line, col: c.col, method: false, receiver: "" });
           }
           return acc;
         },
         ast.ExprFieldAccess(fa) => {
           if want.has(fa.field) {
-            return acc.append(CallSite { name: fa.field, line: c.line, col: c.col, method: true });
+            return acc.append(CallSite { name: fa.field, line: c.line, col: c.col, method: true, receiver: fa.obj_ty });
           }
           return acc;
         },

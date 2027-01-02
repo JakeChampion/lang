@@ -84,3 +84,56 @@ func TestSelfHostCheckOpenCallBesideALiteralAgreesWithGo(t *testing.T) {
 		"let k: Map[string, u8] = Map { \"a\": 1, \"b\": if on { 2 } else { mk() } };",
 	})
 }
+
+// A name that a pattern takes from a literal stays a literal until a use
+// settles it, so it gives no type to an open call beside it (#22776).
+func TestSelfHostCheckPatternNameOfALiteralAgreesWithGo(t *testing.T) {
+	before := "import \"core/map\";\nimport \"core/cmp\";\nimport \"std/option\";\nstruct Box[T] {\n  v: T,\n}\n" +
+		"function mk[T](): T { mk() }\n" +
+		"function f(on: bool, n: u8): () {\n  "
+	linesAgreeWithGo(t, before, "\n}\nfunction main(): i32 { f(true, 5); 0 }\n", []string{
+		"let o = Some(3); let k = match o { Some(q) => q, None => mk() };",
+		"let o = Some(3); let k = match o { Some(q) => [q], None => mk() };",
+		"let o = Some(3); let k = if let Some(q) = o { q } else { mk() };",
+		"let o = Some(3); let Some(q) = o else { return; }; let k = if on { q } else { mk() };",
+		"let o = Some(3); let z: Option[u8] = o; let k = match o { Some(q) => q, None => mk() };",
+		"let o = Some(3); let k = match o { Some(q) => { let z: u8 = q; q }, None => mk() };",
+		"let o = Some(3); let k: u8 = match o { Some(q) => q, None => mk() };",
+		"let o = Some(n); let k = match o { Some(q) => q, None => mk() };",
+		"let o = Some(1.5); let k = match o { Some(q) => q, None => mk() };",
+		"let o: Result[i32, string] = Ok(3); let k = match o { Ok(q) => q, Err(_) => mk() };",
+		"let o = Some((3, n)); let k = match o { Some((a, b)) => a, None => mk() };",
+		"let o = Some((3, n)); let k = match o { Some((a, b)) => b, None => mk() };",
+		"let o = (3, n); let k = match o { (1, b) => mk(), (a, b) => a };",
+		"let o = (3, n); let k = match o { (1, b) => mk(), (a, b) => b };",
+		"let o = (3, n); let k = match o { (1, b) => mk(), (a, b) => mk() };",
+		"let o = (3, n); let k = match o { (a, b) => if on { a } else { mk() } };",
+		"let (a, b) = (3, n); let k = if on { a } else { mk() };",
+		"let (a, b) = (3, n); let k = if on { b } else { mk() };",
+		"let (a, b) = (3, n); let z: u8 = a; let k = if on { a } else { mk() };",
+		"let (a, (b, c)) = (3, (1, n)); let k = if on { b } else { mk() };",
+		"let b = Box { v: 1 }; let k = match b { Box { v } => if on { v } else { mk() } };",
+		"let b = Box { v: 1 }; let k = match b { Box { v } => if on { b.v } else { mk() } };",
+		"let b = Box { v: 1 }; let k = match b { Box { v: 2 } => mk(), Box { v } => v };",
+		"let b = Box { v: Some(1) }; let k = match b { Box { v: Some(q) } => q, _ => mk() };",
+		"let b = Box { v: 1 }; let Box { v } = b; let k = if on { v } else { mk() };",
+		"let b = Box { v: n }; let Box { v } = b; let k = if on { v } else { mk() };",
+		"let xs = [1]; for x in xs { let k = if on { x } else { mk() }; }",
+		"let xs = [n]; for x in xs { let k = if on { x } else { mk() }; }",
+		"let xs = [1]; for x in xs { let k = if on { x } else { mk() }; } let z: u8[] = xs;",
+		"let xs = [(1, n)]; for (a, b) in xs { let k = if on { a } else { mk() }; }",
+		"let xs = [(1, n)]; for (a, b) in xs { let k = if on { b } else { mk() }; }",
+		"for x in 0..3 { let k = if on { x } else { mk() }; }",
+		"for x in 0..n { let k = if on { x } else { mk() }; }",
+		"let m = Map { \"a\": 1 }; for (a, b) in m { let k = if on { b } else { mk() }; }",
+		"let m = Map { \"a\": 1 }; for (a, b) in m { let k = if on { a } else { mk() }; }",
+		"let p = 3; let k = match p { 1 => mk(), q => q };",
+		"let k = match 3 { 1 => mk(), q => q };",
+		"let o = 3; { let o = (o, 1); let k = if on { o } else { mk() }; }",
+		"let o = n; { let o = (o, o); let k = if on { o } else { mk() }; }",
+		"let b = [n] == [if on { 1 } else { mk() }];",
+		"let b = (n, 1) == (if on { 1 } else { mk() }, 2);",
+		"let b = [(n, 1)] == [(if on { mk() } else { 1 }, 2)];",
+		"let b = [n] == [if on { 300 } else { mk() }];",
+	})
+}

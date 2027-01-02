@@ -164,9 +164,10 @@ function field_types_of(v: Variant): typeinfo.Type[] {
 pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 
 // `names` has the names of the variants of an enum that passed own_enum_error,
-// and is empty for all others. A change to its type or variants must clear it.
+// and is empty for all others. `bare` is set when no variant has a field. A
+// change to its type or variants must set both again (own_checked_enum).
 // `id` and `needs` are as in Record.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex, id: i32, needs: i32[] }
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex, bare: bool, id: i32, needs: i32[] }
 
 // `types` has the type of each enum of `list`.
 pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
@@ -585,7 +586,7 @@ function own_enum_error(e: Enum, names: util.NameIndex): string {
 
 pub function own_checked_enum(e: Enum): Enum {
   let names = variant_names(e.variants);
-  Enum { ...e, names: if own_enum_error(e, names) == "" { names } else { no_names() } }
+  Enum { ...e, names: if own_enum_error(e, names) == "" { names } else { no_names() }, bare: !e.variants.any((v: Variant): bool => v.fields.len() > 0) }
 }
 
 function layout_error(e: Enum, records: Records): string {

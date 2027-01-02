@@ -969,6 +969,9 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
   let t_tee_local = ir.TeeLocalKind;
   let t_u32_wrap = ir.U32WrapKind;
   let last_read = last_reads(ops, nslots);
+  let homes = ir.slot_homes(ops, nslots);
+  let writes: i32[][] = [];
+  let loops_seen = 0;
   let i = 0;
   while i < ops.len() && ok {
     let op = ops[i];
@@ -980,7 +983,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
       let wd = sc_dl_from[sc_n - 1];
       for jd in wd..dl_n {
         let sd = dl_slot[jd];
-        if last_read[sd] < hd {
+        if last_read[sd] < hd || unread_after(homes, last_read, sd, sc_op, sc_kind, sc_n, i) {
           slot_mark = slot_mark.with(sd, dl_prev[jd]);
           slots = slots.with(sd, dl_old[jd]);
         } else {
@@ -1244,7 +1247,11 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
       edge_link = edge_link.append(-1);
       edge_block = edge_block.append(entry_blk);
       edge_from = edge_from.append(ep_slot.len());
-      let wl = loop_writes(ops, i, nslots);
+      if loops_seen == 0 {
+        writes = ir.loop_writes(ops, homes, false);
+      }
+      let wl = writes[loops_seen];
+      loops_seen += 1;
       let lp_from_l = lp_n;
       let hdr_insts: ssa.SInst[] = [];
       for hs in wl {
@@ -1490,7 +1497,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wq = dfrom;
         for jq in dfrom..dl_n {
           let sq = dl_slot[jq];
-          if t2 > 0 && dl_prev[jq] < t2 - 1 && last_read[sq] >= hq {
+          if t2 > 0 && dl_prev[jq] < t2 - 1 && last_read[sq] >= hq && !unread_after(homes, last_read, sq, sc_op, sc_kind, t2, i) {
             if wq != jq {
               dl_slot = dl_slot.with(wq, sq);
               dl_old = dl_old.with(wq, dl_old[jq]);
@@ -1503,7 +1510,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         dl_n = wq;
         for jt2 in sc_tl_from[t2]..tl_n {
           let st = tl_slot[jt2];
-          if t2 > 0 && slot_mark[st] < t2 - 1 && last_read[st] >= hq {
+          if t2 > 0 && slot_mark[st] < t2 - 1 && last_read[st] >= hq && !unread_after(homes, last_read, st, sc_op, sc_kind, t2, i) {
             dl_slot = put_at(dl_slot, dl_n, st);
             dl_old = put_at(dl_old, dl_n, tl_old[jt2]);
             dl_prev = put_at(dl_prev, dl_n, tl_prev[jt2]);
@@ -1599,7 +1606,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wl2 = sc_dl_from[t2];
         for jl in wl2..dl_n {
           let sl = dl_slot[jl];
-          if t2 > 0 && dl_prev[jl] < t2 - 1 && last_read[sl] >= hl {
+          if t2 > 0 && dl_prev[jl] < t2 - 1 && last_read[sl] >= hl && !unread_after(homes, last_read, sl, sc_op, sc_kind, t2, i) {
             if wl2 != jl {
               dl_slot = dl_slot.with(wl2, sl);
               dl_old = dl_old.with(wl2, dl_old[jl]);
@@ -1732,7 +1739,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wb = dfrom_b;
         for jf in dfrom_b..dl_n {
           let sf = dl_slot[jf];
-          if t2 > 0 && dl_prev[jf] < t2 - 1 && last_read[sf] >= hb {
+          if t2 > 0 && dl_prev[jf] < t2 - 1 && last_read[sf] >= hb && !unread_after(homes, last_read, sf, sc_op, sc_kind, t2, i) {
             if wb != jf {
               dl_slot = dl_slot.with(wb, sf);
               dl_old = dl_old.with(wb, dl_old[jf]);
@@ -1817,47 +1824,22 @@ function read_horizon(outer_loop: i32, opened: i32[], t2: i32, at: i32): i32 {
   at
 }
 
-function loop_writes(ops: ir.Op[], at: i32, nslots: i32): i32[] {
-  let raw: i32[] = [];
-  let lo = nslots;
-  let hi: i32 = -1;
-  let depth = 0;
-  for j in at + 1..ops.len() {
-    let tg = ops[j].kind_tag;
-    if tg == ir.EndKind {
-      if depth == 0 {
-        break;
-      }
-      depth -= 1;
-    } else if tg == ir.BlockKind || tg == ir.LoopKind || tg == ir.IfKind {
-      depth += 1;
-    } else if tg == ir.StoreLocalKind || tg == ir.TeeLocalKind {
-      let sl = ops[j].i32_imm;
-      if sl >= 0 && sl < nslots {
-        raw = raw.append(sl);
-        if sl < lo {
-          lo = sl;
-        }
-        if sl > hi {
-          hi = sl;
-        }
-      }
+// Whether no read of slot `s` comes after op `at`, in the first `n` of the open
+// scopes, before the store at homes[s]. A loop that opens before that store
+// runs it again first.
+function unread_after(homes: i32[], last_read: i32[], s: i32, opened: i32[], kinds: ir.OpKind[], n: i32, at: i32): bool {
+  if homes[s] < 0 {
+    return false;
+  }
+  let from = at;
+  let k = n - 1;
+  while k >= 0 && opened[k] > homes[s] {
+    if kinds[k] == ir.LoopKind {
+      from = opened[k];
     }
+    k -= 1;
   }
-  let out: i32[] = [];
-  if hi < lo {
-    return out;
-  }
-  let seen = __alloc_i32(hi - lo + 1);
-  for sv in raw {
-    seen = seen.with(sv - lo, 1);
-  }
-  for s in 0..seen.len() {
-    if seen[s] == 1 {
-      out = out.append(lo + s);
-    }
-  }
-  out
+  last_read[s] < from
 }
 
 // The task's mode is word 6 of __fern_task_state, so the check is one load,
