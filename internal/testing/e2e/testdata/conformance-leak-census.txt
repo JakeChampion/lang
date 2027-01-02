@@ -1572,6 +1572,7 @@ payload_of_either_variant_read_after_the_take        0
 payload_struct_patterns                              0
 pbkdf2_parameter_errors                              0
 pipe_hole_named_argument                             0
+place_type_reaches_nested_call                       0
 prim_recv_array_method                               0
 primitive_byte_receiver_identity                     0
 primitive_char_usize_associated_functions            0
