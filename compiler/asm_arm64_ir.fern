@@ -31,6 +31,7 @@ import "./ssaremarks";
 import "./passcheck";
 import "./ssabitfield";
 import "./ssacmppair";
+import "./ssainsert";
 import "./ssashiftarg";
 import "./ssacondop";
 import "./ssastride";
@@ -4797,7 +4798,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], slots: ssa.EdgeSlots, uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], slots: ssa.EdgeSlots, uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[], inserts: bool[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -5012,6 +5013,9 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if ssa_shift_pair(fr, blk, ii - 1) {
     return ssa_shift_operand(blk.insts[ii - 1], ins, ins.result, 64, fr, reg_of, s);
   }
+  if ssa_insert_pair(fr, reg_of, blk, ii - 1) {
+    return ssa_insert(blk.insts[ii - 1], ins, reg_of, s);
+  }
   if ins.kind_tag == ssa.ParamIns || ins.kind_tag == ssa.PhiIns || ssa_feeds_select(fr, blk, ii + 1) || ssa_shape_feeds_select(fr, blk, ii) {
     return s;
   }
@@ -5031,7 +5035,7 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
 // The instruction at `ii` emits nothing: the one after it does the work
 // of the two.
 function ssa_add_does(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bool {
-  ssa_extend_add_pair(fr, blk, ii) || ssa_shift_pair(fr, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii)
+  ssa_extend_add_pair(fr, blk, ii) || ssa_shift_pair(fr, blk, ii) || ssa_insert_pair(fr, reg_of, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii)
 }
 
 // The instruction at `ii` and the one after it read or write two adjacent words
@@ -5192,6 +5196,31 @@ function ssa_shift_operand(x: ssa.SInst, a: ssa.SInst, v: i32, size: i32, fr: Ss
   let shift = ", " + shift_name(x.ir_kind) + " #" + util.i64_to_string(fr.imm.value[x.args[1]]);
   s = s.write(if size == 32 { ssa_bin3_asm(a.ir_kind, ssa_wreg(d), ssa_wreg(left), ssa_wreg(right) + shift) } else { ssa_bin3_asm(a.ir_kind, d, left, right + shift) });
   ssa_store(reg_of, v, d, s)
+}
+
+// The field at `ii` feeds only the `or` after it, and that `or` writes the
+// register of its other operand. One insert puts the field there. The field
+// emits nothing, and its operand keeps its register to the next instruction.
+function ssa_insert_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bool {
+  if fr.inserts.len() == 0 || ii < 0 || ii + 1 >= blk.insts.len() - ssa_fuse(ssa_fuse_view(fr), blk).n {
+    return false;
+  }
+  let x = blk.insts[ii];
+  let a = blk.insts[ii + 1];
+  if !ssainsert.is_field(x) || !fr.inserts[x.result] || !ssainsert.is_insert(a) || a.args[0] != x.result && a.args[1] != x.result {
+    return false;
+  }
+  let word = ssashiftarg.beside_of(a, x.result);
+  !fr.imm.is_imm[word] && ssa_one_register(reg_of, word, a.result) && ssa.carry_role(fr.carry, a) == ssa.NoCarry && !ssa_feeds_select(fr, blk, ii + 2)
+}
+
+function ssa_insert(x: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let w = ssa.field_of(x);
+  s = ssa_read(reg_of, w.source, "x5", s);
+  let d = ssa_dst(reg_of, a.result);
+  let op = if w.lsb == 0 { "bfi " } else { "bfxil " };
+  s = s.write("    " + op + d + ", " + ssa_src(reg_of, w.source, "x5") + ", #" + util.i32_to_string(w.lsb + w.to) + ", #" + util.i32_to_string(w.width) + "\n");
+  ssa_store(reg_of, a.result, d, s)
 }
 
 function ssa_extend_add(x: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -6809,7 +6838,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
-  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, slots: ssa.edge_slots(f, bp), uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
+  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, slots: ssa.edge_slots(f, bp), uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f), inserts: ssainsert.inserts(f) };
   if util.verify_on() && util.checks_on(s.switches.quick) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }

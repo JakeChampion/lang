@@ -1291,6 +1291,13 @@ operation that reads it. The emitter then writes one instruction. A shift stays
 alone when the other operand is a constant, and when it is the left operand of a
 `sub`.
 
+### Arm64 inserts
+
+An `or` of a field and a word is one `bfi` or `bfxil` when the word has zeros at
+the bits of the field. `ssainsert.inserts` finds these fields. The insert writes
+only the bits of the field, so the result must get the register of the word. If
+it does not, the field and the `or` stay two instructions.
+
 `scripts/codegen-census -t arm64-linux` counts each of these forms.
 
 ### Arm64 pairs

@@ -1,4 +1,5 @@
-// Put a shift directly before the one operation that reads it.
+// Put a shift, or a field that an insert can make, directly before the one
+// operation that reads it.
 //
 // An AArch64 `add`, `sub`, `and`, `orr` or `eor` can shift its last operand by
 // a constant. The emitter joins the two instructions only when no other
@@ -6,6 +7,7 @@
 import "./asmcore";
 import "./ir";
 import "./ssa";
+import "./ssainsert";
 
 pub function is_shift(ins: ssa.SInst): bool {
   ins.kind_tag == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) && ins.args.len() == 2 && ins.result >= 0
@@ -32,6 +34,7 @@ pub function beside(f: ssa.SFunc): ssa.SFunc {
   let uses = ssa.use_counts(f);
   let defs = ssa.inst_defs(f);
   let roles = ssa.carry_roles(f, uses);
+  let fields = ssainsert.inserts(f);
   let blocks = f.blocks;
   let changed = false;
   // The position after each shift of the block that can move.
@@ -43,7 +46,7 @@ pub function beside(f: ssa.SFunc): ssa.SFunc {
     let moves = false;
     for k in 0..insts.len() {
       let ins = insts[k];
-      if is_shift(ins) && uses[ins.result] == 1 && ssa.is_known_int(defs[ins.args[1]]) && ssa.carry_role(roles, ins) == ssa.NoCarry {
+      if is_shift(ins) && uses[ins.result] == 1 && ssa.is_known_int(defs[ins.args[1]]) && ssa.carry_role(roles, ins) == ssa.NoCarry || ssainsert.is_field(ins) && fields.len() > 0 && fields[ins.result] {
         at = at.with(ins.result, k + 1);
       }
       let v = moving(defs, uses, at, insts, k);
@@ -53,7 +56,7 @@ pub function beside(f: ssa.SFunc): ssa.SFunc {
       }
     }
     for ins in insts {
-      if is_shift(ins) {
+      if is_shift(ins) || ssainsert.is_field(ins) {
         at = at.with(ins.result, 0);
       }
     }
@@ -68,7 +71,7 @@ pub function beside(f: ssa.SFunc): ssa.SFunc {
 function has_shift(f: ssa.SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
-      if is_shift(ins) {
+      if is_shift(ins) || ssainsert.is_field(ins) {
         return true;
       }
     }
@@ -96,11 +99,15 @@ function moving(defs: ssa.SInst[], uses: i32[], at: i32[], insts: ssa.SInst[], k
   -1
 }
 
-// The emitter can join `ins` with `a`, which reads it. A product and a signed
+// The emitter can join `ins` with `a`, which reads it. A field joins only an
+// insert. A product and a signed
 // extension join only an addition or a subtraction.
 function joins(defs: ssa.SInst[], ins: ssa.SInst, a: ssa.SInst): bool {
   if is_shift(ins) {
     return ssa.is_known_int(defs[ins.args[1]]);
+  }
+  if ssainsert.is_field(ins) {
+    return ssainsert.is_insert(a);
   }
   if a.ir_kind != ir.AddKind && a.ir_kind != ir.SubKind {
     return false;
