@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./sourcepos";
 import "./ast";
 import "./aborts";
@@ -1854,8 +1855,7 @@ function ssa_check_allocation(f: ssa.SFunc, r: irtables.Lowered, picked: Allocat
   };
   let why = ssaalloccheck.check(f, picked.alloc.reg_of, rules);
   if why != "" {
-    eprint("SSA allocation check: " + label_name + ": " + why);
-    exit(3);
+    internalerror.stop("register allocation", "SSA allocation check: " + label_name + ": " + why);
   }
 }
 

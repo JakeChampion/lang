@@ -238,7 +238,7 @@ lowered function it:
    (`ir_bin_asm`, `ir_div_guarded`, the literal-divisor forms on x86-64).
 
 A function the lift or the emitter cannot take is a **refusal** naming the
-function and the op (`ircore.ssa_refuse`, exit 3), never a fall-through:
+function and the op (`ircore.ssa_refuse`, exit 70), never a fall-through:
 there is no other emitter. Every op the lowering produces has an arm, so
 that refusal is a compiler bug report. `FERN_DEBUG_SSA_REPORT=1` prints, on
 stderr, one line per function whose lift or emit took over 200 ms, with both

@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./viewerase";
 import "./asmcore";
 import "./caps";
@@ -750,8 +751,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   }
   report_rows(r, "");
   if refused_n > 0 {
-    eprint("FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
-    exit(3);
+    internalerror.stop("typed lowering", "FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
   }
   array_storage_report(mod, built, r, opts.array_report);
   tally("module", "produced " + util.i32_to_string(n) + " of "
@@ -1036,8 +1036,7 @@ function runtime_lowering_with(opts: semsource.BuildOpts, source: ast.Module): p
 
 function runtime_refused(name: string, why: string): physicalbody.Lowered {
   report("runtime " + name, why);
-  eprint("FERN_SEM_IR: the typed lowering refused runtime helper " + name);
-  exit(3);
+  internalerror.stop("typed lowering", "FERN_SEM_IR: the typed lowering refused runtime helper " + name);
   physicalbody.empty()
 }
 

@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./sourcepos";
 import "./lexer";
 import "./ast";
@@ -8255,8 +8256,7 @@ function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc
   };
   let why = ssaalloccheck.check(f, alloc.reg_of, rules);
   if why != "" {
-    eprint("SSA allocation check: " + label_name + ": " + why);
-    exit(3);
+    internalerror.stop("register allocation", "SSA allocation check: " + label_name + ": " + why);
   }
 }
 

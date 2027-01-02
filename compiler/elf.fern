@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./gas";
 import "./util";
 import "std/builder";
@@ -774,8 +775,7 @@ function elf_image_executable(text: u8[], hdr: i32[], eh: i32[], data: i32[], ma
     mutable = relro;
   }
   if relro < hole || relro > data.len() {
-    eprint("fern: invalid constant data layout");
-    exit(3);
+    internalerror.stop("link", "invalid constant data layout");
   }
   let data_filesz = (data.len() - mutable) as i64;
   let data_memsz = data_filesz + elf_u32_to_i64(bss);
