@@ -18,13 +18,15 @@ import "./hand";
 import "./icons";
 import "./ink";
 import "./paper";
+import "./send";
 import "./shelf";
 import "./stage";
 
 // What the program asks of the phone. `now` gives the ms since 1970, and
 // `offset` the ms from UTC to the local time. `show` draws a page under the
 // screen from the next frame on, and `busy` tells that the page needs one more
-// frame.
+// frame. `share` gives a file to another app that the person chooses. It is
+// false when Android does not take the file.
 pub struct Device {
   now: () => i64,
   offset: (i64) => i32,
@@ -32,6 +34,7 @@ pub struct Device {
   show: (stage.Scene, hand.News[]) => (),
   close: () => (),
   busy: () => bool,
+  share: (send.Parcel) => bool,
 }
 
 // The window in pixels, with the edges that the bars of the system cover.
@@ -42,15 +45,16 @@ pub struct Window { w: i32, h: i32, d: f64, dark: bool, top: i32, bottom: i32 }
 // not have.
 struct Open { id: string, title: string, changed: i64, ed: hand.Editor, saved: bool }
 
-// The dialog over a page: the options of a note, the question before the app
-// deletes it, and the field of its name.
+// The dialog over a page: the options of a note, the forms to share it in, the
+// question before the app deletes it, and the field of its name.
 @derive(cmp.Eq)
-pub enum Dialog { Closed, Options(string), Delete(string), Rename(string, string) }
+pub enum Dialog { Closed, Options(string), Share(string), Delete(string), Rename(string, string) }
 
 // `near` are the rows of the list that show, and `thumbs` has the pictures of
 // their notes. `last` is the note that was open when Android ended the app, until
 // it opens again. `due` tells that the page on the screen can be different.
-pub struct Model { all: shelf.Entry[], open: Option[Open], dialog: Dialog, panel: bool, brush: hand.Brush, drawing: ink.Kind, pen: bool, window: Option[Window], near: (i32, i32), thumbs: Map[string, draw.Image], failed: bool, last: string, due: bool }
+// `unsent` is the note that Android did not take, and its form.
+pub struct Model { all: shelf.Entry[], open: Option[Open], dialog: Dialog, panel: bool, brush: hand.Brush, drawing: ink.Kind, pen: bool, window: Option[Window], near: (i32, i32), thumbs: Map[string, draw.Image], failed: bool, unsent: Option[(string, send.Form)], last: string, due: bool }
 
 pub enum Msg {
   New,
@@ -69,6 +73,7 @@ pub enum Msg {
   Typed(string),
   Named,
   Remove(string),
+  Send(string, send.Form),
   Save,
   Frame,
   Seen(Window),
@@ -78,7 +83,7 @@ pub enum Msg {
 const SIZES: f64[] = [1.5, 2.5, 4.5, 8.0];
 
 pub function start(dev: Device): Model {
-  Model { all: shelf.all(dev.dir), open: None, dialog: Closed, panel: false, brush: hand.Brush { tool: hand.Draw(ink.Pen), ink: 0, size: 2.5 }, drawing: ink.Pen, pen: false, window: None, near: (0, 0), thumbs: map_new(16), failed: false, last: "", due: true }
+  Model { all: shelf.all(dev.dir), open: None, dialog: Closed, panel: false, brush: hand.Brush { tool: hand.Draw(ink.Pen), ink: 0, size: 2.5 }, drawing: ink.Pen, pen: false, window: None, near: (0, 0), thumbs: map_new(16), failed: false, unsent: None, last: "", due: true }
 }
 
 function view_of(w: Window): hand.View {
@@ -176,6 +181,18 @@ function renamed(m: Model, dev: Device): Model {
     return Model { ...rest, failed: true };
   }
   Model { ...rest, all: m.all.map((e: shelf.Entry): shelf.Entry => if e.id == id { shelf.Entry { ...e, title: title } } else { e }) }
+}
+
+// Gives the note to another app. An open note can have strokes that its file
+// does not have.
+function sent(m: Model, dev: Device, id: string, form: send.Form): Model {
+  let file = match m.open {
+    Some(o) => Some(doc.File { title: o.title, changed: o.changed, strokes: o.ed.doc.strokes }),
+    None => shelf.read(dev.dir, id),
+  };
+  let parcel = file.and_then((f: doc.File): Option[send.Parcel] => send.parcel(f.title, f.strokes, form));
+  let done = parcel.map_or(false, (p: send.Parcel): bool => dev.share(p));
+  Model { ...m, dialog: Closed, unsent: if done { None } else { Some((id, form)) } }
 }
 
 function removed(m: Model, dev: Device, id: string): Model {
@@ -289,13 +306,14 @@ function after(own m: Model, msg: Msg, dev: Device): Model {
     Pick(t) => picked(m, t),
     Ink(k) => brushed(m, hand.Brush { ...with_drawing(m), ink: k }),
     Wide(s) => brushed(m, hand.Brush { ...with_drawing(m), size: s }),
-    Ask(d) => Model { ...m, dialog: d, panel: false },
+    Ask(d) => Model { ...m, dialog: d, panel: false, unsent: None },
     Typed(text) => match m.dialog {
       Rename(id, _) => Model { ...m, dialog: Rename(id, text) },
       _ => m,
     },
     Named => renamed(m, dev),
     Remove(id) => removed(m, dev, id),
+    Send(id, form) => sent(m, dev, id, form),
     Save => saved(m, dev),
     Frame => m,
     Seen(w) => resized(m, dev, w),
@@ -435,13 +453,19 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
 function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
   let arrow: ui.El[Msg] = ui.tinted("back", ui.Ink, symbols.back);
   let title: ui.El[Msg] = ui.row([ui.text(named(o.title)).sized(18.0).weighted(500).clamped(1)]).aligned(ui.Center).height(48.0).padding_xy(8.0, 0.0).wide().grow(1.0).on_tap(Ask(Rename(o.id, o.title))).described("Name of the note: " + named(o.title));
-  let bar: ui.El[Msg] = ui.row([
+  let some = o.ed.doc.strokes.len() > 0;
+  let steps: ui.El[Msg][] = [
     arrow.width(48.0).height(48.0).on_tap(Leave).described("Back"),
     title,
     step("undo", "Undo", o.ed.doc.can_undo(), icons.undo, Undo),
     step("redo", "Redo", o.ed.doc.can_redo(), icons.redo, Redo),
-    step("whole", "Show the whole note", o.ed.doc.strokes.len() > 0, icons.whole, Whole),
-  ]).aligned(ui.Center).padding_xy(4.0, 0.0).height(56.0).wide().background(ui.Surface).rounded(28.0).border(ui.Outline, 1.0).modal();
+    step("whole", "Show the whole note", some, icons.whole, Whole),
+  ];
+  // A narrow bar has no space for one more button. The list shares a note too.
+  if s.w as f64 >= 360.0 * s.d {
+    steps = steps.append(step("share", "Share", some, icons.share, Ask(Share(o.id))));
+  }
+  let bar: ui.El[Msg] = ui.row(steps).aligned(ui.Center).padding_xy(4.0, 0.0).height(56.0).wide().background(ui.Surface).rounded(28.0).border(ui.Outline, 1.0).modal();
   let kids: ui.El[Msg][] = [bar, ui.space[Msg]().grow(1.0)];
   if m.panel {
     kids = kids.append(panel(m, o, s));
@@ -472,8 +496,13 @@ function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
     Closed => page,
     Options(id) => {
       let title = entry(m, id).map_or("", (e: shelf.Entry): string => e.title);
-      over(page, [ui.text[Msg](named(title)).sized(20.0).weighted(500).clamped(2), ui.menu(["Rename", "Delete"], (k: i32): Msg => Ask(if k == 0 { Rename(id, title) } else { Delete(id) })).wide()])
+      over(page, [ui.text[Msg](named(title)).sized(20.0).weighted(500).clamped(2), ui.menu(["Share", "Rename", "Delete"], (k: i32): Msg => Ask(if k == 0 { Share(id) } else if k == 1 { Rename(id, title) } else { Delete(id) })).wide()])
     },
+    Share(id) => over(page, [
+      ui.text[Msg]("Share the note").sized(20.0).weighted(500),
+      ui.menu(["Picture", "PDF, pages of A4"], (k: i32): Msg => Send(id, if k == 0 { send.Picture } else { send.Pdf })).wide(),
+      ui.text[Msg]("The phone keeps a copy in Pictures or Documents.").colored(ui.Muted),
+    ]),
     Delete(id) => over(page, [
       ui.text[Msg]("Delete this note?").sized(20.0).weighted(500),
       ui.text[Msg]("You cannot get it back.").colored(ui.Muted),
@@ -485,10 +514,11 @@ function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
       buttons([ui.text_button("Cancel", Ask(Closed)), ui.button("Save", Named)]),
     ]),
   };
-  if !m.failed {
+  let news: Option[ui.El[Msg]] = if m.failed { Some(ui.snackbar("Not saved. Is the storage full?", "Try again", Save)) } else { m.unsent.map((u: (string, send.Form)): ui.El[Msg] => ui.snackbar("The note is not shared.", "Try again", Send(u.0, u.1))) };
+  let Some(bar) = news else {
     return whole;
-  }
-  let note: ui.El[Msg] = ui.column([ui.space[Msg]().grow(1.0), ui.snackbar("Not saved. Is the storage full?", "Try again", Save), ui.space[Msg]().height(if m.open.is_some() { 64.0 } else { 0.0 })]).padding(16.0).wide().tall();
+  };
+  let note: ui.El[Msg] = ui.column([ui.space[Msg]().grow(1.0), bar, ui.space[Msg]().height(if m.open.is_some() { 64.0 } else { 0.0 })]).padding(16.0).wide().tall();
   ui.stack([whole, note]).wide().tall()
 }
 

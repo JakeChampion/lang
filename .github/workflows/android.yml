@@ -168,7 +168,8 @@ name: Android
 # darker pixels to the last row, a touch that goes through, and the first
 # pixels again after a second click.
 # examples/android/notes is a page to write on: its check draws a line,
-# requires its pixels on the page, and the same note after a restart.
+# requires its pixels on the page, and the same note after a restart. Then it
+# shares the note as a picture.
 # examples/android/vpn is a blocker of names, a firewall and a WireGuard client:
 # its check gives it a block list, closes the network for one app, and then
 # adds a tunnel to a server on this computer. It requires no address for a
