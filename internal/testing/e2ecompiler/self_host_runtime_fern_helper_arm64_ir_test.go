@@ -29,7 +29,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    match (filesystem.read(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (filesystem.remove(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
-		"    match (env(\"PATH\")) { Some(_) => {}, None => {} }\n" +
+		"    match (process.variable(\"PATH\")) { Some(_) => {}, None => {} }\n" +
 		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
 		"    if (xs.reverse().concat(xs).len() != 4) { return 6; }\n" +

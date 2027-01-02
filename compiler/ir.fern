@@ -829,9 +829,16 @@ pub function op_f32_round(): Op {
   op0(F32RoundKind)
 }
 
-// An op on f32 values (FsAddKind and the kinds after it).
-pub function op_fs(kind: OpKind): Op {
-  op0(kind)
+pub function op_fs_narrow(): Op {
+  op0(FsNarrowKind)
+}
+
+pub function op_fs_widen(): Op {
+  op0(FsWidenKind)
+}
+
+pub function op_fs_from_bits(): Op {
+  op0(FsFromBitsKind)
 }
 
 // Each kind of a set counts as one branch.
