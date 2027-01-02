@@ -71,6 +71,16 @@ function writing_builtin(name: string): bool {
   if name == "__raw_arr_ptr" {
     return false;
   }
-  ssasem.raw_array_args(name).len() > 0 || name == "__memcpy" || name == "__memset"
-    || name.starts_with("__") && (util.contains(name, "store") || util.contains(name, "syscall") || name.starts_with("__raw_call"))
+  if ssasem.raw_array_args(name).len() > 0 || runs_other_code(name) {
+    return true;
+  }
+  name == "__memcpy" || name == "__memset" || name.starts_with("__atomic_")
+    || name.starts_with("__") && (util.contains(name, "store") || util.contains(name, "syscall"))
+}
+
+// Other code can run during the builtin, such as C code, a different task or
+// the handler of an interrupt.
+function runs_other_code(name: string): bool {
+  name.starts_with("__c_call") || name.starts_with("__raw_call") || name.starts_with("__task_park") || name == "__task_enter" || name == "__task_leave"
+    || name == "__user_run" || name == "__hvc" || name == "__smc" || name == "__irq_wait" || name == "__wfi"
 }
