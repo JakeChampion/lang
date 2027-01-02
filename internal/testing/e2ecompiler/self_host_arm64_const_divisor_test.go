@@ -35,7 +35,7 @@ func TestSelfHostConstDivisorArm64(t *testing.T) {
 @noinline function dn7(x: i32): i32 { return x / -7; }
 @noinline function m4093(x: i32): i32 { return x % 4093; }
 @noinline function d7w(x: i64): i64 { return x / 7i64; }
-function main(): i32 { return d7(50) + dn7(50) + m4093(9000) + (d7w(50i64) as i32); }
+function main(): i32 { let n = args().len(); return d7(n) + dn7(n) + m4093(n) + (d7w(50i64) as i32); }
 `
 		asmPath := compile(t, "shapes", src, "-emit", "asm")
 		asm, err := os.ReadFile(asmPath)

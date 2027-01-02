@@ -123,6 +123,7 @@ function main(): i32 {
     for i in 0..41 {
         e = e.append((5 * i) as u16);
     }
+    if args().len() > 99 { return dot(a, 0, b, 0, 8) as i32; }
     let sum = dot(a, 8, b, 32, 40) as i32 - 500;
     sum += 3 * (one(a, 3, 0, 20) as i32);
     sum += 5 * (one(a, -4, 4, 24) as i32);

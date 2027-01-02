@@ -9714,7 +9714,7 @@ function parse_module_flagged(toks: lexer.Token[], tables: ParseTables, verbatim
   }
   let settled = ast.Module { ...labelled, funcs: settle.settle_funcs(labelled.funcs, labelled.structs) };
   if !verbatim {
-    settled = typeinfer.route_inherited_defaults(dyntraits.resolve_dyn_traits(typevars.rename_type_vars_module(settled)));
+    settled = dyntraits.resolve_dyn_traits(typevars.rename_type_vars_module(settled));
   }
   (settled, traits, impl_decls, flines, inline_hints)
 }

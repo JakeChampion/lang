@@ -7,7 +7,7 @@ The generators, the differential oracles and the mutation score are in `docs/FUZ
 ## What existed
 
 `FuzzParse` and `FuzzCheck` drive the Go parser and checker in process, with committed corpora.
-`FuzzSelfHostFrontEnd` drives `fern -check` on hostile source and must see a diagnostic, never a signal or a hang.
+`FuzzSelfHostCompiler` gives hostile source to `fern -check` and to a compile for x86-64, arm64 and wasm. Each run must compile the source or give a diagnostic. A signal, a trap, an internal error, more than 20 s or more than 2 GB is a failure.
 `FuzzGenerate_ExecutionAgrees`, `FuzzGenerate_StdoutAgrees` and `FuzzGenerate_ParseRoundTrips` drive fernsmith programs through the oracles.
 Nothing fed hostile bytes to the boundaries after the front end: the IR verifiers, the in-process assemblers, and the readers of a native image.
 
