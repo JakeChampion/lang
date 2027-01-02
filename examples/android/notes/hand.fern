@@ -7,6 +7,7 @@ import "std/array";
 import "std/f64";
 import "std/i64";
 import "std/option";
+import "./ahead";
 import "./doc";
 import "./ink";
 
@@ -44,11 +45,12 @@ enum Act { Rest, Draws(i32, bool, ink.Stroke, i64), Wipes(i32, ink.Dot, ink.Stro
 pub enum News { Drew(ink.Stroke), Part(ink.Box), All }
 
 // `pen` tells that this person has a pen. Then a finger moves the page, and
-// the palm of the hand draws nothing.
-pub struct Editor { doc: doc.Doc, cam: Cam, brush: Brush, pen: bool, act: Act, news: News[] }
+// the palm of the hand draws nothing. `marks` has the last places of the finger
+// that draws.
+pub struct Editor { doc: doc.Doc, cam: Cam, brush: Brush, pen: bool, act: Act, marks: ahead.Mark[], news: News[] }
 
 pub function open(d: doc.Doc, cam: Cam, brush: Brush, pen: bool): Editor {
-  Editor { doc: d, cam: cam, brush: brush, pen: pen, act: Rest, news: [All] }
+  Editor { doc: d, cam: cam, brush: brush, pen: pen, act: Rest, marks: [], news: [All] }
 }
 
 // The stroke that the touch draws now.
@@ -90,6 +92,17 @@ function half(b: Brush, pen: bool, pressure: f64): f64 {
     Draw(ink.Pen) => b.size / 2.0 * (if pen { 0.3 + 1.1 * pressure.max(0.0).min(1.0) } else { 1.0 }),
     Wipe => b.size * 2.0 + 6.0,
   }
+}
+
+// The last places of the finger `f`, with those in `all`.
+function marked(e: Editor, v: View, f: ui.Finger, all: ahead.Mark[]): ahead.Mark[] {
+  let out = all;
+  for d in f.dots {
+    let (px, py) = pixel(v, d.x, d.y);
+    let (x, y) = place(e.cam, v, px, py);
+    out = ahead.with_mark(out, ahead.Mark { x: x, y: y, ns: d.ns });
+  }
+  out
 }
 
 // The places of `f` on the page that are at least one pixel away from the
@@ -143,7 +156,7 @@ function started(e: Editor, v: View, f: ui.Finger): Editor {
   match b.tool {
     Wipe => wiped(Editor { ...e, act: Wipes(f.id, at[0], e.doc.strokes, ink.no_box()) }, at),
     Draw(kind) => {
-      return Editor { ...e, act: Draws(f.id, pen, ink.begin(kind, b.ink).and(at), f.dots[0].ns) };
+      return Editor { ...e, act: Draws(f.id, pen, ink.begin(kind, b.ink).and(at), f.dots[0].ns), marks: marked(e, v, f, []) };
     },
   }
 }
@@ -169,7 +182,7 @@ function gone_on(e: Editor, v: View, f: ui.Finger): Editor {
   match e.act {
     Draws(id, pen, s, ns) => {
       let more = places(e, v, f, (p: f64): f64 => half(e.brush, pen, p), Some(s.dots[s.dots.len() - 1]));
-      return Editor { ...e, act: Draws(id, pen, s.and(more), ns) };
+      return Editor { ...e, act: Draws(id, pen, s.and(more), ns), marks: marked(e, v, f, e.marks) };
     },
     Wipes(_, last, _, _) => wiped(e, places(e, v, f, (p: f64): f64 => last.r, Some(last))),
     _ => e,
