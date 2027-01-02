@@ -6332,11 +6332,10 @@ function line_mark(st: ast.Stmt, s: State): State {
   if ast.stmt_line(st) == 0 {
     return s;
   }
-  let v = define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
-  if s.debug != VariableRows {
-    return v.s;
+  if s.debug == VariableRows {
+    s = State { ...s, spans: s.spans.statement(sourcepos.pack(sourcepos.SourcePos { line: ast.stmt_line(st), col: util.i32_to_string(ast.stmt_col(st)), scope: 0 })) };
   }
-  State { ...v.s, spans: v.s.spans.statement(sourcepos.pack(sourcepos.SourcePos { line: ast.stmt_line(st), col: util.i32_to_string(ast.stmt_col(st)), scope: 0 })) }
+  define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void()).s
 }
 
 function stmts(body: ast.Stmt[], s: State): State {
