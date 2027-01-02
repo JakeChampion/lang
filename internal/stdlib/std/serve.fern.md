@@ -134,7 +134,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<60 function __upgrading(resp: HttpResponse): bool>>
 
-<<61 function __flight_pair(fl: __Flight, fd: i32): i32>>
+<<61 function __flight_pair(fl: __Flight, fd: i32): Option[i32]>>
 
 <<62 function __shared_event[D: async.Driver](drv: D, pool: fetch.Idle, c: __Conns, fls: __Flights, fd: i32, re...>>
 
@@ -217,6 +217,7 @@ import "std/http/h2";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/array";
+import "std/option";
 import "std/quic/conn" as quic;
 import "std/quic/frames";
 import "std/quic/packet";
@@ -1008,10 +1009,9 @@ function __idle_due(producer: ChunkProducer, now: i64): i64 {
 
 function __flight_filler[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fi: i32, opts: Config): (__Conns, __Flights) {
   let fl = fls.all[fi];
-  let at = __conns_index(c, fl.fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fl.fd) else {
     return (c, __flights_idle(fls, fi, -1i64));
-  }
+  };
   let piece: u8[] = [];
   match c.tails[at] {
     ParkedTail(producer, _, end) => {
@@ -1051,10 +1051,9 @@ function __tail_park[D: async.Driver](drv: D, own c: __Conns, at: i32, producer:
 }
 
 function __producer_done[D: async.Driver](drv: D, own c: __Conns, fd: i32, chunk: Option[u8[]], opts: Config, clk: __Clock): __Conns {
-  let at = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return c;
-  }
+  };
   let piece: u8[] = [];
   match c.tails[at] {
     ParkedTail(producer, index, end) => {
@@ -1079,12 +1078,8 @@ function __producer_done[D: async.Driver](drv: D, own c: __Conns, fd: i32, chunk
       Whole => {}
     }
   }
-  let drained = __serve_drain(drv, c, at, opts, clk);
-  c = drained.0;
-  if drained.1 >= 0 {
-    return __backlog_on(c, drained.1);
-  }
-  c
+  let (drained, ready) = __serve_drain(drv, c, at, opts, clk);
+  if ready { __backlog_on(drained, at) } else { drained }
 }
 ```
 
@@ -1168,21 +1163,21 @@ function __parked_taken(c: __Conns, fls: __Flights): (__Conns, __Flights) {
   (__Conns { ...c, parked: none }, fs)
 }
 
-function __conns_index(c: __Conns, fd: i32): i32 {
+function __conns_index(c: __Conns, fd: i32): Option[i32] {
   if fd >= 0 && fd < SLOT_LIMIT {
     let v = __slot_of(c.slots, fd);
     if v != SLOT_FULL {
-      return v - 1;
+      return if v == 0 { None } else { Some(v - 1) };
     }
   }
   let i = 0;
   while i < c.fds.len() {
     if c.fds[i] == fd {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 ```
 
@@ -2053,15 +2048,15 @@ function __drain_pending[D: async.Driver](drv: D, own c: __Conns, at: i32, opts:
 
 ```fern
 <<35 function __serve_drain[D: async.Driver](drv: D, c: __Conns, at: i32, opts: Config, clk: __Clock): (__Conns,...>>=
-function __serve_drain[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config, clk: __Clock): (__Conns, i32) {
+function __serve_drain[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config, clk: __Clock): (__Conns, bool) {
   let sent = __drain_pending(drv, c, at, opts);
   c = sent.0;
   match sent.1 {
     Partial => {
-      return (c, -1);
+      return (c, false);
     },
     Failed => {
-      return (__serve_close(drv, c, at), -1);
+      return (__serve_close(drv, c, at), false);
     },
     Whole => {}
   }
@@ -2069,25 +2064,22 @@ function __serve_drain[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: C
   c = produced.0;
   match produced.1 {
     Partial => {
-      return (c, -1);
+      return (c, false);
     },
     Failed => {
-      return (__serve_close(drv, c, at), -1);
+      return (__serve_close(drv, c, at), false);
     },
     Whole => {}
   }
   if !c.keep[at] {
-    return (__serve_close(drv, c, at), -1);
+    return (__serve_close(drv, c, at), false);
   }
   if drv.watch(c.fds[at], __read_interest(c, c.tls[at])).is_err() {
-    return (__serve_close(drv, c, at), -1);
+    return (__serve_close(drv, c, at), false);
   }
   let parsed = __serve_behind(http.parse_request_framed_from(c.bufs[at], c.offs[at], opts.limits, c.last), c.last);
   let ready = __serve_ready(drv, __Conns { ...c, pending: c.pending.with(at, []) }, at, opts, parsed.0, clk);
-  if !ready.1 {
-    return (ready.0, -1);
-  }
-  (ready.0, at)
+  ready
 }
 ```
 
@@ -2178,7 +2170,7 @@ function __h2_settled[D: async.Driver](drv: D, own a: __H2Answered, at: i32, opt
 
 function __h2_event[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own fls: __Flights, fd: i32, at: i32, eof: bool, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop, clk: __Clock): (__Conns, __Flights) {
   let served = __serve_h2(drv, lent, c, fls, at, handler, opts, stop, eof);
-  if __flight_at(served.1, fd) < 0 {
+  if __flight_at(served.1, fd).is_none() {
     return served;
   }
   let woken = __h2_pulls_woken(drv, served.0, served.1, fd, opts, clk);
@@ -2190,7 +2182,7 @@ function __h2_pulls_woken[D: async.Driver](drv: D, own c: __Conns, own fls: __Fl
   let producers: bool[] = [];
   for fl in fls.all {
     if let OnH2(stream) = fl.carrier {
-      if __flight_pair(fl, fd) >= 0 {
+      if __flight_pair(fl, fd).is_some() {
         streams = streams.append(stream);
         producers = producers.append(__is_producer(fl));
       }
@@ -2198,10 +2190,9 @@ function __h2_pulls_woken[D: async.Driver](drv: D, own c: __Conns, own fls: __Fl
   }
   let i = 0;
   while i < streams.len() {
-    let fi = __flight_on_stream(fls, fd, streams[i], producers[i]);
-    if fi >= 0 {
-      let ready = __flight_pair(fls.all[fi], fd);
-      let woke = __flight_wake(drv, c, fls, fi, ready, opts, clk);
+    if let Some(fi) = __flight_on_stream(fls, fd, streams[i], producers[i]) {
+      let wake = __flight_woken(fls.all[fi], fd);
+      let woke = __flight_wake(drv, c, fls, fi, wake, opts, clk);
       c = woke.0;
       fls = woke.1;
     }
@@ -2228,15 +2219,15 @@ function __on_h2_stream(fl: __Flight, stream: frame.StreamId): bool {
   }
 }
 
-function __flight_on_stream(fls: __Flights, fd: i32, stream: frame.StreamId, producer: bool): i32 {
+function __flight_on_stream(fls: __Flights, fd: i32, stream: frame.StreamId, producer: bool): Option[i32] {
   let i: i32 = 0;
   while i < fls.all.len() {
     if fls.all[i].fd == fd && __on_h2_stream(fls.all[i], stream) && __is_producer(fls.all[i]) == producer {
-      return i;
+      return Some(i);
     }
     i = i + 1;
   }
-  -1
+  None
 }
 ```
 
@@ -2245,8 +2236,10 @@ function __flight_on_stream(fls: __Flights, fd: i32, stream: frame.StreamId, pro
 ```fern
 <<38 function __h2_after_pulls[D: async.Driver](drv: D, c: __Conns, fls: __Flights, fd: i32, opts: Config): (__...>>=
 function __h2_after_pulls[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fd: i32, opts: Config): (__Conns, __Flights) {
-  let at = __conns_index(c, fd);
-  if at < 0 || c.pulls.len() == 0 && c.producers.len() == 0 {
+  let Some(at) = __conns_index(c, fd) else {
+    return (c, fls);
+  };
+  if c.pulls.len() == 0 && c.producers.len() == 0 {
     return (c, fls);
   }
   match c.framing[at] {
@@ -2344,7 +2337,7 @@ function __h2_flushed[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, a
     return __h2_close(drv, c, fls, at);
   }
   c = __serve_next(c, at, opts);
-  if __flight_at(fls, c.fds[at]) >= 0 {
+  if __flight_at(fls, c.fds[at]).is_some() {
     c = __Conns { ...c, deadlines: c.deadlines.with(at, __held_deadline()), due: __sooner(c.due, __held_deadline()) };
   }
   (c, fls)
@@ -2379,10 +2372,9 @@ function __h2_turn[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own fl
 ```fern
 <<39 function __h2_framed(c: __Conns, fd: i32): bool>>=
 function __h2_framed(c: __Conns, fd: i32): bool {
-  let at: i32 = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return false;
-  }
+  };
   match c.framing[at] {
     Http2(conn) => {
       return true;
@@ -2398,15 +2390,13 @@ function __flight_event[D: async.Driver](drv: D, own c: __Conns, own fls: __Flig
     let upstream = __shared_event(drv, pool, c, fls, fd, readiness, opts);
     return (upstream.0, upstream.1, true);
   }
-  let fi = __flight_index(fls, fd);
-  if fi >= 0 {
-    let ready = __flight_pair(fls.all[fi], fd);
-    let woke = __flight_wake(drv, c, fls, fi, ready, opts, clk);
+  if let Some(fi) = __flight_index(fls, fd) {
+    let wake = __flight_woken(fls.all[fi], fd);
+    let woke = __flight_wake(drv, c, fls, fi, wake, opts, clk);
     let taken = __staged_taken(drv, woke.0, woke.1, opts, pool);
     return (taken.0, taken.1, true);
   }
-  let busy = __flight_at(fls, fd);
-  if busy >= 0 {
+  if let Some(busy) = __flight_at(fls, fd) {
     let held = __serve_held_event(drv, c, fls, busy, fd, readiness, scratch, opts);
     let taken = __staged_taken(drv, held.0, held.1, opts, pool);
     return (taken.0, taken.1, true);
@@ -2448,26 +2438,26 @@ function __h2_pending_max(): i32 {
   65536
 }
 
-function __pull_at(c: __Conns, fd: i32, stream: frame.StreamId): i32 {
+function __pull_at(c: __Conns, fd: i32, stream: frame.StreamId): Option[i32] {
   let i = 0;
   while i < c.pulls.len() {
     if c.pulls[i].fd == fd && c.pulls[i].stream.number == stream.number {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
-function __producer_at(c: __Conns, fd: i32, stream: frame.StreamId): i32 {
+function __producer_at(c: __Conns, fd: i32, stream: frame.StreamId): Option[i32] {
   let i = 0;
   while i < c.producers.len() {
     if c.producers[i].fd == fd && c.producers[i].stream.number == stream.number {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __pulls_without(pulls: __H2Pull[], fd: i32): __H2Pull[] {
@@ -2536,20 +2526,18 @@ function __h2_body_next(body: __H2Body, fd: i32): Option[u8[]] {
 }
 
 function __h2_arrived(own c: __Conns, fd: i32, sid: frame.StreamId, bytes: u8[]): own __Conns {
-  let pi: i32 = __pull_at(c, fd, sid);
-  if pi < 0 {
+  let Some(pi) = __pull_at(c, fd, sid) else {
     return c;
-  }
+  };
   let body: __H2Body = c.pulls[pi].body;
   body.data.set(body.data.get().concat(bytes));
   c
 }
 
 function __h2_body_ended(own c: __Conns, fd: i32, sid: frame.StreamId): own __Conns {
-  let pi: i32 = __pull_at(c, fd, sid);
-  if pi < 0 {
+  let Some(pi) = __pull_at(c, fd, sid) else {
     return c;
-  }
+  };
   c.pulls[pi].body.ended.set(1);
   __pull_tidied(c, pi)
 }
@@ -2563,10 +2551,9 @@ function __pull_tidied(own c: __Conns, pi: i32): own __Conns {
 }
 
 function __h2_responded(own a: __H2Answered, at: i32, sid: frame.StreamId): own __H2Answered {
-  let pi = __pull_at(a.conns, a.conns.fds[at], sid);
-  if pi < 0 {
+  let Some(pi) = __pull_at(a.conns, a.conns.fds[at], sid) else {
     return a;
-  }
+  };
   a.conns.pulls[pi].body.done.set(true);
   __H2Answered { ...a, conns: __pull_tidied(a.conns, pi) }
 }
@@ -2577,15 +2564,13 @@ function __h2_responded(own a: __H2Answered, at: i32, sid: frame.StreamId): own 
 ```fern
 <<42 function __h2_stream_reset(c: __Conns, fd: i32, sid: frame.StreamId): __Conns>>=
 function __h2_stream_reset(own c: __Conns, fd: i32, sid: frame.StreamId): own __Conns {
-  let pi = __pull_at(c, fd, sid);
-  if pi >= 0 {
+  if let Some(pi) = __pull_at(c, fd, sid) {
     let body = c.pulls[pi].body;
     body.ended.set(2);
     body.fault.set(Some(StreamCutShort));
     c = __Conns { ...c, pulls: __pull_removed(c.pulls, pi) };
   }
-  let pr = __producer_at(c, fd, sid);
-  if pr >= 0 {
+  if let Some(pr) = __producer_at(c, fd, sid) {
     c = __Conns { ...c, producers: __producer_removed(c.producers, pr) };
   }
   c
@@ -2634,10 +2619,9 @@ function __h2_respond[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
 function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid: frame.StreamId): own __H2Answered {
   while true {
     let fd = a.conns.fds[at];
-    let pi = __producer_at(a.conns, fd, sid);
-    if pi < 0 {
+    let Some(pi) = __producer_at(a.conns, fd, sid) else {
       return a;
-    }
+    };
     let p = a.conns.producers[pi];
     if p.running || a.conn.pending(sid) >= __h2_pending_max() {
       return a;
@@ -2690,12 +2674,14 @@ function __h2_producer_failed(own a: __H2Answered, at: i32, pi: i32): own __H2An
 ```fern
 <<43 function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, t: ...>>=
 function __h2_producer_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fl: __Flight, stream: frame.StreamId, t: async.Task[Option[u8[]]], wake: async.Wake, opts: Config): (__Conns, __Flights) {
-  let at = __conns_index(c, fl.fd);
-  let pi = __producer_at(c, fl.fd, stream);
-  if at < 0 || pi < 0 {
+  let Some(at) = __conns_index(c, fl.fd) else {
     async.task_cancel(t);
     return (c, fls);
-  }
+  };
+  let Some(pi) = __producer_at(c, fl.fd, stream) else {
+    async.task_cancel(t);
+    return (c, fls);
+  };
   match c.framing[at] {
     Http2(conn) => {
       match async.task_resume(t, wake) {
@@ -2826,33 +2812,30 @@ function __holds_request(buf: u8[]): bool {
   false
 }
 
-function __serve_event[D: async.Driver](drv: D, own c: __Conns, fd: i32, scratch: u8[], opts: Config, clk: __Clock): (__Conns, i32, bool) {
-  let at = __conns_index(c, fd);
-  if at < 0 {
-    return (c, -1, false);
-  }
+// The first bool is that the connection has something to serve. The second is
+// that the client sent its last byte.
+function __serve_event[D: async.Driver](drv: D, own c: __Conns, at: i32, scratch: u8[], opts: Config, clk: __Clock): (__Conns, bool, bool) {
   if __in_flight(c, at) {
+    let fd = c.fds[at];
     let drained = __serve_drain(drv, c, at, opts, clk);
     if !__h2_framed(drained.0, fd) {
       return (drained.0, drained.1, false);
     }
     c = drained.0;
-    at = __conns_index(c, fd);
   }
   let had = c.bufs[at].len();
   let backlog = c.backlog[at];
   let read = __serve_read(drv, c, at, scratch, opts);
   if !read.1 && !backlog && read.0.bufs[at].len() == had {
-    return (read.0, -1, false);
+    return (read.0, false, false);
   }
-  (read.0, at, read.1)
+  (read.0, true, read.1)
 }
 
 function __serve_finish[D: async.Driver](drv: D, own c: __Conns, fd: i32, eof: bool, opts: Config, clk: __Clock): own __Conns {
-  let at = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return c;
-  }
+  };
   c = __serve_compact(c, at);
   if !eof || c.backlog[at] {
     return c;
@@ -4002,8 +3985,6 @@ struct __Flight { job: __Job, wait: async.Wait, fd: i32, set: i32[], due: i64, m
 // soonest is never later than the soonest deadline of any flight.
 struct __Flights { all: __Flight[], keys: i64[], counts: i32[], spots: i32[], used: i32, soonest: i64 }
 
-const FLIGHT_SHARED: i32 = -2;
-
 enum __Job { Handler(async.Call[HttpRequest, platform.Host, HttpResponse]), Producer(async.Task[Option[u8[]]]), Background(async.Task[i32]) }
 
 enum __Started { HandlerDone(HttpResponse), HandlerParked(__Flight) }
@@ -4132,10 +4113,9 @@ function __held_deadline(): i64 {
 ```fern
 <<59 function __serve_held_event[D: async.Driver](drv: D, c: __Conns, fls: __Flights, fi: i32, fd: i32, readine...>>=
 function __serve_held_event[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fi: i32, fd: i32, readiness: i32, scratch: u8[], opts: Config): (__Conns, __Flights) {
-  let at = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return (c, fls);
-  }
+  };
   if (readiness & 4) != 0 {
     __flight_cancel(drv, fls.all[fi]);
     return (__serve_close(drv, c, at), __flights_remove(fls, fi));
@@ -4153,28 +4133,23 @@ function __serve_held_event[D: async.Driver](drv: D, own c: __Conns, fls: __Flig
 }
 
 function __serve_settle[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fd: i32, eof: bool, opts: Config, clk: __Clock): __Conns {
-  if eof && __flight_at(fls, fd) >= 0 {
+  if eof && __flight_at(fls, fd).is_some() {
     return __serve_parked_eof(__serve_finish(drv, c, fd, false, opts, clk), fd);
   }
   __serve_finish(drv, c, fd, eof, opts, clk)
 }
 
 function __serve_parked_eof(own c: __Conns, fd: i32): __Conns {
-  let at = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return c;
-  }
+  };
   __Conns { ...c, keep: c.keep.with(at, false) }
 }
 
-function __flight_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fi: i32, ready: i32, opts: Config, clk: __Clock): (__Conns, __Flights) {
+function __flight_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Flights, fi: i32, wake: async.Wake, opts: Config, clk: __Clock): (__Conns, __Flights) {
   let fl = fls.all[fi];
-  __flight_unwatch(drv, fl, ready);
+  __flight_unwatch(drv, fl, wake);
   fls = __flights_remove(fls, fi);
-  let wake = async.Wake.TimedOut;
-  if ready >= 0 {
-    wake = Woke(ready);
-  }
   match fl.job {
     Handler(call) => {
       return __handler_wake(drv, c, fls, fl, call, wake, opts, clk);
@@ -4189,7 +4164,7 @@ function __flight_wake[D: async.Driver](drv: D, own c: __Conns, own fls: __Fligh
         },
         Alone => {}
       }
-      if __conns_index(c, fl.fd) < 0 {
+      if __conns_index(c, fl.fd).is_none() {
         async.task_cancel(t);
         return (c, fls);
       }
@@ -4233,10 +4208,9 @@ function __serve_answer[D: async.Driver](drv: D, own c: __Conns, own fls: __Flig
   if let OnH3(serial, id) = fl.carrier {
     return __h3_answer(drv, c, fls, fl, serial, id, resp);
   }
-  let at = __conns_index(c, fl.fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fl.fd) else {
     return (c, fls);
-  }
+  };
   if let OnH2(stream) = fl.carrier {
     return __h2_answer(drv, c, fls, at, fl, stream, resp, opts);
   }
@@ -4290,10 +4264,9 @@ function __upgrade_request(req: HttpRequest): bool {
 }
 
 function __serve_abandon[D: async.Driver](drv: D, own c: __Conns, fd: i32): __Conns {
-  let at: i32 = __conns_index(c, fd);
-  if at < 0 {
+  let Some(at) = __conns_index(c, fd) else {
     return c;
-  }
+  };
   __serve_close(drv, c, at)
 }
 
@@ -4325,18 +4298,23 @@ function __flight_watch[D: async.Driver](drv: D, fl: __Flight): __Flight {
   __Flight { ...fl, set: w.set, due: due }
 }
 
-function __flight_unwatch[D: async.Driver](drv: D, fl: __Flight, fired: i32): () {
-  let spent = -1;
-  if drv.oneshot() {
-    spent = fired;
-  }
+function __flight_unwatch[D: async.Driver](drv: D, fl: __Flight, wake: async.Wake): () {
+  let oneshot = drv.oneshot();
   let keeps = drv.keeps();
   let i = 0;
   while i + 1 < fl.set.len() {
-    if !async.is_hole(fl.set[i], fl.set[i + 1]) && !__own_connection(fl, fl.set[i]) && fl.set[i + 1] != fetch.MAIL_INTEREST && i / 2 != spent && !__kept_pair(keeps, fl.set[i + 1]) {
+    if !async.is_hole(fl.set[i], fl.set[i + 1]) && !__own_connection(fl, fl.set[i]) && fl.set[i + 1] != fetch.MAIL_INTEREST && !(oneshot && __woke_pair(wake, i / 2)) && !__kept_pair(keeps, fl.set[i + 1]) {
       drv.unwatch(fl.set[i]);
     }
     i += 2;
+  }
+}
+
+// A one-shot watch of the pair that woke the flight is already off.
+function __woke_pair(wake: async.Wake, pair: i32): bool {
+  match wake {
+    Woke(at) => at == pair,
+    TimedOut | Cancelled => false,
   }
 }
 
@@ -4360,7 +4338,7 @@ function __own_connection(fl: __Flight, fd: i32): bool {
 }
 
 function __flight_cancel[D: async.Driver](drv: D, fl: __Flight): () {
-  __flight_unwatch(drv, fl, -1);
+  __flight_unwatch(drv, fl, async.Wake.Cancelled);
   match fl.job {
     Handler(call) => {
       async.call_cancel(call);
@@ -4380,46 +4358,63 @@ function __flights_cancel[D: async.Driver](drv: D, fls: __Flights): () {
   }
 }
 
-function __flight_index(fls: __Flights, fd: i32): i32 {
-  let at = __flights_find(fls, __flight_key(0, fd));
-  if at != FLIGHT_SHARED {
-    return at;
+function __flight_index(fls: __Flights, fd: i32): Option[i32] {
+  match __flights_find(fls, __flight_key(0, fd)) {
+    NoFlight => {
+      return None;
+    },
+    OneFlight(at) => {
+      return Some(at);
+    },
+    Shared => {}
   }
   for i in 0..fls.all.len() {
-    if __flight_pair(fls.all[i], fd) >= 0 {
-      return i;
+    if __flight_pair(fls.all[i], fd).is_some() {
+      return Some(i);
     }
   }
-  -1
+  None
 }
 ```
 
-### `61 function __flight_pair(fl: __Flight, fd: i32): i32`
+### `61 function __flight_pair(fl: __Flight, fd: i32): Option[i32]`
 
 ```fern
-<<61 function __flight_pair(fl: __Flight, fd: i32): i32>>=
-function __flight_pair(fl: __Flight, fd: i32): i32 {
+<<61 function __flight_pair(fl: __Flight, fd: i32): Option[i32]>>=
+function __flight_pair(fl: __Flight, fd: i32): Option[i32] {
   let i = 0;
   while i + 1 < fl.set.len() {
     if fl.set[i] == fd && !async.is_hole(fd, fl.set[i + 1]) {
-      return i / 2;
+      return Some(i / 2);
     }
     i += 2;
   }
-  -1
+  None
 }
 
-function __flight_at(fls: __Flights, fd: i32): i32 {
-  let at = __flights_find(fls, __flight_key(1, fd));
-  if at != FLIGHT_SHARED {
-    return at;
+function __flight_woken(fl: __Flight, fd: i32): async.Wake {
+  match __flight_pair(fl, fd) {
+    Some(pair) => async.Wake.Woke(pair),
+    None => async.Wake.TimedOut,
+  }
+}
+
+function __flight_at(fls: __Flights, fd: i32): Option[i32] {
+  match __flights_find(fls, __flight_key(1, fd)) {
+    NoFlight => {
+      return None;
+    },
+    OneFlight(at) => {
+      return Some(at);
+    },
+    Shared => {}
   }
   for i in 0..fls.all.len() {
     if fls.all[i].fd == fd {
-      return i;
+      return Some(i);
     }
   }
-  -1
+  None
 }
 
 function __flights_none(): __Flights {
@@ -4469,30 +4464,30 @@ function __key_home(key: i64, mask: i32): i32 {
   (h >> 40) as i32 & mask
 }
 
-function __key_slot(keys: i64[], key: i64): i32 {
+function __key_slot(keys: i64[], key: i64): Option[i32] {
   let mask: i32 = keys.len() - 1;
   if mask < 0 {
-    return -1;
+    return None;
   }
   let i: i32 = __key_home(key, mask);
   while keys[i] >= 0 {
     if keys[i] == key {
-      return i;
+      return Some(i);
     }
     i = i + 1 & mask;
   }
-  -1
+  None
 }
 
-function __flights_find(fls: __Flights, key: i64): i32 {
-  let s = __key_slot(fls.keys, key);
-  if s < 0 {
-    return -1;
-  }
-  if fls.counts[s] == 1 && fls.spots[s] >= 0 {
-    return fls.spots[s];
-  }
-  FLIGHT_SHARED
+// The flight that a key names. Shared is a key that more than one flight has,
+// so the caller looks at each flight.
+enum __Keyed { NoFlight, Shared, OneFlight(i32) }
+
+function __flights_find(fls: __Flights, key: i64): __Keyed {
+  let Some(s) = __key_slot(fls.keys, key) else {
+    return NoFlight;
+  };
+  if fls.counts[s] == 1 && fls.spots[s] >= 0 { OneFlight(fls.spots[s]) } else { Shared }
 }
 
 function __flights_room(fls: __Flights, extra: i32): __Flights {
@@ -4556,7 +4551,9 @@ function __flights_uncount_all(fls: __Flights, fl: __Flight, at: i32): __Flights
 }
 
 function __flights_uncount(fls: __Flights, key: i64, at: i32): __Flights {
-  let s = __key_slot(fls.keys, key);
+  let Some(s) = __key_slot(fls.keys, key) else {
+    return fls;
+  };
   if fls.counts[s] > 1 {
     let spot = fls.spots[s];
     if spot == at {
@@ -4594,7 +4591,9 @@ function __flights_respot(fls: __Flights, fl: __Flight, from: i32, to: i32): __F
 }
 
 function __flights_move_spot(fls: __Flights, key: i64, from: i32, to: i32): __Flights {
-  let s = __key_slot(fls.keys, key);
+  let Some(s) = __key_slot(fls.keys, key) else {
+    return fls;
+  };
   if fls.spots[s] != from {
     return fls;
   }
@@ -4664,7 +4663,7 @@ function __flights_expire[D: async.Driver](drv: D, own c: __Conns, own fls: __Fl
         fls = late.1;
         again = true;
       } else if fls.all[i].due >= 0 as i64 && fls.all[i].due <= now {
-        let woke = __flight_wake(drv, c, fls, i, -1, opts, clk);
+        let woke = __flight_wake(drv, c, fls, i, async.Wake.TimedOut, opts, clk);
         c = woke.0;
         fls = woke.1;
         again = true;
@@ -4736,10 +4735,9 @@ function __clock_none(): __Clock {
 
 function __shared_woken[D: async.Driver](drv: D, s: fetch.Shared, own c: __Conns, own fls: __Flights, opts: Config): (__Conns, __Flights) {
   for id in s.answered() {
-    let fi = __flight_index(fls, id.number);
-    if fi >= 0 {
-      let ready = __flight_pair(fls.all[fi], id.number);
-      let woke = __flight_wake(drv, c, fls, fi, ready, opts, __clock_none());
+    if let Some(fi) = __flight_index(fls, id.number) {
+      let wake = __flight_woken(fls.all[fi], id.number);
+      let woke = __flight_wake(drv, c, fls, fi, wake, opts, __clock_none());
       c = woke.0;
       fls = woke.1;
     }
@@ -4870,13 +4868,16 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
         continue;
       }
       if __h2_framed(conns, fd) {
-        let h2ev = __serve_event(drv, conns, fd, scratch, opts, clk);
+        let Some(at) = __conns_index(conns, fd) else {
+          continue;
+        };
+        let h2ev = __serve_event(drv, conns, at, scratch, opts, clk);
         conns = h2ev.0;
-        if h2ev.1 < 0 {
+        if !h2ev.1 {
           continue;
         }
-        lent = __lent_to(lent, conns.addresses[h2ev.1]);
-        let turned = __h2_event(drv, lent, conns, flights, fd, h2ev.1, h2ev.2, handler, opts, stop, clk);
+        lent = __lent_to(lent, conns.addresses[at]);
+        let turned = __h2_event(drv, lent, conns, flights, fd, at, h2ev.2, handler, opts, stop, clk);
         conns = turned.0;
         flights = turned.1;
         continue;
@@ -4887,11 +4888,13 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       if flown.2 {
         continue;
       }
-      let ev = __serve_event(drv, conns, fd, scratch, opts, clk);
-      conns = ev.0;
-      let at = ev.1;
-      if at < 0 {
+      let Some(at) = __conns_index(conns, fd) else {
         __orphan_event(drv, lent.host.pool, fd);
+        continue;
+      };
+      let ev = __serve_event(drv, conns, at, scratch, opts, clk);
+      conns = ev.0;
+      if !ev.1 {
         continue;
       }
       let mode = __h2_mode(conns, at, opts);
@@ -5074,11 +5077,13 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       if flown.2 {
         continue;
       }
-      let ev = __serve_event(drv, conns, fd, scratch, opts, clk);
-      conns = ev.0;
-      let at = ev.1;
-      if at < 0 {
+      let Some(at) = __conns_index(conns, fd) else {
         __orphan_event(drv, lent.host.pool, fd);
+        continue;
+      };
+      let ev = __serve_event(drv, conns, at, scratch, opts, clk);
+      conns = ev.0;
+      if !ev.1 {
         continue;
       }
       let mode = __h2_mode(conns, at, opts);
@@ -6286,22 +6291,21 @@ function __h3_request[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, s
   }
 }
 
-function __h3_at(q: __Quic, serial: i32): i32 {
+function __h3_at(q: __Quic, serial: i32): Option[i32] {
   let i = 0;
   while i < q.serials.len() {
     if q.serials[i] == serial {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __h3_respond[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, serial: i32, id: frames.StreamId, method: string, resp: HttpResponse): (__Conns, __Flights) {
-  let i = __h3_at(c.quic, serial);
-  if i < 0 {
+  let Some(i) = __h3_at(c.quic, serial) else {
     return (c, fls);
-  }
+  };
   let cur = __stage_background(c, resp);
   let q = cur.quic;
   resp = __file_chunks(resp);
@@ -6328,8 +6332,10 @@ function __h3_produce[D: async.Driver](drv: D, c: __Conns, fls: __Flights, pi: i
   let k: i32 = pi;
   while k >= 0 {
     let p: __H3Producer = cur.quic.producers[k];
-    let i: i32 = __h3_at(cur.quic, p.serial);
-    if i < 0 || p.running || cur.quic.conns[i].quic().buffered(p.stream) >= __h3_pending_max() {
+    let Some(i) = __h3_at(cur.quic, p.serial) else {
+      return (cur, fls);
+    };
+    if p.running || cur.quic.conns[i].quic().buffered(p.stream) >= __h3_pending_max() {
       return (cur, fls);
     }
     let next: (i32) => Option[u8[]] = p.producer.next;
@@ -6363,10 +6369,9 @@ function __h3_produce[D: async.Driver](drv: D, c: __Conns, fls: __Flights, pi: i
 function __h3_chunk(c: __Conns, pi: i32, chunk: Option[u8[]]): (__Conns, bool) {
   let q: __Quic = c.quic;
   let p: __H3Producer = q.producers[pi];
-  let i: i32 = __h3_at(q, p.serial);
-  if i < 0 {
+  let Some(i) = __h3_at(q, p.serial) else {
     return (__Conns { ...c, quic: __Quic { ...q, producers: __h3_producers_without(q.producers, pi) } }, true);
-  }
+  };
   match chunk {
     Some(bytes) => {
       return (__Conns { ...c, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].write(p.stream, bytes)), producers: q.producers.with(pi, __H3Producer { ...p, index: p.index + 1, running: false }) } }, false);
@@ -6380,9 +6385,8 @@ function __h3_chunk(c: __Conns, pi: i32, chunk: Option[u8[]]): (__Conns, bool) {
 function __h3_producer_failed(own c: __Conns, pi: i32): __Conns {
   let q: __Quic = c.quic;
   let p: __H3Producer = q.producers[pi];
-  let i: i32 = __h3_at(q, p.serial);
   let conns: h3q.Conn[] = q.conns;
-  if i >= 0 {
+  if let Some(i) = __h3_at(q, p.serial) {
     conns = conns.with(i, conns[i].abort(p.stream, h3.InternalError));
   }
   __Conns { ...c, quic: __Quic { ...q, conns: conns, producers: __h3_producers_without(q.producers, pi) } }
@@ -6410,15 +6414,15 @@ function __h3_producer_dropped(ps: __H3Producer[], serial: i32, id: frames.Strea
   out
 }
 
-function __h3_producer_at(q: __Quic, serial: i32, id: frames.StreamId): i32 {
+function __h3_producer_at(q: __Quic, serial: i32, id: frames.StreamId): Option[i32] {
   let k: i32 = 0;
   while k < q.producers.len() {
     if q.producers[k].serial == serial && q.producers[k].stream == id {
-      return k;
+      return Some(k);
     }
     k = k + 1;
   }
-  0 - 1
+  None
 }
 
 function __h3_more[D: async.Driver](drv: D, c: __Conns, fls: __Flights, serial: i32): (__Conns, __Flights) {
@@ -6441,11 +6445,10 @@ function __h3_more[D: async.Driver](drv: D, c: __Conns, fls: __Flights, serial: 
 }
 
 function __h3_producer_wake[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl: __Flight, serial: i32, id: frames.StreamId, t: async.Task[Option[u8[]]], wake: async.Wake): (__Conns, __Flights) {
-  let k: i32 = __h3_producer_at(c.quic, serial, id);
-  if k < 0 {
+  let Some(k) = __h3_producer_at(c.quic, serial, id) else {
     async.task_cancel(t);
     return (c, fls);
-  }
+  };
   match async.task_resume(t, wake) {
     Done(chunk) => {
       let (chunked, ended) = __h3_chunk(c, k, chunk);
@@ -6469,10 +6472,9 @@ function __h3_answer[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, fl
 
 function __h3_flush(own c: __Conns, serial: i32): __Conns {
   let q = c.quic;
-  let i = __h3_at(q, serial);
-  if i < 0 {
+  let Some(i) = __h3_at(q, serial) else {
     return c;
-  }
+  };
   let built = __Conns { ...c, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].transmit(clock.instant())) } };
   let b = built.quic;
   let flight = b.conns[i].datagrams();
