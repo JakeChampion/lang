@@ -56,6 +56,7 @@ function mix64(data: u8[], cur: i32, best: i32): u64 {
 
 function main(): i32 {
   let d: u8[] = [1u8, 2u8, 255u8, 128u8, 7u8, 9u8, 11u8, 13u8, 200u8];
+  if (args().len() > 99) { return le32(d, 2) as i32 + mix64(d, 2, 3) as i32; }
   let sum = 0;
   for i in 0..4 {
     sum = sum * 7 + le16(d, i, 1);

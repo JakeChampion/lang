@@ -20,7 +20,7 @@ const ssaProductShiftProg = `@noinline function left(i: i32): i32 { return 2 * i
 
 function main(): i32 {
   let n = args().len() as i32;
-  return (left(n) + right(n)) + (wide(n as i64) + wide_top(n as i64) + long(n as u64) as i64 + apart(n as i64, (n + 2) as i64) + odd(n as i64) + scaled_wide(n as i64, (n + 4) as i64)) as i32 + scaled(n, n + 6);
+  return (left(n) + right(n)) + (wide(n as i64) + wide_top(n as i64) + long(n as u64) as i64 + apart(n as i64, 3) + odd(n as i64) + scaled_wide(n as i64, 5)) as i32 + scaled(n, n + 7);
 }
 `
 

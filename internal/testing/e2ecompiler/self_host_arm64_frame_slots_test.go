@@ -50,8 +50,8 @@ const arm64FrameSlotsProgram = `enum List { Nil, Cons(i64, List) }
 
 function main(): i32 {
     if (pressure(-9i64, -8i64, -7i64, -6i64, -5i64, -4i64, -3i64, -2i64, -1i64, 0i64, 1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64, 10i64, 11i64, 12i64) != 1247i64) { return 2; }
-    let n: i32 = args().len();
-    if (weighted(n, n + 1, n + 2, n + 3, n + 4, n + 5, n + 6, n + 7, n + 8, n + 9) != 185) { return 1; }
+    if args().len() > 99 { return weighted(10, 9, 8, 7, 6, 5, 4, 3, 2, 1); }
+    if (weighted(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) != 185) { return 1; }
     return (total(count_up(1i64, 40i64)) % 200i64) as i32;
 }
 `

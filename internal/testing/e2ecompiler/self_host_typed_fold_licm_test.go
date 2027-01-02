@@ -43,7 +43,7 @@ func TestSelfHostTypedFoldShape(t *testing.T) {
 	src := "function f(x: i32): i32 { return (x * 2 + 1) * 3; }\n" +
 		"@noinline function folded(): i32 { return f(3) + 1; }\n" +
 		"@noinline function opaque(y: i32): i32 { return f(y) + 1; }\n" +
-		"function main(): i32 { return folded() - opaque(args().len() + 2); }\n"
+		"function main(): i32 { return folded() - opaque(args().len()); }\n"
 	for _, tc := range []struct {
 		target, want, arith string
 	}{

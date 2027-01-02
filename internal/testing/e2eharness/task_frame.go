@@ -65,7 +65,7 @@ function counter(): i32 {
 }
 
 function body(): i32 {
-  return hold_views("hello") + counter() * 1000 + rounds(3) * 1000000;
+  return hold_views("hello") + counter() * 1000 + rounds(args().len() + 2) * 1000000;
 }
 
 function drive(t: async.Task[i32]): i32 {
