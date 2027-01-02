@@ -23550,6 +23550,46 @@ function tparam_assoc_diag(tid: ast.ExprIdent, field: string, s: Scope): util.Di
   util.Diag { ...d, length: util.show_type_vars(tid.name).len() }
 }
 
+// The diagnostic for a call `T.f(...)` when the type T has no associated function f.
+function no_assoc_func_diag(c: ast.ExprCall, mfa: ast.ExprFieldAccess, s: Scope): Option[util.Diag] {
+  if let ast.ExprIdent(tid) = mfa.obj {
+    let structural = monofns.is_structural(tid.name);
+    if is_resolvable_value(tid.name, s) || !(structural || names_data_type(tid.name, s)) {
+      return None;
+    }
+    let owner = if structural { "Self" } else { util.demangle(tid.name) };
+    let f = mfa.field;
+    let ns = method_namespace(tid.name);
+    if s.lookup_method(f, ns).is_some() || util.has_str(preregistered_methods(ns), f) || !is_unknown(builtin_method_sig(ns, f)) {
+      return Some(dg_at("E043", owner + "." + f + " is a method; call it on a value (`v." + f + "(...)`), not on the type — only associated functions (no receiver) use `" + owner + "." + f + "(...)`", c.line, c.col));
+    }
+    let d = util.Diag { ...dg_at("E043", owner + " has no associated function \"" + f + "\"", mfa.line, mfa.col + 1), length: f.len() };
+    let traits = assoc_func_traits(f, s);
+    if traits.len() > 0 {
+      d = fixed_by(d, "implement " + traits.join(" or ") + " for " + owner + ", which declares `" + f + "`", false, []);
+    }
+    return Some(d);
+  }
+  None
+}
+
+// Whether `name` is a struct, a built-in handle or a primitive type.
+function names_data_type(name: string, s: Scope): bool {
+  !util.has_str(s.tparams, name) && (s.has_struct(name) || reserved.is_reserved_struct_name(name) || typeinfo.is_primitive_type_name(name))
+}
+
+// The traits in scope that declare the associated function `field`, in
+// alphabetical order.
+function assoc_func_traits(field: string, s: Scope): string[] {
+  let out: string[] = [];
+  for tr in s.trait_reqs {
+    if trait_req_visible(tr, s.fn_module) && tr.assoc_sigs.any((m: ast.FuncDecl): bool => m.name == field && !m.is_const) {
+      out = push_str_unique_sorted(out, "trait " + (if tr.module.len() > 0 { tr.module + "." + tr.trait_name } else { tr.trait_name }));
+    }
+  }
+  out
+}
+
 function assoc_hit_type(h: AssocHit, obj: ast.Expr, s: Scope): typeinfo.Type {
   if h.ret.len() == 0 {
     return t_unknown("associated call: return type not recoverable");
@@ -24333,6 +24373,13 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
       }
       if mfa.const_read {
         return out.append(dg_at("E043", util.demangle(assoc_base_name(mfa.obj)) + " has no associated constant \"" + mfa.field + "\"", c.line, c.col));
+      }
+      if let Some(d) = no_assoc_func_diag(c, mfa, s) {
+        out = out.append(d);
+        for arg in c.args {
+          out = util.append_diags(out, call_diags(arg, s));
+        }
+        return out;
       }
       if let ast.ExprIdent(tid) = mfa.obj {
         if !s.known(tid.name) && util.has_str(s.tparams, tid.name) {

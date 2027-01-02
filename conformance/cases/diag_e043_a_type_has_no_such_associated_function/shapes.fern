@@ -1,0 +1,5 @@
+pub struct Line { len: i32 }
+
+pub trait Zero {
+  function zero(): Self;
+}
