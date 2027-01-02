@@ -192,6 +192,14 @@ func TestTerminalBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
+// A program gets the addresses of a name through std/dns.
+func TestNameLookupIsStdlibOnly(t *testing.T) {
+	err := checkSource(t, "function main(): i32 { let b: u8[] = [1u8]; return wasm_name_lookup(b, b); }")
+	if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "dns.resolve from \"std/dns\"") {
+		t.Fatalf("want E097 naming dns.resolve, got %v", err)
+	}
+}
+
 // A program asks the host about itself through std/system.
 func TestSystemBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{

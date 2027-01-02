@@ -11087,6 +11087,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"tcp_close":              "net.close from \"std/net\"",
 	"tcp_accept_with":        "net.accept_with from \"std/net\"",
 	"tcp_addr_into":          "net.addr_into from \"std/net\"",
+	"wasm_name_lookup":       "dns.resolve from \"std/dns\"",
 	"tcp_send_buf":           "net.write_builder from \"std/net\"",
 	"tcp_sendfile":           "net.send_file from \"std/net\"",
 	"tcp_socket_ctl":         "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"",

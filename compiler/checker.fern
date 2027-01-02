@@ -16648,6 +16648,9 @@ function stdlib_only_wrapper(name: string): string {
   if name == "tcp_addr_into" {
     return "net.addr_into from \"std/net\"";
   }
+  if name == "wasm_name_lookup" {
+    return "dns.resolve from \"std/dns\"";
+  }
   if name == "tcp_send_buf" {
     return "net.write_builder from \"std/net\"";
   }
