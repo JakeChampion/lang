@@ -76,12 +76,10 @@ func checkLoadedModload(t *testing.T, runner []string, driverBin, entryPath, ent
 	if err := os.WriteFile(filepath.Join(progDir, "main.fern"), []byte(entrySrc), 0o644); err != nil {
 		t.Fatalf("write main.fern: %v", err)
 	}
-	var cmd *exec.Cmd
-	if len(runner) == 0 {
-		cmd = exec.Command(driverBin, filepath.Join(progDir, "main.fern"))
-	} else {
-		cmd = exec.Command(runner[0], append(runner[1:], driverBin, filepath.Join(progDir, "main.fern"))...)
-	}
+	// A WASI driver reads only paths relative to the directory it is given.
+	argv := append(append([]string{}, runner...), driverBin, "main.fern")
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = progDir
 	return runCheckerDriver(t, cmd, "checkSourceModload")
 }
 
