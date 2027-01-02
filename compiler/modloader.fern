@@ -573,7 +573,18 @@ function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
   !util.is_dir(dir + tree)
 }
 
-pub struct Graph { entry: ast.Module, loaded: flatten.LoadedModule[], files: string[], missing: string[] }
+// maps[0] is the line map of the entry, and maps[i + 1] is the map of files[i].
+pub struct Graph { entry: ast.Module, loaded: flatten.LoadedModule[], files: string[], maps: util.LineMap[], missing: string[] }
+
+// The files of the graph, with the document in place of the code from it.
+pub function (g: Graph) documents(): string[] {
+  let out: string[] = [];
+  for i in 0..g.files.len() {
+    let doc = g.maps[i + 1].doc;
+    out = out.append(if doc == "" { g.files[i] } else { doc });
+  }
+  out
+}
 
 function import_base(path: string, dir: string, root: string): string {
   if util.is_stdlib_path(path) {
@@ -709,6 +720,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
   let loaded_ids: string[] = [];
   let mod_dirs: string[] = [];
   let files: string[] = [];
+  let maps: util.LineMap[] = [util.no_line_map()];
   let missing: string[] = [];
   let keys = util.name_index([]);
   let idents: string[] = [];
@@ -749,6 +761,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
       mdir = dirname(util.clean_path(r.shown));
     }
     files = files.append(r.shown);
+    maps = maps.append(r.map);
     loaded = loaded.append(flatten.LoadedModule { name: util.path_base(path), ident: ident, mod: m });
     loaded_ids = loaded_ids.append(ident);
     mod_dirs = mod_dirs.append(mdir);
@@ -767,7 +780,7 @@ pub function load_graph(ov: Overlay, entry_path: string, entry: ast.Module, root
       missing = missing.append(util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg);
     }
   }
-  Graph { entry: stamped_entry, loaded: stamped, files: files, missing: missing }
+  Graph { entry: stamped_entry, loaded: stamped, files: files, maps: maps, missing: missing }
 }
 
 // A sealed overlay reads no manifest from the disk.

@@ -77,7 +77,7 @@ for src in "$BENCH_DIR"/*.fern; do
       echo "perf-bench-selfhost: $name emitted 0 bytes for $target" >&2
       exit 1
     fi
-    n="$(grep -c '^[[:space:]]' "$out" || true)"
+    n="$(grep -c '^[[:space:]][[:space:]]*[^.[:space:]]' "$out" || true)"
     if [ "$n" = 0 ]; then
       echo "perf-bench-selfhost: $name emitted no body lines for $target" >&2
       exit 1

@@ -1739,7 +1739,7 @@ int main(int c, char**v){
 	}
 	// x86-64 reads the unwind table, so each boom activation is a frame. The
 	// arm64 walk can omit the activation that failed, which needs no frame.
-	booms := strings.Count(stderr.String(), " boom\n")
+	booms := strings.Count(stderr.String(), " boom at main.fern:1\n")
 	least := sharedAbortDepth + 1
 	if target == "arm64-linux" {
 		least = sharedAbortDepth

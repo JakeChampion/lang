@@ -69,7 +69,7 @@ measure() {
     exit 1
   fi
   local n
-  n="$(grep -c '^[[:space:]]' "$asm" || true)"
+  n="$(grep -c '^[[:space:]][[:space:]]*[^.[:space:]]' "$asm" || true)"
   if [ "${n:-0}" = 0 ]; then
     echo "profile-costs: $name emitted no body lines for $target under $profile" >&2
     exit 1

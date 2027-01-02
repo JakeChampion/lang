@@ -100,6 +100,7 @@ a_value_block_holds_each_statement                   0
 a_value_block_takes_an_assert_a_todo_and_a_loop 0
 a_let_else_block_in_a_let_else_block_keeps_its_type  0
 a_variant_literal_in_a_variant_literal_is_a_receiver 0
+a_let_else_branch_joins_its_literals_with_the_other_branch 0
 an_inherited_default_calls_the_method_of_its_own_trait 0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
 a_deferred_action_keeps_its_own_loops_and_value_blocks 0
