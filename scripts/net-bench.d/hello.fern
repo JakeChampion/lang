@@ -42,10 +42,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     },
     _ => {}
   }
-  if req.body_len() == 0 {
+  if req.body_len() == Some(0) {
     return http.ok("hello");
   }
-  match req.body_text() { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_len()} <not text>") }
+  match req.body_text() { Ok(text) => http.ok(f"len={text.len()} {text}"), Err(_) => http.ok(f"len={req.body_bytes().len()} <not text>") }
 }
 
 function env_int(name: string, dflt: i32): i32 {

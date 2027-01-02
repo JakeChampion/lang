@@ -44,8 +44,8 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 function test_json_body_is_created(): test.TestOutcome {
   let m = mock_platform.new();
   let req = http.request("POST", "/items").with_json("{\"n\": 1}");
-  if req.body_len() != 8 {
-    return test.fail("body length: " + req.body_len().to_string());
+  if req.body_len() != Some(8) {
+    return test.fail("body length: " + req.body_len().unwrap_or(-1).to_string());
   }
   let resp = handle(req, m);
   match testing.assert_status(resp, 200) {
@@ -107,7 +107,7 @@ function test_header_names_the_caller(): test.TestOutcome {
 
 function test_bare_request_has_nothing(): test.TestOutcome {
   let req = http.request("GET", "/whoami");
-  if req.headers.len() != 0 || req.body_len() != 0 || req.trailers.len() != 0 {
+  if req.headers.len() != 0 || req.body_len() != Some(0) || req.trailers.len() != 0 {
     return test.fail("a bare request carries something");
   }
   let m = mock_platform.new();

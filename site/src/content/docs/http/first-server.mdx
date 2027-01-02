@@ -124,7 +124,7 @@ on `HEAD`, 1xx, 204 and 304.
 | `req.headers.get_all(name)` | `string[]` | Every value of a repeated header |
 | `req.body_text()` | `Result[string, http.BodyError]` | The body as UTF-8 text |
 | `req.body_bytes()` | `u8[]` | The body as bytes |
-| `req.body_len()` | `i32` | Body length; `-1` for a chunked body still arriving |
+| `req.body_len()` | `Option[i32]` | Body length; `None` for a chunked body still arriving |
 | `req.body` | `Stream` | The body as a stream to read in pieces |
 | `req.trailers` | `HeaderMap` | Trailer fields after a chunked body |
 
