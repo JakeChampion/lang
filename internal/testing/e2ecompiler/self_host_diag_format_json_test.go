@@ -24,6 +24,19 @@ type jsonDiagnostic struct {
 		Length  int    `json:"length"`
 		Message string `json:"message"`
 	} `json:"related"`
+	Fix *jsonFix `json:"fix"`
+}
+
+type jsonFix struct {
+	Title string `json:"title"`
+	Safe  bool   `json:"safe"`
+	Edits []struct {
+		File   string `json:"file"`
+		Line   int    `json:"line"`
+		Col    int    `json:"col"`
+		Length int    `json:"length"`
+		Text   string `json:"text"`
+	} `json:"edits"`
 }
 
 func TestSelfHostDiagFormatJSON(t *testing.T) {

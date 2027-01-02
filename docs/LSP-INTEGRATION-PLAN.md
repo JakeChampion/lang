@@ -153,16 +153,12 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   type parameter as a type; what cannot be classified is left out, and
   `keyword` is never emitted.
 - **Code actions** are quick fixes from a diagnostic's `data`. The checker
-  attaches a fix (`util.Diag.fix`, which `-check` prints as a `help:` line) to
-  E001 for a name read, called or assigned that resolves to nothing, respelt
-  as the closest name in scope or the replacement of a retired one, and to
-  E043 for a struct literal's, an access's, a struct pattern's or a
-  destructuring `let`'s unknown field or method, respelt as the closest field
-  or method. A fix replaces the first identifier spelled as the old name from
-  its position on along its line: a pattern's fields have no position of their
-  own, so their fix stands where the arm or the `let` does and the server
-  places it on the field. A code action names the diagnostic as the client
-  sent it.
+  attaches a fix (`util.Diag.fix`) to 21 codes. `-check` prints its title as a
+  `help:` line, and `-check -fix` writes the safe ones into the files. A fix is
+  a list of edits. Each edit has a position and a `util.Place`, which says what
+  it replaces there or what it follows. The checker has no end positions, so
+  `compiler/codefix.fern` finds the place of an edit in the text. A code action
+  names the diagnostic as the client sent it.
 - A publish goes out only when a document's diagnostics change, and didClose
   clears them. The exit codes are the spec's: 0 for `exit` after `shutdown`,
   1 for `exit` without it, and 2 for input that cannot be framed.

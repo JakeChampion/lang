@@ -1295,7 +1295,38 @@ pub struct Diag { code: string, message: string, line: i32, col: i32, length: i3
 
 pub struct Related { line: i32, col: i32, length: i32, message: string }
 
-pub struct Fix { line: i32, col: i32, old: string, new_text: string, title: string }
+// A change of the source that removes the cause of a diagnostic. A `safe` one
+// keeps what the program means, or gives it the only meaning that it can have.
+pub struct Fix { title: string, safe: bool, edits: Edit[] }
+
+// `text` goes in at a place of the line `line`.
+pub struct Edit { line: i32, col: i32, place: Place, text: string }
+
+// Where an edit goes: in place of a word that starts at the column or after it,
+// in place of an exact text at the column, before the column, after the
+// expression or the parameter list that starts there, or in a line of its own
+// after the imports of the file.
+@derive(cmp.Eq)
+pub enum Place { Word(string), Exact(string), Before, After, Import }
+
+// The first byte of the line `line`, or the length of a text with no such line.
+pub function line_start(text: string, line: i32): i32 {
+  let at = 0;
+  for _ in 1..line {
+    let end = __memchr(text, 10, at);
+    if end < 0 {
+      return text.len();
+    }
+    at = end + 1;
+  }
+  at
+}
+
+// The line and the column of the byte `at`.
+pub function line_col(text: string, at: i32): (i32, i32) {
+  let lines = slice_unchecked(text, 0, at).to_owned().split("\n");
+  (lines.len(), lines[lines.len() - 1].len() + 1)
+}
 
 pub function violation_diag(code: string, msg: string, fn_module: string, line: i32, col: i32): Diag {
   if fn_module.len() > 0 {
@@ -1365,13 +1396,23 @@ pub function doc_diag(maps: LineMap[], d: Diag): Diag {
   let (line, col) = doc_pos(maps, d.line, d.col);
   let out = Diag { ...d, line: line, col: col, related: doc_related(maps, d.related) };
   if let Some(f) = d.fix {
-    let (fl, fc) = doc_pos(maps, f.line, f.col);
-    if fl == 0 {
-      return Diag { ...out, fix: None };
-    }
-    return Diag { ...out, fix: Some(Fix { ...f, line: fl, col: fc }) };
+    return Diag { ...out, fix: doc_fix(maps, f) };
   }
   out
+}
+
+// A fix with its edits at their places in the document, or None when the
+// document does not have one of them.
+pub function doc_fix(maps: LineMap[], f: Fix): Option[Fix] {
+  let edits: Edit[] = [];
+  for e in f.edits {
+    let (line, col) = doc_pos(maps, e.line, e.col);
+    if line == 0 {
+      return None;
+    }
+    edits = edits.append(Edit { ...e, line: line, col: col });
+  }
+  Some(Fix { ...f, edits: edits })
 }
 
 function doc_related(maps: LineMap[], related: Related[]): Related[] {

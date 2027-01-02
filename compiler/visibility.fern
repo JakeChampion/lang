@@ -355,12 +355,14 @@ function missing_member(mod: ast.Module, name: string, r: astwalk.QualRef, kind:
   let methods = member_candidates(mod, true);
   let hint = "";
   let message = "";
+  let fix: Option[util.Fix] = None;
   if r.call && util.has_str(methods, r.name) {
     message = name + "." + r.name + " is a method — call it on the value: `x." + r.name + "(…)`";
   } else {
     let closest = member_closest(r.name, member_candidates(mod, false));
     if closest.len() > 0 {
       hint = " (did you mean " + member_quote(closest) + "?)";
+      fix = Some(util.Fix { title: "replace `" + r.name + "` with `" + closest + "`", safe: false, edits: [util.Edit { line: r.line, col: r.col, place: util.Word(r.name), text: closest }] });
     } else {
       let method = member_closest(r.name, methods);
       if method.len() > 0 {
@@ -369,7 +371,7 @@ function missing_member(mod: ast.Module, name: string, r: astwalk.QualRef, kind:
     }
     message = "module " + member_quote(name) + " has no " + kind + " " + member_quote(r.name) + hint;
   }
-  util.Diag { length: 0, related: [], code: "E087", message: message, line: r.line, col: r.col, fix: None }
+  util.Diag { length: 0, related: [], code: "E087", message: message, line: r.line, col: r.col, fix: fix }
 }
 
 // Reference checks share the module declarations and package identities.
