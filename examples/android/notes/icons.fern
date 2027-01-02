@@ -54,6 +54,11 @@ pub function whole(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
   lines([[3.0, 9.0, 3.0, 3.0, 9.0, 3.0], [15.0, 3.0, 21.0, 3.0, 21.0, 9.0], [21.0, 15.0, 21.0, 21.0, 15.0, 21.0], [9.0, 21.0, 3.0, 21.0, 3.0, 15.0]], 1.0, color)
 }
 
+// A loop of dashes, as a person draws it around a word.
+pub function select(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  lines([[4.0, 12.5, 3.5, 9.5, 5.5, 6.5], [8.5, 4.5, 12.0, 3.8, 15.5, 4.5], [18.5, 6.5, 20.5, 9.5, 20.0, 12.5], [17.5, 15.0, 14.0, 16.3, 10.5, 16.2], [7.5, 15.3, 5.5, 17.0, 7.0, 20.5]], 1.0, color)
+}
+
 // A dot of the color `fill` with the radius `part` of the box, and a ring
 // around it when `ring` is not 0.
 pub function dot(fill: i32, part: f64, ring: i32): (draw.Frame, i32, i32, i32, i32) => () {
