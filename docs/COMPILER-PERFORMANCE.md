@@ -52,6 +52,28 @@ The compiler of that commit runs on one core, so the processor time is almost eq
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
 
+## Growth with the size of the program
+
+`scripts/scale-bench` finds work that grows faster than the program.
+Each of its dimensions makes one part of a program large: functions, arms, fields, depth, literals, instances.
+The bench compiles a program of size N and one of size 2N for x86-64, arm64 and wasm, and counts the instructions with valgrind.
+It subtracts the instructions of an empty program from both counts.
+A dimension fails when the larger count is more than 2.5 times the smaller one.
+A dimension that is over the limit must have an issue, and its entry in `KNOWN` names the issue.
+An entry that no target needs is also a failure.
+
+The larger program then compiles without valgrind.
+That compile fails when it takes more than 30 s or more than 2 GB of resident memory.
+
+```sh
+scripts/scale-bench                              # all dimensions and targets
+scripts/scale-bench -d loops -t x86-64-linux     # one dimension on one target
+```
+
+To find the cause of a failure, compile the two programs under callgrind and compare the cost of each function.
+A function whose cost grows by 4 when the program grows by 2 has the fault.
+The bench needs a new dimension when the language gets a construct that a program can repeat.
+
 ## Repeated work in the self-build
 
 This comparison is for the changes that remove repeated work from the `check`, `prepare`, `plan` and `emit` phases.
