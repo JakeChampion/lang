@@ -5,6 +5,7 @@ import "core/cmp";
 import "core/map";
 import "std/array";
 import "std/clock";
+import "std/etc2";
 import "std/fetch";
 import "std/filesystem";
 import "std/http";
@@ -16,13 +17,22 @@ import "std/result";
 import "std/string";
 import "std/time";
 import "std/utf8";
+import "std/webp";
 import "std/worker";
 import "./camera";
 import "./relief";
 
-// The deepest level of the servers. The heights have more levels in some countries,
-// but this level has a height for each 3 m to 5 m.
-pub const DEEPEST: i32 = 14;
+// The deepest level of a kind. The heights have more levels in some countries, but the
+// level 14 has a height for each 3 m to 5 m.
+pub function deepest(kind: Kind): i32 {
+  if kind == Photos { 17 } else { 14 }
+}
+
+// The deepest level that the server has at most places. The map asks for a deeper tile
+// only when the tile above it is there.
+pub function usual(kind: Kind): i32 {
+  if kind == Photos { 13 } else { 14 }
+}
 
 // The most bytes of one tile, and of all the tiles on the phone.
 const MOST: i32 = 16777216;
@@ -43,11 +53,17 @@ const FRESH: i64 = 86400i64;
 // The names of the makers of the data.
 pub const CREDIT: string = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap";
 
-pub const RELIEF_CREDIT: string = "© Mapterhorn";
+pub const EARTH_CREDIT: string = "© Mapterhorn";
 
-// Streets is a map tile. Relief is the light and the contour lines of the hills.
+// Streets is a map tile. Relief is the light and the contour lines of the hills. Photos
+// is a picture of the earth from a satellite or from an aircraft.
 @derive(cmp.Eq)
-pub enum Kind { Streets, Relief }
+pub enum Kind { Streets, Relief, Photos }
+
+const KINDS: Kind[] = [Streets, Relief, Photos];
+
+// The pixels of a side of a photo.
+pub const SIDE: i32 = 512;
 
 // A tile of a kind.
 @derive(cmp.Eq)
@@ -57,6 +73,7 @@ function number(kind: Kind): i32 {
   match kind {
     Streets => 0,
     Relief => 1,
+    Photos => 2,
   }
 }
 
@@ -72,7 +89,7 @@ pub function (i: Item) key(): i64 {
 enum Held { Nothing, Void, Whole }
 
 // The addresses of the TileJSON of each kind.
-pub struct Servers { streets: string, relief: string }
+pub struct Servers { streets: string, relief: string, photos: string }
 
 // `here` has what the phone has for the key of an item. `wanted` has the tiles
 // that the last frame needs, the most important first. `until` has the end of the
@@ -85,7 +102,7 @@ struct State { here: Map[i64, Held], wanted: Item[], until: i64[], tidy: bool, o
 pub struct Cloud { state: Cell[State], servers: Servers, dir: string, now: () => i64 }
 
 function empty(): State {
-  State { here: map_new(8), wanted: [], until: [0i64, 0i64], tidy: false, on: false }
+  State { here: map_new(8), wanted: [], until: KINDS.map((_k: Kind): i64 => 0i64), tidy: false, on: false }
 }
 
 pub function new(servers: Servers, dir: string, now: () => i64): Cloud {
@@ -102,6 +119,7 @@ function suffix(kind: Kind): string {
   match kind {
     Streets => ".mvt",
     Relief => ".relief",
+    Photos => ".photo",
   }
 }
 
@@ -112,11 +130,11 @@ function (i: Item) name(): string {
 // What a file with `size` bytes is. A map tile with no data is a place with nothing
 // on it.
 function held(kind: Kind, size: i64): Held {
-  if size == 0i64 && kind == Relief { Void } else { Whole }
+  if size == 0i64 && kind != Streets { Void } else { Whole }
 }
 
 function look(c: Cloud, i: Item): Held {
-  if i.tile.z > DEEPEST {
+  if i.tile.z > deepest(i.kind) {
     return Nothing;
   }
   if let Some(known) = c.state.get().here.get(i.key()) {
@@ -330,7 +348,7 @@ pub function (w: Crew) wait(c: Cloud): i32 {
 struct Net { servers: Servers, dir: string, sockets: fetch.Sockets, templates: string[] }
 
 function net(servers: Servers, dir: string): own Net {
-  Net { servers: servers, dir: dir, sockets: fetch.sockets(), templates: ["", ""] }
+  Net { servers: servers, dir: dir, sockets: fetch.sockets(), templates: KINDS.map((_k: Kind): string => "") }
 }
 
 function (n: Net) get(url: string): Option[u8[]] {
@@ -363,6 +381,7 @@ function (own n: Net) ready(kind: Kind): Net {
   let (url, name) = match kind {
     Streets => (n.servers.streets, "source.json"),
     Relief => (n.servers.relief, "relief.json"),
+    Photos => (n.servers.photos, "photos.json"),
   };
   let file = n.dir + "/" + name;
   let age = filesystem.metadata(file).map((m: FileStat): i64 => clock.unix_millis() / 1000i64 - m.mtime).unwrap_or(FRESH);
@@ -407,7 +426,7 @@ function (own n: Net) served(request: string, out: worker.Outbox): own Net {
 
 // The tile with the name of a file.
 function item_of(name: string): Option[Item] {
-  for kind in [Streets, Relief] {
+  for kind in KINDS {
     if name.ends_with(suffix(kind)) {
       let p = name.replace(suffix(kind), "").split("-");
       if p.len() != 3 {
@@ -417,6 +436,12 @@ function item_of(name: string): Option[Item] {
     }
   }
   None
+}
+
+// The blocks of a photo, which the GPU draws with no more work.
+function blocks_of(picture: u8[]): Option[u8[]] {
+  let p = webp.decode(picture).ok()?;
+  if p.width != SIDE || p.height != SIDE { None } else { etc2.encode(SIDE, SIDE, p.pixels).ok() }
 }
 
 // Gets a tile into its file.
@@ -432,6 +457,7 @@ function (n: Net) kept(i: Item): Held {
     Streets => data,
     // A picture with damage counts as no tile.
     Relief => relief.file_of(data, t).unwrap_or([]),
+    Photos => blocks_of(data).unwrap_or([]),
   };
   if put(n.dir, i.name(), out) { held(i.kind, out.len() as i64) } else { Nothing }
 }

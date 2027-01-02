@@ -277,8 +277,9 @@ pub function size(b: Built): i64 {
 
 // A tile that is not complete. Each group of the style is one step, and then
 // the names of each layer are one. So a frame can make a part of a large tile.
-// `light` has the light of each pixel of a tile with hills at its start.
-pub struct Job { layers: mvt.Layer[], groups: style.Group[], built: Built, done: i32, light: u8[] }
+// `picture` has the bytes of a texture: the light of each pixel of a tile with hills, or
+// the blocks of a photo.
+pub struct Job { layers: mvt.Layer[], form: style.Form, groups: style.Group[], built: Built, done: i32, picture: u8[] }
 
 // A tile of OpenMapTiles has the water and no land, so the land is the whole tile
 // below the water.
@@ -298,12 +299,13 @@ function decoded(data: u8[]): mvt.Layer[] {
 // The job for the bytes of a tile of the level `z`. The tile is empty for bytes that
 // are not a tile.
 pub function start(data: u8[], form: style.Form, z: i32): own Job {
-  let (all, light) = match form {
+  let (all, picture) = match form {
     style.Protomaps => (decoded(data), []),
     style.OpenMapTiles => (decoded(data).append(land()), []),
     style.Contours => ([relief.layer(data, z)], if relief.hilly(data) { data } else { [] }),
+    style.Photo => ([], data),
   };
-  Job { layers: all, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0, light: light }
+  Job { layers: all, form: form, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0, picture: picture }
 }
 
 pub function (j: Job) complete(): bool {
@@ -313,9 +315,9 @@ pub function (j: Job) complete(): bool {
 // Does one step of a tile of the level `z`. The names are in the language
 // `tag`.
 pub function (own j: Job) step(z: i32, tag: string): own Job {
-  let Job { layers, groups, built, done, light } = j;
+  let Job { layers, form, groups, built, done, picture } = j;
   let out = if done < groups.len() { built.with_group(groups[done], layers, z) } else { built.with_names(layers[done - groups.len()], tag) };
-  Job { layers: layers, groups: groups, built: out, done: done + 1, light: light }
+  Job { layers: layers, form: form, groups: groups, built: out, done: done + 1, picture: picture }
 }
 
 // The complete tile of the level `z` from its bytes.

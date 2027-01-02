@@ -1,27 +1,35 @@
 // The frames of the map on the GPU.
+import "std/android/draw";
 import "std/android/gl";
 import "std/android/mesh";
 import "std/array";
 import "./build";
 import "./camera";
+import "./cloud";
 import "./look";
 import "./relief";
 import "./style";
 
-// A tile in the memory of the GPU. `light` has the light on its hills.
-pub struct Ready { tile: camera.Tile, solid: mesh.Mesh, lines: mesh.Mesh, parts: build.Part[], labels: build.Label[], light: Option[gl.Texture], bytes: i64 }
+// A tile in the memory of the GPU. `picture` has the light on its hills, or its photo.
+pub struct Ready { tile: camera.Tile, solid: mesh.Mesh, lines: mesh.Mesh, parts: build.Part[], labels: build.Label[], picture: Option[gl.Texture], bytes: i64 }
 
 // The tile of a job that is complete.
 pub function ready(t: camera.Tile, j: build.Job): Ready {
   let b = j.built;
-  let (light, more) = if j.light.len() > 0 { (Some(gl.numbers(relief.SIDE, relief.SIDE, j.light)), (relief.SIDE * relief.SIDE) as i64) } else { (None, 0i64) };
-  Ready { tile: t, solid: mesh.polygons(b.points, b.solid), lines: mesh.lines(b.lines), parts: b.parts, labels: b.labels, light: light, bytes: build.size(b) + more }
+  let picture = if j.picture.len() == 0 {
+    None
+  } else if j.form == style.Photo {
+    Some(gl.compressed(cloud.SIDE, cloud.SIDE, j.picture))
+  } else {
+    Some(gl.numbers(relief.SIDE, relief.SIDE, j.picture))
+  };
+  Ready { tile: t, solid: mesh.polygons(b.points, b.solid), lines: mesh.lines(b.lines), parts: b.parts, labels: b.labels, picture: picture, bytes: build.size(b) + j.picture.len() as i64 }
 }
 
 pub function free(r: Ready): () {
   mesh.free(r.solid);
   mesh.free(r.lines);
-  if let Some(t) = r.light {
+  if let Some(t) = r.picture {
     gl.free(t);
   }
 }
@@ -82,7 +90,7 @@ function (s: Sheet) draw(p: mesh.Painter, v: View, pass: style.Pass): () {
 function (s: Sheet) draw_hills(p: mesh.Painter, v: View, square: mesh.Mesh): () {
   let (dark, bright) = style.hills(v.dark);
   for i in 0..s.shown.len() {
-    if let Some(light) = s.shown[i].from.light {
+    if let Some(light) = s.shown[i].from.picture {
       p.shade(square, square.all(), light, camera.EXTENT, s.places[i], s.boxes[i], dark, bright);
     }
   }
@@ -91,9 +99,23 @@ function (s: Sheet) draw_hills(p: mesh.Painter, v: View, square: mesh.Mesh): () 
   }
 }
 
+// The light of the photos on the dark map.
+const DIM: f64 = 0.8;
+
+function (s: Sheet) draw_photos(p: mesh.Painter, v: View, square: mesh.Mesh): () {
+  for i in 0..s.shown.len() {
+    if let Some(photo) = s.shown[i].from.picture {
+      p.fill(square, square.all(), s.places[i], s.boxes[i], draw.rgb(0, 0, 0), 1.0);
+      p.picture(square, square.all(), photo, camera.EXTENT, s.places[i], s.boxes[i], if v.dark { DIM } else { 1.0 });
+    }
+  }
+}
+
 // Draws the tiles `shown`. The hills of the tiles `hills` are over the ground and
-// under the water and the roads. `square` is the mesh of that name.
-pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills: Shown[], square: mesh.Mesh): () {
+// under the water and the roads. The photos of the tiles `photos` are over the polygons.
+// Where no photo is ready, the map shows its own ground. `square` is the mesh of that
+// name.
+pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills: Shown[], photos: Shown[], square: mesh.Mesh): () {
   c.clear(style.sea(v.dark));
   // The groups of each form of a map tile have the same shapes.
   let streets = sheet(v.cam, v.view, shown, style.Protomaps);
@@ -103,7 +125,15 @@ pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills
     if pass.group == style.WATER {
       relief.draw_hills(p, v, square);
     }
-    streets.draw(p, v, pass);
+    if v.ground != look.Photos || streets.groups[pass.group].shape == style.Solid {
+      streets.draw(p, v, pass);
+    }
+  }
+  if v.ground == look.Photos {
+    sheet(v.cam, v.view, photos, style.Photo).draw_photos(p, v, square);
+    for pass in style.on_photos() {
+      streets.draw(p, v, pass);
+    }
   }
   p.finish(c);
 }
