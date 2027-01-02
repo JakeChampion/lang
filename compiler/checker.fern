@@ -66963,7 +66963,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     s = lit_keyed(s, out);
     for i in 0..bn.len() {
       let hi = util.index_of_str(hn, bn[i]);
-      if hi >= 0 && !number_parts_only(ht[hi], bt[i]) || is_float(bt[i]) && gcall_int_local(c, sig, bn[i], s, out) {
+      if hi >= 0 && !number_parts_only(ht[hi], bt[i]) {
         continue;
       }
       let marked = out.xkeys.len();
@@ -67006,6 +67006,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         w = kept;
       } else if hi >= 0 && out.xkeys.len() == marked {
         w = float_parts_kept(ht[hi], w).0;
+      }
+      if is_float(w) && gcall_int_local(c, sig, bn[i], s, out) {
+        continue;
       }
       if (is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s) {
         out = gcall_settle(c, sig, bn[i], w, names, types, floated, s, out);

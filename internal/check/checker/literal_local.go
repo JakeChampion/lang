@@ -4837,7 +4837,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			c.litFollowLeaders[n] = map[int]*litLocal{}
 		}
 		c.litFollowLeaders[n][k] = open[leader]
-		if direct && rt.Name == tp && len(fnArgs) > 0 {
+		if direct && rt.Name == tp && len(fnArgs) > 0 && (open[leader].float || !isFloat(sub[tp])) {
 			if c.litCalls == nil {
 				c.litCalls = map[*ast.Call]*litLocal{}
 			}
