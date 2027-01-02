@@ -5478,9 +5478,53 @@ function generic_variant_payload_type(s: Scope, name: string, whole: typeinfo.Ty
   t_unknown("no payload " + want)
 }
 
+// written_enum_type is the type of the constructor call c of a variant of
+// union_name that writes each type argument of the enum, or unknown.
+function written_enum_type(s: Scope, union_name: string, c: ast.ExprCall): typeinfo.Type {
+  if c.type_args.len() == 0 || c.type_args.len() != ctor_owner_params(union_name, s) {
+    return t_unknown("no written type arguments");
+  }
+  t_union_g(union_name, constructor_type_args(c, c.type_args.len(), s))
+}
+
+// written_ctor_type is written_enum_type for the call c of any callee.
+function written_ctor_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
+  if c.type_args.len() == 0 || !variant_ctor_call(c, s) {
+    return t_unknown("no written type arguments");
+  }
+  written_enum_type(s, ctor_call_owner(c, s), c)
+}
+
+function ctor_call_owner(c: ast.ExprCall, s: Scope): string {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return qual_variant_union(fa, s);
+  }
+  let name = ctor_variant_name(c);
+  let declared = scope_variant_owner(name, s);
+  if declared.len() > 0 { declared } else { builtinenums.builtin_enum_of(name) }
+}
+
+function written_ctor_payloads(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  payload_dests(c, written_ctor_type(c, s), s)
+}
+
+// enum_type_arg_diags reports the constructor call c of a variant of
+// union_name that writes a wrong number of type arguments.
+function enum_type_arg_diags(qname: string, union_name: string, c: ast.ExprCall, s: Scope): util.Diag[] {
+  let count = ctor_owner_params(union_name, s);
+  if c.type_args.len() == 0 || count < 0 || c.type_args.len() == count {
+    return [];
+  }
+  [dg_at("E040", util.arity_message("variant " + shown_variant(s, qname), count, c.type_args.len(), "type argument"), c.line, c.col)]
+}
+
 // variant_ctor_type_at is the type of the constructor call c of a variant of
 // union_name, whose value goes to dest.
 function variant_ctor_type_at(s: Scope, union_name: string, name: string, c: ast.ExprCall, dest: typeinfo.Type): typeinfo.Type {
+  let written = written_enum_type(s, union_name, c);
+  if !is_unknown(written) {
+    return written;
+  }
   let dests = payload_dests(c, dest, s);
   let us: UnionSig = match s.lookup_union(union_name) {
     Some(sig) => sig, None => {
@@ -7837,7 +7881,7 @@ function int_leaves(e: ast.Expr, s: Scope): bool {
     return sl.base.is_none() && all_int_leaves(sl.field_values, s);
   }
   if let ast.ExprCall(c) = e {
-    if variant_shaped_callee(c.callee) {
+    if variant_value(e) {
       return all_int_leaves(c.args, s);
     }
   }
@@ -8212,7 +8256,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     ctor_enum = builtinenums.builtin_enum_of(name);
   }
   if ctor_enum.len() > 0 {
-    return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
+    return whole_open_call(variant_ctor_type_at(s, ctor_enum, name, c, dest));
   }
   if at < 0 {
     return undeclared_call_type(name, s);
@@ -11541,7 +11585,7 @@ function variant_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   let typeinfo.TypeUnion(tu) = to else {
     return false;
   };
-  if c.type_args.len() > 0 || !lit_variant_ctor(c, s) || fu.name != tu.name || fu.args.len() != tu.args.len() {
+  if !lit_variant_ctor(c, s) || fu.name != tu.name || fu.args.len() != tu.args.len() {
     return false;
   }
   let vname = ctor_variant_name(c);
@@ -11747,7 +11791,7 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     let owner = ast.ExprIdent(ast.ExprIdent { name: sl.enum_owner, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
     ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false, obj_ty: "" })
   };
-  Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" })
+  Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: typeref.type_args_of(sl.written), ty: "" })
 }
 
 function variant_field_label(sig: StructSig, payload: string): string {
@@ -11799,6 +11843,7 @@ function variant_lit_diags(sl: ast.ExprStructLit, sig: StructSig, dest: typeinfo
     }
     return out;
   };
+  out = util.append_diags(out, enum_type_arg_diags(sl.type_name, sig.enum_owner, c, s));
   let whole = variant_ctor_type_at(s, sig.enum_owner, sl.type_name, c, dest);
   let payloads = instantiated_variant(sig, s, whole).field_types;
   for i in 0..c.args.len() {
@@ -21123,7 +21168,7 @@ function number_variant_literal(e: ast.Expr): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  variant_shaped_callee(c.callee) && literal_only(e) && any_number_part(c.args)
+  c.type_args.len() == 0 && variant_shaped_callee(c.callee) && literal_only(e) && any_number_part(c.args)
 }
 
 // array_literal_kind is element_literal_kind for the element e of a. A
@@ -22129,6 +22174,9 @@ function declared_payloads_settle(c: ast.ExprCall, want: typeinfo.Type, s: Scope
 }
 
 function constructor_destination(c: ast.ExprCall, want: typeinfo.Type, s: Scope): bool {
+  if c.type_args.len() > 0 {
+    return false;
+  }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if qual_variant_union(fa, s).len() == 0 {
       return false;
@@ -22214,12 +22262,15 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, dest: typeinfo.Type,
     let builtin_owner: string = match owner { Some(u) => u.name, None => "" };
     if util.index_of_byte(qname, b'.', 0) >= 0 {
       builtin_owner = variant_pattern_owner(qname);
+    } else if builtin_owner.len() == 0 {
+      builtin_owner = builtinenums.builtin_enum_of(vname);
     }
+    out = util.append_diags(out, enum_type_arg_diags(qname, builtin_owner, c, s));
     let builtin_want = builtin_variant_payloads(s, builtin_owner, vname);
     if builtin_want > 0 && c.args.len() != builtin_want {
       out = out.append(dg_at("E036", util.arity_message("variant " + shown_variant(s, qname), builtin_want, c.args.len(), "argument"), c.line, c.col));
     }
-    return out;
+    return written_payload_diags(qname, c, s, out);
   }
   if util.index_of_byte(qname, b'.', 0) < 0 && s.variant_ambiguous(vname) {
     return out;
@@ -22239,16 +22290,32 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, dest: typeinfo.Type,
     out = out.append(dg_at("E036", util.arity_message("variant " + shown_variant(s, qname), want, c.args.len(), "argument"), c.line, c.col));
   }
   let payload_owner: string = match variant_payload_struct(s, qname) { Some(sig) => sig.enum_owner, None => "" };
+  out = util.append_diags(out, enum_type_arg_diags(qname, payload_owner, c, s));
   let whole = variant_ctor_type_at(s, payload_owner, qname, c, dest);
-  let i = 0;
-  while i < c.args.len() && i < want {
-    let pt = variant_pattern_payload_type(s, qname, whole, i);
-    let at = type_at(c.args[i], pt, s);
-    out = util.append_diags(out, int_dest_range_diags(c.args[i], pt, s));
-    if !is_unknown(at) && !is_unknown(pt) && !(view_free_settle(c.args[i], pt, s) && settles_to(c.args[i], pt, s)) && !coercible(at, pt, s) {
-      out = out.append(dg_at("E036", "variant " + shown_variant(s, qname) + " payload " + util.i32_to_string(i) + " type " + type_label(at) + ", expected " + type_label(pt), expr_line(c.args[i]), expr_col(c.args[i])));
-    }
-    i += 1;
+  for i in 0..c.args.len().min(want) {
+    out = payload_diags(qname, c, i, variant_pattern_payload_type(s, qname, whole, i), s, out);
+  }
+  out
+}
+
+// payload_diags reports payload i of the constructor call c when it does not
+// have the type pt.
+function payload_diags(qname: string, c: ast.ExprCall, i: i32, pt: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
+  let arg = c.args[i];
+  let at = type_at(arg, pt, s);
+  out = util.append_diags(out, int_dest_range_diags(arg, pt, s));
+  if !is_unknown(at) && !is_unknown(pt) && !(view_free_settle(arg, pt, s) && settles_to(arg, pt, s)) && !coercible(at, pt, s) {
+    out = out.append(dg_at("E036", "variant " + shown_variant(s, qname) + " payload " + util.i32_to_string(i) + " type " + type_label(at) + ", expected " + type_label(pt), expr_line(arg), expr_col(arg)));
+  }
+  out
+}
+
+// written_payload_diags is payload_diags for each payload of a built-in
+// variant whose call c writes the type arguments.
+function written_payload_diags(qname: string, c: ast.ExprCall, s: Scope, out: util.Diag[]): util.Diag[] {
+  let payloads = written_ctor_payloads(c, s);
+  for i in 0..c.args.len().min(payloads.len()) {
+    out = payload_diags(qname, c, i, payloads[i], s, out);
   }
   out
 }
@@ -23697,7 +23764,8 @@ function place_call_param_types(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): t
 }
 
 function call_argument_diags(c: ast.ExprCall, dest: typeinfo.Type, params: typeinfo.Type[], s: Scope, out: util.Diag[]): util.Diag[] {
-  let dests = bound_argument_dests(c, dest, s, variant_payload_dests(c, dest, s, params));
+  let written = written_ctor_type(c, s);
+  let dests = bound_argument_dests(c, dest, s, variant_payload_dests(c, if is_unknown(written) { dest } else { written }, s, params));
   argument_diags_for_dests(c, dests, s, out)
 }
 
@@ -25670,7 +25738,7 @@ function struct_lit_parts_take(sl: ast.ExprStructLit, from: typeinfo.Type, to: t
 
 // ctor_parts_take is literal_parts_take for each payload of the variant constructor call c.
 function ctor_parts_take(c: ast.ExprCall, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
-  if c.args.len() == 0 || !union_type(from) || !same_nominal(from, to) || ctor_name_taken(c, s) {
+  if c.type_args.len() > 0 || c.args.len() == 0 || !union_type(from) || !same_nominal(from, to) || ctor_name_taken(c, s) {
     return false;
   }
   let vname = ctor_variant_name(c);
@@ -26915,7 +26983,7 @@ function slice_unchecked_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
   t_unknown("slice_unchecked: first argument must be a string")
 }
 
-// The type arguments that the call c of map_new or cell_new writes, or an empty
+// The type arguments that the constructor call c writes, or an empty
 // array when it does not write `count` of them.
 function constructor_type_args(c: ast.ExprCall, count: i32, s: Scope): typeinfo.Type[] {
   if c.type_args.len() != count {
@@ -26934,6 +27002,17 @@ function constructor_sig(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): typeinfo
     }
   }
   free_builtin_sig(id.name, s)
+}
+
+// written_constructor_params is the parameter types that the written type
+// arguments of c, a call of cell_new or of a variant constructor, give.
+function written_constructor_params(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  if let ast.ExprIdent(id) = c.callee {
+    if id.name == "cell_new" && s.ident_binding(id) < 0 {
+      return constructor_type_args(c, 1, s);
+    }
+  }
+  written_ctor_payloads(c, s)
 }
 
 function constructor_type_arg_diags(c: ast.ExprCall, id: ast.ExprIdent): util.Diag[] {
@@ -28047,6 +28126,10 @@ function (s: Scope) method_missing(recv: typeinfo.Type, field: string): bool {
 }
 
 function (s: Scope) call_param_types(c: ast.ExprCall): typeinfo.Type[] {
+  let payloads = written_ctor_payloads(c, s);
+  if payloads.len() > 0 {
+    return payloads;
+  }
   match c.callee {
     ast.ExprIdent(id) => {
       if s.ident_binding(id) < 0 {
@@ -53662,6 +53745,14 @@ function lit_field_dests(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): 
     }
     return out;
   };
+  if sl.written.len() > 0 && sig.enum_owner.len() > 0 {
+    let fields = instantiated_variant(sig, s, check_expr(ast.ExprStructLit(sl), s)).field_types;
+    for name in sl.field_names {
+      let fi = sig.field_at(name);
+      out = out.append(if fi >= 0 && fi < fields.len() { Some(fields[fi]) } else { None });
+    }
+    return out;
+  }
   let largs: typeinfo.Type[] = [];
   if let typeinfo.TypeStruct(ts) = dest {
     if ts.name == sl.type_name && ts.args.len() == sig.type_params.len() {
@@ -54057,6 +54148,10 @@ function called_method(field: string, recv: typeinfo.Type, s: Scope): Option[Met
 }
 
 function call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
+  let payloads = written_ctor_payloads(c, s);
+  if payloads.len() > 0 {
+    return payloads;
+  }
   if let typeinfo.TypeFunc(ft) = check_expr(c.callee, s) {
     if ft.params_known {
       return ft.param_types;
@@ -54461,11 +54556,7 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   if args_need_param_types(nargs) {
     nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
   }
-  if let ast.ExprIdent(id) = c.callee {
-    if id.name == "cell_new" && s.ident_binding(id) < 0 {
-      nargs = settle_args_at_params(nargs, constructor_type_args(c, 1, s), s);
-    }
-  }
+  nargs = settle_args_at_params(nargs, written_constructor_params(c, s), s);
   nargs = stamped_args(c, nargs, s);
   nargs = display_rewrite(c, nargs, s);
   nargs = settle_shared_literal_typevars(c, nargs, s);
@@ -66242,6 +66333,9 @@ function holds_open_number(e: ast.Expr, params: ast.ParamDecl[]): bool {
     if ast.is_value_block(c) {
       return literals.branch_leaves(e, []).0.any(held);
     }
+    if writes_ctor_types(c) {
+      return false;
+    }
     return c.args.any((a: ast.Expr) => held(a) || returns_literals(a)) || method_receiver_holds(c, held);
   }
   false
@@ -66389,11 +66483,17 @@ function lit_composite_read_parts(e: ast.Expr): ast.Expr[] {
   parts
 }
 
-// variant_value is true for a constructor call, as `Ok(3)`, and for a unit
-// variant, as `None`.
+// writes_ctor_types is true for a constructor call with written type
+// arguments, as `Ok[i64, string](3)`. They close each literal payload.
+function writes_ctor_types(c: ast.ExprCall): bool {
+  c.type_args.len() > 0 && variant_shaped_callee(c.callee)
+}
+
+// variant_value is true for a constructor call that writes no type arguments,
+// as `Ok(3)`, and for a unit variant, as `None`.
 function variant_value(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
-    return !ast.is_value_block(c) && variant_shaped_callee(c.callee);
+    return !ast.is_value_block(c) && c.type_args.len() == 0 && variant_shaped_callee(c.callee);
   }
   variant_shaped_callee(e)
 }
@@ -67545,10 +67645,11 @@ function lit_ctor_reads(e: ast.Expr, s: Scope): bool {
   false
 }
 
-// lit_variant_ctor is true when c calls a variant constructor.
+// lit_variant_ctor is true when c calls a variant constructor and writes no
+// type arguments, so that its payloads and its destination give its type.
 function lit_variant_ctor(c: ast.ExprCall, s: Scope): bool {
   let name = ctor_variant_name(c);
-  if name.len() == 0 || ctor_name_taken(c, s) {
+  if c.type_args.len() > 0 || name.len() == 0 || ctor_name_taken(c, s) {
     return false;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
@@ -68104,7 +68205,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
-  if demand || payload.len() > 0 {
+  if demand || payload.len() > 0 || c.type_args.len() > 0 && variant_ctor_call(c, s) {
     pts = lit_receiver_params(lit_settled_params(s.call_param_types(c), c, s, out), c, s);
     if pts.len() == 0 {
       pts = payload;
@@ -71151,6 +71252,9 @@ function literal_only(e: ast.Expr): bool {
     if let ast.ExprLambda(_) = c.callee {
       return false;
     }
+    if writes_ctor_types(c) {
+      return false;
+    }
     return all_literal_only(c.args);
   }
   if let ast.ExprStructLit(sl) = e {
@@ -72996,7 +73100,7 @@ function lit_dest_tag(st: LitInfer, site: LitExprSite): string {
 
 function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let none = t_unknown("not a literal enum local");
-  if ctor_name_taken(c, s) {
+  if c.type_args.len() > 0 || ctor_name_taken(c, s) {
     return (none, st);
   }
   lit_checked_enum(c, s, st, check_expr(ast.ExprCall(c), s), none)

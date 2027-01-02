@@ -5687,8 +5687,8 @@ func structLitTypeName(e ast.Expr) (string, ast.Position, bool) {
 	case *ast.Ident:
 		return x.Name, x.P, true
 	case *ast.FieldAccess:
-		if id, ok := x.Target.(*ast.Ident); ok && !isNumericSelector(x.Field) {
-			return id.Name + "." + x.Field, id.P, true
+		if name, pos, ok := structLitTypeName(x.Target); ok && !isNumericSelector(x.Field) {
+			return name + "." + x.Field, pos, true
 		}
 	}
 	return "", ast.Position{}, false
