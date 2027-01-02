@@ -97,7 +97,7 @@ selfhost/wasm32-wasi/map_int.emit	9166
 selfhost/wasm32-wasi/map_probe_chain.emit	9189
 selfhost/wasm32-wasi/map_string.emit	10037
 selfhost/wasm32-wasi/ordmap_insert.emit	7322
-selfhost/wasm32-wasi/pmap_insert.emit	4010
+selfhost/wasm32-wasi/pmap_insert.emit	3960
 selfhost/wasm32-wasi/pvec_with.emit	2724
 selfhost/wasm32-wasi/record_update.emit	603
 selfhost/wasm32-wasi/sort_inplace.emit	987
@@ -147,9 +147,9 @@ selfhost/x86-64-linux/struct_drop.emit	2800
 selfhost/x86-64-linux/tokenize.emit	1233
 selfhost/x86-64-linux/utf8_ingest_unchecked.emit	9370
 selfhost/x86-64-linux/utf8_ingest_validated.emit	10025
-selfhost/x86-64-linux/perceus_cfold.emit	2259
-selfhost/arm64-linux/perceus_cfold.emit	2520
-selfhost/wasm32-wasi/perceus_cfold.emit	1892
+selfhost/x86-64-linux/perceus_cfold.emit	2178
+selfhost/arm64-linux/perceus_cfold.emit	2455
+selfhost/wasm32-wasi/perceus_cfold.emit	1866
 selfhost/x86-64-linux/perceus_deriv.emit	3032
 selfhost/arm64-linux/perceus_deriv.emit	3349
 selfhost/wasm32-wasi/perceus_deriv.emit	2878
@@ -177,9 +177,9 @@ selfhost/wasm32-wasi/hex_decode.emit	2411
 selfhost/x86-64-linux/base64_decode.emit	2887
 selfhost/arm64-linux/base64_decode.emit	2976
 selfhost/wasm32-wasi/base64_decode.emit	3546
-selfhost/x86-64-linux/gather_many.emit	6570
-selfhost/arm64-linux/gather_many.emit	7073
-selfhost/wasm32-wasi/gather_many.emit	6899
+selfhost/x86-64-linux/gather_many.emit	6490
+selfhost/arm64-linux/gather_many.emit	6975
+selfhost/wasm32-wasi/gather_many.emit	6779
 selfhost/x86-64-linux/utf8_validate.emit	2402
 selfhost/arm64-linux/utf8_validate.emit	2771
 selfhost/wasm32-wasi/utf8_validate.emit	1919
