@@ -1,6 +1,7 @@
 import "./internalerror";
 import "./sourcepos";
 import "./ast";
+import "./atomics";
 import "./aborts";
 import "./asmcore";
 import "./rtprofile";
@@ -4214,42 +4215,73 @@ function ssa_sysreg(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s))
 }
 
-// An atomic access of the word at x9: ldar is an acquire load and stlr a
-// release store. ldaddal and casal are LSE atomics with acquire and release
-// order, so each is sequentially consistent. casal compares x0 and writes
-// x10, and gives the old word in x0. The operands go through the stack, as for
-// an MMIO store, because x9 and x10 can hold one of them.
+// The suffix of an arm64 access of `bits` bits, and its register form.
+function atomic_width(w: atomics.Width): (string, string) {
+  match w {
+    W8 => ("b", "w"),
+    W16 => ("h", "w"),
+    W32 => ("", "w"),
+    W64 => ("", "x"),
+  }
+}
+
+// The instruction that writes the word at x9 with the value in x10, and gives
+// the old word in x0 when it also reads. The LSE atomics have acquire and release order as
+// suffixes, and both together are sequentially consistent. No instruction has
+// an `and`: ldclr clears the bits of its operand.
+function atomic_change(a: atomics.Access, f: atomics.Form): string {
+  let (size, r) = atomic_width(f.width);
+  let order = (if atomics.acquires(f) { "a" } else { "" }) + (if atomics.releases(f) { "l" } else { "" });
+  let operands = r + "10, " + r + "0, [x9]\n";
+  match a {
+    Load | Fence => "",
+    Store => "    " + (if atomics.releases(f) { "stlr" } else { "str" }) + size + " " + r + "10, [x9]\n    mov x0, #0\n",
+    Cas => "    cas" + order + size + " " + r + "0, " + r + "10, [x9]\n",
+    Swap => "    swp" + order + size + " " + operands,
+    Or => "    ldset" + order + size + " " + operands,
+    And => "    mvn x10, x10\n    ldclr" + order + size + " " + operands,
+    Add => "    ldadd" + order + size + " " + operands,
+  }
+}
+
+// An atomic access of the word at x9, or a fence. ldar is an acquire load and
+// stlr a release store, and the two are sequentially consistent together. cas
+// compares x0 and writes x10. The operands go through the stack, as for an
+// MMIO store, because x9 and x10 can hold one of them.
 function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  if ins.str == "dev_atomic_load_acquire" {
-    s = san_atomic_access(ssa_load(reg_of, ins.args[0], "x9", s), false);
-    s = s.write("    ldar x0, [x9]\n");
+  let (a, f) = atomics.lifted(ins.str);
+  let (size, r) = atomic_width(f.width);
+  if a == atomics.Fence {
+    s = s.write("    dmb " + (if f.order == atomics.Acquire { "ishld" } else { "ish" }) + "\n    mov x0, #0\n");
+    return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+  }
+  if a == atomics.Load {
+    s = san_atomic_access(ssa_load(reg_of, ins.args[0], "x9", s), atomics.bits(f), false);
+    s = s.write("    " + (if atomics.acquires(f) { "ldar" } else { "ldr" }) + size + " " + r + "0, [x9]\n");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
   }
   for i in 0..ins.args.len() {
     s = ssa_push_operand(reg_of, ins.args[i], 16 * i, s);
   }
-  if ins.str == "dev_atomic_cas" {
-    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x0, [sp], #16\n    ldr x9, [sp], #16\n"), true);
-    s = s.write("    casal x0, x10, [x9]\n");
-  } else if ins.str == "dev_atomic_fetch_add" {
-    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), true);
-    s = s.write("    ldaddal x10, x0, [x9]\n");
-  } else {
-    s = san_atomic_access(s.write("    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n"), true);
-    s = s.write("    stlr x10, [x9]\n    mov x0, #0\n");
+  s = s.write("    ldr x10, [sp], #16\n");
+  if a == atomics.Cas {
+    s = s.write("    ldr x0, [sp], #16\n");
   }
+  s = san_atomic_access(s.write("    ldr x9, [sp], #16\n"), atomics.bits(f), true).write(atomic_change(a, f));
   ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s))
 }
 
 // The address of the atomic is in x9. The report clobbers only x30. An
 // aligned word of a released block reports as a raw load or a raw store does:
-// the acquire load reads the word, and each other atomic writes it.
-function san_atomic_access(s: asmcore.EmitState, write: bool): asmcore.EmitState {
+// the load reads the word, and each other atomic writes it.
+function san_atomic_access(s: asmcore.EmitState, bits: i32, write: bool): asmcore.EmitState {
   if !asmcore.san_atomic_check(s) {
     return s;
   }
-  let lo = asmcore.fresh_label(s);
-  s = lo.state.need("san_misaligned").write("    tst x9, #7\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  if bits > 8 {
+    let lo = asmcore.fresh_label(s);
+    s = lo.state.need("san_misaligned").write("    tst x9, #" + util.i32_to_string(bits / 8 - 1) + "\n    b.eq " + lo.name + "\n    bl __fern_san_abort_mis\n" + lo.name + ":\n");
+  }
   if write { san_write(s, "x9", "", 0, 0i64) } else { san_read(s, "x9", "", 0, 0i64) }
 }
 

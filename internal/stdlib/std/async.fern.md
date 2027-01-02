@@ -1667,7 +1667,7 @@ pub const IRQ_LINES: i32 = 1024;
 
 // A future that is ready with `id` once IRQ line `id` has fired since the last
 // wait on it. The top half of the handler sets the bit of the line in the IRQ
-// region, with __irq_pending() and __mmio_store32. Only a kernel target grants
+// region, with __irq_pending() and std/atomic. Only a kernel target grants
 // the `privileged` capability that a wait for an interrupt needs, so E066
 // refuses this future on every other target.
 pub function irq(id: i32): Future[i32] {

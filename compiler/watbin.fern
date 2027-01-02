@@ -916,6 +916,40 @@ function mem_store_opcode(op: string): i32 {
   }
 }
 
+// The atomic instructions of an i64, a group of four widths for each access.
+const ATOMIC_NAMES: string[] = [
+  "i64.atomic.load", "i64.atomic.load8_u", "i64.atomic.load16_u", "i64.atomic.load32_u",
+  "i64.atomic.store", "i64.atomic.store8", "i64.atomic.store16", "i64.atomic.store32",
+  "i64.atomic.rmw.add", "i64.atomic.rmw8.add_u", "i64.atomic.rmw16.add_u", "i64.atomic.rmw32.add_u",
+  "i64.atomic.rmw.sub", "i64.atomic.rmw8.sub_u", "i64.atomic.rmw16.sub_u", "i64.atomic.rmw32.sub_u",
+  "i64.atomic.rmw.and", "i64.atomic.rmw8.and_u", "i64.atomic.rmw16.and_u", "i64.atomic.rmw32.and_u",
+  "i64.atomic.rmw.or", "i64.atomic.rmw8.or_u", "i64.atomic.rmw16.or_u", "i64.atomic.rmw32.or_u",
+  "i64.atomic.rmw.xor", "i64.atomic.rmw8.xor_u", "i64.atomic.rmw16.xor_u", "i64.atomic.rmw32.xor_u",
+  "i64.atomic.rmw.xchg", "i64.atomic.rmw8.xchg_u", "i64.atomic.rmw16.xchg_u", "i64.atomic.rmw32.xchg_u",
+  "i64.atomic.rmw.cmpxchg", "i64.atomic.rmw8.cmpxchg_u", "i64.atomic.rmw16.cmpxchg_u", "i64.atomic.rmw32.cmpxchg_u",
+];
+
+// An atomic access in ATOMIC_NAMES, or -1.
+function atomic_index(op: string): i32 {
+  if op.starts_with("i64.atomic.") {
+    for i in 0..ATOMIC_NAMES.len() {
+      if ATOMIC_NAMES[i] == op {
+        return i;
+      }
+    }
+  }
+  -1
+}
+
+// An atomic access after its operands. A group has seven opcodes after 0xfe,
+// from 0x11. Two of them are for an i32, after the one for the full width. The
+// alignment is the width, because no other one is valid.
+function atomic_access(own out: i32[], index: i32, offset: i32): i32[] {
+  let width = index % 4;
+  let opcode = 17 + index / 4 * 7 + (if width == 0 { 0 } else { width + 2 });
+  leb_u32(out.append(254).append(opcode).append((width + 3) % 4), offset)
+}
+
 function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, gnames: util.NameIndex, labels: string[], tnames: util.NameIndex): i32[] {
   let out: i32[] = [];
   let op = node.items[0].text;
@@ -1099,6 +1133,22 @@ function enc_instr(node: SExpr, lnames: util.NameIndex, fnames: util.NameIndex, 
     out = util.append_all(out, enc_instr(node.items[3], lnames, fnames, gnames, labels, tnames));
     out = out.append(27);
     return out;
+  }
+  let atomic = atomic_index(op);
+  if atomic >= 0 {
+    let offset = 0;
+    let first = 1;
+    if node.items.len() > 2 && is_offset_atom(node.items[1]) {
+      offset = offset_atom_value(node.items[1]);
+      first = 2;
+    }
+    for k in first..node.items.len() {
+      out = util.append_all(out, enc_instr(node.items[k], lnames, fnames, gnames, labels, tnames));
+    }
+    return atomic_access(out, atomic, offset);
+  }
+  if op == "atomic.fence" {
+    return out.append(254).append(3).append(0);
   }
   let stf = sat_trunc_opcode(op);
   if stf >= 0 {
@@ -1294,6 +1344,10 @@ function enc_flat_body(instrs: SExpr[], lnames: util.NameIndex, fnames: util.Nam
         out = out.append(if ml != 0 { ml } else { ms });
         out = leb_u32(out, memarg_align(op));
         out = leb_u32(out, offset);
+      } else if atomic_index(op) >= 0 {
+        out = atomic_access(out, atomic_index(op), offset);
+      } else if op == "atomic.fence" {
+        out = out.append(254).append(3).append(0);
       } else if sop >= 0 {
         out = out.append(253);
         out = leb_u32(out, sop);
@@ -1488,12 +1542,15 @@ function emit_binary(mod: SExpr, sources: sourcepos.Sources): i32[] {
     if node_head(mod.items[i]) == "memory" {
       let mn = mod.items[i];
       let limits: i32[] = [];
+      let shared = 0;
       for j in 1..mn.items.len() {
-        if mn.items[j].kind == AtomNode && mn.items[j].text[0] != b'$' {
+        if mn.items[j].kind == AtomNode && mn.items[j].text == "shared" {
+          shared = 2;
+        } else if mn.items[j].kind == AtomNode && mn.items[j].text[0] != b'$' {
           limits = limits.append(parse_dec(mn.items[j].text));
         }
       }
-      memBody = memBody.append(limits.len() - 1);
+      memBody = memBody.append(limits.len() - 1 + shared);
       for v in limits {
         memBody = leb_u32(memBody, v);
       }

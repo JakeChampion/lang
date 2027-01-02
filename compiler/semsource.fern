@@ -81,7 +81,7 @@ pub struct Request { key: string, name: string, binding: ssasem.Binding }
 // `records` and `enums` have the fields that sempair laid out as their parts.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins, hands: Hands }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins, hands: Hands, norc_boxed: util.Diag[] }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -10077,10 +10077,14 @@ function load_store_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__sysreg_write", params: [typeinfo.t_string(), typeinfo.t_i64()], modes: [b, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__cache_clean", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__cache_sync_code", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__atomic_load_acquire", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: "__atomic_store_release", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__atomic_fetch_add", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: "__atomic_cas", params: [typeinfo.t_usize(), typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_load", params: [typeinfo.t_string(), typeinfo.t_usize()], modes: [b, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_store", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__atomic_swap", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_add", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_and", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_or", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_cas", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64(), typeinfo.t_i64()], modes: [b, v, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_fence", params: [typeinfo.t_string()], modes: [b], result: typeinfo.t_void() },
     ssasem.Contract { name: "__secondary_entry", params: [], modes: [], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__cache_flush", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__tlb_flush", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
@@ -10358,25 +10362,40 @@ function close_module(all: Produced[], names: util.NameIndex): Produced[] {
   all
 }
 
-struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
+// `boxed` reports each newtype that a `@norc` body names and that keeps its box.
+struct Unwrapped { all: Produced[], plan: semnewtype.Plan, boxed: util.Diag[] }
 
 // The functions with the integer of each newtype in the place of its box
-// (semnewtype).
-function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug: DebugRows): Unwrapped {
+// (semnewtype). With `every` false only the newtypes that a `@norc` body names
+// lose their box. With `verify` false the result has only the report.
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug: DebugRows, every: bool, verify: bool): Unwrapped {
+  let none = Unwrapped { all: all, plan: semnewtype.no_plan(), boxed: [] };
+  let marked = norc.read(mod);
+  if !every && !marked.contains(true) {
+    return none;
+  }
   let bodies: semnewtype.Member[] = [];
   for i in 0..all.len() {
     let p = all[i];
     let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
-    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
+    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside, norc: i < marked.len() && marked[i], absent: p.template });
   }
-  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug == VariableRows);
+  let needed = semnewtype.needed(bodies, memo.records, finalizers);
+  if !every && needed.types.len() == 0 {
+    return none;
+  }
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug == VariableRows, if every { None } else { Some(needed) });
   if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
     for r in plan.refused {
-      eprint("newtypes: boxed " + r);
+      eprint("newtypes: boxed " + typeinfo.spelling(r.ty) + ": " + r.why);
     }
   }
+  let boxed = boxed_in_norc(plan, needed, bodies, mod);
+  if !verify {
+    return Unwrapped { ...none, boxed: boxed };
+  }
   if semnewtype.is_empty(plan) {
-    return Unwrapped { all: all, plan: plan };
+    return Unwrapped { ...none, boxed: boxed };
   }
   let starts = semnewtype.no_starts();
   for i in 0..all.len() {
@@ -10389,7 +10408,26 @@ function without_newtypes(all: Produced[], names: string[], mod: ast.Module, mem
       all = all.with(i, Produced { ...all[i], func: r.f, modes: semnewtype.retype_modes(all[i].modes, r.f.params), analysis: None });
     }
   }
-  Unwrapped { all: all, plan: plan }
+  Unwrapped { all: all, plan: plan, boxed: boxed }
+}
+
+// E102 at the first `@norc` function that names each newtype of `needed` that
+// keeps its box.
+function boxed_in_norc(plan: semnewtype.Plan, needed: semtypes.TypeIndex, bodies: semnewtype.Member[], mod: ast.Module): util.Diag[] {
+  let out: util.Diag[] = [];
+  for r in plan.refused {
+    if needed.find(r.ty) < 0 {
+      continue;
+    }
+    for i in 0..mod.funcs.len() {
+      if bodies[i].norc && bodies[i].f.values.any((t: typeinfo.Type): bool => semtypes.equal(t, r.ty)) {
+        let fd = mod.funcs[i];
+        out = out.append(util.violation_diag("E102", "`@norc` function \"" + util.mangled_name(fd.name) + "\" uses " + util.demangle(typeinfo.spelling(r.ty)) + ", which has a heap box in this program: it is " + r.why, util.mangled_module(fd.name), fd.line, fd.col));
+        break;
+      }
+    }
+  }
+  out
 }
 
 function without_newtype_contracts(plan: semnewtype.Plan, table: ssasem.Contracts): ssasem.Contracts {
@@ -11289,14 +11327,12 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()), util.append_all(boxed, layout.boxes.met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
-  if verify && opts.passes.newtypes {
-    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug);
-    if !semnewtype.is_empty(plain.plan) {
-      closed = plain.all;
-      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };
-      table = without_newtype_contracts(plain.plan, table);
-      instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
-    }
+  let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug, verify && opts.passes.newtypes, verify);
+  if !semnewtype.is_empty(plain.plan) {
+    closed = plain.all;
+    memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };
+    table = without_newtype_contracts(plain.plan, table);
+    instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
   }
   finalizers = cell_writing_finalizers(closed, names, finalizers);
   let anchored = anchor_module(with_finalizers(closed, finalizers), names, verify);
@@ -11388,7 +11424,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     i += 1;
   }
   let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins, hands: hands_of(handed_back) }
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins, hands: hands_of(handed_back), norc_boxed: plain.boxed }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
@@ -11422,7 +11458,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       stored = stored.with(at, p.view_store);
     }
   }
-  let out: util.Diag[] = [];
+  let out = built.norc_boxed;
   for i in 0..kinds.len() {
     if kinds[i] == ssasem.SliceEscape || kinds[i] == ssasem.TextEscape {
       let code = if kinds[i] == ssasem.TextEscape { "E065" } else { "E063" };

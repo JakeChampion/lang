@@ -1,7 +1,9 @@
 import "./debugtypes";
 import "./dynbox";
 import "./ast";
+import "./atomics";
 import "./sourcepos";
+import "./internalerror";
 import "./ir";
 import "./ireffects";
 import "./irtables";
@@ -8156,6 +8158,9 @@ function call_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[]
   if sysreg.intrinsic(ins.str) {
     return sysreg_site(r, defs, ins);
   }
+  if atomics.intrinsic(ins.str) {
+    return atomic_site(r, defs, ins);
+  }
   if util.index_of_str(f.shadows, ins.str) >= 0 {
     return emit(r, ir.op_call_direct(ins.str, ins.args.len()));
   }
@@ -8941,6 +8946,29 @@ function sysreg_site(own r: irtables.LowerState, defs: ssa.SInst[], ins: ssa.SIn
   }
   r = emit(r, ir.op_load_local(ins.args[1]));
   emit(r, ir.op_sysreg(ir.SysregWriteKind, name))
+}
+
+// The form of an atomic intrinsic is a part of its op. A compare reads the
+// expected value at the width of the word on each target, so its bits above
+// that width are cleared.
+function atomic_site(own r: irtables.LowerState, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
+  let form = defs[ins.args[0]].str;
+  let bits = atomics.bits(atomics.form(form).unwrap_or(atomics.word()));
+  for a in ins.args {
+    r = emit(r, ir.op_drop());
+  }
+  for i in 1..ins.args.len() {
+    r = emit(r, ir.op_load_local(ins.args[i]));
+    if i == 2 && ins.str == "__atomic_cas" && bits < 64 {
+      r = emit(r, ir.op_const_i64((1i64 << bits as i64) - 1i64));
+      r = emit(r, ir.op_bin(ir.AndKind, 64, false));
+    }
+  }
+  let Some(kind) = ir.kind_named(slice_unchecked(ins.str, 2, ins.str.len()).to_owned()) else {
+    internalerror.stop("lowering", "no op has the name of the intrinsic " + ins.str);
+    return r;
+  };
+  emit(r, ir.op_atomic(kind, form))
 }
 
 struct LanePermutation { first: i32, second: i32, mode: i32 }

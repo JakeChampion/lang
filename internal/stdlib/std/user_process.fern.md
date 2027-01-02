@@ -651,7 +651,7 @@ pub function core_at(address: usize): Core {
 @norc
 pub function serve_core(mailbox: usize): () {
   unsafe {
-    let state = __atomic_load_acquire(mailbox);
+    let state = __atomic_load("64.acquire", mailbox);
     while state != CORE_QUIT {
       if state == CORE_POSTED {
         __sysreg_write("ttbr0_el1", __load_i64(mailbox + 16 as usize));
@@ -661,9 +661,9 @@ pub function serve_core(mailbox: usize): () {
         __store_i64(mailbox + 32 as usize, __sysreg_read("esr_el1"));
         __store_i64(mailbox + 40 as usize, __sysreg_read("far_el1"));
         __store_i64(mailbox + 48 as usize, __load_i64(mailbox + 48 as usize) + 1i64);
-        __atomic_store_release(mailbox, CORE_DONE);
+        __atomic_store("64.release", mailbox, CORE_DONE);
       }
-      state = __atomic_load_acquire(mailbox);
+      state = __atomic_load("64.acquire", mailbox);
     }
   }
 }
@@ -673,14 +673,14 @@ pub function (p: Process) post(c: Core): () {
   raw.store_u64(c.mailbox + 8 as usize, p.frame as u64);
   raw.store_u64(c.mailbox + 16 as usize, p.tables.root() as u64);
   unsafe {
-    __atomic_store_release(c.mailbox, CORE_POSTED);
+    __atomic_store("64.release", c.mailbox, CORE_POSTED);
   }
 }
 
 // True while the core runs a posted process.
 pub function (c: Core) busy(): bool {
   unsafe {
-    return __atomic_load_acquire(c.mailbox) == CORE_POSTED;
+    return __atomic_load("64.acquire", c.mailbox) == CORE_POSTED;
   }
 }
 
@@ -688,13 +688,13 @@ pub function (c: Core) busy(): bool {
 // the process continues, and the caller posts it again.
 pub function (p: Process) collect(c: Core): (Process, Option[Stop]) {
   unsafe {
-    while __atomic_load_acquire(c.mailbox) == CORE_POSTED {}
+    while __atomic_load("64.acquire", c.mailbox) == CORE_POSTED {}
   }
   let kind = raw.load_u64(c.mailbox + 24 as usize) as i64;
   let esr = raw.load_u64(c.mailbox + 32 as usize) as i64;
   let far = raw.load_u64(c.mailbox + 40 as usize) as i64;
   unsafe {
-    __atomic_store_release(c.mailbox, CORE_IDLE);
+    __atomic_store("64.release", c.mailbox, CORE_IDLE);
   }
   p.tables.activate();
   p.event(kind, esr, far)
@@ -708,7 +708,7 @@ pub function (c: Core) runs(): i64 {
 // Stops serve_core. The core must not be busy, or its run overwrites the state.
 pub function (c: Core) quit(): () {
   unsafe {
-    __atomic_store_release(c.mailbox, CORE_QUIT);
+    __atomic_store("64.release", c.mailbox, CORE_QUIT);
   }
 }
 ```

@@ -2867,6 +2867,16 @@ function switches_refused(harden: bool, pie: bool, target: platforms.Target, sha
   harden_refused(harden, target) || pie_refused(pie, target, shared) || heap_limit < 0i64 || quarantine < 0i64 || cpu_limit < 0i64
 }
 
+// A component cannot define a memory that threads share, so only the two wasm
+// forms that are not components can have one.
+function shared_memory_refused(shared_memory: bool, emit: emitforms.Form): bool {
+  if !shared_memory || emit == emitforms.CoreModuleForm || emit == emitforms.CommandModuleForm {
+    return false;
+  }
+  eprint("fern: -shared-memory needs -emit core-module or -emit command-module");
+  true
+}
+
 // An Android executable is position independent with or without the flag.
 function pie_refused(pie: bool, target: platforms.Target, shared: bool): bool {
   if !pie || (target == platforms.Arm64LinuxTarget || target == platforms.X86LinuxTarget || platforms.host(target) == platforms.AndroidHost) && !shared {
@@ -3233,6 +3243,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-app-key", "FILE", ["-app"], "with -app: the PEM private key of -app-cert, RSA or P-256"),
       sub_flag("-app-hardened", "", ["-app"], "with -app: sign with the hardened runtime, which notarization requires"),
       cli_flag("-harden", "", "Linux and Android executables and shared objects: stack canaries, a check on every indirect call, a random pick among a free list's first eight blocks behind encoded links, and a guard page after every 64th large block; on arm64 also BTI landing pads and signed return addresses, and on an arm64 executable a memory tag for each block where the kernel offers MTE, on an x86-64 executable the shadow stack where the kernel offers it; on wasm32-wasi and wasm32-wasi-http a zero fill of each released block"),
+      cli_flag("-shared-memory", "", "-emit core-module and -emit command-module: a memory that the host can share between threads, with the -heap-limit as its maximum (default 4G)"),
       cli_flag("-pie", "", "x86-64-linux and arm64-linux executables: a position-independent image, loaded at a random base"),
       cli_flag("-ram", "BASE,SIZE", "arm64-kernel and x86-64-kernel: the RAM that the loader puts the image in; the image starts at BASE, and the stack top is BASE + SIZE; each number is decimal or 0x hex, with an optional K, M or G suffix"),
       cli_flag("-cpu-limit", "SECONDS", "Linux and Android executables: the processor time of the process, 1 to 31536000 seconds; the kernel stops a process that passes it"),
@@ -9762,6 +9773,7 @@ struct CliFlags {
   ram_text: string,
   quarantine_text: string,
   pie: bool,
+  shared_memory: bool,
   remap_specs: string[],
   cover_on: bool,
   array_report: semarrayreport.Sink,
@@ -9785,7 +9797,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections", "-fix"];
 
-const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-crash-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
+const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-shared-memory", "-remap-path-prefix", "-phase-report", "-crash-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
 
 const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
@@ -9844,6 +9856,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if f.name == "-quarantine" {
     return CliFlags { ...o, quarantine_text: f.value };
+  }
+  if f.name == "-shared-memory" {
+    return CliFlags { ...o, shared_memory: f.on };
   }
   if f.name == "-pie" {
     return CliFlags { ...o, pie: f.on };
@@ -9993,6 +10008,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     ram_text: "",
     quarantine_text: "",
     pie: false,
+    shared_memory: false,
     remap_specs: [],
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
@@ -10493,7 +10509,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if jobs < 1 {
     return 2;
   }
-  if switches_refused(harden, pie, target, shared, heap_limit, quarantine, cpu_limit) {
+  if switches_refused(harden, pie, target, shared, heap_limit, quarantine, cpu_limit) || shared_memory_refused(o.shared_memory, emit) {
     return 2;
   }
   let (ram_base, ram_size, ram_ok) = ram_layout(ram_text, target);
@@ -10649,7 +10665,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let rows = if (told.len() > 0 || trace_lines) && !debug_lines { semsource.LineRows } else { debug };
   let opts = semsource.BuildOpts { ...semlower.build_opts(rows, size, true, array_report), remarks: log, jobs: jobs };
   let lowered = semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts });
-  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, line_files: if trace_lines { frame_files(entry_path, b.files, remaps) } else { [] }, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types } };
+  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, line_files: if trace_lines { frame_files(entry_path, b.files, remaps) } else { [] }, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types, shared_memory: o.shared_memory } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;

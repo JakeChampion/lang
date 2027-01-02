@@ -677,8 +677,8 @@ pub function add_sender(app: App, id: i64): i32 {
   unsafe {
     let table: usize = Context.c_load_senders(ctx);
     for k in 0..SENDERS {
-      if __atomic_load_acquire(table + (k * 8) as usize) == 0i64 {
-        __atomic_store_release(table + (k * 8) as usize, id);
+      if __atomic_load("64.acquire", table + (k * 8) as usize) == 0i64 {
+        __atomic_store("64.release", table + (k * 8) as usize, id);
         return k;
       }
     }
@@ -694,7 +694,7 @@ pub function drop_sender(app: App, slot: i32): () {
     return;
   }
   unsafe {
-    __atomic_store_release(Context.c_load_senders(ctx) + (slot * 8) as usize, 0i64);
+    __atomic_store("64.release", Context.c_load_senders(ctx) + (slot * 8) as usize, 0i64);
   }
 }
 
@@ -708,7 +708,7 @@ pub function sender_slot(e: jni.Env, id: i64): i32 {
   unsafe {
     let table: usize = Context.c_load_senders(ctx);
     for k in 0..SENDERS {
-      if __atomic_load_acquire(table + (k * 8) as usize) == id {
+      if __atomic_load("64.acquire", table + (k * 8) as usize) == id {
         return k;
       }
     }
