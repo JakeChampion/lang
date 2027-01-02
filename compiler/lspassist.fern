@@ -8,6 +8,7 @@ import "./lsp";
 import "./lspquery";
 import "./typeinfo";
 import "./util";
+import "std/array";
 import "std/option";
 import "std/string";
 import "./ferndoc";
@@ -268,9 +269,9 @@ function method_item(name: string, parts: Option[lspquery.Parts]): Item {
   Item { label: name, kind: lsp.MethodItem, detail: util.show_type_vars(detail) }
 }
 
-struct Bound { name: string, t: typeinfo.Type, param: bool, let_line: i32, let_col: i32, annotated: bool }
+pub struct Bound { name: string, t: typeinfo.Type, param: bool, let_line: i32, let_col: i32, annotated: bool }
 
-function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
+pub function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
   let s = checker.func_scope(v, fd);
   bound_in(fd.body, s, added(0, s, true, 0, 0, true, []))
 }
@@ -484,7 +485,9 @@ pub function symbols(p: lspquery.Program, m: i32): Symbol[] {
 function func_symbols(mod: ast.Module, toks: lspquery.Tok[]): Symbol[] {
   let out: Symbol[] = [];
   for fd in mod.funcs {
-    if !fd.is_const && visible(fd.name) {
+    // A derived method has no position, and an inherited one has the position
+    // of its trait.
+    if !fd.is_const && visible(fd.name) && fd.line > 0 && !in_trait(mod, fd) {
       let kind = lsp.FunctionSymbol;
       if fd.receiver_type.len() > 0 {
         kind = lsp.MethodSymbol;
@@ -493,6 +496,18 @@ function func_symbols(mod: ast.Module, toks: lspquery.Tok[]): Symbol[] {
     }
   }
   out
+}
+
+function in_trait(mod: ast.Module, fd: ast.FuncDecl): bool {
+  mod.trait_decls.any((td: ast.TraitDecl): bool => td.methods.any((m: ast.FuncDecl): bool => m.line == fd.line && m.col == fd.col))
+}
+
+function trait_symbol(toks: lspquery.Tok[], td: ast.TraitDecl): Symbol {
+  let methods: Symbol[] = [];
+  for fd in td.methods {
+    methods = methods.append(decl_symbol(toks, fd.line, fd.col, fd.name, decl_sig(fd), lsp.MethodSymbol, false));
+  }
+  Symbol { ...decl_symbol(toks, td.line, td.col, td.name, "trait", lsp.TraitSymbol, false), children: methods }
 }
 
 function type_symbols(p: lspquery.Program, m: i32, mod: ast.Module, toks: lspquery.Tok[], own out: Symbol[]): Symbol[] {
@@ -506,6 +521,9 @@ function type_symbols(p: lspquery.Program, m: i32, mod: ast.Module, toks: lspque
       out = out.append(enum_symbol(toks, ed));
     }
   }
+  for td in mod.trait_decls {
+    out = out.append(trait_symbol(toks, td));
+  }
   for fd in mod.funcs {
     if fd.is_const && visible(fd.name) {
       out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, const_type(p, m, fd), lsp.ConstantSymbol, true));
@@ -514,7 +532,7 @@ function type_symbols(p: lspquery.Program, m: i32, mod: ast.Module, toks: lspque
   out
 }
 
-function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: bool): Symbol {
+pub function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: bool): Symbol {
   let start = lspquery.after(toks, line, col);
   if start > 0 && toks[start - 1].text == "pub" && !toks[start - 1].ident {
     start -= 1;
@@ -610,15 +628,7 @@ function variant_tok(toks: lspquery.Tok[], from: i32, name: string): Option[i32]
 }
 
 function decl_sig(fd: ast.FuncDecl): string {
-  let ps: string[] = [];
-  for pd in fd.params {
-    ps = ps.append(pd.type_name);
-  }
-  let ret = fd.ret_type;
-  if ret.len() == 0 {
-    ret = "()";
-  }
-  util.show_type_vars(lspquery.parts_text(fd.name, lspquery.Parts { params: ps, ret: ret }))
+  util.show_type_vars(lspquery.signature(fd.name, fd))
 }
 
 function const_type(p: lspquery.Program, m: i32, fd: ast.FuncDecl): string {

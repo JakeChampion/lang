@@ -54592,6 +54592,20 @@ function settle_args_at_params(args: ast.Expr[], params: typeinfo.Type[], s: Sco
   out
 }
 
+// The method that a call reaches, also through a `dyn` value. The bound of a
+// type parameter gives the declaration in the trait.
+pub function reached_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
+  let typeinfo.TypeDyn(d) = recv else {
+    return called_method(field, recv, s);
+  };
+  for bound in dyntraits.dyn_trait_set("dyn " + d.traits) {
+    if let Some(sig) = trait_bound_method(s, bound, "dyn " + d.traits, field, []) {
+      return Some(sig);
+    }
+  }
+  None
+}
+
 // The method `field` of a receiver of the type recv. An array has its own
 // table of methods.
 function called_method(field: string, recv: typeinfo.Type, s: Scope): Option[MethodSig] {
