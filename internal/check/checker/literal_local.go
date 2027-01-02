@@ -3700,6 +3700,8 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 		}
 	case ast.FloatType:
 		switch {
+		case !ll.float && ll.decl != nil:
+			// An integer local does not become a float.
 		case !ll.float && !ll.fixed:
 			// Integer literals take the float that another argument binds.
 			if w.Polymorphic && ll.openFloat != nil {
@@ -3735,6 +3737,30 @@ func (c *checker) funcHint(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest 
 	}
 	hint, _ := c.argHint(ft.Params[i], fn, at).(*ast.FuncType)
 	return hint
+}
+
+// integerBindings is hint with each integer that args, the checked arguments of
+// a call of ft, give a type parameter in sub. A typed integer or an integer
+// literal local does not take the float of the destination.
+func (c *checker) integerBindings(args []ast.Expr, ft *ast.FuncType, hint, sub map[string]ast.Type) map[string]ast.Type {
+	out := hint
+	for tp, t := range sub {
+		if !isInteger(t) || !isFloat(hint[tp]) {
+			continue
+		}
+		local := false
+		for i, a := range args {
+			local = local || typeMentionsParam(paramAt(ft, i), tp) && c.readsLitLocal(a)
+		}
+		if local {
+			t = ast.NumberType{Width: 32, Signed: true}
+		} else if isPolymorphicNumeric(t) {
+			continue
+		}
+		out = maps.Clone(out)
+		out[tp] = t
+	}
+	return out
 }
 
 // onlyParamNames reports that the result of parameter i of ft is a type
@@ -4863,7 +4889,7 @@ func (c *checker) litCallPartLocal(arg ast.Expr, pt ast.Type, tp string) *litLoc
 // literal result that binds the type parameter tp.
 func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLocal {
 	for i, a := range n.Args {
-		if c.openFuncResult(paramAt(ft, i), tp, a) != nil {
+		if c.literalFuncResult(paramAt(ft, i), tp, a) && !c.litFuncValues[a].fixed {
 			return c.litFuncValues[a]
 		}
 	}
