@@ -246,25 +246,25 @@ function facts_stmt(st: ast.Stmt, w: FactsWalk): (ast.Stmt, FactsWalk, bool) {
   }
 }
 
-function dr_expr(e: ast.Expr): ast.Expr {
+function dr_expr(e: ast.Expr, facts: RangeFacts): ast.Expr {
   match e {
     ast.ExprLambda(lm) => {
-      return ast.ExprLambda(ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body) });
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body, facts) });
     },
     _ => {
-      return dr_expr_kids(e);
+      return dr_expr_kids(e, facts);
     }
   }
 }
 
-function dr_expr_kids(e: ast.Expr): ast.Expr {
-  astwalk.map_expr_children(e, dr_expr)
+function dr_expr_kids(e: ast.Expr, facts: RangeFacts): ast.Expr {
+  astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => dr_expr(k, facts))
 }
 
-pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
+pub function desugar_ranges_block(body: ast.Stmt[], facts: RangeFacts): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..body.len() {
-    let r = desugar_ranges_one(body[i]);
+    let r = desugar_ranges_one(body[i], facts);
     for j in 0..r.len() {
       out = out.append(r[j]);
     }
@@ -274,12 +274,13 @@ pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
 
 // The `while` loop of the range loop `written`, with the body `body` and
 // the bounds `rargs`.
-function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): ast.Stmt[] {
+function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[], facts: RangeFacts): ast.Stmt[] {
   let dbody = body;
   // A nested `for _` must not step this counter.
   let fr = ast.StmtFor { ...written, var_name: parser.discard_name(written.var_name, written.line, written.col, 0) };
   let rty = range_bound_type(rargs);
-  if makes_closure(dbody) {
+  let key = loop_key(written);
+  if facts.closures.has(key) && makes_closure(dbody) {
     // Each turn binds its own index, so a closure keeps the index of its turn.
     let counter = "$turn_" + fr.var_name;
     let turn: ast.Stmt[] = [astbuild.s_var(fr.var_name, rty, astbuild.e_ident(counter))];
@@ -297,7 +298,8 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
     return [astbuild.s_block(inclusive_range_loop(fr, dbody, lovar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), hivar, hi_name))];
   }
   let incr = astbuild.s_assign(fr.var_name, astbuild.e_binary(ast.AddOp, astbuild.e_ident(fr.var_name), astbuild.e_number("1", "", false)));
-  let (stepped, plain) = step_continues(dbody, StepCtx { step: incr, var_name: fr.var_name, label: fr.label, depth: 0, shadowed: false });
+  let ctx = StepCtx { step: incr, var_name: fr.var_name, label: fr.label, depth: 0, shadowed: false };
+  let (stepped, plain) = if facts.stepped.has(key) { step_continues(dbody, ctx) } else { (dbody, ctx) };
   if !plain.shadowed {
     let cond = astbuild.e_binary(ast.LtOp, astbuild.e_ident(fr.var_name), astbuild.e_ident(hi_name));
     return [astbuild.s_block([lovar, hivar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), parser.with_loop_label(astbuild.s_while(cond, stepped.append(incr)), fr.label)])];
@@ -311,43 +313,43 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   [astbuild.s_block([lovar, hivar, ivar, parser.with_loop_label(astbuild.s_while(astbuild.e_bool(true), wbody), fr.label)])]
 }
 
-function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
+function desugar_ranges_one(st: ast.Stmt, facts: RangeFacts): ast.Stmt[] {
   match st {
     ast.StmtFor(written) => {
-      let dbody = desugar_ranges_block(written.body);
+      let dbody = desugar_ranges_block(written.body, facts);
       let rargs = iter_range_args(written.iter);
       if rargs.len() == 2 {
-        return range_loop(written, dbody, rargs);
+        return range_loop(written, dbody, rargs, facts);
       }
-      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody })];
+      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter, facts), body: dbody })];
     },
     ast.StmtIf(f) => {
-      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) })];
+      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond, facts), then_body: desugar_ranges_block(f.then_body, facts), else_body: desugar_ranges_block(f.else_body, facts) })];
     },
     ast.StmtWhile(w) => {
-      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) })];
+      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond, facts), body: desugar_ranges_block(w.body, facts) })];
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
-        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: arm.guard.map((e: ast.Expr): ast.Expr => dr_expr(e)) });
+        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body, facts), guard: arm.guard.map((e: ast.Expr): ast.Expr => dr_expr(e, facts)) });
       }
-      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms })];
+      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee, facts), arms: arms })];
     },
     ast.StmtDefer(d) => {
-      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line })];
+      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action, facts)[0], on_error: d.on_error, line: d.line })];
     },
     ast.StmtVar(v) => {
-      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init) })];
+      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init, facts) })];
     },
     ast.StmtReturn(r2) => {
-      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value) })];
+      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value, facts) })];
     },
     ast.StmtExpr(x) => {
-      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value) })];
+      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value, facts) })];
     },
     ast.StmtAssign(a) => {
-      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
+      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value, facts) })];
     },
     ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return [st];
@@ -363,7 +365,7 @@ pub function desugar_ranges_body(body: ast.Stmt[]): ast.Stmt[] {
   if !has_range_for(body) {
     return body;
   }
-  desugar_ranges_block(body)
+  desugar_ranges_block(body, range_facts(body))
 }
 
 function has_range_for(stmts: ast.Stmt[]): bool {
