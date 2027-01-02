@@ -558,6 +558,7 @@ an_append_of_a_literal_argument_takes_the_element_type 0
 an_append_to_a_call_of_literals_gives_the_literals_their_type 0
 an_argument_of_a_derived_method_settles_with_its_receiver 0
 an_array_argument_beside_a_float_keeps_its_integer_local 0
+an_array_argument_takes_the_type_of_the_place_of_its_call 0
 an_array_literal_in_a_struct_literal_takes_its_type_through_two_generic_calls 0
 an_array_literal_return_settles_an_open_call 0
 an_array_of_a_generic_struct_instance_is_a_type_argument 0
@@ -2112,6 +2113,7 @@ tco_sum                                              0
 tcp_recv_waits_for_data                              0
 tcp_send_nonblocking_partial                         0
 text_api_owners                                      0
+the_branches_of_a_value_take_the_array_type_of_its_place 0
 the_first_method_call_on_an_open_struct_local_gives_its_type_argument 0
 the_literal_arguments_of_a_method_give_the_wider_type 0
 the_literal_returns_of_a_lambda_join_with_the_others 0
