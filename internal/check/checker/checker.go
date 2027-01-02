@@ -6520,6 +6520,9 @@ type checker struct {
 	// litFuncValues holds the literal group of the result of a lambda value:
 	// the lambda, or a name that holds it.
 	litFuncValues map[ast.Expr]*litLocal
+	// lambdaPlaces holds the result type that its place gives each lambda
+	// argument with no written result type.
+	lambdaPlaces map[*ast.Lambda]ast.Type
 	// litFuncArgs holds the arguments at parameters of function type.
 	litFuncArgs map[ast.Expr]bool
 	// litFuncKeep holds the lambda values whose open literal result a let,
@@ -18014,7 +18017,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var openVals []ast.Expr
 		if n.ReturnUnannotated {
 			c.inferReturnType(synth, lamRets)
-			if openResult, openVals = c.openLitReturn(synth); openResult == nil {
+			if c.settleLambdaAtPlace(n, synth) {
+				n.ReturnUnannotated = false
+			} else if openResult, openVals = c.openLitReturn(synth); openResult == nil {
 				openResult, openVals = c.openLiteralReturn(n, synth)
 			}
 			if openResult == nil {
