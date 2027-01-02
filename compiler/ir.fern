@@ -4866,6 +4866,29 @@ function append_folded(own out: Op[], o: Op): Op[] {
   out.append(o)
 }
 
+// The result of an integer compare that its operands decide, or -1: a local
+// with itself, or an unsigned compare of a local with zero.
+function known_compare(a: Op, b: Op, o: Op): i32 {
+  let k = o.kind_tag;
+  if !is_int_cmp_kind(k) {
+    return -1;
+  }
+  if a.kind_tag == LoadLocalKind && b.kind_tag == LoadLocalKind && a.i32_imm == b.i32_imm {
+    return if k == EqKind || k == LeSKind || k == GeSKind || k == LeUKind || k == GeUKind { 1 } else { 0 };
+  }
+  if a.kind_tag == LoadLocalKind && const_zero(b) {
+    return if k == LtUKind { 0 } else if k == GeUKind { 1 } else { -1 };
+  }
+  if b.kind_tag == LoadLocalKind && const_zero(a) {
+    return if k == GtUKind { 0 } else if k == LeUKind { 1 } else { -1 };
+  }
+  -1
+}
+
+function const_zero(o: Op): bool {
+  const_i32_readable(o) && const_i32_value(o) == 0 || const_i64_readable(o) && const_i64_value(o) == 0i64
+}
+
 pub function fold_const_binaries(ops: Op[]): Op[] {
   let k_i32 = ConstI32Kind;
   let k_i32_text = ConstI32TextKind;
@@ -4885,7 +4908,8 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
       let folded = false;
       let at = i;
       let kt = cur[i].kind_tag;
-      if kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64 {
+      let known = if i + 2 < cur.len() { known_compare(cur[i], cur[i + 1], cur[i + 2]) } else { -1 };
+      if known < 0 && kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64 {
         if copying {
           out = out.append(cur[i]);
         }
@@ -4893,7 +4917,13 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         continue;
       }
       let r32 = const_i32_readable(cur[i]);
-      if i + 1 < cur.len() {
+      if known >= 0 {
+        out = out.append(op_const_i32(known));
+        i += 3;
+        changed = true;
+        folded = true;
+      }
+      if !folded && i + 1 < cur.len() {
         if let Some(value) = fold_unary(cur[i], cur[i + 1]) {
           out = out.append(value);
           i += 2;
