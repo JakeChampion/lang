@@ -2966,7 +2966,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
     return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
   sites = cached_read_sites(f, sites, shape.at, shape.blk_start);
-  let live = spill_live(sites, shape.def_blk, values.concat(spilled_values(reg_of, hi)), f.nvals);
+  let live = spill_live(f, shape.at, sites, shape.def_blk, values.concat(spilled_values(reg_of, hi)), f.nvals);
   let ranges = live_ranges(f, values.concat(spills), live, sites, shape);
   // The registers in use at each position, one bit for each.
   let busy = __alloc_i32(rules.calls.len());
@@ -4341,7 +4341,7 @@ function saved_spans(f: SFunc, a: Alloc, at: i32[], starts: i32[], saved: i32[])
   }
   let sites = read_sites(f, at, starts);
   let defs = def_sites_of(f);
-  let live = spill_live(sites, defs.block, holders, f.nvals);
+  let live = spill_live(f, at, sites, defs.block, holders, f.nvals);
   let width = starts[f.blocks.len()] + 1;
   let marks = __alloc_i32(saved.len() * width);
   for v in holders {
@@ -5593,7 +5593,7 @@ function assign_spill_slots(f: SFunc, shape: SlotShape, lo: i32[], hi: i32[], re
         built = true;
       }
       if reads.len() > 0 && live.words == 0 {
-        live = spill_live(sites, shape.def_blk, spilled_values(reg_of, hi), reg_of.len());
+        live = spill_live(f, shape.at, sites, shape.def_blk, spilled_values(reg_of, hi), reg_of.len());
       }
       s = path_slot(sites, live, shape, reads, ends, holder, occupants, wanted_by, reg_of, hi, from[v], v);
     }
@@ -6052,7 +6052,7 @@ function no_spill_live(): SpillLive {
   SpillLive { index: [], words: 0, live_in: [] }
 }
 
-function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
+function spill_live(f: SFunc, at: i32[], sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
   let n = sites.succ_at.len() - 1;
   let words: i32 = (values.len() + 63) / 64;
   let index = util.minus_ones(nvals);
@@ -6087,7 +6087,14 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
   let live_in = uses;
   let all: i64 = 0i64 - 1i64;
   let changed = true;
+  let swept = false;
+  let seeded = false;
   while changed {
+    if swept && !seeded {
+      seeded = true;
+      live_in = spill_loops(f, at, live_in, words, values, def_blk);
+    }
+    swept = true;
     changed = false;
     let b = n - 1;
     while b >= 0 {
@@ -6110,6 +6117,32 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     }
   }
   SpillLive { index: index, words: words, live_in: live_in }
+}
+
+// The rows after one sweep, with each value that is live into a loop header
+// live into each block of the loop, as `ssalive.with_loop_rows` does. The rows
+// do not change when a loop has a second entry, or when a path reads a value
+// before its definition.
+function spill_loops(f: SFunc, at: i32[], own live_in: i64[], words: i32, values: i32[], def_blk: i32[]): i64[] {
+  let entry = position_of(at, f.entry) * words;
+  for k in 0..values.len() {
+    if def_blk[values[k]] >= 0 && (live_in[entry + k / 64] >> (k % 64) as i64 & 1i64) != 0i64 {
+      return live_in;
+    }
+  }
+  let order = flow_order(f, at);
+  let nest = loop_nest(f, at, order);
+  if !nest.ok {
+    return live_in;
+  }
+  for b in order {
+    if nest.header[b] >= 0 {
+      for w in 0..words {
+        live_in = live_in.with(b * words + w, live_in[b * words + w] | live_in[nest.header[b] * words + w]);
+      }
+    }
+  }
+  live_in
 }
 
 function spill_bit(own rows: i64[], base: i32, k: i32): i64[] {
@@ -7174,33 +7207,38 @@ pub function flow_order(f: SFunc, at: i32[]): i32[] {
   order
 }
 
-// The header of the innermost loop around each block, by position, or -1. The
-// loop of a header is the one around it. `order` is `flow_order`. The list is
-// empty when a loop has a second entry, or when no path reaches a block.
-pub function loop_headers(f: SFunc, at: i32[], order: i32[]): i32[] {
+// The loops of a graph. `header` has the header of the innermost loop around
+// each block, by position, or -1. The loop of a header is the one around it.
+// `heads` marks the headers. `ok` is false when a loop has a second entry. A
+// block that no path reaches is in no loop.
+pub struct LoopNest { ok: bool, header: i32[], heads: bool[] }
+
+// `order` is `flow_order`.
+pub function loop_nest(f: SFunc, at: i32[], order: i32[]): LoopNest {
   let n = f.blocks.len();
   let place = __alloc_i32(n);
   for i in 0..n {
     place = place.with(order[i], i);
   }
+  // The blocks that no path reaches are last in the order.
+  let reached = 0;
+  while reached < n && (reached == 0 || f.blocks[order[reached]].preds.any((id: i32): bool => place[at[id]] < reached)) {
+    reached += 1;
+  }
   let header = util.minus_ones(n);
+  let heads = __alloc_bool(n);
   // The outermost loop found so far that has each block.
   let top = identity_repl(n);
-  for back in 0..n {
-    let i = n - 1 - back;
+  let work: i32[] = [];
+  for back in 0..reached {
+    let i = reached - 1 - back;
     let h = order[i];
-    let work: i32[] = [];
-    let entered = i == 0;
     for id in f.blocks[h].preds {
       let p = at[id];
-      if place[p] < i {
-        entered = true;
-      } else if p != h {
+      if place[p] >= i && place[p] < reached {
+        heads = heads.with(h, true);
         work = work.append(p);
       }
-    }
-    if !entered {
-      return [];
     }
     while work.len() > 0 {
       let x = root_of(top, work[work.len() - 1]);
@@ -7209,20 +7247,23 @@ pub function loop_headers(f: SFunc, at: i32[], order: i32[]): i32[] {
         continue;
       }
       if place[x] < i {
-        return [];
+        return LoopNest { ok: false, header: [], heads: [] };
       }
       header = header.with(x, h);
       top = top.with(x, h);
       for id in f.blocks[x].preds {
-        let r = root_of(top, at[id]);
-        top = top.with(at[id], r);
-        if r != h {
-          work = work.append(r);
+        let p = at[id];
+        if place[p] < reached {
+          let r = root_of(top, p);
+          top = top.with(p, r);
+          if r != h {
+            work = work.append(r);
+          }
         }
       }
     }
   }
-  header
+  LoopNest { ok: true, header: header, heads: heads }
 }
 
 function root_of(top: i32[], x: i32): i32 {

@@ -10847,7 +10847,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
     f = ssasem.Func { ...f, graph: run.graph };
     dom = ssadeps.dominates(f.graph);
   }
-  let layout = ssalayout.compute(f.graph, dom);
+  let layout = ssalayout.compute(f.graph);
   if !layout.ok {
     return empty("physical RC needs reducible graph");
   }

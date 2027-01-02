@@ -722,9 +722,9 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   while pending > 0 {
     if swept && !seeded {
       seeded = true;
-      let header = ssa.loop_headers(f, at, order);
-      if header.len() > 0 && !enters_defined(live_in, at[f.entry], slot_value, def_b) {
-        live_in = with_loop_rows(live_in, header, order, words);
+      let nest = ssa.loop_nest(f, at, order);
+      if nest.ok && !enters_defined(live_in, at[f.entry], slot_value, def_b) {
+        live_in = with_loop_rows(live_in, nest.header, order, words);
         dirty = dirty.map((_: bool): bool => true);
         pending = nb;
       }

@@ -5906,11 +5906,13 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
   let maxs = cp_max_slot(ops);
   let stored = __alloc_i32(maxs + 1);
   let totals = licm_slot_use(ops, maxs + 1);
+  let sites = licm_sites(ops, totals);
+  let ends = scope_ends(ops);
   let done: Op[] = [];
   let changed = false;
   for at in 0..ops.len() {
     let o = ops[ops.len() - 1 - at];
-    let end = if o.kind_tag == LoopKind { licm_done_end(done) } else { -1 };
+    let end = if o.kind_tag == LoopKind && licm_any(sites, ends[ops.len() - 1 - at], ops.len() - 1 - at) { licm_done_end(done) } else { -1 };
     if end < 0 {
       done = done.append(o);
       continue;
@@ -5940,6 +5942,46 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
     return OptimizedOps { ops: ops, n_locals: n_locals };
   }
   OptimizedOps { ops: licm_push([], done), n_locals: n_locals }
+}
+
+// The number of ops before each op that a loop can move or that give a length
+// or an address which a loop can move. A loop that has none does not change.
+function licm_sites(ops: Op[], totals: SlotUse): i32[] {
+  let out = __alloc_i32(ops.len() + 1);
+  let n = 0;
+  for i in 0..ops.len() {
+    let t = ops[i].kind_tag;
+    if t == StrLenKind || t == StrDataKind || i > 2 && t == StoreLocalKind && licm_computed_once(ops, totals, i) {
+      n += 1;
+    }
+    out = out.with(i + 1, n);
+  }
+  out
+}
+
+function licm_computed_once(ops: Op[], totals: SlotUse, i: i32): bool {
+  let s = ops[i].i32_imm;
+  s >= 0 && totals.stores[s] == 1 && (licm_pure_binary(ops[i - 1].kind_tag) || ops[i - 1].kind_tag == IntCastKind && licm_pure_binary(ops[i - 2].kind_tag))
+}
+
+function licm_any(sites: i32[], end: i32, at: i32): bool {
+  end >= 0 && sites[end + 1] > sites[at]
+}
+
+// The op that ends the scope that each op opens, or -1.
+function scope_ends(ops: Op[]): i32[] {
+  let out = util.minus_ones(ops.len());
+  let opened: i32[] = [];
+  for i in 0..ops.len() {
+    let t = ops[i].kind_tag;
+    if t == BlockKind || t == LoopKind || t == IfKind {
+      opened = opened.append(i);
+    } else if t == EndKind && opened.len() > 0 {
+      out = out.with(opened[opened.len() - 1], i);
+      opened = opened.truncate(opened.len() - 1);
+    }
+  }
+  out
 }
 
 // Puts `ops` on a stack so that its first op is on top.
@@ -6233,38 +6275,134 @@ function cp_kill_from(own has: bool[], w: CpWrites, first: i32): bool[] {
   has
 }
 
-function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
-  let k_store = StoreLocalKind;
-  let k_tee = TeeLocalKind;
-  let k_block = BlockKind;
-  let k_loop = LoopKind;
-  let k_if = IfKind;
-  let k_end = EndKind;
-  let d = 0;
-  for j in at + 1..ops.len() {
-    let t = ops[j].kind_tag;
-    if t == k_block || t == k_loop || t == k_if {
-      d += 1;
-    } else if t == k_end {
-      if d == 0 {
-        return has;
+// Takes n slots from `first` out of the slots that one store comes before.
+function slots_read_from(own homes: i32[], own scope: i32[], open: bool[], first: i32, n: i32): (i32[], i32[]) {
+  for s in first..first + n {
+    if s >= 0 && s < homes.len() && (scope[s] < 0 || !open[scope[s]]) {
+      homes = homes.with(s, -1);
+      scope = scope.with(s, 0);
+    }
+  }
+  (homes, scope)
+}
+
+// For each slot, the op of its first store when that store runs before each
+// other use of the slot, or -1. Then the slot has no value that a use needs at
+// any op before that store. It is so when the first use is a store and the
+// other uses are in the scope of that store.
+pub function slot_homes(ops: Op[], nslots: i32): i32[] {
+  let homes = util.minus_ones(nslots);
+  // The scope of the first use, or -1 before it. Scope 0 is the function.
+  let scope = util.minus_ones(nslots);
+  let open: bool[] = [true];
+  let inside: i32[] = [0];
+  for i in 0..ops.len() {
+    let o = ops[i];
+    let t = o.kind_tag;
+    if t == EndKind || t == ElseKind {
+      if inside.len() > 1 {
+        open = open.with(inside[inside.len() - 1], false);
+        inside = inside.truncate(inside.len() - 1);
       }
-      d -= 1;
-    } else if t == k_store || t == k_tee {
-      let sl = ops[j].i32_imm;
-      if sl >= 0 && sl < has.len() {
-        has = has.with(sl, false);
+    }
+    if t == BlockKind || t == LoopKind || t == IfKind || t == ElseKind {
+      inside = inside.append(open.len());
+      open = open.append(true);
+    } else if (t == StoreLocalKind || t == TeeLocalKind) && o.i32_imm >= 0 && o.i32_imm < nslots && scope[o.i32_imm] < 0 {
+      homes = homes.with(o.i32_imm, i);
+      scope = scope.with(o.i32_imm, inside[inside.len() - 1]);
+    } else {
+      let first = o.i32_imm;
+      let n = 0;
+      if t == LoadLocalKind || t == StoreLocalKind || t == TeeLocalKind {
+        n = 1;
+      } else if t == DynDispatchKind {
+        n = o.width;
+      } else if frame_box_base(o) >= 0 {
+        first = frame_box_base(o);
+        n = 3;
       }
-    } else if frame_box_base(ops[j]) >= 0 {
-      let fb = frame_box_base(ops[j]);
-      for fk in 0..3 {
-        if fb + fk >= 0 && fb + fk < has.len() {
-          has = has.with(fb + fk, false);
-        }
+      if n > 0 {
+        let (h, sc) = slots_read_from(homes, scope, open, first, n);
+        homes = h;
+        scope = sc;
       }
     }
   }
-  has
+  homes
+}
+
+// For each loop, in the order of the ops, the slots that it stores and that
+// can have a value at its start, from the least. `homes` is `slot_homes`. With
+// `boxes`, a box in the frame also stores its slots.
+pub function loop_writes(ops: Op[], homes: i32[], boxes: bool): i32[][] {
+  let out: i32[][] = [];
+  // The open scopes: the number of the loop in `out`, or -1.
+  let opened: i32[] = [];
+  // The open loops: the number, the op, and the first of its slots in `wrote`.
+  let loops: i32[] = [];
+  let heads: i32[] = [];
+  let starts: i32[] = [];
+  let wrote: i32[] = [];
+  for i in 0..ops.len() {
+    let o = ops[i];
+    let t = o.kind_tag;
+    if t == LoopKind {
+      opened = opened.append(out.len());
+      loops = loops.append(out.len());
+      heads = heads.append(i);
+      starts = starts.append(wrote.len());
+      out = out.append([]);
+    } else if t == BlockKind || t == IfKind {
+      opened = opened.append(-1);
+    } else if t == EndKind && opened.len() > 0 {
+      let at = opened[opened.len() - 1];
+      opened = opened.truncate(opened.len() - 1);
+      if at >= 0 {
+        let start = starts[starts.len() - 1];
+        let slots = distinct_sorted(wrote, start);
+        out = out.with(at, slots);
+        wrote = wrote.truncate(start);
+        loops = loops.truncate(loops.len() - 1);
+        heads = heads.truncate(heads.len() - 1);
+        starts = starts.truncate(starts.len() - 1);
+        for s in slots {
+          wrote = noted(wrote, s, homes, heads);
+        }
+      }
+    } else if t == StoreLocalKind || t == TeeLocalKind {
+      wrote = noted(wrote, o.i32_imm, homes, heads);
+    } else if boxes && frame_box_base(o) >= 0 {
+      for k in 0..3 {
+        wrote = noted(wrote, frame_box_base(o) + k, homes, heads);
+      }
+    }
+  }
+  out
+}
+
+// `wrote` with `s`, when it can have a value at the start of the innermost of
+// the open loops at the ops `heads`.
+function noted(own wrote: i32[], s: i32, homes: i32[], heads: i32[]): i32[] {
+  if heads.len() > 0 && s >= 0 && s < homes.len() && homes[s] < heads[heads.len() - 1] {
+    return wrote.append(s);
+  }
+  wrote
+}
+
+// The values of `xs` from `start`, each one time, from the least.
+function distinct_sorted(xs: i32[], start: i32): i32[] {
+  let tail: i32[] = [];
+  for i in start..xs.len() {
+    tail = tail.append(xs[i]);
+  }
+  let out: i32[] = [];
+  for x in util.sorted_by(tail, (a: i32, b: i32): bool => a > b) {
+    if out.len() == 0 || out[out.len() - 1] != x {
+      out = out.append(x);
+    }
+  }
+  out
 }
 
 pub function const_propagate(ops: Op[]): Op[] {
@@ -6297,6 +6435,8 @@ pub function const_propagate(ops: Op[]): Op[] {
   let fr_first: i32[] = [];
   let fr_br: bool[] = [];
   let depth = 0;
+  let killed: i32[][] = [];
+  let loops = 0;
 
   let out: Op[] = [];
   let copying = false;
@@ -6316,7 +6456,13 @@ pub function const_propagate(ops: Op[]): Op[] {
       }
       depth += 1;
       if kt == k_loop {
-        has = cp_loop_body_kill(ops, i, has);
+        if loops == 0 {
+          killed = loop_writes(ops, slot_homes(ops, nslots), true);
+        }
+        for s in killed[loops] {
+          has = has.with(s, false);
+        }
+        loops += 1;
       }
     } else if kt == k_else {
       if depth > 0 && fr_kind[depth - 1] == k_if {
