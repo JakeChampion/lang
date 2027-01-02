@@ -351,6 +351,12 @@ function main(): i32 {
     if (ro.rodata.len() != 16 || ro.rodata[0] != 9 || x86_code_len(ro) != 1 || ro.text.len() != 24 || ro.text[16] as i32 != 7 || rk < 0 || ro.lab_secs[rk] != RodataSection) { return 110; }
     // A load-time address cannot live in read-only data.
     if (x86_gas_assemble(".section .rodata\nt: .quad t\n").unknown.len() != 1) { return 111; }
+    // A .short in .rodata holds the distance between two labels, which must
+    // fit, and nothing else.
+    let sd: X86Asm = x86_gas_assemble(".text\na: nop\nnop\nb: nop\n.section .rodata\n.byte 9\n.short b - a\n");
+    if (sd.unknown.len() != 0 || sd.text[16 + 1] as i32 != 2 || sd.text[16 + 2] as i32 != 0) { return 112; }
+    if (x86_gas_assemble(".text\na: nop\nb: nop\n.section .rodata\n.short a - b\n").unknown.len() != 1) { return 113; }
+    if (x86_gas_assemble(".text\nnop\n.section .rodata\n.short 7\n").unknown.len() != 1) { return 114; }
     // The packed-SSE2 front end, assembled as the __memchr kernel emits it
     // (docs/ATLAS-PLATFORM-PLAN.md §3): splat, load, compare, gather, scan.
     // The expected bytes are GNU as output for this exact text — the point

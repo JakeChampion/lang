@@ -29,7 +29,7 @@ func TestSelfHostStackOverflow(t *testing.T) {
 	// The first frame is the record the handler builds on the alternate signal
 	// stack, and the frames after it are the recursion on the application stack.
 	// A report with one frame means the walk stopped at the stack boundary.
-	report := regexp.MustCompile(`^fern: stack overflow\nbacktrace:\n(  0x[0-9a-f]{16}( \S+)?\n){2,}$`)
+	report := regexp.MustCompile(`^fern: stack overflow\nbacktrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?)?\n){2,}$`)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			t.Run("runaway-recursion", func(t *testing.T) {
