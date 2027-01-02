@@ -74,6 +74,7 @@ These modules of the standard library do the work:
 | `std/pmtiles` | Finds a tile in an archive. |
 | `std/mvt` | Decodes a vector tile. |
 | `std/tessellate` | Makes triangles from the polygons and the lines. |
+| `std/android/geocoder` | Finds an address with the service of the phone. |
 | `std/android/mesh` | Draws the triangles on the GPU. |
 | `std/android/letters` | Draws text with an outline at any size and turn. |
 
@@ -133,7 +134,7 @@ phone. When the answer has one place, the map goes there.
 A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
 `10 Downing Street SW1A 2AA`, gives the exact place.
 
-The data does not have each house.
+The services do not have each house.
 For such a house, the app makes an estimate of the place, and the card tells `About here`.
 The estimate comes from the houses with the next numbers. With no such houses, it is the
 middle of the postcode or of the street. A long press on the right house corrects the
@@ -159,6 +160,9 @@ public transport shows its two times and its lines, in the time zone of the stop
 
 A line of dots shows each part of the way that is on no road: from the phone to the
 start of the trip, and from its end to the place.
+
+A person who is at the place gets `You are at this place`, with no way. The app looks for the
+way when that person leaves.
 
 A person can start in a house or on a parking place. The blue dot stays there, and the
 app says `Go to` with the name of the road. The arrow starts when the person comes to
@@ -196,7 +200,14 @@ and feet for the United States and Liberia. All other phones show kilometres.
 | By car, on foot, by bicycle | [Valhalla](https://valhalla.github.io/valhalla/) at `valhalla1.openstreetmap.de`, which FOSSGIS runs |
 | By public transport | [Transitous](https://transitous.org/), which has the timetables of many countries |
 
-The search uses Transitous too, and [postcodes.io](https://postcodes.io/) for the
+The search gives the text to the address service of the phone first, which is that of
+Google on most phones. It needs no key, and it knows house numbers that OpenStreetMap
+does not have. The app uses its address when the house number and the postcode are those
+of the text. For a text with no town, the app asks again for the area of the map, and
+an address there is the first one. Android 12 and older phones, and phones without such a
+service, do not have this step.
+
+At the same time, the search uses Transitous, and [postcodes.io](https://postcodes.io/) for the
 postcodes of the United Kingdom. It sends the text to Transitous with the middle of
 the map, which has an error of about one kilometre. The data of the postcodes of
 Northern Ireland has a licence of its own, so read it before you earn money with this

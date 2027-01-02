@@ -10,6 +10,7 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./passing";
+import "./remark";
 import "./ir";
 import "core/cmp";
 
@@ -447,6 +448,43 @@ function at_most(g: Graph, b: i32, lo: i32, hi: i32): bool {
   }
   false
 }
+
+// A remark for each access of f that still tests its index.
+pub function remarks(f: ssasem.Func): remark.Remark[] {
+  let out: remark.Remark[] = [];
+  let g = graph_of(f);
+  for b in 0..f.graph.blocks.len() {
+    let blk = f.graph.blocks[b];
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      let signed = index_read(f.values, ins) && ins.imm == ssasem.below_proven();
+      let lanes = checked_lanes(f.values, ins);
+      if !signed && !lanes && !checked_index(f.values, ins) && !checked_write(f.values, ins) && !group_check(ins) {
+        continue;
+      }
+      let idx = ins.args[1];
+      let base = indexed(g, ins.args[0]);
+      let span = if lanes { ssasem.span_of(f.values, ins) } else { 1 };
+      let why = if !g.i32s[idx] {
+        Gap { reason: "index-type", text: "the index is not an `i32`, and the proofs are for `i32` only" }
+      } else if lanes {
+        Gap { reason: "lanes-unknown", text: "no test before it bounds all the elements of the vector" }
+      } else if signed || below(g, b, idx, base, [], depth()) {
+        Gap { reason: "sign-unknown", text: "the index is below the length, but it can be negative" }
+      } else if nonneg(g, b, idx, [], depth()) {
+        Gap { reason: "length-unknown", text: "the index is not negative, but no test before it compares it with the length" }
+      } else {
+        Gap { reason: "range-unknown", text: "no test before it bounds the index on either side" }
+      };
+      let what = if ins.kind_tag == ssa.WithSem { "write" } else { "read" };
+      let data = [remark.Datum { key: "access", value: what }, remark.number("elements", span)];
+      out = out.append(remark.remark(remark.Bounds, f.graph.name, false, why.reason, "the bounds check of this " + what + " stays: " + why.text, data, ssasem.near(f, blk, k)));
+    }
+  }
+  out
+}
+
+struct Gap { reason: string, text: string }
 
 function checked_index(values: typeinfo.Type[], ins: ssa.SInst): bool {
   index_read(values, ins) && ins.imm == 0

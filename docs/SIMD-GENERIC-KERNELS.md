@@ -157,7 +157,7 @@ widening §1.2 said it leaves available.
 
 ## 5. `std/simd`
 
-One module, `internal/stdlib/std/simd.fern`, importing `core/ops` and
+One module, `internal/stdlib/std/simd.fern.md`, importing `core/ops` and
 `std/f64`.
 
 ```fern

@@ -1,5 +1,6 @@
 // The search on the internet: Transitous for the addresses, the streets and the
-// stops of the world, and postcodes.io for the postcodes of the United Kingdom.
+// stops of the world, and postcodes.io for the postcodes of the United Kingdom. The
+// address service of the phone knows more house numbers, so its answer comes first.
 import "core/cmp";
 import "std/array";
 import "std/f64";
@@ -22,26 +23,42 @@ pub const OFFLINE: Servers = Servers { places: "", postcodes: "" };
 // The makers of the data of an answer.
 pub const CREDIT: string = "Places: transitous.org/sources, with data from OpenStreetMap. UK postcodes: postcodes.io. Contains OS, Royal Mail and National Statistics data © Crown copyright and database right";
 
+// The maker of the addresses of the phone.
+pub const PHONE: string = "Addresses: the address service of this phone";
+
 // The state of the search on the internet. `Came` has its places on the screen.
 @derive(cmp.Eq)
 pub enum Stage { Still, Looking, Came, Silent }
 
 // `turn` is the number of the last question to a worker. `ask` is true in the
-// step that must start that worker.
-@derive(cmp.Eq)
-pub struct Search { stage: Stage, turn: i32, ask: bool }
+// step that must start that worker. `phone` is the number of the question to the
+// address service of the phone while it has no answer, and `near` is true when that
+// question is for the area of the map only. `others` has the places that the phone
+// gave and that are not exactly the address. `credit` names the makers of the places.
+pub struct Search { stage: Stage, turn: i32, ask: bool, phone: Option[i32], near: bool, others: places.Place[], credit: string }
 
 pub function none(): Search {
-  Search { stage: Still, turn: 0, ask: false }
+  Search { stage: Still, turn: 0, ask: false, phone: None, near: false, others: [], credit: CREDIT }
 }
 
 // The search after a new text. An answer that comes later has no effect.
 pub function (s: Search) ended(): Search {
-  Search { stage: Still, turn: s.turn + 1, ask: false }
+  Search { ...none(), turn: s.turn + 1 }
 }
 
-pub function (s: Search) asking(): Search {
-  Search { stage: Looking, turn: s.turn + 1, ask: true }
+pub function (s: Search) asking(phone: Option[i32]): Search {
+  Search { ...s.ended(), stage: Looking, ask: true, phone: phone }
+}
+
+// True while an answer can still come.
+pub function (s: Search) looks(): bool {
+  s.stage == Looking || s.phone.is_some()
+}
+
+// The search after the phone gave the address. An answer of the server that comes later
+// has no effect.
+pub function (s: Search) exact(): Search {
+  Search { ...s.ended(), stage: Came, credit: PHONE }
 }
 
 pub function (s: Search) asked(): Search {
@@ -303,6 +320,63 @@ pub function places_in(text: string, asked: string): places.Place[] {
     }
   }
   hits.map((h: Hit): places.Place => h.place)
+}
+
+// An address of the address service of the phone. A part that it does not know is "".
+pub struct Address { latitude: f64, longitude: f64, house: string, street: string, name: string, town: string, postcode: string, country: string }
+
+// The part of the world that goes `degrees` to each side of a place.
+pub struct Area { latitude: f64, longitude: f64, degrees: f64 }
+
+// What the address service of the phone knows about a text. `exact` has the addresses
+// with the house number and the postcode of the text. `bare` is true when the text
+// names no town, so that an address near the map is better.
+pub struct Reply { exact: places.Place[], others: places.Place[], bare: bool }
+
+// The house number of an address. Some services give it as the name.
+function number_of(a: Address): string {
+  if a.house == "" && house_of(a.name) > 0 && words(a.name).len() == 1 { a.name } else { a.house }
+}
+
+// The number and the street in the order of the words of the person.
+function door(asked: string[], house: string, street: string): string {
+  let first = words(street).first().unwrap_or("");
+  let at = (w: string): i32 => asked.index_of(w).unwrap_or(asked.len());
+  if at(first) < at(words(house).first().unwrap_or("")) { street + " " + house } else { house + " " + street }
+}
+
+// The answer `all` of the phone for the text `asked`.
+pub function reply(all: Address[], asked: string): Reply {
+  let (rest, code) = parts(asked);
+  let w = words(asked);
+  let house = number_in(words(rest));
+  let out = Reply { exact: [], others: [], bare: false };
+  for a in all {
+    let number = number_of(a);
+    let region = joined([a.town, a.postcode, a.country]);
+    let at = (name: string, note: string): places.Place => place(name, note, a.latitude, a.longitude);
+    let right = code.is_none() || a.postcode == "" || postcode(a.postcode) == code;
+    if number != "" && a.street != "" && right && words(number).any((n: string): bool => w.contains(n)) {
+      let p = at(joined([door(w, number, a.street), a.town]), region);
+      let known = words(number + " " + a.street);
+      if !out.exact.any((old: places.Place): bool => same(old, p)) {
+        out = Reply { ...out, exact: out.exact.append(p), bare: out.bare || w.all((n: string): bool => known.contains(n)) };
+      }
+    } else if house == "" {
+      let name = if a.street == "" || words(a.name).len() > 1 { a.name } else { a.street };
+      if name != "" {
+        out = Reply { ...out, others: out.others.append(at(name, region)) };
+      }
+    } else if number == "" && a.street != "" && right {
+      out = Reply { ...out, others: out.others.append(at(joined([door(w, house.to_ascii_upper(), a.street), a.town]), region + ". " + ABOUT)) };
+    }
+  }
+  out
+}
+
+// The first places, and then those of the rest that are not in them.
+pub function together(first: places.Place[], rest: places.Place[]): places.Place[] {
+  first.concat(rest.filter((p: places.Place): bool => !first.any((old: places.Place): bool => same(old, p))))
 }
 
 // The text without a postcode at its end, and that postcode.

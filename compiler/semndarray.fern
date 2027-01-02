@@ -5,11 +5,13 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./semndlayout";
+import "./remark";
+import "./sourcepos";
 import "./semarrayreport";
 import "./passing";
 import "./ir";
 
-pub struct Scaled { funcs: ssasem.Func[], rewritten: bool[], sites: semarrayreport.Site[] }
+pub struct Scaled { funcs: ssasem.Func[], rewritten: bool[], sites: remark.Remark[] }
 
 struct Def { found: bool, ins: ssa.SInst }
 
@@ -201,7 +203,7 @@ pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], o
   let trusted = util.name_index(stdlib);
   let layouts = semndlayout.analyze(funcs, names, usable, open, trusted);
   let out: ssasem.Func[] = [];
-  let sites: semarrayreport.Site[] = [];
+  let sites: remark.Remark[] = [];
   rewritten = [];
   let i = 0;
   while i < funcs.len() {
@@ -221,7 +223,7 @@ pub function scale_maps(funcs: ssasem.Func[], names: string[], usable: bool[], o
   Scaled { funcs: out, rewritten: rewritten, sites: sites }
 }
 
-struct Rewritten { func: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }
+struct Rewritten { func: ssasem.Func, changed: bool, sites: remark.Remark[] }
 
 struct Plan { factor: Factor, ctor: i32, join: i32, check: i32, adapter: i32, reason: semarrayreport.Kernel }
 
@@ -431,7 +433,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
   let blocks: ssa.SBlock[] = [];
   let changed = false;
   let calls = f.calls;
-  let sites: semarrayreport.Site[] = [];
+  let sites: remark.Remark[] = [];
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
@@ -536,12 +538,12 @@ function operation_text(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Lay
   out + "; element=" + element_name(f, ins.args[ins.args.len() - 1])
 }
 
-function kernel_site(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[], plan: Plan): semarrayreport.Site {
+function kernel_site(f: ssasem.Func, ins: ssa.SInst, layouts: semndlayout.Layout[], plan: Plan): remark.Remark {
   let storage = "scalar-combinator";
   if plan.reason == semarrayreport.Kernel.ScaleKernel {
     storage = "deferred-to-ownership";
   } else if plan.reason == semarrayreport.Kernel.OuterMulKernel || plan.reason == semarrayreport.Kernel.InnerMulAddKernel {
     storage = "fresh-kernel-buffer";
   }
-  semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: operation_text(f, ins, layouts), reason: semarrayreport.kernel_tag(plan.reason), storage: storage }
+  semarrayreport.decided(semarrayreport.Decision { pass: remark.Kernels, group: semarrayreport.KERNELS, owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: operation_text(f, ins, layouts), reason: semarrayreport.kernel_tag(plan.reason), storage: storage }, sourcepos.at(f.source_positions.values, ins.result))
 }

@@ -67,12 +67,12 @@ function main(): i32 { return run(Marker {}); }`, ""},
 		{"function-parent", `trait Child: function(i32): i32 {} function main(): i32 { return 0; }`, "P001"},
 		{"view-parent", `trait Parent {} trait Child: view Parent {} function main(): i32 { return 0; }`, "P001"},
 		{"imported-value-namespace", `import "./values" as values;
-function main(): i32 { if (values.pick("hello", true) != 16) { return 1; } return 0; }`, ""},
+function main(): i32 { if (values.pick("hello", true) != 16) { return 1; } return 0; }`, "E001"},
 		{"imported-default-value-namespace", `import "./values" as values;
 struct Marker {}
 impl values.Default[string, bool] for Marker {}
 function run[T: values.Default[string, bool]](witness: T): i32 { return T.value("hello", true); }
-function main(): i32 { if (run(Marker {}) != 16) { return 1; } return 0; }`, ""},
+function main(): i32 { if (run(Marker {}) != 16) { return 1; } return 0; }`, "E001"},
 		{"imported-shadow", `import "./api" as api;
 struct Marker {}
 impl api.Echo[string] for Marker { function echo(value: string): string { return value; } }

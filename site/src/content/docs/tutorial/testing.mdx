@@ -141,16 +141,19 @@ r = r.merge(arm);   // fold counts back into parent
 
 ## Spawning subprocesses
 
-`subprocess(cmd, args, stdin)` runs an external program and
-returns a `ProcessResult { stdout, stderr, exit_code }`. The
+`process.run_text(cmd, args, stdin)` from `std/process` runs an external
+program and returns a `ProcessResult { stdout, stderr, exit_code }`. The
 process assertions above (`assert_exit` / `assert_stdout_eq` /
 `assert_process`) operate on that struct. Spawning a process needs a
-native target: `wasm32-wasi` does not provide `subprocess`, and a test
+native target: `wasm32-wasi` does not provide it, and a test
 that calls it fails to compile there (E066).
 
 ```fern
+import "std/process";
+import "std/test";
+
 function test_fern_hello(): test.TestOutcome {
-    let r: ProcessResult = subprocess("./fern",
+    let r: ProcessResult = process.run_text("./fern",
         ["-interp", "/tmp/hello.fern"], "");
     test.assert_process(r, 0, "hello")
 }

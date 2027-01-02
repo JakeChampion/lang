@@ -3,7 +3,11 @@ import "./ssa";
 import "./ssasem";
 import "./typeinfo";
 import "./ir";
+import "./passing";
+import "./semrecords";
+import "./semtypes";
 import "./util";
+import "std/array";
 
 pub struct Taken { f: ssasem.Func, taken: i32 }
 
@@ -14,6 +18,10 @@ pub struct Taken { f: ssasem.Func, taken: i32 }
 // the cell, the cell holds an empty array during the update instead. An
 // update can drop an element and run its finalizer. E049 keeps a closure out
 // of a captured value, so that finalizer cannot reach the cell.
+//
+// `x = f(x, a)` copies in the same way when f owns its first parameter. The cell
+// then holds a zero value during the call. A program has no global variable, so
+// f can reach the cell only through an argument that can hold it.
 pub function take_cells(f: ssasem.Func): Taken {
   if !reads_cells(f) {
     return Taken { f: f, taken: 0 };
@@ -33,12 +41,13 @@ pub function take_cells(f: ssasem.Func): Taken {
       if taken_read(f, b.insts, p, uses) {
         let empty = values.len();
         values = values.append(f.values[ins.result]).append(typeinfo.t_void());
-        insts = insts.append(sem_inst(ssa.ArrayNewSem, empty, [])).append(sem_inst(ssa.CellSetSem, empty + 1, [ins.args[0], empty]));
+        let kind = if owned_array(f.values[ins.result]) { ssa.ArrayNewSem } else { ssa.ZeroSem };
+        insts = insts.append(sem_inst(kind, empty, [])).append(sem_inst(ssa.CellSetSem, empty + 1, [ins.args[0], empty]));
       }
     }
     blocks = blocks.with(i, ssa.SBlock { ...b, insts: insts });
   }
-  // Each take adds two values: the empty array and the result of its store.
+  // Each take adds two values: the value that the cell holds and the result of its store.
   let taken = (values.len() - f.values.len()) / 2;
   if taken == 0 {
     return Taken { f: f, taken: 0 };
@@ -49,7 +58,7 @@ pub function take_cells(f: ssasem.Func): Taken {
 // The blocks of `f`, where a cell read whose one use is an update in a later
 // block comes directly before that update. An operand of the update that
 // branches puts the read in an earlier block. The read moves only when
-// no cell op and no call are on a path from it to the update, and when the
+// nothing on a path from it to the update can reach a cell, and when the
 // block of the update stores the result in the same cell.
 function lowered_reads(f: ssasem.Func, uses: i32[]): ssa.SBlock[] {
   let g = f.graph;
@@ -68,13 +77,11 @@ function lowered_reads(f: ssasem.Func, uses: i32[]): ssa.SBlock[] {
   for i in 0..g.blocks.len() {
     let insts = g.blocks[i].insts;
     for q in 0..insts.len() {
-      if !updates(insts[q].kind_tag) || insts[q].args.len() == 0 {
-        continue;
-      }
-      let v = insts[q].args[0];
-      if v >= 0 && read_in[v] >= 0 && read_in[v] != i && moves_to(g, at, read_in[v], v, i, q) {
-        moves = moves.with(v, true);
-        any = true;
+      for v in insts[q].args {
+        if v >= 0 && read_in[v] >= 0 && read_in[v] != i && consumes(f, insts[q], v) && moves_to(f, at, read_in[v], v, i, q) {
+          moves = moves.with(v, true);
+          any = true;
+        }
       }
     }
   }
@@ -87,7 +94,8 @@ function lowered_reads(f: ssasem.Func, uses: i32[]): ssa.SBlock[] {
 
 // Whether the read of `v` in the block at `from` can come directly before the
 // update at `q` in the block at `to`.
-function moves_to(g: ssa.SFunc, at: i32[], from: i32, v: i32, to: i32, q: i32): bool {
+function moves_to(f: ssasem.Func, at: i32[], from: i32, v: i32, to: i32, q: i32): bool {
+  let g = f.graph;
   let insts = g.blocks[to].insts;
   let first = g.blocks[from].insts;
   let read = -1;
@@ -96,7 +104,7 @@ function moves_to(g: ssa.SFunc, at: i32[], from: i32, v: i32, to: i32, q: i32): 
       read = k;
     }
   }
-  if !stored_back(insts, q, first[read].args[0], insts[q].result) || any_reaches(insts, 0, q) || any_reaches(first, read + 1, first.len()) {
+  if !stored_back(insts, q, first[read].args[0], insts[q].result) || any_reaches(f, insts, 0, q) || any_reaches(f, first, read + 1, first.len()) {
     return false;
   }
   let seen = __alloc_bool(g.blocks.len()).with(from, true);
@@ -110,7 +118,7 @@ function moves_to(g: ssa.SFunc, at: i32[], from: i32, v: i32, to: i32, q: i32): 
         continue;
       }
       seen = seen.with(p, true);
-      if any_reaches(g.blocks[p].insts, 0, g.blocks[p].insts.len()) {
+      if any_reaches(f, g.blocks[p].insts, 0, g.blocks[p].insts.len()) {
         return false;
       }
       work = util.stack_push(work, p);
@@ -119,9 +127,9 @@ function moves_to(g: ssa.SFunc, at: i32[], from: i32, v: i32, to: i32, q: i32): 
   true
 }
 
-function any_reaches(insts: ssa.SInst[], from: i32, to: i32): bool {
+function any_reaches(f: ssasem.Func, insts: ssa.SInst[], from: i32, to: i32): bool {
   for k in from..to {
-    if reaches_cells(insts[k].kind_tag) {
+    if reaches(f, insts[k]) {
       return true;
     }
   }
@@ -134,8 +142,10 @@ function with_reads_moved(insts: ssa.SInst[], moves: bool[], reads: ssa.SInst[])
     if ins.result >= 0 && moves[ins.result] {
       continue;
     }
-    if updates(ins.kind_tag) && ins.args.len() > 0 && ins.args[0] >= 0 && moves[ins.args[0]] {
-      out = out.append(reads[ins.args[0]]);
+    for v in ins.args {
+      if v >= 0 && moves[v] {
+        out = out.append(reads[v]);
+      }
     }
     out = out.append(ins);
   }
@@ -166,9 +176,9 @@ function sem_inst(kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst {
   ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }
 }
 
-// Whether the one use of the cell read at `p` is an update, and the block
-// stores its result in the same cell. No cell op and no call can
-// come between the read and the store.
+// Whether the one use of the cell read at `p` is an update or a call that owns
+// it, and the block stores its result in the same cell. Nothing between the
+// read and the store can reach a cell.
 function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bool {
   let ins = insts[p];
   if !one_use_read(f, ins, uses) {
@@ -176,19 +186,79 @@ function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bo
   }
   for q in p + 1..insts.len() {
     let next = insts[q];
-    if reaches_cells(next.kind_tag) {
-      return false;
-    }
-    if updates(next.kind_tag) && next.args.len() > 0 && next.args[0] == ins.result {
+    if consumes(f, next, ins.result) {
       return stored_back(insts, q, ins.args[0], next.result);
+    }
+    if reaches(f, next) {
+      return false;
     }
   }
   false
 }
 
-// A read of an array from a cell, with one use.
+// A read of a counted value from a cell, with one use.
 function one_use_read(f: ssasem.Func, ins: ssa.SInst, uses: i32[]): bool {
-  ins.kind_tag == ssa.CellGetSem && ins.args.len() == 1 && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 1 && owned_array(f.values[ins.result])
+  ins.kind_tag == ssa.CellGetSem && ins.args.len() == 1 && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 1 && ssasem.counted(f, f.values[ins.result])
+}
+
+// Whether ins is an update of the array v, or a call that owns v and cannot
+// reach a cell.
+function consumes(f: ssasem.Func, ins: ssa.SInst, v: i32): bool {
+  if ins.kind_tag == ssa.CallSem {
+    return owning_call(f, ins, v);
+  }
+  updates(ins.kind_tag) && ins.args.len() > 0 && ins.args[0] == v && owned_array(f.values[v])
+}
+
+// Whether ins can read or write a cell. A call can when an argument can hold
+// one.
+function reaches(f: ssasem.Func, ins: ssa.SInst): bool {
+  if ins.kind_tag == ssa.CallSem {
+    return ins.args.any((a: i32): bool => holds_cell(f, f.values[a], []));
+  }
+  reaches_cells(ins.kind_tag)
+}
+
+// Whether the call owns its argument v, and no argument can hold a cell.
+function owning_call(f: ssasem.Func, call: ssa.SInst, v: i32): bool {
+  let row = f.calls.find(call.str);
+  if row < 0 || !util.has_i32(call.args, v) || reaches(f, call) {
+    return false;
+  }
+  let modes = f.calls.list[row].modes;
+  for k in 0..call.args.len() {
+    if call.args[k] == v && (k >= modes.len() || modes[k] != passing.Counted) {
+      return false;
+    }
+  }
+  true
+}
+
+// Whether a value of type t can hold a cell. A function value, a dyn value and
+// a type with no row in the tables can. `open` has the types around t.
+function holds_cell(f: ssasem.Func, t: typeinfo.Type, open: typeinfo.Type[]): bool {
+  if ssasem.is_scalar(t) || ssasem.is_string(t) || open.any((o: typeinfo.Type): bool => semtypes.equal(o, t)) {
+    return false;
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return holds_cell(f, a.elem, open);
+  }
+  if let typeinfo.TypeTuple(tup) = t {
+    return tup.elements.any((e: typeinfo.Type): bool => holds_cell(f, e, open));
+  }
+  if let typeinfo.TypeMap(m) = t {
+    return holds_cell(f, m.key, open) || holds_cell(f, m.value, open);
+  }
+  let inside = open.append(t);
+  let r = semrecords.find(f.records, t);
+  if r >= 0 {
+    return f.records.list[r].fields.any((fl: semrecords.Field): bool => holds_cell(f, fl.ty, inside));
+  }
+  let e = semrecords.find_enum(f.enums, t);
+  if e >= 0 {
+    return f.enums.list[e].variants.any((v: semrecords.Variant): bool => v.fields.any((fl: semrecords.Field): bool => holds_cell(f, fl.ty, inside)));
+  }
+  true
 }
 
 function stored_back(insts: ssa.SInst[], q: i32, cell: i32, v: i32): bool {

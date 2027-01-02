@@ -387,7 +387,7 @@ platform assumption a context-free list cannot know is false here.
 | Row | Why it has no referent |
 | --- | --- |
 | **Windows / IOCP** (Phase 8) | Fern has no Windows target. `fern -targets`: arm64 Linux, arm64-android, arm64-darwin, x86-64 Linux, wasm, wasi-http. |
-| ~~**macOS / kqueue** (Phase 8)~~ | **This row was wrong — see §2c.** It read "there is no macOS server story"; that was a statement about intent, not about the code, and the intent was mine rather than the project's. kqueue is a *deferred port with live TODOs*, not an unreferenced idea. |
+| ~~**macOS / kqueue** (Phase 8)~~ | **This row was wrong — see §2c.** It read "there is no macOS server story"; that was a statement about intent, not about the code, and the intent was mine rather than the project's. The kqueue port landed (§2c). |
 | **`Vec64<u8>`** (Phase 0) | 512-bit vectors. AVX-512 is far outside the declared Haswell baseline; nothing Fern targets guarantees it. |
 | **Gather / Scatter** in the portable SIMD API (Phase 0) | NEON has no gather and wasm `v128` has no gather. An abstraction containing them is not portable to two of three targets — it is an x86 API with fallbacks. |
 | **Rope / PieceTable** as compiler infrastructure (Phase 12) | Zero occurrences in the codebase. These are *editor buffer* structures, not compiler ones; the list has them under the wrong heading. |
@@ -405,7 +405,7 @@ any context-free "SOTA checklist" — not that the items are wrong in general,
 but that the assumptions they are conditioned on go unstated, so the reader
 cannot tell which ones transfer.
 
-## 2c. macOS as a server target — decided in, and what it costs
+## 2c. macOS as a server target — decided in, and landed
 
 **Decision (2026-08-06): Fern wants a macOS server story.** This section
 replaces the §2b row that dismissed one, and the correction is worth keeping
@@ -414,46 +414,12 @@ server story" from the observation that `arm64-darwin` exists to produce Mac
 binaries — a claim about intent dressed up as a claim about the code. The code
 says something different and more useful.
 
-**What already works on `arm64-darwin`.** More than the row implied. The
-platform descriptor advertises `tcp` (`fern -targets`), and the socket
-syscalls are genuinely ported — `socket` / `bind` / `listen` / `accept` all
-carry Darwin numbers alongside their Linux ones in the arm64 backend's dual
-syscall table. A blocking HTTP/1.1 accept loop — plain `tcp_serve` — is
-therefore already a working macOS server.
-
-**What does not work, exactly.** One thing: the readiness multiplexer.
-`__fern_poll` is `ppoll(2)` on Linux and a **`-1` stub on Darwin**, with the
-deferral recorded at three sites in `internal/codegen/arm64/arm64.go` (the
-`linuxOnlySysno` note, `emitPollRuntime`, and the `usesPoll` field comment).
-A `-1` return means "nothing is ready", so everything layered on readiness
-degrades rather than erroring:
-
-| Surface | On `arm64-darwin` today |
-| --- | --- |
-| `tcp_serve` (blocking accept loop) | works |
-| `tcp_serve_deadline` | broken — the wait returns immediately, so the deadline fires at once |
-| `std/async` `gather` / `race` / `with_deadline` | broken — all route through the `poll` builtin |
-
-So the gap is not "macOS is not a server platform"; it is **one runtime helper
-away from being one**. Porting `__fern_poll` to `kevent(2)` mirrors the
-existing ppoll implementation: build the event set from the length-prefixed
-`i32[]` of fds, request read-readiness on each, translate the millisecond
-timeout into a `timespec` (negative meaning block), and return the index of
-the first ready fd or -1. The signature, the caller contract, and the tests
-are all already fixed by the Linux side.
-
-Two things make this cheaper than it looks, and one makes it harder. Cheaper:
-the whole async surface is *already* written against the `poll` builtin rather
-than against `ppoll` directly, so nothing above the helper changes; and
-`arm64-darwin` is already verified end-to-end on a `macos-latest` CI runner,
-so there is a place to run it. Harder: kqueue is not a poll clone — it is
-stateful (a kqueue fd holding registrations) where `ppoll` is stateless
-(a fd set per call), so a faithful port either re-registers every call (simple,
-correct, and the right first version) or keeps a persistent kqueue and grows a
-lifetime the current helper has no place to store.
-
-Sequenced as item 3 in §4. It is independent of the SIMD tier and of the
-multicore decision — it is a per-target runtime port, not a language change.
+**State: landed.** The target supplies the `tcp` capability (`fern -targets`).
+`compiler/runtime/arm64-darwin/__fern_poll.fern` waits with `kevent`. It makes a
+new kqueue for each call, so it keeps no registration between calls. The
+`__fern_reactor_*` files beside it keep one kqueue between waits for
+`std/reactor`. `TestSelfHostArm64DarwinPoll` and
+`TestSelfHostArm64DarwinReactorFloor` test the two on an Apple Silicon runner.
 
 ## 3. The fused-intrinsic SIMD ABI
 
@@ -1552,10 +1518,8 @@ Per rule 5, each kernel ships with:
    throughput gate landed too — see §3.5, which no longer defers it. Remaining:
    extending the corpus to the compiler's own hot shapes.*
 2. **`__memchr` as the first fused kernel**, by the §3.4 ordering. (§3.3)
-3. **`__fern_poll` on kqueue for `arm64-darwin`** (§2c) — the one item here
-   that turns a target from half-working into whole. Independent of everything
-   else on this list: a per-target runtime port, not a language change, and
-   the caller contract is already pinned by the Linux side.
+3. **`__fern_poll` on kqueue for `arm64-darwin`** (§2c).
+   *Landed in `compiler/runtime/arm64-darwin/__fern_poll.fern`.*
 4. **`__memcmp` / UTF-8 validation** as the second and third kernels, proving
    the contract generalises past a single shape.
    *Landed as `__ascii_run`, and NOT as `__memcmp` — this item named the wrong
