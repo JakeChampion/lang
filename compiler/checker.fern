@@ -63534,22 +63534,50 @@ function lit_walk_value(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitIn
 
 // lit_returning_block is the value block e in the form where each branch
 // returns its value, which lit_walk_value takes. None means that e is in that
-// form, or that its type is open. A store in the value local then gives a
-// branch the type of its sibling.
-function lit_returning_block(e: ast.Expr, s: Scope, st: LitInfer): Option[ast.Expr] {
-  if !block_operand(e) || !tail_value_local(e) || is_unknown(check_expr(e, lit_typed_scope(e, s, st))) {
-    return None;
-  }
-  Some(returning_tail(e))
+// form, or has no such form.
+function lit_returning_block(e: ast.Expr): Option[ast.Expr] {
+  if block_operand(e) && tail_value_local(e) { Some(returning_tail(e)) } else { None }
 }
 
 // tail_value_local is true when e, or a block that gives its value, stores
-// its value in a value local.
+// its value in a value local at the end of each branch.
 function tail_value_local(e: ast.Expr): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  ast.is_value_block(c) && (value_local_body(ast.vb_body(c)) || value_block_tails(ast.vb_body(c)).any(tail_value_local))
+  ast.is_value_block(c) && (stores_at_tails(ast.vb_body(c)) || value_block_tails(ast.vb_body(c)).any(tail_value_local))
+}
+
+// stores_at_tails is true for the body of a value local that gets its value
+// at the end of each branch. A match with a nested pattern is a sequence of
+// `if` statements, and each one can store the value.
+function stores_at_tails(body: ast.Stmt[]): bool {
+  if !value_local_body(body) {
+    return false;
+  }
+  !stores_before_tail([body[1]], vb_local_name(body))
+}
+
+function stores_before_tail(body: ast.Stmt[], name: string): bool {
+  for i in 0..body.len() - 1 {
+    if astwalk.fold_stmt_spine(body[i], false, (st: ast.Stmt, own found: bool): bool => found || stores_value(st, name)) {
+      return true;
+    }
+  }
+  if body.len() == 0 {
+    return false;
+  }
+  if let ast.StmtIf(f) = body[body.len() - 1] {
+    return stores_before_tail(f.then_body, name) || stores_before_tail(f.else_body, name);
+  }
+  if let ast.StmtMatch(m) = body[body.len() - 1] {
+    return m.arms.any((a: ast.MatchArm): bool => stores_before_tail(a.body, name));
+  }
+  false
+}
+
+function stores_value(st: ast.Stmt, name: string): bool {
+  if let ast.StmtAssign(a) = st { a.target == name } else { false }
 }
 
 // value_block_tails is the value that each branch of body returns.
@@ -63582,6 +63610,9 @@ function returning_tail(e: ast.Expr): ast.Expr {
   }
   let body = lm.body;
   if value_local_body(body) {
+    if !stores_at_tails(body) {
+      return e;
+    }
     if let Some(branch) = lu_value_branch(lm) {
       body = [branch];
     }
@@ -74346,7 +74377,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
       }
-      if let Some(block) = lit_returning_block(v.init, s, st) {
+      if let Some(block) = lit_returning_block(v.init) {
         v = ast.StmtVar { ...v, init: block };
         stmt = ast.StmtVar(v);
       }
