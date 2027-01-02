@@ -298,8 +298,19 @@ A step whose value is outside the declared type is a compile error:
 not less than the width of the type is also E047. The same expression as
 code wraps, so a `const` and a `let` differ here: the constant has no
 run-time value that a reader must predict. `~` and the other bit operators
-cannot leave the type. An undeclared const and a `usize` const still fold in
-int64 with no check.
+cannot leave the type. An undeclared const of literals and a `usize` const
+still fold in int64 with no check.
+
+A typed operand gives the type of a step, as it does in code: an earlier const
+with a type, a literal with a suffix, or a cast. Two integer types that can mix
+give their common type. The declared type applies to a step of literals only.
+Thus for `const X: i32 = 2147483647;`, `const A: i64 = X + 1;` is E047. The
+operands of a comparison and of a cast have their own type in the same way.
+
+A const can cast a number with `as` to each number type. The value is the one
+that the same cast gives in code, so a cast does not give E047 when the target
+does not hold the value. Its operand obeys the rules above: `(65536 * 65536)
+as u64` is E047 in a const, because the product is a step in `i32`.
 
 A `/` or `%` whose divisor evaluates to zero in a const initializer is a
 compile error, ``error[E093]: const A: division by zero in constant

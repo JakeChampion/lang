@@ -252,7 +252,7 @@ func foldOrder(consts []*ast.ConstDecl) []*ast.ConstDecl {
 // deferred to the checker; that const's own diagnostic covers both.
 var errDeferredOperand = errors.New("reads a const that did not fold")
 
-const notConstant = "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)"
+const notConstant = "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations and number casts on them are allowed)"
 
 // constExprErr reports why e is outside the constant-expression grammar, or ""
 // when it is inside it. Whether it is well-typed is the checker's question.
@@ -271,6 +271,11 @@ func constExprErr(e ast.Expr, earlier map[string]bool, typed bool) string {
 		return fmt.Sprintf("%q is not a constant (must reference an earlier `const` declaration)", n.Name)
 	case *ast.Unary:
 		return constExprErr(n.Operand, earlier, typed)
+	case *ast.CastExpr:
+		if !isNumberType(n.Target) {
+			return notConstant
+		}
+		return constExprErr(n.Inner, earlier, typed)
 	case *ast.ArrayLit:
 		return constElemsErr(n.Elems, earlier, typed)
 	case *ast.TupleLit:
@@ -395,7 +400,27 @@ func evalConstTyped(e ast.Expr, want ast.Type, values map[string]ast.Expr, asset
 			return cloneLit(v, n.P), nil
 		}
 	}
-	return evalConst(e, declaredWidth(want), values, assets)
+	// A typed operand gives the type of the steps, and a destination can widen
+	// the result. Only literals take the type of the destination.
+	t := partTypeOf(e, values)
+	if t.t == nil || t.open {
+		return evalConst(e, declaredWidth(want), values, assets)
+	}
+	v, err := evalConst(e, declaredWidth(t.t), values, assets)
+	if err != nil || isNumberType(want) {
+		return v, err
+	}
+	return v, settleConstLit(t.t, v)
+}
+
+// takesOperandType reports an operator whose result has another type than its
+// operands.
+func takesOperandType(op string) bool {
+	switch op {
+	case "==", "!=", "<", "<=", ">", ">=":
+		return true
+	}
+	return false
 }
 
 // intLitsAsFloat rewrites a tree of unsuffixed integer literals under unary -
@@ -432,7 +457,7 @@ func intLitsAsFloat(e ast.Expr) (ast.Expr, bool) {
 	return nil, false
 }
 
-func evalConst(e ast.Expr, w intWidth, values map[string]ast.Expr, assets *embed.Set) (ast.Expr, error) {
+func evalConst(e ast.Expr, w width, values map[string]ast.Expr, assets *embed.Set) (ast.Expr, error) {
 	switch n := e.(type) {
 	case *ast.NumberLit, *ast.FloatLit, *ast.BoolLit, *ast.StringLit, *ast.CharLit:
 		return n, nil
@@ -456,9 +481,20 @@ func evalConst(e ast.Expr, w intWidth, values map[string]ast.Expr, assets *embed
 			return nil, err
 		}
 		return foldUnary(n, w, operand)
+	case *ast.CastExpr:
+		return evalCast(n, values, func(e ast.Expr, w width) (ast.Expr, error) { return evalConst(e, w, values, assets) })
 	case *ast.Binary:
+		rw := w
+		if takesOperandType(n.Op) {
+			w = declaredWidth(partTypeOf(n.Left, values).join(partTypeOf(n.Right, values)).t)
+			rw = w
+		} else if n.Op == "<<" || n.Op == ">>" {
+			if t := partTypeOf(n.Right, values); !t.open {
+				rw = declaredWidth(t.t)
+			}
+		}
 		left, lerr := evalConst(n.Left, w, values, assets)
-		right, rerr := evalConst(n.Right, w, values, assets)
+		right, rerr := evalConst(n.Right, rw, values, assets)
 		if typedFloat(left) {
 			right, rerr = besideFloat(n.Right, right, rerr, values, assets)
 		} else if typedFloat(right) {
@@ -483,12 +519,12 @@ func typedFloat(e ast.Expr) bool {
 // as the checker settles it.
 func besideFloat(e, v ast.Expr, err error, values map[string]ast.Expr, assets *embed.Set) (ast.Expr, error) {
 	if settled, ok := intLitsAsFloat(e); ok {
-		return evalConst(settled, intWidth{}, values, assets)
+		return evalConst(settled, width{}, values, assets)
 	}
 	return v, err
 }
 
-func foldUnary(n *ast.Unary, w intWidth, operand ast.Expr) (ast.Expr, error) {
+func foldUnary(n *ast.Unary, w width, operand ast.Expr) (ast.Expr, error) {
 	switch n.Op {
 	case "-":
 		switch v := operand.(type) {
@@ -520,7 +556,7 @@ func foldUnary(n *ast.Unary, w intWidth, operand ast.Expr) (ast.Expr, error) {
 	return nil, fmt.Errorf("unary operator %q is not allowed in constant expressions", n.Op)
 }
 
-func foldBinary(n *ast.Binary, w intWidth, left, right ast.Expr) (ast.Expr, error) {
+func foldBinary(n *ast.Binary, w width, left, right ast.Expr) (ast.Expr, error) {
 	left, right = byteAsNumber(left), byteAsNumber(right)
 	if lc, lok := left.(*ast.CharLit); lok {
 		rc, rok := right.(*ast.CharLit)
@@ -573,7 +609,7 @@ func foldBinary(n *ast.Binary, w intWidth, left, right ast.Expr) (ast.Expr, erro
 		if !rok {
 			return nil, fmt.Errorf("binary `%s` mixes float with non-float; conversions must be explicit even in constants", n.Op)
 		}
-		return foldFloatBinary(n, lf.Value, rf.Value, max(lf.Width, rf.Width))
+		return foldFloatBinary(n, lf.Value, rf.Value, max(lf.Width, rf.Width, w.float))
 	}
 
 	ln, lok := left.(*ast.NumberLit)
@@ -610,24 +646,44 @@ func compare[T cmp.Ordered](op string, l, r T) (bool, bool) {
 	return false, false
 }
 
-type intWidth struct {
-	bits   int
-	signed bool
+// width is the number type of a constant step. An integer has bits, a float
+// has float, and a pointer-width integer has neither, so its steps are in 64
+// bits with no check.
+type width struct {
+	bits     int
+	signed   bool
+	float    int
+	pointers bool
 }
 
-func declaredWidth(t ast.Type) intWidth {
-	n, ok := t.(ast.NumberType)
-	if !ok || n.IsPointerWidth() || n.Polymorphic {
-		return intWidth{}
+func declaredWidth(t ast.Type) width {
+	switch n := t.(type) {
+	case ast.FloatType:
+		return width{float: n.NormalWidth()}
+	case ast.NumberType:
+		if n.IsPointerWidth() {
+			return width{signed: n.IsSigned(), pointers: true}
+		}
+		if !n.Polymorphic {
+			return width{bits: n.NormalWidth(), signed: n.IsSigned()}
+		}
 	}
-	return intWidth{bits: n.NormalWidth(), signed: n.IsSigned()}
+	return width{}
 }
 
-func (w intWidth) known() bool { return w.bits != 0 }
+// round gives a float the precision of the type.
+func (w width) round(f float64) float64 {
+	if w.float == 32 {
+		return float64(float32(f))
+	}
+	return f
+}
 
-func (w intWidth) unsigned() bool { return w.known() && !w.signed }
+func (w width) known() bool { return w.bits != 0 }
 
-func (w intWidth) trunc(v int64) int64 {
+func (w width) unsigned() bool { return (w.known() || w.pointers) && !w.signed }
+
+func (w width) trunc(v int64) int64 {
 	if !w.known() || w.bits >= 64 {
 		return v
 	}
@@ -639,7 +695,7 @@ func (w intWidth) trunc(v int64) int64 {
 }
 
 // name is the spelling of the declared type, such as u8.
-func (w intWidth) name() string {
+func (w width) name() string {
 	if w.signed {
 		return "i" + strconv.Itoa(w.bits)
 	}
@@ -648,8 +704,8 @@ func (w intWidth) name() string {
 
 // exact is the value of an operand of the declared type. An unsigned value of
 // 64 bits is stored as its bit pattern.
-func (w intWidth) exact(v int64) *big.Int {
-	if w.unsigned() && w.bits == 64 {
+func (w width) exact(v int64) *big.Int {
+	if w.unsigned() && !(w.known() && w.bits < 64) {
 		return new(big.Int).SetUint64(uint64(v))
 	}
 	return big.NewInt(v)
@@ -657,7 +713,7 @@ func (w intWidth) exact(v int64) *big.Int {
 
 // holds reports that the declared type has the value. A const with no
 // declared width folds in 64 bits and holds each value.
-func (w intWidth) holds(v *big.Int) bool {
+func (w width) holds(v *big.Int) bool {
 	if !w.known() {
 		return true
 	}
@@ -670,13 +726,13 @@ func (w intWidth) holds(v *big.Int) bool {
 
 // leaves is E047 for a step of a constant expression whose exact value the
 // declared type does not hold.
-func (w intWidth) leaves(p ast.Position, step string) error {
+func (w width) leaves(p ast.Position, step string) error {
 	return &Error{Pos: p, Msg: step + " does not fit in " + w.name(), ErrCode: "E047"}
 }
 
 // exactBinary is the exact value of an arithmetic step, or nil for an
 // operator that cannot leave the declared type.
-func (w intWidth) exactBinary(op string, l, r int64) *big.Int {
+func (w width) exactBinary(op string, l, r int64) *big.Int {
 	a, b := w.exact(l), w.exact(r)
 	switch op {
 	case "+":
@@ -695,14 +751,14 @@ func (w intWidth) exactBinary(op string, l, r int64) *big.Int {
 	return nil
 }
 
-func (w intWidth) shiftMask() uint64 {
+func (w width) shiftMask() uint64 {
 	if !w.known() || w.bits > 32 {
 		return 63
 	}
 	return 31
 }
 
-func foldNumberBinary(n *ast.Binary, w intWidth, l, r int64) (ast.Expr, error) {
+func foldNumberBinary(n *ast.Binary, w width, l, r int64) (ast.Expr, error) {
 	num := func(v int64) (ast.Expr, error) {
 		return &ast.NumberLit{P: n.P, Value: w.trunc(v)}, nil
 	}
@@ -781,16 +837,18 @@ func foldNumberBinary(n *ast.Binary, w intWidth, l, r int64) (ast.Expr, error) {
 	return nil, fmt.Errorf("operator `%s` not allowed in integer constant expressions", n.Op)
 }
 
-func foldFloatBinary(n *ast.Binary, l, r float64, width int) (ast.Expr, error) {
+func foldFloatBinary(n *ast.Binary, l, r float64, bits int) (ast.Expr, error) {
+	w := width{float: bits}
+	l, r = w.round(l), w.round(r)
 	switch n.Op {
 	case "+":
-		return &ast.FloatLit{P: n.P, Value: l + r, Width: width}, nil
+		return &ast.FloatLit{P: n.P, Value: w.round(l + r), Width: bits}, nil
 	case "-":
-		return &ast.FloatLit{P: n.P, Value: l - r, Width: width}, nil
+		return &ast.FloatLit{P: n.P, Value: w.round(l - r), Width: bits}, nil
 	case "*":
-		return &ast.FloatLit{P: n.P, Value: l * r, Width: width}, nil
+		return &ast.FloatLit{P: n.P, Value: w.round(l * r), Width: bits}, nil
 	case "/":
-		return &ast.FloatLit{P: n.P, Value: l / r, Width: width}, nil
+		return &ast.FloatLit{P: n.P, Value: w.round(l / r), Width: bits}, nil
 	case "==":
 		return &ast.BoolLit{P: n.P, Value: l == r}, nil
 	case "!=":
@@ -882,6 +940,9 @@ func settleConstLit(want ast.Type, val ast.Expr) error {
 		}
 		lit.Width = w.NormalWidth()
 		lit.IsUnsigned = !w.IsSigned()
+		if lit.Value < 0 && declaredWidth(w).unsigned() {
+			lit.ExceedsI64 = true
+		}
 		return nil
 	case ast.FloatType:
 		lit, ok := val.(*ast.FloatLit)
@@ -1098,14 +1159,14 @@ func foldLiteralCond(e ast.Expr) ast.Expr {
 		l := foldLiteralCond(x.Left)
 		r := foldLiteralCond(x.Right)
 		if isLiteralOperand(l) && isLiteralOperand(r) {
-			if v, err := foldBinary(x, intWidth{}, l, r); err == nil {
+			if v, err := foldBinary(x, width{}, l, r); err == nil {
 				return v
 			}
 		}
 	case *ast.Unary:
 		o := foldLiteralCond(x.Operand)
 		if _, ok := o.(*ast.BoolLit); ok {
-			if v, err := foldUnary(x, intWidth{}, o); err == nil {
+			if v, err := foldUnary(x, width{}, o); err == nil {
 				return v
 			}
 		}

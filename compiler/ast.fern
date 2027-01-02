@@ -492,6 +492,14 @@ pub function small_int_literal(e: Expr): bool {
   false
 }
 
+// An integer literal with no suffix that only a u64 holds.
+pub function exceeds_i64(e: Expr): bool {
+  if let ExprNumber(n) = e {
+    return !n.is_float && n.suffix == "" && n.text.len() > 18 && util.lit_to_i64(n.text) < 0;
+  }
+  false
+}
+
 // An integer literal that the parser gave the float type of a destination.
 pub function float_settled_int(n: ExprNumber): bool {
   if !n.is_float || n.suffix.len() > 0 {

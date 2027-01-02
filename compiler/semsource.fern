@@ -2817,6 +2817,8 @@ function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   let want = typeinfo.unchecked();
   if ascribes {
     want = ty;
+  } else if ast.exceeds_i64(u.operand) {
+    want = typeinfo.t_u64();
   }
   let operand = expr(u.operand, s, want);
   s = operand.s;

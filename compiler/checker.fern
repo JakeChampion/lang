@@ -1698,36 +1698,9 @@ function int_result(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.
   // An integer literal local stays open beside a call of literals, as it does
   // when the call is the right operand.
   if is_poly_int(rt) && !is_poly_int(lt) && lit_open_integer(le, s) {
-    return wider_int(rt, lt);
+    return typeinfo.integer_join(rt, lt);
   }
-  wider_int(lt, rt)
-}
-
-function wider_int(lt: typeinfo.Type, rt: typeinfo.Type): typeinfo.Type {
-  let mixed = typeinfo.mixed_integer_join(lt, rt);
-  if !is_unknown(mixed) {
-    return mixed;
-  }
-  if is_usize(lt) {
-    return lt;
-  }
-  if is_usize(rt) {
-    return rt;
-  }
-  match lt {
-    typeinfo.TypeI32(li) => {
-      match rt {
-        typeinfo.TypeI32(ri) => {
-          if ri.width > li.width {
-            return rt;
-          }
-        },
-        _ => {}
-      }
-    },
-    _ => {}
-  }
-  lt
+  typeinfo.integer_join(lt, rt)
 }
 
 // type_eq compares two types in full, the owned or view form of each part
@@ -7436,7 +7409,7 @@ function joined_return_argument(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Ty
       return join_enum_arguments(au, bu);
     }
   }
-  wider_int(joined_open_parts(a, b), b)
+  typeinfo.integer_join(joined_open_parts(a, b), b)
 }
 
 function call_binds_elsewhere(sig: FuncSig, c: ast.ExprCall, s: Scope): bool {
@@ -7465,7 +7438,7 @@ function shared_literal_typevar_width(sig: FuncSig, c: ast.ExprCall, tp: string,
       if n == 0 {
         wt = kt;
       } else {
-        wt = wider_int(wt, kt);
+        wt = typeinfo.integer_join(wt, kt);
       }
       n += 1;
     }
@@ -9368,7 +9341,7 @@ function widen_literal_bindings(r: typeref.TypeRef, at: typeinfo.Type, tparams: 
 // the shapes differ.
 function wider_literal(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   if is_integer(a) && is_integer(b) {
-    return wider_int(a, b);
+    return typeinfo.integer_join(a, b);
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
@@ -22597,10 +22570,11 @@ function arms_differ(arms: ast.Expr[], bs: Scope): bool {
 
 // block_arithmetic_settles is true when e is arithmetic over a value block of
 // number literals, such as `1 + (if c { 7 } else { 3 })`, and each operand
-// takes the float type want.
+// takes the float type want. An f32 operand keeps the operation at f32, and the
+// result widens.
 function block_arithmetic_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   let operands = float_operands(e);
-  operands.any((x: ast.Expr) => !int_literal_tree(x)) && operands.all((x: ast.Expr) => settles_or_assignable(x, want, s))
+  operands.any((x: ast.Expr) => !int_literal_tree(x)) && operands.all((x: ast.Expr) => settles_or_assignable(x, want, s) && !typeinfo.lossless_widen(check_expr(x, s), want))
 }
 
 // float_operands holds the operands of e, a negation or an operator that takes
@@ -30932,6 +30906,8 @@ function receiver_type_ok(rt: string, types: typevars.TypeNames): bool {
   types.has(base)
 }
 
+const NOT_A_CONSTANT: string = "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations and number casts on them are allowed)";
+
 function const_literal(e: ast.Expr): bool {
   match e {
     ast.ExprBytes(_) => {
@@ -30990,15 +30966,15 @@ function declares_unit_variant(structs: ast.StructDecl[], owner: string, name: s
 }
 
 function const_unary_err(u: ast.ExprUnary, names: ConstNames): string {
-  if u.op == ast.CastOp {
-    return "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)";
+  if u.op == ast.CheckedCastOp || u.op == ast.TryOp || u.op == ast.CastOp && !consteval.number_type(u.cast) {
+    return NOT_A_CONSTANT;
   }
   const_expr_err(u.operand, names)
 }
 
 function const_struct_err(st: ast.ExprStructLit, names: ConstNames): string {
   if st.base.is_some() {
-    return "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)";
+    return NOT_A_CONSTANT;
   }
   const_elems_err(st.field_values, names)
 }
@@ -31052,7 +31028,7 @@ function const_expr_err(e: ast.Expr, names: ConstNames): string {
     },
     _ => {}
   }
-  "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)"
+  NOT_A_CONSTANT
 }
 
 function const_elems_err(elems: ast.Expr[], names: ConstNames): string {
@@ -56755,7 +56731,7 @@ struct ForBinding { scope: Scope, valid: bool }
 function range_var_type(iter: ast.Expr, s: Scope): typeinfo.Type {
   let typed = range_bound_types(iter, s);
   if typed.len() == 2 && ints_share_a_type(typed[0], typed[1]) {
-    return wider_int(typed[0], typed[1]);
+    return typeinfo.integer_join(typed[0], typed[1]);
   }
   if typed.len() > 0 {
     return typed[0];

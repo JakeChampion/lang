@@ -37,6 +37,10 @@ func TestConstFoldStaysInDeclaredType(t *testing.T) {
 		{"u32-shift-right-is-logical", `const C: u32 = 4294967295 >> 1;`, 2147483647, ""},
 		{"i32-shift-right-is-arithmetic", `const C: i32 = (0 - 8) >> 1;`, -4, ""},
 		{"u8-not-stays-in-type", `const C: u8 = ~1;`, 254, ""},
+		{"u64-computed-highest-in-a-cast", `const A: u64 = 18446744073709551614 + 1; const C: i64 = (A / 2) as i64;`, 9223372036854775807, ""},
+		{"cast-wraps", `const A: u32 = 4294967295; const C: i32 = A as i32;`, -1, ""},
+		{"cast-of-f32-rounds", `const A: f32 = 16777217.0; const C: i32 = A as i32;`, 16777216, ""},
+		{"cast-saturates", `const A: f64 = -1e300; const C: i64 = A as i64;`, -9223372036854775808, ""},
 		{"i32-ordinary", `const C: i32 = 6 * 7;`, 42, ""},
 		{"i64-wide-value-survives", `const C: i64 = 3000000000 + 1;`, 3000000001, ""},
 	}

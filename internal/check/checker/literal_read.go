@@ -177,7 +177,7 @@ func readTakes(have, want ast.Type) bool {
 	}
 	switch h := have.(type) {
 	case ast.NumberType, ast.FloatType:
-		return losslessNumericWiden(have, want)
+		return ast.LosslessWiden(have, want)
 	case ast.ArrayType:
 		w, ok := want.(ast.ArrayType)
 		return ok && readTakes(h.Elem, w.Elem)
