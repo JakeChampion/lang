@@ -16,8 +16,9 @@ func internalRuntimeSource(t *testing.T, target, roots string, mode int, reuse b
 import "./rtprofile";
 import "./platforms";
 import "./printer";
+import "std/process";
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let Some(target) = platforms.named(av[1]) else { return 2; };
   let mode = rtprofile.CpuRecording;
   if (av[3] == "2") { mode = rtprofile.AllocRecording; }

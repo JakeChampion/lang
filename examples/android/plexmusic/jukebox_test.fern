@@ -16,6 +16,7 @@ import "std/audio/pcm";
 import "std/i32";
 import "std/i64";
 import "std/jni";
+import "std/process";
 import "std/result";
 import "std/test";
 import "std/worker";
@@ -467,7 +468,7 @@ function started(r: Rig): sim.Sim[player.Player, jukebox.Msg] {
 }
 
 function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): () {
-  if let Some(out) = env("PLEXMUSIC_UI_PNG") {
+  if let Some(out) = process.variable("PLEXMUSIC_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

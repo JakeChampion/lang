@@ -6,11 +6,14 @@ Usage: emulator_check.py APK OUT_DIR
 The check opens a new note and draws a line with a finger. The line must show
 on the page, and the app must save it. The step back must take the line away.
 Then the check stops the app and starts it again: the same note must be open.
-The back key must show the list with the note. The check fails on a crash in
+The back key must show the list with the note. The check holds the note and
+shares it as a picture: the share sheet must open, and the phone must have the
+file. The check fails on a crash in
 logcat. OUT_DIR gets the screens, the trees of the screen and logcat.
 """
 
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -18,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"
 from emulator import adb, buttons, count, crashes, dump, fail, finish, logcat, read_until, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.notes"
+FOLDER = "/sdcard/Pictures/Fern Notes"
 ACTIVITY = PACKAGE + "/android.app.NativeActivity"
 # The black ink of a light page, and the white ink of a dark page.
 INKS = ((34, 34, 34), (240, 240, 240))
@@ -39,6 +43,36 @@ def tap(out, step, label):
     adb("shell", "input", "tap", str(at[0]), str(at[1]))
     time.sleep(0.5)
     return True
+
+
+def hold(out, step, label):
+    """Holds the first node whose name starts with `label`."""
+    at = next(((x, y) for name, x, y in buttons(dump(out, step)) if name.startswith(label)), None)
+    if not at:
+        fail(f"{step}: the screen does not show {label!r}")
+        return False
+    x, y = str(at[0]), str(at[1])
+    adb("shell", "input", "swipe", x, y, x, y, "900")
+    time.sleep(0.5)
+    return True
+
+
+def share(out):
+    """Shares the note of the list as a picture."""
+    adb("shell", "rm", "-rf", f"'{FOLDER}'")
+    if not (hold(out, "hold", "Note, ") and tap(out, "options", "Share") and tap(out, "share", "Picture")):
+        return
+    if not wait_for(r"notes: shared Note\.png \d+ bytes true"):
+        fail("the app did not share the note")
+    front = lambda: adb("shell", "dumpsys", "activity", "activities", check=False)
+    if "action.CHOOSER" not in read_until(front, lambda text: "action.CHOOSER" in text):
+        fail("the share sheet is not open")
+    screen(out, "sheet")
+    files = adb("shell", "ls", f"'{FOLDER}'", check=False)
+    print(f"shared: {files.strip()}", flush=True)
+    if not re.search(r"Note.*\.png", files):
+        fail("the phone does not have the picture")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
 def middle(out, step):
@@ -88,6 +122,7 @@ def main():
     if not read_until(lambda: [n for n, _, _ in buttons(dump(out, "notes")) if n.startswith("Note, ")], bool):
         fail("the list does not show the note")
     screen(out, "notes")
+    share(out)
     for line in crashes(logcat()):
         fail(f"logcat: {line}")
     return finish(out)

@@ -315,6 +315,106 @@ func TestSelfHostSemReachOption(t *testing.T) {
 	}
 }
 
+const semReachFieldVariantProg = `enum Mode { Off, On(i32) }
+
+struct Cfg { extra: Option[i32], mode: Mode, n: i32 }
+
+@noinline function first(xs: i32[]): Option[i32] {
+  if xs.len() > 0 {
+    return Some(xs[0]);
+  }
+  None
+}
+
+@noinline function mode_of(n: i32): Mode {
+  if n > 2 { On(n) } else { Off }
+}
+
+@noinline function extra_cost(n: i32): i32 {
+  let t = 0;
+  for i in 0..n {
+    t += i * 3;
+  }
+  t
+}
+
+@noinline function mode_cost(n: i32): i32 {
+  let t = 1;
+  for i in 0..n {
+    t += i * 5;
+  }
+  t
+}
+
+@noinline function cost(c: Cfg): i32 {
+  let t = c.n;
+  if let Some(v) = c.extra {
+    t += extra_cost(v);
+  }
+  match c.mode {
+    Off => {},
+    On(v) => {
+      t += mode_cost(v);
+    }
+  }
+  t
+}
+
+function main(): i32 {
+  let base = Cfg { extra: None, mode: Off, n: 2 };
+  let seen = match mode_of(base.n + 2) {
+    On(v) => v,
+    Off => 0,
+  };
+  let got = match first([seen, 1]) {
+    Some(v) => v,
+    None => 0,
+  };
+  cost(CFG) + got
+}
+`
+
+// A field of an enum type holds one variant, although another part of the
+// program builds the other variants of the type.
+func TestSelfHostSemReachFieldVariant(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	fern := buildLangBinForInterp(t)
+	extra := regexp.MustCompile(`(?m)^__fn_extra_cost:`)
+	mode := regexp.MustCompile(`(?m)^__fn_mode_cost:`)
+	for _, tc := range []struct {
+		name, cfg   string
+		want        int
+		extra, mode bool
+	}{
+		{"neither", "base", 6, false, false},
+		{"extra", "Cfg { ...base, extra: Some(3) }", 15, true, false},
+		{"mode", "Cfg { ...base, mode: On(3) }", 22, false, true},
+		{"call", "Cfg { ...base, extra: first([3]), mode: mode_of(3) }", 31, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := strings.Replace(semReachFieldVariantProg, "CFG", tc.cfg, 1)
+			if got := interpExitStdin(t, fern, src, ""); got != tc.want {
+				t.Fatalf("the interpreter exited %d, want %d", got, tc.want)
+			}
+			path := filepath.Join(t.TempDir(), "reach.fern")
+			if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+				asm := readFile(t, cli.emit(t, path, target))
+				if extra.MatchString(asm) != tc.extra || mode.MatchString(asm) != tc.mode {
+					t.Errorf("%s: extra_cost emitted %v and mode_cost %v, want %v and %v", target, extra.MatchString(asm), mode.MatchString(asm), tc.extra, tc.mode)
+				}
+			}
+			for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+				if _, code := cli.exitOf(t, src, target); code != tc.want {
+					t.Errorf("%s: exit %d, want %d", target, code, tc.want)
+				}
+			}
+		})
+	}
+}
+
 const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32): i32 {
   let t: i32 = 0;
   for x in xs {
@@ -333,7 +433,7 @@ const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32)
 }
 
 function main(): i32 {
-  return pick(args().len() > 0, [1, 2, 3]) + pick(args().len() > 5, [4]);
+  return pick(process.arguments().len() > 0, [1, 2, 3]) + pick(process.arguments().len() > 5, [4]);
 }
 `
 
@@ -346,7 +446,9 @@ func TestSelfHostSemReachCapture(t *testing.T) {
 	}
 }
 
-const semReachTransportProg = `struct Cfg { loud: bool, n: i32 }
+const semReachTransportProg = `import "std/process";
+
+struct Cfg { loud: bool, n: i32 }
 
 struct Job { id: i32, step: i32 }
 
@@ -383,7 +485,7 @@ struct Job { id: i32, step: i32 }
 }
 
 function main(): i32 {
-  let c: Cfg = made((): Cfg => Cfg { loud: LOUD, n: args().len() + 2 });
+  let c: Cfg = made((): Cfg => Cfg { loud: LOUD, n: process.arguments().len() + 2 });
   let jobs: Job[] = [];
   if (JOBS) {
     jobs = jobs.append(Job { id: c.n, step: 5 });
@@ -437,6 +539,7 @@ func TestSelfHostSemReachTransport(t *testing.T) {
 }
 
 const serveWithoutH2Prog = `import "std/http";
+import "std/process";
 import "std/serve";
 import "std/platform";
 import "std/tls/identity";
@@ -449,7 +552,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 
 function main(): i32 {
   let opts: serve.Config = serve.Config { ...serve.config(), max_connections: 16384 };
-  match (env("TLS_PEM")) {
+  match (process.variable("TLS_PEM")) {
     Some(pem) => {
       match (identity.from_pem(pem, pem)) {
         Ok(id) => {
@@ -465,7 +568,7 @@ function main(): i32 {
     },
     None => {}
   }
-  if (env("H3").is_some()) {
+  if (process.variable("H3").is_some()) {
     opts = opts.with_h3();
   }
   return serve.exit_code(serve.supervise(8080, opts, handle));
@@ -501,6 +604,7 @@ func TestSelfHostSemReachServeWithoutH2(t *testing.T) {
 }
 
 const serveWithoutH3Prog = `import "std/http";
+import "std/process";
 import "std/serve";
 import "std/platform";
 import "std/tls/identity";
@@ -513,7 +617,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 
 function main(): i32 {
   let opts: serve.Config = serve.Config { ...serve.config(), max_connections: 16384 };
-  match (env("TLS_PEM")) {
+  match (process.variable("TLS_PEM")) {
     Some(pem) => {
       match (identity.from_pem(pem, pem)) {
         Ok(id) => {

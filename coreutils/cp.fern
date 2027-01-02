@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -395,7 +396,7 @@ function from_environment(s: Scan): copy.Cfg {
     return c;
   }
   if !s.suffix_given {
-    match env("SIMPLE_BACKUP_SUFFIX") {
+    match process.variable("SIMPLE_BACKUP_SUFFIX") {
       Some(v) => {
         if gnu.usable_suffix(v) {
           c = copy.Cfg { ...c, suffix: v };
@@ -410,7 +411,7 @@ function from_environment(s: Scan): copy.Cfg {
       control = gnu.argmatch_valued(s.control_text, gnu.backup_names(), gnu.backup_values(), "backup type");
     }
   } else {
-    match env("VERSION_CONTROL") {
+    match process.variable("VERSION_CONTROL") {
       Some(v) => {
         if v.len() > 0 {
           control = gnu.argmatch_valued(v, gnu.backup_names(), gnu.backup_values(), "$VERSION_CONTROL");
@@ -448,7 +449,7 @@ function stripped(s: Scan, operand: string): string {
 }
 
 pub function main(): i32 {
-  let scanned: (Scan, string[]) = scan_options(args());
+  let scanned: (Scan, string[]) = scan_options(process.arguments());
   let s = scanned.0;
   let operands = scanned.1;
 

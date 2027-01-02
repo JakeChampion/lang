@@ -1,5 +1,6 @@
 import "core/cmp";
 import "std/builder";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/i64";
@@ -2998,7 +2999,7 @@ function scan(argv: string[], start: Cfg): Scan {
   }
   if c.color {
     let spec = "";
-    match env("LS_COLORS") {
+    match process.variable("LS_COLORS") {
       Some(v) => {
         spec = v;
       },
@@ -3022,7 +3023,7 @@ function scan(argv: string[], start: Cfg): Scan {
     c = Cfg { ...c, dired: false };
   }
   if !time_style_seen {
-    match env("TIME_STYLE") {
+    match process.variable("TIME_STYLE") {
       Some(v) => {
         time_style = v;
         time_style_seen = true;
@@ -3051,7 +3052,7 @@ function scan(argv: string[], start: Cfg): Scan {
 }
 
 function env_or_empty(name: string): string {
-  match env(name) {
+  match process.variable(name) {
     Some(v) => {
       return v;
     },
@@ -3066,13 +3067,13 @@ function colorterm_set(): bool {
 }
 
 function env_named_block_size(): bool {
-  match env("LS_BLOCK_SIZE") {
+  match process.variable("LS_BLOCK_SIZE") {
     Some(_) => {
       return true;
     },
     None => {}
   }
-  match env("BLOCK_SIZE") {
+  match process.variable("BLOCK_SIZE") {
     Some(_) => {
       return true;
     },
@@ -3093,7 +3094,7 @@ function resolve_width(c: Cfg, seen: bool): Cfg {
     },
     Err(_) => {}
   }
-  match env("COLUMNS") {
+  match process.variable("COLUMNS") {
     Some(v) => {
       if v.len() > 0 {
         let r: (i64, bool) = parse_ulong0(v);
@@ -3136,7 +3137,7 @@ function qstyle_escape(): i32 {
 }
 
 function run(format: i32, qstyle: i32, qmark: bool): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let start = defaults(format, qstyle, qmark);
   let s = scan(argv, start);
   let c = resolve_width(s.c, s.width_seen);

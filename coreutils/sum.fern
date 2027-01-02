@@ -5,6 +5,7 @@ import "std/hash/sysv_sum";
 import "std/io";
 import "std/io_buffered";
 import "./lib/gnu";
+import "std/process";
 
 function opt_bsd(): i32 {
   1
@@ -124,7 +125,7 @@ function write_line(out: io_buffered.BufWriter, t: Tally, sysv: bool, name: stri
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("r", "", opt_bsd()));
   opts = opts.append(gnu.flag("s", "sysv", opt_sysv()));

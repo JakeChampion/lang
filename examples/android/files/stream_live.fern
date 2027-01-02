@@ -3,6 +3,7 @@
 // the file on the share, its size, the token and the port, with spaces
 // between them.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "./smb";
@@ -10,8 +11,8 @@ import "./store";
 import "./stream";
 
 function main(): i32 {
-  let s = env("FILES_SMB_SERVER").unwrap_or("").split(" ");
-  let f = env("FILES_STREAM").unwrap_or("").split(" ");
+  let s = process.variable("FILES_SMB_SERVER").unwrap_or("").split(" ");
+  let f = process.variable("FILES_STREAM").unwrap_or("").split(" ");
   if s.len() != 5 || f.len() != 4 {
     print("set FILES_SMB_SERVER and FILES_STREAM");
     return 2;

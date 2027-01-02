@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -202,7 +203,7 @@ function report(read: Result[utmp.Entry[], IoError], now: i64, fallback_boot: i6
 }
 
 pub function main(): i32 {
-  let operands = gnu.parse_standard_options_only(args(), "uptime", help_text(), 1);
+  let operands = gnu.parse_standard_options_only(process.arguments(), "uptime", help_text(), 1);
   if target_os() != "linux" && target_os() != "android" && target_os() != "darwin" {
     gnu.error("the load averages are read from /proc/loadavg, which " + target_os() + " does not have");
     return 1;

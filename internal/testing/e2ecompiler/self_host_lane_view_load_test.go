@@ -9,7 +9,8 @@ import (
 // sum_lanes reads 16 bytes of a view of bytes as lanes. The view is an
 // array, a part of an array, and the bytes of a string. With an argument the
 // program reads 16 bytes that are not all inside the view.
-const laneViewLoadProg = `import "std/string";
+const laneViewLoadProg = `import "std/process";
+import "std/string";
 function sum_lanes(bs: [u8], at: i32): i32 {
   let v = __u8x16_load_view(bs, at);
   let total = 0;
@@ -43,7 +44,7 @@ function main(): i32 {
   if (sum_lanes(text.as_bytes(), 4) != 52 + 98 + 106) {
     return 5;
   }
-  let a = args();
+  let a = process.arguments();
   if (a.len() > 1) {
     // 25 bytes in the slice: index 10 needs bytes 10 to 25.
     if (a[1] == "past") {

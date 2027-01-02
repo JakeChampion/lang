@@ -28,8 +28,8 @@ func TestSelfHostWasmUnsupportedOpRefused(t *testing.T) {
 		if cmd.ProcessState == nil || !cmd.ProcessState.Exited() {
 			t.Fatalf("wasm driver did not exit normally")
 		}
-		if code := cmd.ProcessState.ExitCode(); code != 3 {
-			t.Errorf("exit = %d, want 3 (the unsupported-op refusal); stderr:\n%s", code, errb.String())
+		if code := cmd.ProcessState.ExitCode(); code != 70 {
+			t.Errorf("exit = %d, want 70 (the unsupported-op refusal); stderr:\n%s", code, errb.String())
 		}
 		if !strings.Contains(errb.String(), "heap_mark") {
 			t.Errorf("refusal does not name the op; stderr:\n%s", errb.String())
@@ -60,7 +60,7 @@ func TestSelfHostWasmUnsupportedOpRefused(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
-			if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 3 ||
+			if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 70 ||
 				!strings.Contains(stderr.String(), "no instruction selection for IR op "+tc.op+" ") || len(out) != 0 {
 				t.Fatalf("expected compile-time refusal for %s; error %v, output %d bytes, stderr %s", tc.op, err, len(out), &stderr)
 			}

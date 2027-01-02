@@ -6,8 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
-
-	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 const closeIoErrorSrc = `function code_of(o: Result[(), IoError]): i32 {
@@ -38,7 +36,7 @@ func TestSelfHostCloseIoErrorIRX86_64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
-	want := interpExit(t, interpBin, e2eharness.ImportStdio(closeIoErrorSrc))
+	want := interpExit(t, interpBin, closeIoErrorSrc)
 	asm := runCaptureStrictIR(t, gcc, runner, driverBin, []byte(closeIoErrorSrc))
 	progBin := buildBin(t, gcc, dir, "close_io_error", string(asm))
 	var cmd *exec.Cmd
@@ -62,7 +60,7 @@ func TestSelfHostCloseIoErrorIRArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_ir_run.fern", "driver")
 
-	want := interpExit(t, interpBin, e2eharness.ImportStdio(closeIoErrorSrc))
+	want := interpExit(t, interpBin, closeIoErrorSrc)
 	asm := runCaptureStrictIR(t, x86gcc, x86runner, driverBin, []byte(closeIoErrorSrc), "-target", "arm64-linux")
 	progBin := buildBin(t, arm64gcc, dir, "close_io_error", string(asm))
 	cmd := runArm64Bin(qemu, progBin)
@@ -82,7 +80,7 @@ func TestSelfHostCloseIoErrorWasmIR(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_ir_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_ir_run.fern", "driver")
 
-	want := interpExit(t, interpBin, e2eharness.ImportStdio(closeIoErrorSrc))
+	want := interpExit(t, interpBin, closeIoErrorSrc)
 	var cmd *exec.Cmd
 	if len(runner) == 0 {
 		cmd = exec.Command(driverBin)

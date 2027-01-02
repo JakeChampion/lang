@@ -1,8 +1,8 @@
 import "./assocproj";
 import "./ast";
+import "./astbuild";
 import "./astwalk";
 import "./builtinsigs";
-import "./derive";
 import "./dyntraits";
 import "./instkey";
 import "./monofns";
@@ -1915,13 +1915,19 @@ function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): str
   method_spelling(fd)
 }
 
+// stamp_or_inferred is ty, the type that the checker gave e. The checker also
+// routes the calls of an instance before it gives types, and then ty is empty.
+function stamp_or_inferred(ty: string, e: ast.Expr, ctx: BoundUse): string {
+  if ty.len() > 0 { ty } else { mono_infer(e, ctx.env, ctx.funcs) }
+}
+
 function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
   if let ast.ExprIdent(id) = fa.obj {
     if !util.has_str(ctx.env.mnames, id.name) {
       return bound_method(id.name, fa.field, false, ctx);
     }
   }
-  bound_method(mono_infer(fa.obj, ctx.env, ctx.funcs), fa.field, true, ctx)
+  bound_method(stamp_or_inferred(fa.obj_ty, fa.obj, ctx), fa.field, true, ctx)
 }
 
 pub function bc_body(stmts: ast.Stmt[], ctx: BoundUse): (ast.Stmt[], BoundUse) {
@@ -1945,7 +1951,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
     ast.StmtVar(v) => {
       let ty = typeref.fn_tag_spelling(v.type_name, v.sig);
       if ty.len() == 0 {
-        ty = mono_infer(v.init, ctx.env, ctx.funcs);
+        ty = stamp_or_inferred(v.init_ty, v.init, ctx);
       }
       let bound = menv_bind_destructure(ctx.env.ebind(v.name, ty), v.destr, ty, ctx.funcs);
       return (ast.StmtVar(ast.StmtVar { ...v, init: bc_rewrite(v.init, ctx) }), BoundUse { ...ctx, env: bound }, true);
@@ -1961,7 +1967,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
     },
     ast.StmtFor(fr) => {
       let ety = "";
-      let ity = mono_infer(fr.iter, ctx.env, ctx.funcs);
+      let ity = stamp_or_inferred(fr.iter_ty, fr.iter, ctx);
       if typeref.type_ends_arr(ity) {
         ety = typeref.elem_spelling(ity);
       }
@@ -1969,7 +1975,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
       return (ast.StmtFor(ast.StmtFor { ...fr, iter: bc_rewrite(fr.iter, ctx), body: fb }), ctx, true);
     },
     ast.StmtMatch(m) => {
-      let sty = mono_infer(m.scrutinee, ctx.env, ctx.funcs);
+      let sty = stamp_or_inferred(m.scrutinee_ty, m.scrutinee, ctx);
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
         let actx = BoundUse { ...ctx, env: mono_arm_env(ctx.env, arm.pattern, sty, ctx.funcs) };
@@ -2006,6 +2012,12 @@ function bc_expr(e: ast.Expr, ctx: BoundUse): (ast.Expr, BoundUse, bool) {
   }
 }
 
+// bound_call is the call of the method m, of a trait that bounds ty, on recv.
+function bound_call(recv: ast.Expr, ty: string, m: string, arg: ast.Expr, ctx: BoundUse): ast.Expr {
+  let callee = ast.ExprFieldAccess { obj: recv, field: bound_method(ty, m, true, ctx), line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: ty };
+  astbuild.e_call(ast.ExprFieldAccess(callee), [arg])
+}
+
 function bc_binary(b: ast.ExprBinary, ctx: BoundUse): ast.Expr {
   let left = bc_rewrite(b.left, ctx);
   let right = bc_rewrite(b.right, ctx);
@@ -2015,13 +2027,13 @@ function bc_binary(b: ast.ExprBinary, ctx: BoundUse): ast.Expr {
   }
   if ast.is_ordering(b.op) && util.has_str(ctx.ord, lt) {
     let zero: ast.Expr = ast.ExprNumber(ast.ExprNumber { text: "0", suffix: "", raw: "", is_float: false, bits: 0, line: b.line, col: b.col });
-    return ast.binary(b.op, derive.dv_call1(left, bound_method(lt, "cmp", true, ctx), right), zero, b.line, b.col, b.ty);
+    return ast.binary(b.op, bound_call(left, lt, "cmp", right, ctx), zero, b.line, b.col, b.ty);
   }
   if b.op == ast.EqOp && util.has_str(ctx.eq, lt) {
-    return derive.dv_call1(left, bound_method(lt, "eq", true, ctx), right);
+    return bound_call(left, lt, "eq", right, ctx);
   }
   if b.op == ast.NeOp && util.has_str(ctx.eq, lt) {
-    return ast.unary(ast.NotOp, derive.dv_call1(left, bound_method(lt, "eq", true, ctx), right), b.line, b.col, "");
+    return ast.unary(ast.NotOp, bound_call(left, lt, "eq", right, ctx), b.line, b.col, "");
   }
   ast.binary(b.op, left, right, b.line, b.col, b.ty)
 }
@@ -2600,21 +2612,6 @@ pub function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, trai
     }
   }
   None
-}
-
-pub function route_inherited_defaults(mod: ast.Module): ast.Module {
-  let funcs = mod.funcs;
-  let mf = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
-  for i in 0..funcs.len() {
-    let fd = funcs[i];
-    if fd.impl_trait.len() > 0 && is_inherited_default(mod.impls, mod.trait_reqs, fd) {
-      let base = typeref.receiver_namespace(fd.receiver_type);
-      let ctx = BoundUse { env: env_from_decl(fd), funcs: mf, ord: [], eq: [], routed: [fd.receiver_type], bases: [base], traits: [[fd.impl_trait]], by_trait: false };
-      let (body, after) = bc_body(fd.body, ctx);
-      funcs = funcs.with(i, ast.FuncDecl { ...fd, body: body });
-    }
-  }
-  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], fd: ast.FuncDecl): bool {

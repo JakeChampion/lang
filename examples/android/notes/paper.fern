@@ -81,18 +81,24 @@ pub function stroke(f: draw.Frame, x: i32, y: i32, scale: f64, s: ink.Stroke, da
   f.mask(x0 - x, y0 - y, x1 - x0, y1 - y0, m.cov, color(s.ink, s.kind, dark));
 }
 
-// Draws the page on `f`, from the pixel x, y of the page.
-pub function page(f: draw.Frame, x: i32, y: i32, scale: f64, strokes: ink.Stroke[], dark: bool, dots: bool): () {
-  f.fill(0, 0, f.width(), f.height(), sheet(dark));
-  if dots {
-    grid(f, x, y, scale, dark);
-  }
+// Draws the strokes `all` on `f`, whose top left corner is the pixel x, y of
+// the page.
+pub function strokes(f: draw.Frame, x: i32, y: i32, scale: f64, all: ink.Stroke[], dark: bool): () {
   let seen = box_of(x - 1, y - 1, f.width() + 2, f.height() + 2, scale);
-  for s in strokes {
+  for s in all {
     if s.box.meets(seen) {
       stroke(f, x, y, scale, s, dark);
     }
   }
+}
+
+// Draws the page on `f`, from the pixel x, y of the page.
+pub function page(f: draw.Frame, x: i32, y: i32, scale: f64, all: ink.Stroke[], dark: bool, dots: bool): () {
+  f.fill(0, 0, f.width(), f.height(), sheet(dark));
+  if dots {
+    grid(f, x, y, scale, dark);
+  }
+  strokes(f, x, y, scale, all, dark);
 }
 
 // A picture of `w` by `h` pixels with all the strokes of a note. Its largest

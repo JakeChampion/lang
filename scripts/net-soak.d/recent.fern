@@ -3,6 +3,7 @@
 // state churns without growing.
 import "std/array";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/http";
 import "std/serve";
@@ -35,7 +36,7 @@ function handle(r: Recent, req: HttpRequest, plat: platform.Platform): (Recent, 
 }
 
 function port(): i32 {
-  let Some(p) = env("PORT") else {
+  let Some(p) = process.variable("PORT") else {
     return 8080;
   };
   p.parse_radix[i32](10).unwrap_or(8080)

@@ -1,5 +1,6 @@
 // Emit native Annex B ranges and packet conversions for independent checks.
 import "std/filesystem";
+import "std/process";
 import "std/video/nal";
 import "std/video/frame";
 import "std/hex";
@@ -43,7 +44,7 @@ function configuration(bytes: [u8], hevc: bool): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let config = argv.len() == 3 && (argv[1] == "--hevc-config" || argv[1] == "--avc-config");
   if argv.len() != 2 && !config {
     return 1;

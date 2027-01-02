@@ -12,6 +12,7 @@ import "std/async";
 import "std/clock";
 import "std/net";
 import "std/number_parse";
+import "std/process";
 import "std/rand";
 import "std/time";
 import "std/tls/identity";
@@ -408,7 +409,7 @@ function port_arg(argv: string[]): i32 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 || argv.len() > 4 {
     say("usage: server CERT.pem KEY.pem [PORT]");
     return 2;

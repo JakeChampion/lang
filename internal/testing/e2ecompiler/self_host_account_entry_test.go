@@ -18,6 +18,7 @@ const accountEntryProgram = `// Every kind of __account_entry (#9815): getpwuid 
 // strerror(EINVAL) and whether __error() answers. Off Darwin every answer is 0
 // and the exit status says whether one was not.
 import "std/i32";
+import "std/process";
 
 function c_string(p: usize): string {
   unsafe {
@@ -53,7 +54,7 @@ function key(s: string): usize {
 }
 
 function argv_uid(): usize {
-  let a: string[] = args();
+  let a: string[] = process.arguments();
   let v: usize = 0 as usize;
   if (a.len() < 2) { return v; }
   let i: i32 = 0;

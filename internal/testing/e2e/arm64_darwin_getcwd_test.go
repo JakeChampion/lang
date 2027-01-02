@@ -9,9 +9,10 @@ import (
 )
 
 func TestArm64DarwinGetcwdValue(t *testing.T) {
-	const prog = `import "std/workdir";
+	const prog = `import "std/process";
+import "std/workdir";
 function main(): i32 {
-  let a: string[] = args();
+  let a: string[] = process.arguments();
   if (a.len() < 2) { return 97; }
   let p: string = a[1];
   let cwd: string = "";

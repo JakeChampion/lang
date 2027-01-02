@@ -3,6 +3,7 @@
 // Check every result and both inputs outside the timed region. The packed
 // probe retains the ordinary element-function call and append semantics.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/ndarray";
 import "std/string";
@@ -73,7 +74,7 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
   let m = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
   let rounds = if argv.len() > 3 { argv[3].parse[i32]().unwrap_or(2) } else { 2 };

@@ -276,7 +276,7 @@ func TestSelfHostCapabilitiesReportAgreesWithNative(t *testing.T) {
 	}
 
 	entry = writeCapsProject(t, t.TempDir(), "helper = { path = \"../helper\" }",
-		"import \"std/worker\";\npub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    let e = env(s);\n  }\n  let w = worker.spawn((): i32 => 3);\n  return w.join();\n}\n")
+		"import \"std/process\";\nimport \"std/worker\";\npub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    let e = process.variable(s);\n  }\n  let w = worker.spawn((): i32 => 3);\n  return w.join();\n}\n")
 	for target, want := range map[string]string{"x86-64-linux": "helper fs,subprocess", "wasm32-wasi": "helper env"} {
 		oracleOut, err := exec.Command(oracleBin, "-target", target, "-capabilities", entry).CombinedOutput()
 		if err != nil {

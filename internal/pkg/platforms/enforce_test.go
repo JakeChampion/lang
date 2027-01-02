@@ -420,8 +420,12 @@ func TestClassificationCoversCheckerRegistry(t *testing.T) {
 
 func TestEnforceArgsAndEnvNotOnProxyWorld(t *testing.T) {
 	srcs := map[string]string{
-		"args": `function main(): i32 { let a: string[] = args(); return 0; }`,
-		"env":  `function main(): i32 { let v = env("HOME"); return 0; }`,
+		"args": `import "std/process";
+
+function main(): i32 { let a: string[] = process.arguments(); return 0; }`,
+		"env": `import "std/process";
+
+function main(): i32 { let v = process.variable("HOME"); return 0; }`,
 	}
 	for capability, src := range srcs {
 		for _, target := range []string{"arm64-linux", "arm64-darwin", "arm64-android", "x86-64-linux", "wasm32-wasi"} {
@@ -463,8 +467,12 @@ func TestEnforceFreestandingGrantsNoHost(t *testing.T) {
 		"print": `function main(): i32 { print("hi"); return 0; }`,
 		"clock": `import "std/clock";
 function main(): i32 { return (clock.unix_millis() as i32); }`,
-		"env":    `function main(): i32 { let v = env("HOME"); return 0; }`,
-		"args":   `function main(): i32 { let a: string[] = args(); return 0; }`,
+		"env": `import "std/process";
+
+function main(): i32 { let v = process.variable("HOME"); return 0; }`,
+		"args": `import "std/process";
+
+function main(): i32 { let a: string[] = process.arguments(); return 0; }`,
 		"random": "import \"std/rand\";\nfunction main(): i32 { return rand.next_i32(); }",
 		"fs":     "import \"std/filesystem\";\nfunction main(): i32 { let r = filesystem.read(\"/etc/x\"); return 0; }",
 		"poll":   "import \"std/poll\";\nfunction main(): i32 { return poll.wait([], 10); }",

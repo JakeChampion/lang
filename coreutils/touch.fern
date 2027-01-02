@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -197,7 +198,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("f", "", opt_force()));
   opts = opts.append(gnu.flag("m", "", opt_mtime()));
   opts = opts.append(gnu.valued("t", "", opt_stamp()));
-  let g = gnu.getopt_new(args(), opts, "touch", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "touch", help_text(), 1);
   let change = 0;
   let no_create = false;
   let no_deref = false;
@@ -329,7 +330,7 @@ pub function main(): i32 {
       hint = pt.2;
       t = Times { asec: pt.1, ansec: 0, msec: pt.1, mnsec: 0, now: false };
       date_set = true;
-      match env("POSIXLY_CORRECT") {
+      match process.variable("POSIXLY_CORRECT") {
         Some(_) => {},
         None => {
           let f = timefmt.break_time(zone, pt.1);

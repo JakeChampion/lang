@@ -19,7 +19,9 @@ import (
 // keep holds twelve call results live across calls, so it has a frame with
 // saved registers and spill slots on both targets. With one argument the
 // sum is 246.
-const canarySrc = `@noinline
+const canarySrc = `import "std/process";
+
+@noinline
 function f(n: i32): i32 { return n * 3 + 1; }
 @noinline
 function keep(n: i32): i32 {
@@ -37,7 +39,7 @@ function keep(n: i32): i32 {
   let m: i32 = f(n + 11);
   return a + b + c + d + e + g + h + i + j + k + l + m;
 }
-function main(): i32 { print(keep(args().len()).to_string()); return 0; }
+function main(): i32 { print(keep(process.arguments().len()).to_string()); return 0; }
 `
 
 var (

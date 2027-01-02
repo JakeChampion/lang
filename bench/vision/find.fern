@@ -10,6 +10,7 @@
 import "std/filesystem";
 import "std/clock";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/vision";
 import "std/vision/page";
@@ -43,7 +44,7 @@ function line(planes: [vision.Gray], runs: i32): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 4 || argv[1] != "gray" && argv[1] != "color" {
     print("usage: find gray|color RUNS FILE...");
     return 2;

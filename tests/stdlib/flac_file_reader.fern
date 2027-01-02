@@ -5,6 +5,7 @@ import "std/audio/pcm";
 import "std/hex";
 import "audio_vectors";
 import "flac_file_check";
+import "std/process";
 
 function tail(own cursor: file.Cursor, reader: Reader, ref: pcm.Block, position: i64): Result[file.Cursor, string] {
   let at = position;
@@ -50,7 +51,7 @@ function read_file(path: string, ref: pcm.Block): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

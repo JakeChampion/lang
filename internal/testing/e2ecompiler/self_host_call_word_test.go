@@ -96,7 +96,7 @@ func TestSelfHostCallWordWasm(t *testing.T) {
 func TestSelfHostCallWordSavesNothing(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "walk.fern")
-	prog := callWordWalk + "function main(): i32 { let t = args()[1]; let n = args().len(); return walk(t, t.len(), n + 8, n - 1, n + 7, n, n + 1, n + 2) % 256; }\n"
+	prog := callWordWalk + "import \"std/process\";\n\nfunction main(): i32 { let t = process.arguments()[1]; let n = process.arguments().len(); return walk(t, t.len(), n + 8, n - 1, n + 7, n, n + 1, n + 2) % 256; }\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestSelfHostCallWordSavesNothing(t *testing.T) {
 		save         *regexp.Regexp
 	}{
 		{"x86-64-linux", "call __fn_step.r", regexp.MustCompile(`movq %r(8|9|10), -[0-9]+\(%rbp\)`)},
-		{"arm64-linux", "bl __fn_step.r", regexp.MustCompile(`str x[0-9]+, \[sp`)},
+		{"arm64-linux", "bl __fn_step.r", regexp.MustCompile(`st[rp] x[0-9]+, (x[0-9]+, )?\[sp`)},
 	} {
 		t.Run(c.target, func(t *testing.T) {
 			data, err := os.ReadFile(cli.emit(t, src, c.target))

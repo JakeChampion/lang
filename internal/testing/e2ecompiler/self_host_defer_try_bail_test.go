@@ -30,8 +30,8 @@ function main(): i32 { build(); return 0; }
 
 	for _, args := range [][]string{{"-per-module-emit", "0"}, nil} {
 		_, stderr, code := runDriver(t, runner, driverBin, nil, true, append([]string{entry}, args...)...)
-		if code != 3 {
-			t.Fatalf("%v: exited %d, want 3 (a refusal) — a signal here is the recursion back\n%s", args, code, stderr)
+		if code != 70 {
+			t.Fatalf("%v: exited %d, want 70 (a refusal) — a signal here is the recursion back\n%s", args, code, stderr)
 		}
 		if !strings.Contains(stderr, "build: `?` inside a defer action (E079)") {
 			t.Errorf("%v: refusal does not name build and the reason\n%s", args, stderr)

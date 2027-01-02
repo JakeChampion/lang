@@ -1,11 +1,13 @@
 // The number that a branch gives from a local of its own takes the width of a
 // literal in another argument.
+import "std/process";
+
 function two[T](x: T, y: T): T {
   y
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   let r1 = two(if c {
     let q = 3;
     q

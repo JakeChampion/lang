@@ -22,7 +22,9 @@ func TestSelfHostRuntimeHelpersAreFernIR(t *testing.T) {
 		},
 		{
 			"str_eq",
-			`function main(): i32 { let xs: string[] = args(); if (xs[0] == xs[1]) { return 1; } return 0; }`,
+			`import "std/process";
+
+function main(): i32 { let xs: string[] = process.arguments(); if (xs[0] == xs[1]) { return 1; } return 0; }`,
 			"__fn___fern_str_eq",
 			[]string{"\n__fern_str_eq:", ".Lstreq_loop"},
 		},
@@ -49,7 +51,9 @@ function main(): i32 { return "abc".bytes().len(); }`,
 		},
 		{
 			"str_concat",
-			`function main(): i32 { let xs: string[] = args(); let s: string = xs[0] + "cd"; return s.len(); }`,
+			`import "std/process";
+
+function main(): i32 { let xs: string[] = process.arguments(); let s: string = xs[0] + "cd"; return s.len(); }`,
 			"__fn___fern_str_concat",
 			[]string{"\n__fern_str_concat:", ".Lstrconcat_a_loop"},
 		},
@@ -159,7 +163,9 @@ function main(): i32 { match (filesystem.make_temporary_directory("ferntest")) {
 		},
 		{
 			"env",
-			`function main(): i32 { match (env("PATH")) { Some(v) => { return 0; }, None => { return 1; } } }`,
+			`import "std/process";
+
+function main(): i32 { match (process.variable("PATH")) { Some(v) => { return 0; }, None => { return 1; } } }`,
 			"__fn___fern_env",
 			[]string{"\n__fern_env:"},
 		},

@@ -15,6 +15,7 @@ import "core/cmp";
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/result";
 import "std/array";
 import "std/errno";
@@ -1320,7 +1321,7 @@ function run_all(r0: Run): Result[Run, gz.Fail] {
 function environment(o0: gz.Options, prog: string): gz.Parsed {
   let o = o0;
   for name in ["GZIP", "PIGZ"] {
-    if let Some(text) = env(name) {
+    if let Some(text) = process.variable(name) {
       let parsed = gz.parse_env(o, name, text);
       let gz.Run(next) = parsed else {
         return parsed;
@@ -1365,7 +1366,7 @@ function stopped(p: gz.Parsed, prog: string): i32 {
 // It keeps the branches of main() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let prog = if argv.len() > 0 { gz.justname(argv[0]) } else { "" };
   if prog.len() == 0 {
     prog = "pigz";

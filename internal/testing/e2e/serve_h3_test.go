@@ -167,7 +167,8 @@ function main(): i32 {
 
 // The client: ten requests at once on one HTTP/3 connection, each answer
 // printed in the order asked once all are in, then a close.
-const serveH3ClientSource = `import "std/time";
+const serveH3ClientSource = `import "std/process";
+import "std/time";
 import "std/number_parse";
 import "std/net";
 import "std/quic/conn";
@@ -269,7 +270,7 @@ function stalled(c: h3q.Conn, got: i32, want: i32, ms: i64): string {
   return "client: " + got.to_string() + " of " + want.to_string() + " answers after " + ms.to_string() + " ms, " + state + ", " + why;
 }
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };

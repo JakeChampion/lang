@@ -1,35 +1,69 @@
 // The table of -phase-report: one row on stderr for each phase of a compile.
 import "std/filesystem";
+import "std/process";
+import "./internalerror";
 import "./util";
 import "std/clock";
+
+const PHASES: string[] = ["load", "check", "prepare", "plan", "emit", "link", "write"];
 
 // The readings at the start of the compile and at the end of the last phase.
 // A CPU reading is -1 where /proc/self/stat cannot be read. `lines` counts
 // the source lines of the modules that the compile loads.
-pub struct Clock { on: bool, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
+// `trail` names the file that takes the name of each phase that ends, or is "".
+// `fault` is the internal error that FERN_DEBUG_INTERNAL_ERROR asks for.
+pub struct Clock { on: bool, trail: string, fault: string, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
 
 pub function off(): Clock {
-  Clock { on: false, start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 }
+  Clock { on: false, trail: "", fault: "", start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 }
 }
 
 // Prints the header and starts the first phase.
-pub function start(on: bool): Clock {
+pub function start(on: bool, trail: string): Clock {
+  let watched = Clock { ...off(), trail: trail, fault: process.variable("FERN_DEBUG_INTERNAL_ERROR").unwrap_or("") };
   if !on {
-    return off();
+    return watched;
   }
   eprint(header());
   let ns = clock.monotonic_nanos();
   let ticks = cpu_ticks();
   let bytes = __heap_bump_bytes();
-  Clock { on: true, start_ns: ns, start_ticks: ticks, start_bytes: bytes, ns: ns, ticks: ticks, bytes: bytes, lines: 0 }
+  Clock { ...watched, on: true, start_ns: ns, start_ticks: ticks, start_bytes: bytes, ns: ns, ticks: ticks, bytes: bytes, lines: 0 }
 }
 
 // Prints the row of the phase that ends now, and starts the next phase.
 pub function mark(c: Clock, phase: string): Clock {
+  passed(c, phase);
   if !c.on {
     return c;
   }
   mark_at(c, phase, peak_rss_kb())
+}
+
+function passed(c: Clock, phase: string): () {
+  if c.trail.len() > 0 {
+    let _ = filesystem.write(c.trail, phase);
+  }
+  if c.fault == "stop:" + phase {
+    internalerror.stop(running_after(phase), "FERN_DEBUG_INTERNAL_ERROR=" + c.fault);
+  }
+  if c.fault == "trap:" + phase {
+    let _ = PHASES[PHASES.len() + phase.len()];
+  }
+}
+
+// The phase that runs when `phase` is the last one that ended, and "" when
+// no phase is left.
+pub function running_after(phase: string): string {
+  if phase.len() == 0 {
+    return PHASES[0];
+  }
+  for i in 1..PHASES.len() {
+    if PHASES[i - 1] == phase {
+      return PHASES[i];
+    }
+  }
+  ""
 }
 
 function mark_at(c: Clock, phase: string, peak_kb: i64): Clock {
@@ -57,6 +91,7 @@ pub function with_sources(c: Clock, srcs: string[]): Clock {
 // Prints the row of the last phase, the row of the whole compile, and the
 // rates of the whole compile.
 pub function finish(c: Clock, phase: string): () {
+  passed(c, phase);
   if !c.on {
     return;
   }

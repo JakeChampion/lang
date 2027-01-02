@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/array";
@@ -251,7 +252,7 @@ struct ScanSettings { show: Show, multibyte: bool, wide_words: bool, gnu_spaces:
 function scan_settings(show: Show): ScanSettings {
   let multibyte = (show.chars || (show.maxlen || show.words) && target_os() == "linux") && locale.utf8();
   let wide_words = multibyte && show.words && target_os() == "linux";
-  let gnu_spaces = show.words && env("POSIXLY_CORRECT").is_none();
+  let gnu_spaces = show.words && process.variable("POSIXLY_CORRECT").is_none();
   let space: u8[] = if show.words { space_table(gnu_spaces) } else { [] };
   let other: u8[] = if show.maxlen || wide_words { other_table() } else { [] };
   if (show.maxlen || show.words) && !multibyte {
@@ -582,7 +583,7 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("c", "bytes", opt_bytes()));
   opts = opts.append(gnu.flag("m", "chars", opt_chars()));

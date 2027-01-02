@@ -1,8 +1,9 @@
 import "std/io";
 import "../x86_native";
+import "std/process";
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let dump = false;
   let dump_eh = false;
   for i in 0..av.len() {

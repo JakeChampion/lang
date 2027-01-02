@@ -7,6 +7,7 @@ import "../ast";
 import "../astpasses";
 import "../flatten";
 import "../modloader";
+import "../checker";
 import "../constfold";
 import "../platforms";
 import "../irtables";
@@ -15,6 +16,7 @@ import "../semsource";
 import "../ssaunits";
 import "../ssarc";
 import "../suspend";
+import "std/process";
 
 struct Hist { keys: string[], counts: i32[] }
 
@@ -186,7 +188,7 @@ function embedded_stdlib(): modloader.Overlay {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 2 {
     eprint("usage: semsource_census_run <entry.fern>");
     return 2;
@@ -207,7 +209,7 @@ function main(): i32 {
       let merged = modloader.bundle(ov, entry_path, entry, loaded, platforms.Arm64LinuxTarget, "");
       merged = modloader.merge_builtins(dir, merged);
       merged = constfold.fold_target_name(merged, platforms.Arm64LinuxTarget);
-      merged = astpasses.module_with_builtins_typed(merged);
+      merged = astpasses.module_with_builtins_typed(checker.annotate_module(merged));
       merged = lift.lift_lambdas_typed(merged);
       let tab = irtables.struct_tab(parser.erase_view_structs(merged.structs), merged.enums);
 

@@ -10,6 +10,7 @@
 import "std/filesystem";
 import "std/ai/files";
 import "std/number_parse";
+import "std/process";
 
 const USAGE: string = "usage: logits [--within X] DIR REFERENCE";
 
@@ -105,7 +106,7 @@ function run(dir: string, reference: string, within: f64): Result[string, string
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   let within = 0.001;
   let first = 1;
   if a.len() == 5 && a[1] == "--within" {

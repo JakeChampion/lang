@@ -5,6 +5,7 @@ import "std/hex";
 import "std/audio/pcm";
 import "audio_vectors";
 import "flac_input_check";
+import "std/process";
 
 function event(own state: input.Input, reader: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), source.ReadError] {
   if cooperative {
@@ -42,7 +43,7 @@ function read_file(path: string, ref: pcm.Block, bytes: i32, cooperative: bool):
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

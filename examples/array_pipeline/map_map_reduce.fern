@@ -24,6 +24,7 @@
 // a variant that fused away work it should have done cannot report a win for
 // computing something else.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "core/cmp";
 import "std/bench";
@@ -136,7 +137,7 @@ function dispatch(variant: i32, sel: i32, xs: i64[]): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let name = if argv.len() > 1 { argv[1] } else { "pipeline" };
   let variant = match name { "closure_loop" => 1, "loop" => 2, "call_loop" => 3, _ => 0 };
 

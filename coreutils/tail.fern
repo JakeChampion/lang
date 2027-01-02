@@ -51,6 +51,7 @@
 import "std/filesystem";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1134,7 +1135,7 @@ function drop_piped_stdin(files: File[]): (File[], i32) {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let stdout_err = "";
   match io.stdout().stat() {
     Ok(_) => {},

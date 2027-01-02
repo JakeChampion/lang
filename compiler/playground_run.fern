@@ -29,6 +29,7 @@ import "./watbin";
 import "./wit_compose";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/utf8";
 
 function main(): i32 {
@@ -256,7 +257,7 @@ function read_stdin_bytes(n: i32): Result[u8[], string] {
 }
 
 function run(): i32 {
-  let o = parse_argv(args());
+  let o = parse_argv(process.arguments());
   let Some(target) = platforms.named(o.target) else {
     eprint(fern.unknown_target(o.target));
     return 2;

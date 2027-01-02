@@ -2,6 +2,7 @@
 import "std/filesystem";
 import "std/io";
 import "std/array";
+import "std/process";
 import "std/result";
 import "../audio";
 import "../codec";
@@ -33,7 +34,7 @@ function decode(path: string): Result[audio.Audio, string] {
 }
 
 function run(): Result[(), string] {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return Err("usage: reference64 INPUT.ulc OUTPUT.wav");
   }

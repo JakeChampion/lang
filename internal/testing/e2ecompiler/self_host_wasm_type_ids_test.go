@@ -15,13 +15,17 @@ func TestSelfHostWasmTypeIDGlobalNeeds(t *testing.T) {
 		ids          bool
 	}{
 		{"integer", `function main(): i32 { return 0; }`, false},
-		{"string-view", `function main(): i32 {
-  let text = args()[0] + " abc";
+		{"string-view", `import "std/process";
+
+function main(): i32 {
+  let text = process.arguments()[0] + " abc";
   let part: str = slice_unchecked(text, 0, text.len());
   if (part.len() != text.len()) { return 1; }
   return 0;
 }`, false},
-		{"dynamic-records", `trait Size { function (self: Self) size(): i32; }
+		{"dynamic-records", `import "std/process";
+
+trait Size { function (self: Self) size(): i32; }
 struct Unused { n: i32 }
 struct P { n: i32 }
 struct Q { n: i32 }
@@ -32,7 +36,7 @@ impl Size for Q { function (self: Q) size(): i32 { return self.n + 2; } }
   return Q { n: 40 };
 }
 @noinline function size(x: dyn Size): i32 { return x.size(); }
-function main(): i32 { return size(make(args().len() > 0)) - 42; }
+function main(): i32 { return size(make(process.arguments().len() > 0)) - 42; }
 `, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

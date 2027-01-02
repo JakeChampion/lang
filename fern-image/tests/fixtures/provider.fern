@@ -1,5 +1,6 @@
 import "../../packages/pipeline/pipeline";
 import "../../packages/pixels/pixels";
+import "std/process";
 
 pub struct Counters { opens: Cell[i32], reads: Cell[i32], backwards: Cell[i32] }
 
@@ -32,7 +33,7 @@ pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeli
     }
     counts.opens.set(counts.opens.get() + 1);
     if mode == 9 {
-      return Err(pipeline.ProviderFailure(args()[0] + ": open failure"));
+      return Err(pipeline.ProviderFailure(process.arguments()[0] + ": open failure"));
     }
     let last = cell_new(-1);
     let read = (y: i32, cancel: () => bool): Result[pipeline.SourceRow, pipeline.PipelineError] => {
@@ -50,7 +51,7 @@ pub function spec(width: i32, height: i32, format: pixels.Format, access: pipeli
       }
       counts.reads.set(counts.reads.get() + 1);
       if mode == 10 {
-        return Err(pipeline.ProviderFailure(args()[0] + ": read failure"));
+        return Err(pipeline.ProviderFailure(process.arguments()[0] + ": read failure"));
       }
       let row = match pixels.create(width, 1, width * pixels.channels(format), format, pixels.default_limits()) { Ok(v) => v, Err(e) => { return Err(pipeline.Pixel(e)); } };
       for x in 0..width {

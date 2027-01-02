@@ -1,13 +1,14 @@
 // A literal argument that needs 64 bits gives `i64` to a receiver whose
 // payload is a literal.
 import "std/option";
+import "std/process";
 
 function two[T](x: T, y: T): T {
   return y;
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   print(Some(3).unwrap_or(5000000000));
   let a = Some(3);
   print(a.unwrap_or(5000000000));

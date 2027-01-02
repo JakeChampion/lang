@@ -2,6 +2,7 @@
 // Measure only the scale call. Verify every result and live alias outside
 // that timer. Both allocation counters include the handle's metadata.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/ndarray";
 import "std/string";
@@ -35,7 +36,7 @@ function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let n = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
   let rounds = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   let shared = argv.len() > 3 && argv[3] == "1";

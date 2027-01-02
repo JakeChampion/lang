@@ -30,14 +30,14 @@ function fill(inp: Input, eof: string): Result[Input, string] {
   }
 }
 
-// Whether a message, or the end of the input, can be read without a wait. Only
+// Whether a message, or the end of the input, comes in `ms` milliseconds. Only
 // the systems that poll a descriptor see a message that `inp` does not hold.
-pub function waits(inp: Input): bool {
+pub function comes(inp: Input, ms: i32): bool {
   if holds_message(inp.pending) {
     return true;
   }
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    return poll.wait([inp.r.fd], 0) >= 0;
+    return poll.wait([inp.r.fd], ms) >= 0;
   }
   false
 }

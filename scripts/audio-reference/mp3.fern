@@ -3,9 +3,10 @@ import "std/audio/mp3";
 import "std/audio/pcm";
 import "std/audio/wire";
 import "std/io";
+import "std/process";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 3 {
     return 1;
   }

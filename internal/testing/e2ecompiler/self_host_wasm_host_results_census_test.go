@@ -35,11 +35,11 @@ func TestSelfHostWasmHostResultsBalanceTheCensus(t *testing.T) {
 		{"read_dir_ino", "import \"std/filesystem\";\nfunction main(): i32 {\n" + loop(`    match (filesystem.entries_ino("d")) { Ok(es) => { if (es.len() != 33 || es[0].name.len() == 0) { return 1; } }, Err(_) => { return 2; } }`), true},
 		{"read_dir_missing", "import \"std/filesystem\";\nfunction main(): i32 {\n" + loop(`    match (filesystem.entries("absent")) { Ok(_) => { return 1; }, Err(_) => {} }`), true},
 		{"read_dir_ino_missing", "import \"std/filesystem\";\nfunction main(): i32 {\n" + loop(`    match (filesystem.entries_ino("absent")) { Ok(_) => { return 1; }, Err(_) => {} }`), true},
-		{"env", "import \"std/clock\";\nfunction main(): i32 {\n" + loop(`    match (env("FERN_CENSUS_VALUE")) { Some(v) => { if (v != "a value longer than a word") { return 1; } }, None => { return 2; } }
-    match (env("FERN_CENSUS_ABSENT")) { Some(_) => { return 3; }, None => {} }
+		{"env", "import \"std/clock\";\nimport \"std/process\";\nfunction main(): i32 {\n" + loop(`    match (process.variable("FERN_CENSUS_VALUE")) { Some(v) => { if (v != "a value longer than a word") { return 1; } }, None => { return 2; } }
+    match (process.variable("FERN_CENSUS_ABSENT")) { Some(_) => { return 3; }, None => {} }
     if (clock.unix_nanos() <= 0 as i64 || clock.unix_millis() <= 0 as i64) { return 4; }`), true},
 		{"reader", "import \"std/filesystem\";\nfunction main(): i32 {\n" + loop(`    match (filesystem.reader("d/fff")) { Ok(r) => { match (r.read_chunk(8)) { Ok(_) => {}, Err(_) => { return 1; } } match (r.close()) { Ok(_) => {}, Err(_) => { return 2; } } }, Err(_) => { return 3; } }`), true},
-		{"args", "function main(): i32 {\n" + loop(`    if (args().len() < 1) { return 1; }`), true},
+		{"args", "import \"std/process\";\nfunction main(): i32 {\n" + loop(`    if (process.arguments().len() < 1) { return 1; }`), true},
 		{"environ", "import \"std/process\";\nfunction main(): i32 {\n" + loop(`    if (process.environment().len() < 1) { return 1; }`), true},
 		{"import_list", "@import(\"wasi:random/random@0.2.0\", \"get-random-bytes\")\nfunction random_text(n: u64): string;\n@import(\"wasi:random/random@0.2.0\", \"get-random-bytes\")\nfunction random_list(n: u64): u8[];\nfunction main(): i32 {\n" + loop(`    if (random_text(16 as u64).len() != 16 || random_list(16 as u64).len() != 16) { return 1; }`), false},
 	} {

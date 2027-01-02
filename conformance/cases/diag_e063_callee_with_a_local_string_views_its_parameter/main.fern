@@ -1,8 +1,9 @@
 // A callee that has a local string of its own still returns a view of its parameter, so a local argument may not outlive the caller.
+import "std/process";
 import "std/string";
 
 function of_param(s: string): [u8] {
-  let prefix: string = "a" + args()[0];
+  let prefix: string = "a" + process.arguments()[0];
   if (prefix.len() > 9) {
     return s.as_bytes()[1:];
   }
@@ -10,12 +11,12 @@ function of_param(s: string): [u8] {
 }
 
 function of_local(s: string): [u8] {
-  let kept: string = s + args()[0];
+  let kept: string = s + process.arguments()[0];
   return kept.as_bytes();
 }
 
 function through_call(): [u8] {
-  let s: string = "a" + args()[0];
+  let s: string = "a" + process.arguments()[0];
   return of_param(s);
 }
 

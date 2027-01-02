@@ -543,7 +543,7 @@ function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], ta
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   let probe = false;
   let vprovided = false;
   let paudit = false;

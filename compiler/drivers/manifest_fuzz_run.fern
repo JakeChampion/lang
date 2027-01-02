@@ -1,13 +1,14 @@
 import "std/filesystem";
 import "../imagemanifest";
 import "../util";
+import "std/process";
 
 // `manifest_fuzz_run manifest FILE` reads the build manifest of the file as
 // `fern -manifest` does. It prints `manifest N` and then the N fields, one
 // per line, and N is 0 for a file with no manifest. Exit 2 is a usage error
 // or an unreadable file.
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 || av[1] != "manifest" {
     eprint("usage: manifest_fuzz_run manifest FILE");
     return 2;

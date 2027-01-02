@@ -10,7 +10,8 @@ var resultMethodTParamCases = []struct {
 	src  string
 	want int
 }{
-	{"and_string", `import "std/string";
+	{"and_string", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -20,7 +21,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -30,7 +31,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 2},
-	{"and_string_loop", `import "std/string";
+	{"and_string_loop", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -46,7 +48,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -56,7 +58,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 400 % 101},
-	{"and_i32_loop", `import "std/string";
+	{"and_i32_loop", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -72,7 +75,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -82,7 +85,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 19900 % 101},
-	{"and_err", `import "std/string";
+	{"and_err", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -98,7 +102,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -108,7 +112,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 150 % 101},
-	{"or_string", `import "std/string";
+	{"or_string", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -124,7 +129,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -134,7 +139,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 150 % 101},
-	{"unwrap_or_string", `import "std/string";
+	{"unwrap_or_string", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -143,7 +149,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -166,7 +172,8 @@ function main(): i32 {
     return n % 101;
 }
 `, 200 % 101},
-	{"flatten_string", `import "std/string";
+	{"flatten_string", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -182,7 +189,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -192,7 +199,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 100 % 101},
-	{"option_and_string", `import "std/string";
+	{"option_and_string", `import "std/process";
+import "std/string";
 import "std/option";
 @noinline
 function probe(): i32 {
@@ -202,7 +210,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -212,7 +220,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 5},
-	{"generic_fn_result_matched", `import "std/string";
+	{"generic_fn_result_matched", `import "std/process";
+import "std/string";
 function either[T, E](r: Result[T, E], other: Result[T, E]): Result[T, E] {
     match (r) { Ok(x) => { return Ok(x); }, Err(e) => { return other; } }
 }
@@ -224,7 +233,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -234,7 +243,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 3},
-	{"scalar_recv_unwrap_or", `import "std/string";
+	{"scalar_recv_unwrap_or", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -243,7 +253,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -253,7 +263,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 3},
-	{"scalar_recv_is_ok", `import "std/string";
+	{"scalar_recv_is_ok", `import "std/process";
+import "std/string";
 import "std/result";
 @noinline
 function probe(): i32 {
@@ -263,7 +274,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -273,7 +284,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 2},
-	{"option_scalar_recv", `import "std/string";
+	{"option_scalar_recv", `import "std/process";
+import "std/string";
 import "std/option";
 @noinline
 function probe(): i32 {
@@ -283,7 +295,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -293,7 +305,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 3},
-	{"scalar_recv_loop", `import "std/string";
+	{"scalar_recv_loop", `import "std/process";
+import "std/string";
 import "std/result";
 import "std/option";
 @noinline
@@ -310,7 +323,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -320,7 +333,8 @@ function keeps_heap_work(): i32 {
 }
 function main(): i32 { return keeps_heap_work(); }
 `, 4},
-	{"scalar_rebound_recv", `import "std/string";
+	{"scalar_rebound_recv", `import "std/process";
+import "std/string";
 import "std/option";
 @noinline
 function probe(): i32 {
@@ -336,7 +350,7 @@ function probe(): i32 {
 }
 @noinline
 function keeps_heap_work(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];
@@ -367,13 +381,14 @@ function f(o: Result[string, string]): i32 {
 }
 function main(): i32 { return f(Ok("x" + "yz")); }
 `, 3},
-	{"fresh_some_scalar_arg", `import "std/string";
+	{"fresh_some_scalar_arg", `import "std/process";
+import "std/string";
 @noinline
 function f(o: Option[i32]): i32 {
     match (o) { Some(v) => { return v; }, None => { return 50; } }
 }
 function main(): i32 {
-    let data = args()[0].bytes();
+    let data = process.arguments()[0].bytes();
     let n = data.len();
     if (n == 0) { return 99; }
     let first = data[0];

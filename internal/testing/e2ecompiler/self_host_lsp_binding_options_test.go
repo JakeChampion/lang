@@ -13,12 +13,13 @@ import "./parser";
 import "./lexer";
 import "./util";
 import "./drivers/rundriver";
+import "std/process";
 
 function main():i32 {
  let source=rundriver.read_stdin("binding_probe");
  let mod=parser.parse_module(lexer.tokenize(source));
  let p=lspquery.viewed(lspquery.program(mod,mod,[],[source]));
- let av=args();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
+ let av=process.arguments();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
  let q:lspquery.Query=match(lspquery.query(p,line,col)){Some(value)=>value,None=>{print("NO_SITE");return 0;}};
  let f:lspquery.Found=match(q.f){Some(value)=>value,None=>{print("UNLOCATED");return 0;}};
  let fd=q.v.mod.funcs[f.fd];

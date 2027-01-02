@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "core/cmp";
+import "std/process";
 import "std/tls/sigscheme";
 import "std/base64";
 import "std/bidi";
@@ -2604,7 +2605,7 @@ function svg_summary(raw: u8[]): string {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 {
     eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|tiles|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset|wireguard|wireguard-config FILE");
     return 2;

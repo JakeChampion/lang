@@ -1,13 +1,14 @@
 import "std/filesystem";
 import "../packages/codecs/jpeg/dct";
 import "std/f64";
+import "std/process";
 
 function never(): bool {
   false
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

@@ -62,7 +62,7 @@ function main(): i32 { `
 }
 
 func TestReadOfALiteralUnderAnOperatorTakesTheDeclaredType(t *testing.T) {
-	const head = `function main(): i32 { let c = args().len() > 5; let k: i32 = 2; let x = 1; `
+	const head = `function main(): i32 { let c = "x".len() > 5; let k: i32 = 2; let x = 1; `
 	for _, c := range []struct{ let, code string }{
 		{`let z: f64 = [[2, 3][0] + 1][0];`, ""},
 		{`let z: f64 = [-[2, 3][0]][0];`, ""},

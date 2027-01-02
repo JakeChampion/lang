@@ -3,13 +3,14 @@ import "std/audio/caf";
 import "std/bench";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
 pub struct Input { encoded: u8[], index: caf.Index, rounds: i32 }
 
 pub function load(): Result[Input, string] {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return Err("usage: caf-bench INPUT ROUNDS");
   }

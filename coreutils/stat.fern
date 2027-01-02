@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/filesystem";
@@ -1190,7 +1191,7 @@ pub function main(): i32 {
   let format = "";
   let have_format = false;
   let escapes = false;
-  let g = gnu.getopt_new(args(), opts, "stat", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "stat", help_text(), 1);
   while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;

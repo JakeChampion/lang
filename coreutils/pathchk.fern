@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -212,7 +213,7 @@ function check_name(name: string, posix: bool, shape: bool): bool {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [gnu.flag("p", "", 1), gnu.flag("P", "", 2), gnu.flag("", "portability", 3)];
   let g = gnu.getopt_new(argv, opts, "pathchk", help_text(), 1);
   g = g.in_order();

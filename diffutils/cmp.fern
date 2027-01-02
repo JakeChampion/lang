@@ -3,6 +3,7 @@ import "std/filesystem";
 import "std/i64";
 import "std/io";
 import "std/option";
+import "std/process";
 import "std/string";
 import "std/terminal";
 import "../coreutils/lib/filetype";
@@ -665,7 +666,7 @@ function stdout_is_null(): bool {
 
 function main(): i32 {
   gnu.open_std_streams(EXIT_TROUBLE);
-  let argv = args();
+  let argv = process.arguments();
   let parsed = parse(argv);
   let cfg = parsed.0;
   let ops = parsed.1;

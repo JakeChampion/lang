@@ -1,4 +1,5 @@
 // Emit indexed MP4 packet metadata and Annex B bytes for an independent decoder.
+import "std/process";
 import "std/video/mp4";
 import "std/video/nal";
 import "std/video/frame";
@@ -6,7 +7,7 @@ import "std/io";
 import "std/hex";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() != 2 {
     return 1;
   }

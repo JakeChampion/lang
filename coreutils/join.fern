@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -736,7 +737,7 @@ function take_operand(s: Scan, name: string): Scan {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("a", "", opt_a()));
   opts = opts.append(gnu.valued("e", "", opt_e()));

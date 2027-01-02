@@ -1,4 +1,5 @@
 import "std/option";
+import "std/process";
 
 struct Box[T] { v: T }
 
@@ -11,7 +12,7 @@ function id[T](x: T): T {
 }
 
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let z: usize = 5;
   let a = if n > 9 { z } else { id(3000000000) };
   let b = if n > 9 { id(3000000000) } else { z };

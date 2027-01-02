@@ -1,5 +1,6 @@
 import "std/number_parse";
 import "std/option";
+import "std/process";
 import "std/string";
 import "./lib/gnu";
 import "./lib/signals";
@@ -196,7 +197,7 @@ pub function main(): i32 {
   let what: Option[signals.Operand] = None;
   let mode = mode_send();
   let rest: string[] = [];
-  let g = gnu.getopt_new(args(), opts, "kill", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "kill", help_text(), 1);
   if !g.in_order {
     g = g.return_in_order();
   }

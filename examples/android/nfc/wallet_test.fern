@@ -13,6 +13,7 @@ import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/jni";
+import "std/process";
 import "std/test";
 import "./bac";
 import "./card";
@@ -401,7 +402,7 @@ function test_talkback_reads_the_write_tab(): test.TestOutcome {
 
 // Writes the screen as a PNG file when NFC_UI_PNG names a directory.
 function saved(s: sim.Sim[wallet.Model, wallet.Msg], name: string): () {
-  if let Some(out) = env("NFC_UI_PNG") {
+  if let Some(out) = process.variable("NFC_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

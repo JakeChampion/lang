@@ -20,7 +20,7 @@ func litPoolFixture(nFuncs, nVars int) (src string, wantExit int) {
 		b.WriteString("    return s % 7;\n}\n\n")
 		sum += acc % 7
 	}
-	b.WriteString("function main(): i32 {\n    let s = 0;\n    let p = args().len();\n")
+	b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n    let s = 0;\n    let p = process.arguments().len();\n")
 	for f := 0; f < nFuncs; f++ {
 		fmt.Fprintf(&b, "    s = s + pool_fn%d(p);\n", f)
 	}

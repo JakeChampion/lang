@@ -40,7 +40,7 @@ func letElseRuntimeSource(t *testing.T, src string) string {
 		"A(4)", "A(n + 1)",
 		"B(4)", "B(n + 1)",
 		"C(9)", "C(n + 6)",
-	).Replace(src) + " function main(): i32 { return probe(args().len()); }"
+	).Replace(src) + "import \"std/process\";\n\n function main(): i32 { return probe(process.arguments().len()); }"
 }
 
 func TestSelfHostLetElseIRX86_64(t *testing.T) {

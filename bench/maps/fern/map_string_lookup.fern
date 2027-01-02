@@ -1,6 +1,7 @@
 import "core/map";
 import "std/bench";
 import "std/i32";
+import "std/process";
 import "std/u64";
 import "./shared";
 
@@ -13,7 +14,7 @@ function build(keys: string[]): Map[string, u64] {
 }
 
 function main(): i32 {
-  let p = shared.params(args());
+  let p = shared.params(process.arguments());
   let keys = shared.string_keys(p.n);
   let m = build(keys);
   let probe = shared.order(p.n);

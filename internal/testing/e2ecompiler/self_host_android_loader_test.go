@@ -17,7 +17,7 @@ const androidLoaderSrc = `import "std/process";
 import "std/string";
 
 function main(): i32 {
-  print(args()[1] + "|" + args()[2]);
+  print(process.arguments()[1] + "|" + process.arguments()[2]);
   let found = 0;
   for e in process.environment() {
     if e == "FERN_LOADER_TEST=1" {
@@ -28,7 +28,7 @@ function main(): i32 {
   for i in 0..3 {
     words = words.append(f"w{i}");
   }
-  print(f"{args().len()} {found} {words.join(",")}");
+  print(f"{process.arguments().len()} {found} {words.join(",")}");
   return 0;
 }
 `

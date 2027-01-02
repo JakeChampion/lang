@@ -12,7 +12,9 @@ import (
 // in place. scan_view reads views that may be strings, so it keeps the
 // wrapper that tests the layout. cmp and cmp_view are leaves: the kernel
 // call reads its arguments and returns an index, so both splice into run.
-const lentKernelProgram = `@noinline function scan(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): i32 {
+const lentKernelProgram = `import "std/process";
+
+@noinline function scan(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): i32 {
   return __mismatch_bytes(a, ao, b, bo, n);
 }
 @noinline function scan_view(a: [u8], ao: i32, b: [u8], bo: i32, n: i32): i32 {
@@ -56,7 +58,7 @@ function main(): i32 {
   let a: u8[] = [1u8, 2u8, 3u8, 4u8];
   let b: u8[] = [1u8, 2u8, 5u8];
   let c: u8[] = [1u8, 2u8, 3u8];
-  let n = args().len();
+  let n = process.arguments().len();
   if (scan(a, n - 1, b, n - 1, n + 2) != 2 || scan_view(a, n, b, n, n + 1) != 1) { return 1; }
   if (run(a, b) != 998 || run(a, c) != 1001) { return 2; }
   if (run_view(a, b) != -2 || run_view(a, c) != 1) { return 3; }

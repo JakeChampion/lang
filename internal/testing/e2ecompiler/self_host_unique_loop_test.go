@@ -150,7 +150,7 @@ struct Tally { xs: i64[], n: i32 }
   if (kept_es[1] != 2i64 || deep[0] != 4i64 || deep[2] != 8i64) { return 19; }
   let stashed: string[] = stash_loop(["a", "b"], 2);
   if (stashed[0] != "a?" || stashed[1] != "b?") { return 20; }
-  if (args().len() != 2 || args()[0] != "a?" || args()[1] != "b") { return 21; }
+  if (process.arguments().len() != 2 || process.arguments()[0] != "a?" || process.arguments()[1] != "b") { return 21; }
   let rs: i64[] = [1i64, 2i64];
   let kept_rs: i64[] = rs;
   let tripled: i64[] = rescale(rs, 2, 2);

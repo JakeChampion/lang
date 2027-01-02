@@ -51,9 +51,11 @@ function make(): Two { return Two { a: Box { items: [1] }, b: Box { items: [2, 3
   return k;
 }
 `, 0},
-		"move-in-returning-branch": {`function main(): i32 {
+		"move-in-returning-branch": {`import "std/process";
+
+function main(): i32 {
   let t = make();
-  if (args().len() > 3) { whole(t); return 9; }
+  if (process.arguments().len() > 3) { whole(t); return 9; }
   let b = t.b;
   let a = t.a;
   eat(b);
@@ -61,17 +63,21 @@ function make(): Two { return Two { a: Box { items: [1] }, b: Box { items: [2, 3
   return 0;
 }
 `, 0},
-		"field-in-returning-branch": {`function main(): i32 {
+		"field-in-returning-branch": {`import "std/process";
+
+function main(): i32 {
   let t = make();
-  if (args().len() > 3) { eat(t.a); return 9; }
+  if (process.arguments().len() > 3) { eat(t.a); return 9; }
   let a = t.a;
   eat(a);
   return 0;
 }
 `, 0},
-		"loop-after-returning-branch": {`function main(): i32 {
+		"loop-after-returning-branch": {`import "std/process";
+
+function main(): i32 {
   let t = make();
-  if (args().len() > 3) { whole(t); return 9; }
+  if (process.arguments().len() > 3) { whole(t); return 9; }
   let hp = t.b;
   for n in 0..3 {
     let (sent, _) = hp.send(n);

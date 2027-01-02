@@ -2,6 +2,7 @@
 // paths are the names of the objects, with fan-out directories of two
 // digits, and the text that `log` shows for a note.
 import "std/array";
+import "std/process";
 import "std/string";
 import "core/map";
 import "../../coreutils/lib/fnmatch";
@@ -17,7 +18,7 @@ pub struct Tree { name: string, blobs: Map[string, string] }
 // The default ref of the notes: `GIT_NOTES_REF`, `core.notesRef`, or
 // `refs/notes/commits` (`default_notes_ref` of git).
 pub function default_ref(r: refs.Repo): string {
-  if let Some(v) = env("GIT_NOTES_REF") {
+  if let Some(v) = process.variable("GIT_NOTES_REF") {
     return v;
   }
   r.config.get("core.notesref").unwrap_or("refs/notes/commits")

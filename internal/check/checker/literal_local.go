@@ -405,40 +405,6 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 	return nil
 }
 
-// settleLitMapByCall gives a literal map local the types that a call on it
-// names: the value type of a typed destination of get or get_or, and the
-// types of a typed key and a typed value that insert, set or get_or passes.
-func (c *checker) settleLitMapByCall(call *ast.Call, fa *ast.FieldAccess, hint ast.Type, s *scope) {
-	id, ok := fa.Target.(*ast.Ident)
-	if !ok {
-		return
-	}
-	decl := s.lookupVarDecl(id.Name)
-	if decl == nil || c.litCompositeOf[decl] == nil || !typedMap(decl.Type) {
-		return
-	}
-	args := slices.Clone(decl.Type.(ast.StructType).Args)
-	switch fa.Field {
-	case "get":
-		if o, ok := hint.(ast.EnumType); ok && o.Name == "Option" && len(o.Args) == 1 {
-			args[1] = o.Args[0]
-		}
-	case "get_or":
-		if settledNumeric(hint) {
-			args[1] = hint
-		}
-		fallthrough
-	case "insert", "set":
-		for i := range min(len(call.Args), 2) {
-			if t := c.litStepArgType(call, call.Args[i], s); t != nil {
-				args[i] = t
-			}
-		}
-	}
-	c.litCompositeReads[id] = decl
-	c.settleLitCompositeLocal(id, ast.StructType{Name: "Map", Args: args})
-}
-
 // settleLitArrayStepByHint is the type that an append or a with call on an
 // array literal gives the literal: the typed destination hint, or an array of
 // the type of a typed argument. The literal locals that the argument reads
@@ -2424,6 +2390,11 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(x.Elems[path[0]], path[1:], visit)
 		}
 		return
+	case *ast.MapLit:
+		for _, ent := range x.Entries {
+			c.walkLitInitParts([]ast.Expr{ent.Key, ent.Value}[path[0]], path[1:], visit)
+		}
+		return
 	case *ast.StructLit:
 		if sd := c.info.Structs[x.TypeName]; sd != nil && path[0] < len(sd.TypeParams) {
 			for _, part := range c.structParamExprs(sd, sd.TypeParams[path[0]], []ast.Expr{x}) {
@@ -3183,8 +3154,13 @@ func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 func (c *checker) settleParamParts(fn *ast.FuncDecl, call *ast.Call, j int, tp string, want ast.Type) {
 	sub := map[string]ast.Type{}
 	for k, p := range fn.TypeParams {
-		if k < len(call.TypeArgs) {
-			sub[p] = call.TypeArgs[k]
+		if k >= len(call.TypeArgs) {
+			continue
+		}
+		sub[p] = call.TypeArgs[k]
+		if p != tp && c.openFloatArg(call, fn, k) {
+			// The call stores f64 for a float that is still open.
+			sub[p] = ast.FloatType{Polymorphic: true}
 		}
 	}
 	sub[tp] = want
@@ -3782,54 +3758,131 @@ func onlyParamNames(ft *ast.FuncType, i int) bool {
 
 // giveLambdaResult gives the lambda e the result type of hint when e has no
 // written result type and returns only literals that can take it. For a number
-// type, number must report that no other argument gives the result type.
-func (c *checker) giveLambdaResult(e ast.Expr, hint *ast.FuncType, number bool, s *scope) {
+// type, number must report that no other argument gives the result type. Other
+// results take the type of place when the body of e is checked.
+func (c *checker) giveLambdaResult(e ast.Expr, hint, place *ast.FuncType, number bool, s *scope) {
 	n, ok := e.(*ast.Lambda)
-	if !ok || hint == nil || !n.ReturnUnannotated || !isCompositeType(hint.Result) && !(number && settledNumeric(hint.Result)) || containsParamType(hint.Result) || holdsPolymorphicNumeric(hint.Result) {
+	if !ok || !n.ReturnUnannotated {
 		return
 	}
-	takes, returns := true, false
-	ast.Walk(n.Body, func(nd ast.Node) bool {
-		switch x := nd.(type) {
-		case *ast.Lambda, *ast.FuncDecl:
-			return false
-		case *ast.Return:
-			returns = true
-			takes = takes && x.Value != nil && c.literalTakes(x.Value, hint.Result, s)
-		}
-		return takes
-	})
-	if takes && returns {
+	closed := func(ft *ast.FuncType) bool {
+		return ft != nil && !containsParamType(ft.Result) && !holdsPolymorphicNumeric(ft.Result)
+	}
+	values := returnedValues(n.Body)
+	if len(values) == 0 {
+		return
+	}
+	if closed(hint) && (isCompositeType(hint.Result) || number && settledNumeric(hint.Result)) &&
+		!slices.ContainsFunc(values, func(v ast.Expr) bool { return v == nil || !c.literalTakes(v, hint.Result, s) }) {
 		n.ReturnType, n.ReturnUnannotated = hint.Result, false
-	} else if returns && isCompositeType(hint.Result) {
-		if c.lambdaPlaces == nil {
-			c.lambdaPlaces = map[*ast.Lambda]ast.Type{}
-		}
-		c.lambdaPlaces[n] = hint.Result
+		return
+	}
+	if !closed(place) || !isCompositeType(place.Result) && !settledNumeric(place.Result) {
+		return
+	}
+	if c.lambdaPlaces == nil {
+		c.lambdaPlaces, c.callPlaces = map[*ast.Lambda]ast.Type{}, map[*ast.Call]ast.Type{}
+	}
+	c.lambdaPlaces[n] = place.Result
+	for _, v := range values {
+		c.giveCallPlaces(v, place.Result)
 	}
 }
 
-// settleLambdaAtPlace gives the results of the lambda n, checked as synth, the
-// type of its place. It reports false when they hold no number literal, or when
-// a part that is not a literal has a different type.
-func (c *checker) settleLambdaAtPlace(n *ast.Lambda, synth *ast.FuncDecl) bool {
-	want := c.lambdaPlaces[n]
-	if want == nil || synth.ReturnType == nil {
-		return false
+// lambdaPlace is the function type that the destination types dest give
+// argument i of a call of fn. It is nil when an earlier argument binds a type
+// parameter in sub to a type that cannot take its destination.
+func (c *checker) lambdaPlace(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest map[string]ast.Type) *ast.FuncType {
+	at := maps.Clone(sub)
+	for tp, t := range dest {
+		if have := sub[tp]; have != nil && !openPartsTake(have, t) {
+			return nil
+		}
+		at[tp] = t
 	}
+	return c.funcHint(ft, i, fn, at, dest)
+}
+
+// returnedValues gives the value of each return in body, less the returns of
+// the functions in it.
+func returnedValues(body ast.Node) []ast.Expr {
 	var values []ast.Expr
-	takes, literal := true, false
-	ast.Walk(n.Body, func(nd ast.Node) bool {
+	ast.Walk(body, func(nd ast.Node) bool {
 		switch x := nd.(type) {
 		case *ast.Lambda, *ast.FuncDecl:
 			return false
 		case *ast.Return:
 			values = append(values, x.Value)
-			takes = takes && x.Value != nil && c.partsTake(x.Value, synth.ReturnType, want, &literal)
 		}
-		return takes
+		return true
 	})
-	if !takes || !literal {
+	return values
+}
+
+// giveCallPlaces gives each call in the result e its part of the type want,
+// when the call holds a lambda or puts a literal in an array literal. The
+// lambda or the literal then takes the type of its place.
+func (c *checker) giveCallPlaces(e ast.Expr, want ast.Type) {
+	switch x := e.(type) {
+	case *ast.IfExpr:
+		c.giveCallPlaces(x.Then, want)
+		c.giveCallPlaces(x.Else, want)
+	case *ast.MatchExpr:
+		for _, arm := range x.Arms {
+			c.giveCallPlaces(arm.Body, want)
+		}
+	case *ast.BlockExpr:
+		c.giveCallPlaces(x.Tail, want)
+	case *ast.TupleLit:
+		if t, ok := want.(ast.TupleType); ok && len(t.Elems) == len(x.Elems) {
+			for i, el := range x.Elems {
+				c.giveCallPlaces(el, t.Elems[i])
+			}
+		}
+	case *ast.ArrayLit:
+		if t, ok := want.(ast.ArrayType); ok {
+			for _, el := range x.Elems {
+				c.giveCallPlaces(el, t.Elem)
+			}
+		}
+	case *ast.StructLit:
+		if t, ok := want.(ast.StructType); ok && t.Name == x.TypeName && !x.TypeArgsWritten {
+			fields := c.instanceFieldTypes(x, t)
+			for _, f := range x.Fields {
+				c.giveCallPlaces(f.Value, fields[f.Name])
+			}
+		}
+	case *ast.Call:
+		if want == nil {
+			return
+		}
+		if payloads, ok := c.variantCallPayloads(x, want, nil); ok && len(payloads) == len(x.Args) {
+			for i, arg := range x.Args {
+				c.giveCallPlaces(arg, payloads[i])
+			}
+			return
+		}
+		typed := func(el ast.Expr) bool { return !c.intLiteralTree(el) && !c.floatLitTree(el) }
+		step := litArrayRooted(x) && !slices.ContainsFunc(litStepElems(x), typed)
+		ast.Walk(x, func(nd ast.Node) bool {
+			if _, ok := nd.(*ast.Lambda); ok || step {
+				c.callPlaces[x] = want
+			}
+			return c.callPlaces[x] == nil
+		})
+	}
+}
+
+// settleLambdaAtPlace gives the results of the lambda n, checked as synth, the
+// type of its place. It reports false when a part that is not open has a
+// different type.
+func (c *checker) settleLambdaAtPlace(n *ast.Lambda, synth *ast.FuncDecl) bool {
+	want := c.lambdaPlaces[n]
+	if want == nil || synth.ReturnType == nil {
+		return false
+	}
+	values := returnedValues(n.Body)
+	if slices.ContainsFunc(values, func(v ast.Expr) bool { return v == nil || !c.partsTake(v, synth.ReturnType, want) }) {
 		return false
 	}
 	for _, v := range values {
@@ -3839,13 +3892,12 @@ func (c *checker) settleLambdaAtPlace(n *ast.Lambda, synth *ast.FuncDecl) bool {
 	return true
 }
 
-// partsTake reports a value e of the type have whose number literals can take
-// the type want and whose other parts have it. It sets literal when e holds a
-// number literal.
-func (c *checker) partsTake(e ast.Expr, have, want ast.Type, literal *bool) bool {
+// partsTake reports a value e of the type have whose open parts can take the
+// type want and whose other parts have it.
+func (c *checker) partsTake(e ast.Expr, have, want ast.Type) bool {
 	all := func(es []ast.Expr, hs, ws func(int) ast.Type) bool {
 		for i, el := range es {
-			if !c.partsTake(el, hs(i), ws(i), literal) {
+			if !c.partsTake(el, hs(i), ws(i)) {
 				return false
 			}
 		}
@@ -3853,16 +3905,16 @@ func (c *checker) partsTake(e ast.Expr, have, want ast.Type, literal *bool) bool
 	}
 	switch x := e.(type) {
 	case *ast.IfExpr:
-		return c.partsTake(x.Then, have, want, literal) && c.partsTake(x.Else, have, want, literal)
+		return c.partsTake(x.Then, have, want) && c.partsTake(x.Else, have, want)
 	case *ast.MatchExpr:
 		for _, arm := range x.Arms {
-			if !c.partsTake(arm.Body, have, want, literal) {
+			if !c.partsTake(arm.Body, have, want) {
 				return false
 			}
 		}
 		return true
 	case *ast.BlockExpr:
-		return x.Tail != nil && c.partsTake(x.Tail, have, want, literal)
+		return x.Tail != nil && c.partsTake(x.Tail, have, want)
 	case *ast.TupleLit:
 		ht, ok := have.(ast.TupleType)
 		wt, same := want.(ast.TupleType)
@@ -3885,7 +3937,7 @@ func (c *checker) partsTake(e ast.Expr, have, want ast.Type, literal *bool) bool
 		}
 		for _, f := range x.Fields {
 			ft := structFieldDeclType(sd, f.Name)
-			if ft == nil || !c.partsTake(f.Value, substituteType(ft, hs), substituteType(ft, ws), literal) {
+			if ft == nil || !c.partsTake(f.Value, substituteType(ft, hs), substituteType(ft, ws)) {
 				return false
 			}
 		}
@@ -3898,9 +3950,6 @@ func (c *checker) partsTake(e ast.Expr, have, want ast.Type, literal *bool) bool
 		}
 	}
 	if isFloat(want) && c.floatLitTree(e) || (isInteger(want) || isFloat(want)) && c.intLiteralTree(e) {
-		if _, call := e.(*ast.Call); !call {
-			*literal = true
-		}
 		return true
 	}
 	if he, ok := have.(ast.EnumType); ok && len(he.Args) == 0 {

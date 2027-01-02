@@ -1,11 +1,12 @@
 // Emit native HEVC PPS metadata for an independent syntax comparison.
 import "std/filesystem";
+import "std/process";
 import "std/video/hevc/pps";
 import "std/video/frame";
 import "../../tests/stdlib/video_hevc_pps_check" as check;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

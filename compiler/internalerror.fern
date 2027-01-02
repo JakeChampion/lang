@@ -1,0 +1,151 @@
+// The report of an internal error: a file with the facts that a person needs
+// to repeat the failure.
+import "std/filesystem";
+import "std/process";
+import "std/utf8";
+import "./util";
+
+// EX_SOFTWARE of sysexits.h. No diagnostic and no other failure of the
+// compiler uses it.
+pub const INTERNAL_ERROR_EXIT: i32 = 70;
+
+// Writes the report and stops the compiler.
+pub function stop(pass: string, why: string): () {
+  eprint("fern: internal error: " + why);
+  let _ = report(pass, why, process.arguments());
+  exit(INTERNAL_ERROR_EXIT);
+}
+
+// Writes the report for a compile with the arguments `argv`, prints its path,
+// and gives the path, or "" when no directory takes the file.
+pub function report(pass: string, why: string, argv: string[]): string {
+  let dir = match filesystem.make_temporary_directory("fern-internal-error") {
+    Ok(made) => made,
+    Err(_) => "",
+  };
+  let path = dir + "/report.txt";
+  if dir.len() == 0 || !written(path, text(pass, why, argv)) {
+    eprint("fern: cannot write the report of the internal error");
+    return "";
+  }
+  eprint("fern: the report is in " + path + "\nfern: it holds your source, so read it before you send it");
+  path
+}
+
+function written(path: string, body: string): bool {
+  match filesystem.write(path, body) {
+    Ok(_) => true,
+    Err(_) => false,
+  }
+}
+
+function text(pass: string, why: string, argv: string[]): string {
+  let out = ["internal error: ", why, "\npass: ", pass, "\nversion: ", version(argv), "\nsystem: ", target_os(), "\narguments:\n"];
+  for i in 1..argv.len() {
+    out = out.append("  ").append(argv[i]).append("\n");
+  }
+  out = out.append("environment:\n");
+  for e in process.environment() {
+    if e.starts_with("FERN_") {
+      out = out.append("  ").append(e).append("\n");
+    }
+  }
+  for file in sources(argv) {
+    match filesystem.read(file) {
+      Ok(src) => {
+        out = out.append("\n=== ").append(file).append(" ===\n").append(src);
+      },
+      Err(_) => {
+        out = out.append("\n=== ").append(file).append(" === cannot be read\n");
+      }
+    }
+  }
+  if util.has_str(argv, "-") {
+    out = out.append("\n=== standard input === is not in this report\n");
+  }
+  util.str_join_chunks(out)
+}
+
+// The first line that this binary prints for -version. A failure of that run
+// must not start another one.
+function version(argv: string[]): string {
+  if argv.len() == 0 || argv.len() == 2 && argv[1] == "-version" {
+    return "not known";
+  }
+  let said = "";
+  if target_os() == "linux" || target_os() == "android" {
+    said = printed_version("/proc/self/exe");
+  } else if target_os() == "darwin" {
+    said = printed_version(argv[0]);
+  }
+  if !said.starts_with("fern ") {
+    return "not known";
+  }
+  said
+}
+
+function printed_version(exe: string): string {
+  let Ok(out) = process.run(exe, ["-version"], "") else {
+    return "";
+  };
+  first_line(out.stdout)
+}
+
+function first_line(bytes: u8[]): string {
+  let s = utf8.from_bytes_lossy(bytes);
+  if let Some(end) = s.index_of("\n") {
+    return slice_unchecked(s, 0, end).to_owned();
+  }
+  s
+}
+
+// The source files among the arguments, and the files that they import with a
+// relative path.
+function sources(argv: string[]): string[] {
+  let files: string[] = [];
+  for i in 1..argv.len() {
+    if is_source(argv[i]) {
+      files = with_file(files, argv[i]);
+    }
+  }
+  files
+}
+
+function is_source(path: string): bool {
+  path.ends_with(".fern") || path.ends_with(".fern.md")
+}
+
+function with_file(files: string[], path: string): string[] {
+  if util.has_str(files, path) {
+    return files;
+  }
+  files = files.append(path);
+  if let Ok(src) = filesystem.read(path) {
+    for line in src.split("\n") {
+      files = with_import(files, util.dir_of(path), line);
+    }
+  }
+  files
+}
+
+function with_import(files: string[], dir: string, line: string): string[] {
+  let open = "import \"";
+  if !line.starts_with(open + "./") && !line.starts_with(open + "../") {
+    return files;
+  }
+  let rest = slice_unchecked(line, open.len(), line.len()).to_owned();
+  let Some(end) = rest.index_of("\"") else {
+    return files;
+  };
+  let base = slice_unchecked(rest, 0, end).to_owned();
+  if dir.len() > 0 {
+    base = dir + "/" + base;
+  }
+  for suffix in [".fern", ".fern.md"] {
+    let path = util.clean_path(base + suffix);
+    if let Ok(_) = filesystem.metadata(path) {
+      return with_file(files, path);
+    }
+  }
+  files
+}

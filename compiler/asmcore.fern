@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./ast";
 import "./lexer";
 import "./parser";
@@ -25,6 +26,7 @@ import "./rcmemo";
 import "./valueclass";
 import "std/builder";
 import "std/envflag";
+import "std/process";
 import "std/string";
 import "std/option";
 import "core/cmp";
@@ -154,6 +156,8 @@ pub struct EmitState {
   runtime_units: RuntimeUnits,
   kernel: Kernel,
   named: util.NameIndex,
+  // The table of function names that a backtrace prints, or "".
+  frame_names: string,
   rc_free_debug: bool,
   rc_trace: bool,
   rc_trace_deep: bool,
@@ -164,6 +168,8 @@ pub struct EmitState {
   profile: rtprofile.Recording,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
+  // ssa_notes puts the notes of ssanotes in the text.
+  ssa_notes: bool,
   ssa_report: bool,
   ssa_alloc: string,
   // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
@@ -297,8 +303,7 @@ pub function seccomp_allowlist(s: EmitState): i32[] {
     return [];
   }
   if seccomp_filter_len(s, s.syscalls) > 260 {
-    eprint("fern: internal error: the seccomp filter has " + util.i32_to_string(seccomp_filter_len(s, s.syscalls)) + " instructions; the u8 jump offset caps it at 260");
-    exit(3);
+    internalerror.stop("instruction selection", "the seccomp filter has " + util.i32_to_string(seccomp_filter_len(s, s.syscalls)) + " instructions; the u8 jump offset caps it at 260");
     return [];
   }
   s.syscalls
@@ -494,8 +499,7 @@ pub function (s: EmitState) lower_runtime(m: ast.Module): physicalbody.Lowered {
 }
 
 pub function no_rt_lower(mod: ast.Module): physicalbody.Lowered {
-  eprint("fern: internal error: a runtime helper was appended with no typed lowering to lower it");
-  exit(3);
+  internalerror.stop("instruction selection", "a runtime helper was appended with no typed lowering to lower it");
   physicalbody.empty()
 }
 
@@ -764,6 +768,7 @@ pub function new_state(): EmitState {
     runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
     kernel: Arm64LinuxKernel,
     named: util.name_index([]),
+    frame_names: "",
     rc_free_debug: false,
     rc_trace: false,
     rc_trace_deep: false,
@@ -773,6 +778,7 @@ pub function new_state(): EmitState {
     backtrace: false,
     profile: rtprofile.recording(),
     ssa_deny: ssa_deny_env(),
+    ssa_notes: util.debug_flag("FERN_DEBUG_SSA_NOTES", ""),
     ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
     ssa_alloc: match util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC") { Some(v) => v, None => "" },
     sha_ext: !util.debug_flag("FERN_DEBUG_NO_SHA_EXT", "FERN_NO_SHA_EXT"),
@@ -882,7 +888,7 @@ pub function san_misaligned_message(): string {
 }
 
 pub function backtrace_on(): bool {
-  match env("FERN_BACKTRACE") {
+  match process.variable("FERN_BACKTRACE") {
     Some(v) => {
       return envflag.value_on(v);
     },
@@ -1392,8 +1398,7 @@ pub function sysno(k: Kernel, name: string): string {
     Arm64DarwinKernel => sysno_arm64_darwin(name),
   };
   if n == "-1" {
-    eprint("fern: error: internal: a runtime body asks for the " + platforms.name(kernel_target(k)) + " syscall number of " + name + ", which the sysno table has no row for");
-    exit(3);
+    internalerror.stop("instruction selection", "a runtime body asks for the " + platforms.name(kernel_target(k)) + " syscall number of " + name + ", which the sysno table has no row for");
   }
   n
 }
@@ -1859,6 +1864,22 @@ pub function with_providers(s: EmitState, mod: ast.Module): EmitState {
 
 // A kernel or a loader enters the artifact as a process. Only then can the
 // runtime make syscalls and own the startup.
+// Tells if a backtrace of this program prints the names of its functions. A
+// unit of a split build cannot see the functions of the other units.
+pub function frame_names_on(s: EmitState): bool {
+  s.backtrace && !s.size && !s.split_units && process_entry(s)
+}
+
+// The label that the offsets of the table of names start from.
+pub function open_frame_names(s: EmitState): EmitState {
+  if frame_names_on(s) { s.write(".Lframe_first:\n") } else { s }
+}
+
+// The stack room for one line of a backtrace.
+pub function frame_line_bytes(s: EmitState): i32 {
+  if s.frame_names == "" { 32 } else { 192 }
+}
+
 pub function process_entry(s: EmitState): bool {
   s.build_target.map(platforms.entry_shape).unwrap_or(platforms.ProcessEntry) == platforms.ProcessEntry
 }
@@ -3998,8 +4019,7 @@ pub function with_cfi_stub(s: EmitState, target: string, sig: i32): EmitState {
   let at = util.index_of_str(s.cfi_stubs, target);
   if at >= 0 {
     if s.cfi_sigs[at] != sig {
-      eprint("fern: internal error: the CFI stub of " + target + " takes signature words " + util.i32_to_string(s.cfi_sigs[at]) + " and " + util.i32_to_string(sig));
-      exit(3);
+      internalerror.stop("instruction selection", "the CFI stub of " + target + " takes signature words " + util.i32_to_string(s.cfi_sigs[at]) + " and " + util.i32_to_string(sig));
     }
     return s;
   }

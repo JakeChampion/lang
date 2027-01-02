@@ -7,6 +7,7 @@ import "std/android/text";
 import "std/android/ui/sim";
 import "./identity_error";
 import "std/png";
+import "std/process";
 import "std/test";
 import "../look";
 import "../matrix";
@@ -40,7 +41,7 @@ function colours(name: string, v: ui.View, points: i32[][]): i32[] {
   let f = frame();
   defer free_frame(f);
   ui.render(f, v);
-  if let Some(dir) = env("WALKIE_UI_PNG") {
+  if let Some(dir) = process.variable("WALKIE_UI_PNG") {
     save(f, dir + "/" + name + ".png");
   }
   let out: i32[] = [];

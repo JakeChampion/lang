@@ -397,7 +397,7 @@ test("the CLI tutorial grep runs with its arguments and stdin", async ({ page })
 
 test("an MDX page renders its Markdown tables", async ({ page }) => {
   await page.goto("tutorial/cli-tool/");
-  await expect(page.locator(".sl-markdown-content table").first()).toContainText("args()");
+  await expect(page.locator(".sl-markdown-content table").first()).toContainText("process.arguments()");
 });
 
 test("the home page shows captured diagnostics with the suggested fix", async ({ page }) => {

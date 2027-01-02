@@ -51,10 +51,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 function main(): i32 { return 0; }
 `, "E080", 4, 1},
 		{"target", "arm64-freestanding", `function main(): i32 {
-  let r: Option[string] = env("x");
+  print("x");
   return 0;
 }
-`, "E066", 2, 30},
+`, "E066", 2, 8},
 	}
 	for _, c := range cases {
 		for how, ld := range load(t, c.src) {
@@ -72,7 +72,7 @@ function main(): i32 { return 0; }
 				if p := e.(diag.Positioned).Position(); p.Line != c.line || p.Col != c.col {
 					t.Errorf("at %d:%d, want %d:%d: %v", p.Line, p.Col, c.line, c.col, e)
 				}
-				if msg := e.Error(); strings.Contains(msg, "module") {
+				if msg := e.Error(); strings.Contains(msg, "module \"") {
 					t.Errorf("message names the entry as another module: %s", msg)
 				}
 			})

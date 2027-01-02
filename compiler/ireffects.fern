@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./ir";
 import "./util";
 
@@ -257,8 +258,7 @@ pub function optimize_ops(name: string, ops: ir.Op[], n_params: i32, n_locals: i
   if util.verify_on() {
     let why = problem(ops, out.ops);
     if why != "" {
-      eprint("fern: error: internal: the op passes change the effects of " + name + ": " + why);
-      exit(4);
+      internalerror.stop("op passes", "the op passes change the effects of " + name + ": " + why);
     }
   }
   out

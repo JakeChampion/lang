@@ -22,7 +22,9 @@ func TestSelfHostLeafCallsPastTheBudget(t *testing.T) {
 		someCalls.WriteString("  t = t * 3 + some(k)?;\n")
 		somes = somes*3 + 1
 	}
-	prog := `function pair(k: i32, j: i32): (i32, i32) { return (k + j, k * j + 1); }
+	prog := `import "std/process";
+
+function pair(k: i32, j: i32): (i32, i32) { return (k + j, k * j + 1); }
 function some(k: i32): Option[i32] { return if (k > 0) { Some(k) } else { None }; }
 function pairs(k: i32): i32 {
   let t = 0;
@@ -33,7 +35,7 @@ function somes(k: i32): Option[i32] {
 ` + someCalls.String() + `  return Some(t);
 }
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   if (pairs(k) != ` + fmt.Sprint(pairs) + `) { return 1; }
   return match (somes(k)) { Some(v) => if (v == ` + fmt.Sprint(somes) + `) { 0 } else { 2 }, None => 3 };
 }

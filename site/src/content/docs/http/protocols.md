@@ -188,7 +188,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 }
 
 function say_hello(body: u8[]): HttpResponse {
-    let Ok(Some(found)) = grpc.next_message(body) else {
+    let Ok(Some(found)) = grpc.next_message(body, 0) else {
         return grpc.error(grpc.InvalidArgument, "expected one request message");
     };
     let Ok(fields) = protobuf.decode(found.0) else {
@@ -214,7 +214,7 @@ The pieces:
 | Call | Does |
 |---|---|
 | `grpc.is_grpc(req)` | An HTTP/2 `POST` with `content-type: application/grpc` |
-| `grpc.next_message(buffered)` | Splits one length-prefixed message off the front: `Ok(Some((message, rest)))`, `Ok(None)` when incomplete |
+| `grpc.next_message(buffered, from)` | Reads the length-prefixed message at the index `from`: `Ok(Some((message, next)))` with the index after it, `Ok(None)` when incomplete |
 | `grpc.response(messages, code, msg)` | A 200 with the framed messages and `grpc-status` / `grpc-message` trailers |
 | `grpc.error(code, msg)` | A trailers-only error response |
 | `grpc.timeout(req.headers)` | The client's `grpc-timeout` as a `time.Duration` |

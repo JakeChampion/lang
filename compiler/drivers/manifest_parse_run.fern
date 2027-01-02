@@ -2,6 +2,7 @@ import "std/filesystem";
 import "../fern_toml";
 import "../docsummary";
 import "../util";
+import "std/process";
 
 function dep_after(a: fern_toml.Dep, b: fern_toml.Dep): bool {
   util.str_less(b.name, a.name)
@@ -54,7 +55,7 @@ function verdict(path: string): string {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let out = "";
   for i in 1..av.len() {
     out = out + verdict(av[i]) + "\n";

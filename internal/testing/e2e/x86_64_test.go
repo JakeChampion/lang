@@ -444,8 +444,10 @@ func TestX86_64Print(t *testing.T) {
 }
 
 func TestX86_64Args(t *testing.T) {
-	src := `function main(): i32 {
-    let a: string[] = args();
+	src := `import "std/process";
+
+function main(): i32 {
+    let a: string[] = process.arguments();
     let i: i32 = 0;
     while (i < a.len()) {
         print(a[i]);

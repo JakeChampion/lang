@@ -1,4 +1,5 @@
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -817,7 +818,7 @@ function extend_byte(s2: Item[]): i32 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("c", "complement", opt_complement()));
   opts = opts.append(gnu.flag("C", "", opt_complement()));

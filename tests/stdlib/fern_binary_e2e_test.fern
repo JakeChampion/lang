@@ -49,7 +49,7 @@ function main(): i32 {
   let r = test.new("fern binary e2e");
 
   let fern_bin = "";
-  match env("FERN_BIN") {
+  match process.variable("FERN_BIN") {
     Some(p) => {
       fern_bin = p;
     },

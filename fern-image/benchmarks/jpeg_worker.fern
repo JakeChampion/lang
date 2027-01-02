@@ -4,6 +4,7 @@ import "../packages/codecs/jpeg/rgb";
 import "std/clock";
 import "std/jpeg";
 import "std/number_parse";
+import "std/process";
 import "std/time";
 
 function never(): bool {
@@ -54,7 +55,7 @@ function work(av: string[]): Result[(), i32] {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() != 8 {
     return 1;
   }

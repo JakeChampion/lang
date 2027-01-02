@@ -14,6 +14,7 @@ import "std/io";
 import "std/ip/packet";
 import "std/option";
 import "std/poll";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/tcp/conn";
@@ -134,7 +135,7 @@ function arrived(own flows: Flow[], p: u8[], size: i32, seed: u32, o: conn.Optio
 }
 
 function number(i: i32): i32 {
-  args()[i].parse[i32]().unwrap_or(0)
+  process.arguments()[i].parse[i32]().unwrap_or(0)
 }
 
 function main(): i32 {

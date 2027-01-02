@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "core/cmp";
+import "./internalerror";
 import "./viewerase";
 import "./util";
 import "./lexer";
@@ -435,7 +436,7 @@ function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, 
 // FERN_DEBUG_FMT_FAULT=OLD=>NEW puts NEW in place of the first OLD of the
 // formatted text. A test uses it to give the formatter a fault.
 function with_debug_fault(formatted: string): string {
-  match env("FERN_DEBUG_FMT_FAULT") {
+  match process.variable("FERN_DEBUG_FMT_FAULT") {
     Some(spec) => {
       let cut = util.index_of_sub(spec, "=>");
       if cut < 1 {
@@ -456,7 +457,15 @@ function with_debug_fault(formatted: string): string {
 
 struct Finding { diag: util.Diag, warning: bool, path: string }
 
-struct Checked { findings: Finding[], entry: string, files: string[], maps: util.LineMap[], ok: bool }
+// `facts` has what a check of an edit needs of the bodies that it does not read.
+struct Checked { findings: Finding[], entry: string, files: string[], maps: util.LineMap[], ok: bool, facts: Option[Facts] }
+
+// `hands` is None when the check found errors before the bodies lowered.
+struct Facts { bodies: checker.BodyFacts, hands: Option[semsource.Hands] }
+
+function facts_of(bodies: Option[checker.BodyFacts], hands: Option[semsource.Hands]): Option[Facts] {
+  bodies.map((f: checker.BodyFacts): Facts => Facts { bodies: f, hands: hands })
+}
 
 function errors_of(ds: util.Diag[]): Finding[] {
   let out: Finding[] = [];
@@ -492,7 +501,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
   let color = mode == "always";
   if mode == "auto" {
     color = terminal.is_terminal(2);
-    match env("NO_COLOR") {
+    match process.variable("NO_COLOR") {
       Some(v) => {
         if v.len() > 0 {
           color = false;
@@ -504,7 +513,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
   let ascii = true;
   if !force_ascii {
     for k in ["LC_ALL", "LC_CTYPE", "LANG"] {
-      match env(k) {
+      match process.variable(k) {
         Some(v) => {
           if v.len() > 0 {
             let up = v.to_upper();
@@ -520,7 +529,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
 }
 
 function diag_format_from_env(): string {
-  match env("FERN_DIAG_FORMAT") {
+  match process.variable("FERN_DIAG_FORMAT") {
     Some(value) => {
       if value == "terse" || value == "json" {
         return value;
@@ -3176,6 +3185,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
+      cli_flag("-crash-report", "", "compile in a child process, and when the compiler stops with a trap, a signal or no memory, write a report with the source, the flags, the version and the phase; the exit code is then 70"),
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
       cli_flag("-jobs", "N", "the largest number of processes that check the program, lower it, and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
@@ -3495,8 +3505,8 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
 function host_target(): platforms.Target {
   let name = target_arch() + "-" + target_os();
   let Some(target) = platforms.named(name) else {
-    eprint("fern: internal error: the compiler runs on " + name + ", which is not a target");
-    exit(3);
+    internalerror.stop("start", "the compiler runs on " + name + ", which is not a target");
+    exit(internalerror.INTERNAL_ERROR_EXIT);
   };
   target
 }
@@ -4783,6 +4793,38 @@ function load_checked(s: Sources, root: string, target: platforms.Target, embed_
     }
     return Loaded { b: b, refused: errors_of(b.errs) };
   }
+  load_merged(b, embed_dir)
+}
+
+// The bundle `b` with the text `src` of its entry. None when the new text needs
+// more than the modules that `b` has.
+function load_again(b: Bundle, src: string, target: platforms.Target, prefixes: string[], embed_dir: string): Option[Loaded] {
+  let parsed = emitforms.entry_module(parser.parse_module(lexer.tokenize(src)), target);
+  if import_lines(parsed) != import_lines(b.entry) || emitforms.http_entry_refused(parsed, target).message.len() > 0 {
+    return None;
+  }
+  let imports: ast.Import[] = [];
+  for i in 0..parsed.imports.len() {
+    imports = imports.append(ast.Import { ...parsed.imports[i], resolved: b.entry.imports[i].resolved });
+  }
+  let entry = ast.Module { ...parsed, imports: imports };
+  let now = Bundle { ...b, entry: entry, srcs: b.srcs.with(0, src) };
+  let faults = parse_findings(entry);
+  if faults.len() > 0 {
+    return Some(Loaded { b: now, refused: faults });
+  }
+  if visibility.reexport_diags(entry, b.loaded).len() > 0 {
+    return None;
+  }
+  Some(load_merged(Bundle { ...now, merged: merged_module(entry, b.loaded, target, prefixes, b.package_roots) }, embed_dir))
+}
+
+function import_lines(mod: ast.Module): string {
+  mod.imports.map((imp: ast.Import): string => imp.path + "\t" + imp.alias + "\t" + (if imp.is_reexport { "pub\t" } else { "" }) + imp.reexport_names.join("\t")).join("\n")
+}
+
+// What the merged module of `b` has wrong before a check of its types.
+function load_merged(b: Bundle, embed_dir: string): Loaded {
   let imported = errors_of(asmcore.imported_parse_errors(flatten.modules(b.loaded)));
   if imported.len() > 0 {
     return Loaded { b: b, refused: imported };
@@ -4824,7 +4866,7 @@ function fold_embedded_assets(b: Bundle, embed_dir: string): (Bundle, Finding[])
 }
 
 function check_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, target_given: bool, embed_dir: string): Checked {
-  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given, 1)
+  check_loaded(load_source(entry_path, src, open, root, target, embed_dir), entry_path, target, target_given, CheckHow { jobs: 1, facts: false })
 }
 
 function load_source(entry_path: string, src: string, open: modloader.Buffers, root: string, target: platforms.Target, embed_dir: string): Loaded {
@@ -4836,11 +4878,27 @@ function load_source(entry_path: string, src: string, open: modloader.Buffers, r
   load_checked(Sources { ...s, open: open }, root, target, embed_dir)
 }
 
-function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
+// How many processes a check uses, and whether it gives the facts.
+struct CheckHow { jobs: i32, facts: bool }
+
+function check_loaded(ld: Loaded, entry_path: string, target: platforms.Target, target_given: bool, how: CheckHow): Checked {
   if ld.refused.len() > 0 {
-    return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false };
+    return Checked { findings: ld.refused, entry: entry_path, files: ld.b.files, maps: ld.b.maps, ok: false, facts: None };
   }
-  check_bundle(ld.b, entry_path, target, target_given, jobs)
+  check_bundle(ld.b, entry_path, target, target_given, how)
+}
+
+// The exit status of -check. A diagnostic that the checker gives about itself
+// is an internal error.
+function check_status(st: DiagStyle, c: Checked): i32 {
+  let code = report_checked(st, c);
+  for f in c.findings {
+    if checker.is_internal(f.diag) {
+      let _ = internalerror.report("check", f.diag.message, process.arguments());
+      return internalerror.INTERNAL_ERROR_EXIT;
+    }
+  }
+  code
 }
 
 function report_checked(st: DiagStyle, c: Checked): i32 {
@@ -4866,8 +4924,8 @@ function executable_entry_diags(mod: ast.Module, target: platforms.Target, share
   [util.Diag { code: "E001", message: "an executable requires a top-level `main` or `handle`", line: 1, col: 1, length: 0, related: [], fix: None }]
 }
 
-function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32): Checked {
-  check_bodies(b, entry_path, target, target_given, jobs, gate_reads_all())
+function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, how: CheckHow): Checked {
+  check_bodies(b, entry_path, target, target_given, how, gate_reads_all())
 }
 
 function gate_reads_all(): bool {
@@ -4876,17 +4934,17 @@ function gate_reads_all(): bool {
 
 // Without `all`, the check does not read the body of a standard library
 // function that the program cannot reach.
-function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, jobs: i32, all: bool): Checked {
+function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, target_given: bool, how: CheckHow, all: bool): Checked {
   let merged = b.merged;
   let entry_diags = errors_of(flatten.handler_serve_diags(b.entry, target));
   if entry_diags.len() > 0 {
-    return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false };
+    return Checked { findings: entry_diags, entry: entry_path, files: b.files, maps: b.maps, ok: false, facts: None };
   }
   let unread: bool[] = if all { [] } else { treeshake.unreached(merged) };
   let read = if all { merged } else { treeshake.without_bodies(merged, unread) };
   // None when the typed program reaches a body that the check did not read.
-  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_diags(typed, util.name_index([]))) };
-  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs }, bodies);
+  let bodies = (typed: ast.Module): Option[semsource.BodyCheck] => if treeshake.reaches_any(typed, unread) { None } else { Some(semlower.body_check(typed, util.name_index([]), semsource.no_hands())) };
+  let (mt, passed) = checker.check_module_beside(read, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: how.jobs, known: checker.no_facts(), changed: util.name_index([]), decls: false, facts: how.facts }, bodies);
   let bounds = errors_of(platforms.provider_diags(merged));
   if target_given {
     bounds = errors_of(checked_target_diags(merged, mt, target));
@@ -4896,21 +4954,21 @@ function check_bodies(b: Bundle, entry_path: string, target: platforms.Target, t
   let fs = util.append_all(errors_of(mt.diags), bounds);
   if let Some(made) = passed {
     if has_error(bounds) {
-      return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
+      return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false, facts: facts_of(mt.facts, None) };
     }
-    let Some(diags) = made else {
-      return check_bodies(b, entry_path, target, target_given, jobs, true);
+    let Some(body) = made else {
+      return check_bodies(b, entry_path, target, target_given, how, true);
     };
-    let views = errors_of(diags);
+    let views = errors_of(body.diags);
     if views.len() > 0 {
-      return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
+      return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false, facts: facts_of(mt.facts, Some(body.hands)) };
     }
-    return Checked { findings: util.append_all(fs, todo_warnings(merged.todo_sites, entry_path)), entry: entry_path, files: b.files, maps: b.maps, ok: true };
+    return Checked { findings: util.append_all(fs, todo_warnings(merged.todo_sites, entry_path)), entry: entry_path, files: b.files, maps: b.maps, ok: true, facts: facts_of(mt.facts, Some(body.hands)) };
   }
   if mt.diags.len() == 0 {
     fs = util.append_all(fs, errors_of(checker.ill_typed_hint(read)));
   }
-  Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false }
+  Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false, facts: facts_of(mt.facts, None) }
 }
 
 function todo_warnings(sites: ast.TodoSite[], entry_path: string): Finding[] {
@@ -4952,7 +5010,7 @@ function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_f
   let gate = checker.build_gate_with_file(merged, entry_file);
   let fs = errors_of(gate.diags);
   if !has_error(fs) {
-    fs = with_findings(fs, errors_of(semlower.body_diags(gate.typed, util.name_index([]))));
+    fs = with_findings(fs, errors_of(semlower.body_check(gate.typed, util.name_index([]), semsource.no_hands()).diags));
   }
   if !has_error(fs) {
     fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
@@ -5535,9 +5593,35 @@ struct Server {
 
 // A document that takes edits without a new load. `open` has the texts of the
 // load, and `found` what the last full check of the document found. `lines`
-// has the line now of each line that this check read. `quick` is set when a
-// quick check has to read the last edit.
-struct Live { uri: string, open: Texts, b: Bundle, edits: lspedit.Edits, found: Checked, lines: i32[], quick: bool }
+// has the line now of each line that this check read. `next` is
+// what a quick check has to read. `facts` is of the last full check that
+// gave them.
+struct Live { uri: string, open: Texts, b: Bundle, edits: lspedit.Edits, found: Checked, lines: i32[], next: Unread, prefixes: string[], facts: Option[Facts], near: Option[NearBase] }
+
+// What no quick check of a live document has read: an edit in the body of a
+// function, or any other change, which needs a load of the new text.
+@derive(cmp.Eq)
+enum Unread { NoEdit, BodyEdit, TextEdit }
+
+// What the near checks of a document have in common: the merged module, where
+// each function that is not `open` has no body, and its table of names. A
+// change of a body does not change it.
+struct NearBase { facts: Facts, mod: ast.Module, names: treeshake.Table, open: bool[] }
+
+function near_base(facts: Option[Facts], merged: ast.Module): Option[NearBase] {
+  let known = facts?;
+  let open = checker.closure_functions(merged);
+  let funcs: ast.FuncDecl[] = [];
+  for ki in 0..merged.funcs.len() {
+    let fd = merged.funcs[ki];
+    if fd.is_const || fd.all_type_params.len() > 0 || !known.bodies.keys.has(ast.decl_key(fd)) {
+      open = open.with(ki, true);
+    }
+    funcs = funcs.append(if open[ki] { fd } else { ast.FuncDecl { ...fd, body: [] } });
+  }
+  let mod = ast.Module { ...merged, funcs: funcs };
+  Some(NearBase { facts: known, mod: mod, names: treeshake.table(mod), open: open })
+}
 
 struct Doc { loaded: bool, prog: lspquery.Program, files: string[], maps: util.LineMap[] }
 
@@ -5566,17 +5650,32 @@ function run_lsp(open: Texts): i32 {
   }
 }
 
+// The time after a quick check in which a change comes before the full check.
+// A full check shares the memory of the server, which makes the next quick check
+// slower.
+const LSP_PAUSE_MS: i32 = 150;
+
 // A check runs beside the loop that reads the messages, and it starts when no
 // message waits. A change stops it, because its result would be for an old
 // text. After an edit of a live document a quick check goes before the full
-// one.
+// one. The loop does a quick check itself when it reads only the changed
+// functions: a worker takes longer to copy the pages of the live document than
+// to check it.
 function lsp_session(s: Server): Result[i32, IoError] {
   let inp = lsp.stdin_input();
   let check: Option[worker.Worker[Option[Found]]] = None;
+  let pause = 0;
   while true {
-    if check.is_none() && !lsp.waits(inp) {
-      if s.unchecked.len() > 0 {
-        check = Some(lsp_check(s, lsp_quick(s)));
+    if check.is_none() && !lsp.comes(inp, if lsp_quick(s) { 0 } else { pause }) {
+      pause = 0;
+      if lsp_quick(s) {
+        let (next, cone) = lsp_near_checked(s)?;
+        s = next;
+        check = cone;
+        pause = LSP_PAUSE_MS;
+        continue;
+      } else if s.unchecked.len() > 0 {
+        check = Some(lsp_check(s));
       } else {
         s = lsp_revived(s);
       }
@@ -5615,7 +5714,7 @@ function lsp_session(s: Server): Result[i32, IoError] {
       // A client that writes a whole session gets the diagnostics of the last
       // text of each document.
       while s.unchecked.len() > 0 {
-        s = lsp_checked(s, lsp_check(s, false), false)?;
+        s = lsp_checked(s, lsp_check(s), false)?;
       }
     }
     s = lsp_handle(s, m)?;
@@ -5639,7 +5738,7 @@ struct Found { uri: string, c: Checked, loaded: bool }
 // Whether the next check is a quick one.
 function lsp_quick(s: Server): bool {
   if let Some(l) = s.live {
-    return l.quick && s.unchecked.len() > 0 && s.unchecked[0] == l.uri;
+    return l.next != NoEdit && s.unchecked.len() > 0 && s.unchecked[0] == l.uri;
   }
   false
 }
@@ -5647,12 +5746,7 @@ function lsp_quick(s: Server): bool {
 // A worker that checks the document with the oldest text that no check has
 // read. An importer that opened later then gives the last findings of a
 // module.
-function lsp_check(s: Server, quick: bool): worker.Worker[Option[Found]] {
-  if quick {
-    if let Some(l) = s.live {
-      return worker.spawn((): Option[Found] => lsp_quick_found(l));
-    }
-  }
+function lsp_check(s: Server): worker.Worker[Option[Found]] {
   let (open, uri) = (s.open, s.unchecked[0]);
   worker.spawn((): Option[Found] => Some(lsp_found(open, uri)))
 }
@@ -5660,14 +5754,18 @@ function lsp_check(s: Server, quick: bool): worker.Worker[Option[Found]] {
 function lsp_found(s: Texts, uri: string): Found {
   let path = lsp_doc_path(uri);
   let ld = load_source(path, s.srcs[util.index_of_str(s.uris, uri)], lsp_buffers(s), s.root, s.target, s.embed_dir);
-  Found { uri: uri, c: check_loaded(ld, path, s.target, s.target_given, s.jobs), loaded: ld.refused.len() == 0 }
+  Found { uri: uri, c: check_loaded(ld, path, s.target, s.target_given, CheckHow { jobs: s.jobs, facts: true }), loaded: ld.refused.len() == 0 }
 }
 
 // Publishes what the worker `check` of lsp_check finds.
 function lsp_checked(s: Server, own check: worker.Worker[Option[Found]], quick: bool): Result[Server, IoError] {
   let uri = s.unchecked[0];
   if quick {
-    return lsp_quick_checked(s, check.outcome());
+    let found = match check.outcome() {
+      Joined(f) => f,
+      Ended(_) => None,
+    };
+    return lsp_quick_checked(s, found);
   }
   s = Server { ...s, unchecked: lsp_without(s.unchecked, uri) };
   match check.outcome() {
@@ -5708,7 +5806,8 @@ function lsp_settled(s: Server, f: Found): Server {
   }
   if let Some(l) = s.live {
     if l.edits.text == s.open.srcs[util.index_of_str(s.open.uris, f.uri)] {
-      return Server { ...s, live: Some(Live { ...l, edits: lspedit.settled(l.edits), found: f.c, lines: lspedit.line_numbers(l.edits.text), quick: false }) };
+      let facts = newer_facts(l.facts, f.c.facts);
+      return Server { ...s, live: Some(Live { ...l, edits: lspedit.settled(l.edits, has_hands(f.c.facts)), found: f.c, lines: lspedit.line_numbers(l.edits.text), next: NoEdit, facts: facts, near: near_base(facts, l.b.merged) }) };
     }
   }
   Server { ...s, found: Some(f) }
@@ -5726,8 +5825,31 @@ function lsp_revived(s: Server): Server {
     return Server { ...s, found: None };
   }
   let b = lsp_bundle(s.open, i);
+  let text = s.open.srcs[i];
+  let (edits, facts) = (lspedit.none(text), f.c.facts);
+  if let Some(l) = s.live {
+    if l.uri == f.uri && !has_hands(facts) {
+      edits = lspedit.after(text, b.entry, l.edits, l.b.entry, false);
+      facts = newer_facts(l.facts, facts);
+    }
+  }
   lsp_trace("loaded");
-  Server { ...s, found: None, live: Some(Live { uri: f.uri, open: s.open, b: b, edits: lspedit.none(s.open.srcs[i]), found: f.c, lines: lspedit.line_numbers(s.open.srcs[i]), quick: false }) }
+  Server { ...s, found: None, live: Some(Live { uri: f.uri, open: s.open, b: b, edits: edits, found: f.c, lines: lspedit.line_numbers(text), next: NoEdit, prefixes: flatten.assign_prefixes(b.loaded), facts: facts, near: near_base(facts, b.merged) }) }
+}
+
+function has_hands(facts: Option[Facts]): bool {
+  match facts {
+    Some(f) => f.hands.is_some(),
+    None => false,
+  }
+}
+
+// The facts of two full checks, where the newer one can lack a part.
+function newer_facts(old: Option[Facts], new: Option[Facts]): Option[Facts] {
+  let (Some(a), Some(b)) = (old, new) else {
+    return if new.is_some() { new } else { old };
+  };
+  Some(if has_hands(new) { b } else { Facts { ...b, hands: a.hands } })
 }
 
 // The live document after a change of the document `uri` to `src`. It stays at
@@ -5741,33 +5863,58 @@ function lsp_edited(live: Option[Live], uri: string, src: string): Option[Live] 
     return None;
   }
   let Some(e) = lspedit.edited(l.edits, l.b.entry, src) else {
-    return Some(Live { ...l, quick: false });
+    return Some(Live { ...l, next: if l.near.is_some() { TextEdit } else { NoEdit } });
   };
-  Some(Live { ...l, edits: e, lines: lspedit.moved(l.lines, e.last), quick: true })
+  Some(Live { ...l, edits: e, lines: lspedit.moved(l.lines, e.last), next: BodyEdit })
 }
 
-// Publishes what a quick check found, with what the last full check found
-// outside the functions that changed.
-function lsp_quick_checked(s: Server, found: worker.Outcome[Option[Found]]): Result[Server, IoError] {
+// Does the quick check of the live document. Gives a worker when the check must
+// read more than the changed functions.
+function lsp_near_checked(s: Server): Result[(Server, Option[worker.Worker[Option[Found]]]), IoError] {
+  let found: Option[Found] = None;
+  if let Some(l) = s.live {
+    let open = s.open;
+    if l.next == TextEdit {
+      return Ok((s, Some(worker.spawn((): Option[Found] => lsp_text_found(l, open)))));
+    }
+    match lsp_quick_found(l) {
+      Near(f) => {
+        found = Some(f);
+      },
+      Cone(merged, focus) => {
+        return Ok((s, Some(worker.spawn((): Option[Found] => lsp_cone_found(l, merged, focus, open.jobs)))));
+      },
+      Far => {}
+    }
+  }
+  Ok((lsp_quick_checked(s, found)?, None))
+}
+
+// Publishes what a quick check found.
+function lsp_quick_checked(s: Server, found: Option[Found]): Result[Server, IoError] {
   let Some(l) = s.live else {
     return Ok(s);
   };
-  s = Server { ...s, live: Some(Live { ...l, quick: false }) };
-  if let Joined(Some(f)) = found {
-    let files = lsp_checked_files(f.c, s.open.root);
-    let path = lsp_doc_path(l.uri);
-    let kept: Finding[] = [];
-    for k in l.found.findings {
-      if f.loaded && (util.pos_file_index(k.diag.line) > 0 || k.diag.line <= 0 || l.lines[k.diag.line - 1] > 0) {
-        kept = kept.append(k);
-      }
+  s = Server { ...s, live: Some(Live { ...l, next: NoEdit }) };
+  let Some(f) = found else {
+    return Ok(s);
+  };
+  lsp_trace("quick check");
+  let doc = util.index_of_str(s.open.uris, l.uri);
+  lsp_publish(s, doc, lsp_diagnostics(s.open, f.c, lsp_checked_files(f.c, s.open.root), lsp_doc_path(l.uri), s.open.srcs[doc]))
+}
+
+// `f` with what the last full check of `l` found in the lines that stay.
+// `lines` has the line now of each line that this check read, or 0.
+function lsp_with_old(l: Live, lines: i32[], f: Found): Found {
+  let kept: Finding[] = [];
+  for k in l.found.findings {
+    if f.loaded && (util.pos_file_index(k.diag.line) > 0 || k.diag.line <= 0 || lines[k.diag.line - 1] > 0) {
+      kept = kept.append(k);
     }
-    let old = Checked { ...l.found, findings: kept, maps: l.found.maps.with(0, lspedit.line_map(path, l.lines)) };
-    let all = Checked { ...f.c, findings: lsp_joined(lsp_placed(old), lsp_placed(f.c)), maps: [] };
-    lsp_trace("quick check");
-    return lsp_publish(s, util.index_of_str(s.open.uris, l.uri), lsp_diagnostics(s.open, all, files, path, l.edits.text));
   }
-  Ok(s)
+  let old = Checked { ...l.found, findings: kept, maps: l.found.maps.with(0, lspedit.line_map(lsp_doc_path(l.uri), lines)) };
+  Found { ...f, c: Checked { ...f.c, findings: lsp_joined(lsp_placed(old), lsp_placed(f.c)), maps: [] } }
 }
 
 // `old` and each finding of `new` that it does not have.
@@ -5793,17 +5940,20 @@ function lsp_trace(text: string): () {
   }
 }
 
-// What the unsettled functions of a live document have wrong. The check reads
-// these functions and the ones that they reach.
-function lsp_quick_found(l: Live): Option[Found] {
+// What a quick check gives. `Cone` has the merged module and its functions that
+// need a check of all that they reach. `Far` is for an edit that only the full
+// check can read.
+enum Quick { Near(Found), Cone(ast.Module, i32[]), Far }
+
+// What the unsettled functions of a live document have wrong, from their bodies
+// and the facts of the last full check. An edited function that had a finding can
+// have it in its declaration, so the check then reads the declarations too.
+function lsp_quick_found(l: Live): Quick {
   let b = l.b;
-  let t = l.open;
   let path = lsp_doc_path(l.uri);
-  let maps = b.maps.with(0, lspedit.line_map(path, l.edits.lines));
-  let found = (fs: Finding[], loaded: bool): Option[Found] => Some(Found { uri: l.uri, c: Checked { findings: fs, entry: path, files: b.files, maps: maps, ok: fs.len() == 0 }, loaded: loaded });
   let parsed = parse_findings(ast.Module { ...b.entry, funcs: l.edits.decls });
   if parsed.len() > 0 {
-    return found(parsed, false);
+    return Near(lsp_live_found(l, parsed, false));
   }
   let words = lspedit.words(l.edits);
   let entry = lspedit.outline(lspedit.with_edits(b.entry, l.edits), l.edits.funcs, words);
@@ -5811,29 +5961,154 @@ function lsp_quick_found(l: Live): Option[Found] {
   for m in b.loaded {
     loaded = loaded.append(flatten.LoadedModule { ...m, mod: lspedit.outline(m.mod, [], words) });
   }
-  let made = merged_module(entry, loaded, t.target, flatten.assign_prefixes(loaded), b.package_roots);
-  let (folded, bad) = fold_embedded_assets(Bundle { ...b, merged: made }, t.embed_dir);
+  let made = merged_module(entry, loaded, l.open.target, l.prefixes, b.package_roots);
+  let (folded, bad) = fold_embedded_assets(Bundle { ...b, merged: made }, l.open.embed_dir);
   if bad.len() > 0 {
-    return None;
+    return Far;
   }
   let hidden = errors_of(visibility.export_diags(entry, b.entry_ident, loaded, b.package_roots));
   if hidden.len() > 0 {
-    return found(hidden, false);
+    return Near(lsp_live_found(l, hidden, false));
   }
-  let (merged, focus) = lspedit.spliced(b.merged, b.entry, l.edits, folded.merged)?;
-  let part = treeshake.part_of(merged, focus);
-  let fs = part_findings(part, path, t.jobs)?;
-  found(util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true)
+  let Some((merged, places)) = lspedit.spliced(b.merged, b.entry, l.edits, folded.merged) else {
+    return Far;
+  };
+  let focus = lspedit.places_of(l.edits, places, l.edits.unsettled);
+  let stale = lspedit.stale_places(b.merged, b.entry, l.edits, places);
+  let decls = l.found.findings.any((f: Finding): bool => lsp_line_now(l, f) == 0);
+  let twins = if decls { lspedit.twins(merged, focus) } else { [] };
+  match near_findings(merged, places, util.append_all(focus, twins), util.append_all(stale, twins), l.near, path, decls) {
+    Some(fs) => Near(lsp_live_found(l, util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true)),
+    None => Cone(merged, focus),
+  }
 }
+
+// What the functions `focus` have wrong, from a check of them and of the ones
+// that they reach.
+function lsp_cone_found(l: Live, merged: ast.Module, focus: i32[], jobs: i32): Option[Found] {
+  let path = lsp_doc_path(l.uri);
+  let fs = part_findings(treeshake.part_of(merged, focus), path, jobs)?;
+  Some(lsp_live_found(l, util.append_all(fs, todo_warnings(lspedit.unsettled_todos(l.edits), path)), true))
+}
+
+// The line now of a finding of the last full check in the live document, 0 when
+// the line is in an edited function, and -1 for a place outside the document.
+function lsp_line_now(l: Live, f: Finding): i32 {
+  if util.pos_file_index(f.diag.line) > 0 || f.diag.line <= 0 { -1 } else { l.lines[f.diag.line - 1] }
+}
+
+function lsp_live_found(l: Live, fs: Finding[], loaded: bool): Found {
+  let path = lsp_doc_path(l.uri);
+  let maps = l.b.maps.with(0, lspedit.line_map(path, l.edits.lines));
+  lsp_with_old(l, l.lines, Found { uri: l.uri, c: Checked { findings: fs, entry: path, files: l.b.files, maps: maps, ok: fs.len() == 0, facts: None }, loaded: loaded })
+}
+
+function lsp_loaded_again(l: Live, open: Texts, text: string): Loaded {
+  match load_again(l.b, text, open.target, l.prefixes, open.embed_dir) {
+    Some(ld) => ld,
+    None => load_source(lsp_doc_path(l.uri), text, lsp_buffers(open), open.root, open.target, open.embed_dir),
+  }
+}
+
+// What a document has wrong after a change that `l` cannot take. It loads the
+// text in `open`. Then it checks the declarations, the functions that changed
+// and the ones that name a changed declaration. None when this needs more.
+function lsp_text_found(l: Live, open: Texts): Option[Found] {
+  let path = lsp_doc_path(l.uri);
+  let text = open.srcs[util.index_of_str(open.uris, l.uri)];
+  let ld = lsp_loaded_again(l, open, text);
+  let b = ld.b;
+  let found = Found { uri: l.uri, c: Checked { findings: ld.refused, entry: path, files: b.files, maps: b.maps, ok: false, facts: None }, loaded: false };
+  if ld.refused.len() > 0 {
+    return Some(found);
+  }
+  if b.files.join("\n") != l.b.files.join("\n") {
+    return None;
+  }
+  // A finding with no line is in a derived function, and its text is not in the
+  // document.
+  let placed = l.found.findings.filter((f: Finding): bool => f.diag.line > 0);
+  let edits = lspedit.after(text, b.entry, l.edits, l.b.entry, placed.len() < l.found.findings.len());
+  let changed = lspedit.stale_places(b.merged, b.entry, edits, []);
+  let fs = near_findings(b.merged, changed, changed, changed, near_base(l.facts, b.merged), path, true)?;
+  let lines = util.filled(l.lines.len(), 0);
+  for f in placed {
+    let now = lsp_line_now(l, f);
+    if now > 0 {
+      lines = lines.with(f.diag.line - 1, lspedit.kept_line(edits, b.entry, l.edits, l.b.entry, now));
+    }
+  }
+  let old = Live { ...l, found: Checked { ...l.found, findings: placed } };
+  Some(lsp_with_old(old, lines, Found { ...found, c: Checked { ...found.c, findings: util.append_all(fs, todo_warnings(b.entry.todo_sites, path)) }, loaded: true }))
+}
+
+// What a check of a part finds. `facts` has the facts of its functions.
+struct PartCheck { findings: Finding[], facts: Option[Facts] }
+
+// What a part has that its facts do not know: the functions with a key in
+// `keys`, and with `decls` also other declarations.
+struct PartNew { keys: util.NameIndex, decls: bool }
 
 // None when the check needs a body that the part does not have.
 function part_findings(part: treeshake.Part, entry_path: string, jobs: i32): Option[Finding[]] {
-  let bodies = (typed: ast.Module): Option[util.Diag[]] => if treeshake.part_reaches_unread(typed, part.unread) { None } else { Some(semlower.body_diags(typed, treeshake.given_keys(part))) };
-  let (mt, passed) = checker.check_module_beside(part.mod, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: part.given, jobs: jobs }, bodies);
+  Some(part_checked(part, entry_path, CheckHow { jobs: jobs, facts: false }, no_facts(), PartNew { keys: util.name_index([]), decls: false })?.findings)
+}
+
+function no_facts(): Facts {
+  Facts { bodies: checker.no_facts(), hands: None }
+}
+
+function part_checked(part: treeshake.Part, entry_path: string, how: CheckHow, known: Facts, new: PartNew): Option[PartCheck] {
+  let bodies = (typed: ast.Module): Option[semsource.BodyCheck] => if treeshake.part_reaches_unread(typed, part.unread) { None } else { Some(semlower.body_check(typed, treeshake.given_keys(part), known.hands.unwrap_or(semsource.no_hands()))) };
+  let (mt, passed) = checker.check_module_beside(part.mod, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: part.given, jobs: how.jobs, known: known.bodies, changed: new.keys, decls: new.decls, facts: how.facts }, bodies);
   let Some(made) = passed else {
-    return if mt.diags.len() > 0 { Some(errors_of(mt.diags)) } else { None };
+    let facts = facts_of(mt.facts, None);
+    return if mt.diags.len() > 0 { Some(PartCheck { findings: errors_of(mt.diags), facts: facts }) } else { None };
   };
-  Some(util.append_all(errors_of(mt.diags), errors_of(made?)))
+  let body = made?;
+  Some(PartCheck { findings: util.append_all(errors_of(mt.diags), errors_of(body.diags)), facts: facts_of(mt.facts, Some(body.hands)) })
+}
+
+// Whether a check that lowered the bodies gives the masks of `old` for `key`.
+function same_hands(old: Option[semsource.Hands], new: Option[semsource.Hands], key: string): bool {
+  let (Some(a), Some(b)) = (old, new) else {
+    return true;
+  };
+  semsource.same_hands(a, b, key)
+}
+
+// The findings of the functions `focus` from their bodies and the facts in
+// `base`. `places` has the edited functions, and `stale` the ones whose facts
+// are old. None when this needs more: a fact of a changed function is not the
+// one in `base`, and another function that the check needs reaches it. With
+// `decls`, the check reads the declarations too.
+function near_findings(merged: ast.Module, places: i32[], focus: i32[], stale: i32[], base: Option[NearBase], entry_path: string, decls: bool): Option[Finding[]] {
+  let b = base?;
+  let funcs = b.mod.funcs;
+  let open = b.open;
+  for fi in places.concat(stale) {
+    if open[fi] || util.has_i32(stale, fi) {
+      open = open.with(fi, true);
+      funcs = funcs.with(fi, merged.funcs[fi]);
+    }
+  }
+  let changed = util.name_index(stale.map((fi: i32): string => ast.decl_key(merged.funcs[fi])));
+  let part = treeshake.near_part(ast.Module { ...b.mod, funcs: funcs }, b.names, focus, stale, open);
+  let near = part_checked(part, entry_path, CheckHow { jobs: 1, facts: true }, b.facts, PartNew { keys: changed, decls: decls })?;
+  // A check gives no facts of a module with a field that it cannot resolve, and
+  // it then finds nothing about ownership.
+  let Some(now) = near.facts else {
+    return if near.findings.len() > 0 { Some(near.findings) } else { None };
+  };
+  if b.facts.hands.is_none() && now.hands.is_some() {
+    return None;
+  }
+  let moved = stale.filter((fi: i32): bool => !checker.same_facts(b.facts.bodies, now.bodies, merged.funcs[fi]) || !same_hands(b.facts.hands, now.hands, ast.decl_key(merged.funcs[fi])));
+  if moved.len() > 0 && treeshake.callees_reach(merged, util.append_all(stale, focus), moved) {
+    return None;
+  }
+  lsp_trace("near");
+  Some(near.findings)
 }
 
 function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
@@ -6416,7 +6691,7 @@ function violation_diag(merged: ast.Module, v: caps.Violation): util.Diag {
 }
 
 function find_on_path(name: string): string {
-  match env("PATH") {
+  match process.variable("PATH") {
     Some(path) => {
       let start = 0;
       for i in 0..=path.len() {
@@ -6579,7 +6854,7 @@ function explain(dir: string, code: string): i32 {
 function explain_text(canonical: string, body: string): string {
   let header = "error " + canonical + ":";
   if terminal.is_terminal(1) {
-    match env("NO_COLOR") {
+    match process.variable("NO_COLOR") {
       Some(_) => {},
       None => {
         header = "\x1b[1;31m" + header + "\x1b[0m";
@@ -6860,7 +7135,7 @@ function run_output(target: platforms.Target, emit: emitforms.Form, shared: bool
     return (out_path, "", 0);
   }
   let tmp = "/tmp";
-  match env("TMPDIR") {
+  match process.variable("TMPDIR") {
     Some(t) => {
       if t.len() > 0 {
         tmp = t;
@@ -7211,7 +7486,7 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
 }
 
 function run(): i32 {
-  run_with(args(), "", no_fetcher())
+  run_with(process.arguments(), "", no_fetcher())
 }
 
 pub struct Fetched { hash: string, dir: string, err: string }
@@ -8884,6 +9159,7 @@ struct CliFlags {
   stack_limit: string,
   stack_bounds: string,
   phase_report: bool,
+  crash_report: bool,
   quick: bool,
   jobs_text: string,
   have_entry: bool,
@@ -8897,7 +9173,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
+const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-crash-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
 
 const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
@@ -8962,6 +9238,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if f.name == "-phase-report" {
     return CliFlags { ...o, phase_report: f.on };
+  }
+  if f.name == "-crash-report" {
+    return CliFlags { ...o, crash_report: f.on };
   }
   if f.name == "-quick" {
     return CliFlags { ...o, quick: f.on };
@@ -9103,6 +9382,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     stack_limit: "",
     stack_bounds: "",
     phase_report: false,
+    crash_report: false,
     quick: util.quick_on(),
     jobs_text: "",
     have_entry: false,
@@ -9196,6 +9476,55 @@ function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, ra
   run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.off())
 }
 
+// Runs the command in a child process, and writes the report of an internal
+// error when the child stops without one.
+function run_watched(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
+  let trail = match filesystem.make_temporary_directory("fern-watch") {
+    Ok(dir) => dir + "/phase",
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let side = match process.fork() {
+    Ok(side) => side,
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let process.InParent(pid) = side else {
+    exit(run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.Clock { ...phasereport.off(), trail: trail }));
+  };
+  let code = match process.wait_for(pid) {
+    Ok(end) => end.code(),
+    Err(e) => {
+      eprint("fern: -crash-report: " + e.message());
+      return 1;
+    },
+  };
+  let phase = match filesystem.read(trail) {
+    Ok(last) => phasereport.running_after(last),
+    Err(_) => phasereport.running_after(""),
+  };
+  let _ = filesystem.remove(trail);
+  let _ = filesystem.remove_directory(util.dir_of(trail));
+  // No phase is left when the program of -run ends this way.
+  if !is_crash(code) || phase.len() == 0 {
+    return code;
+  }
+  let why = "the compiler stopped with status " + util.i32_to_string(code);
+  eprint("fern: internal error: " + why);
+  let _ = internalerror.report(phase, why, av);
+  internalerror.INTERNAL_ERROR_EXIT
+}
+
+// A status of a trap of the runtime, of an arena that cannot grow, or of a
+// signal.
+function is_crash(code: i32): bool {
+  code == 123 || code == 125 || code > 128
+}
+
 // What the steps between the check and the plan read apart from the module.
 struct PrepareSteps { target: platforms.Target, shared: bool, emit: emitforms.Form, export_list: string, jni: JniMethod[], pkg_findings: Finding[], cover_on: bool, files: string[], entry_path: string, optimize: bool, unread_at: util.NameIndex }
 
@@ -9257,9 +9586,12 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if o.status >= 0 {
     return o.status;
   }
+  if o.crash_report && clock.trail.len() == 0 {
+    return run_watched(av, embedded_root, fetcher, raw_floor);
+  }
   let pc = clock;
   if !pc.on {
-    pc = phasereport.start(o.phase_report);
+    pc = phasereport.start(o.phase_report, pc.trail);
   }
   let entry_path = o.entry_path;
   let out_path = o.out_path;
@@ -9549,7 +9881,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   if command == EffectsCommand {
-    let c = check_bundle(b, entry_path, target, target_given, jobs);
+    let c = check_bundle(b, entry_path, target, target_given, CheckHow { jobs: jobs, facts: false });
     if !c.ok {
       return report_checked(st, c);
     }
@@ -9558,9 +9890,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   if command == CheckCommand {
-    let checked = check_bundle(b, entry_path, target, target_given, jobs);
+    let checked = check_bundle(b, entry_path, target, target_given, CheckHow { jobs: jobs, facts: false });
     phasereport.finish(pc, "check");
-    return report_checked(st, checked);
+    return check_status(st, checked);
   }
 
   if command == InterpCommand {
@@ -9587,7 +9919,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
   let unread_at = treeshake.source_keys(merged, unread);
   let steps = PrepareSteps { target: target, shared: shared, emit: emit, export_list: export_list, jni: jni, pkg_findings: pkg_findings, cover_on: cover_on, files: b.files, entry_path: entry_path, optimize: optimize, unread_at: unread_at };
-  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.mark(pc, "check")));
+  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: raw_floor, unread: unread, jobs: jobs, known: checker.no_facts(), changed: util.name_index([]), decls: false, facts: false }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.mark(pc, "check")));
   if eprint_findings(st, errors_of(gate_diags), entry_path, b.files, b.maps) {
     return 1;
   }

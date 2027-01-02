@@ -10,6 +10,7 @@ import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
 import "std/clock";
+import "std/process";
 import "std/test";
 import "./control";
 import "./keys";
@@ -218,7 +219,7 @@ function ink(r: Run, x: i32, y: i32, w: i32, h: i32): i32 {
 
 // Ends the run. The result is the exit status of the program.
 function closed(own r: Run, name: string): i32 {
-  if let Some(dir) = env("TERMINAL_CONTROL_PNG") {
+  if let Some(dir) = process.variable("TERMINAL_CONTROL_PNG") {
     let _ = testkit.save_png(r.frame, dir + "/" + name + ".png");
   }
   draw.release(r.frame);

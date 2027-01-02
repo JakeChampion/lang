@@ -9,6 +9,7 @@ import "std/filesystem";
 import "std/clock";
 import "std/option";
 import "std/pdf/read";
+import "std/process";
 import "std/result";
 
 // The decimal number of a text, or 1.
@@ -57,7 +58,7 @@ function streams(d: read.Document, numbers: [i32]): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 {
     print("usage: open RUNS FILE...");
     return 2;

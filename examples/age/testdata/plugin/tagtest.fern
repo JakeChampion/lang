@@ -13,6 +13,7 @@ import "../../goflag";
 import "../../pluginserver";
 import "../../tag";
 import "../../text";
+import "std/process";
 
 const SEED: string = "age-plugin-tagtest";
 
@@ -110,7 +111,7 @@ function unwrap(own s: pluginserver.Session, k: Keys, stanzas: format.Stanza[]):
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let flags = match (pluginserver.flags(goflag.Names { bools: [], values: [] }, "age-plugin-tagtest", array.slice(argv, 1, argv.len()))) {
     Ok(f) => f,
     Err(code) => {

@@ -123,7 +123,7 @@ function setup_repo(required: bool, warn_ignored_gitdir: bool): RepoSetup {
       return RepoSetup { ...absent, error: "fatal: " + why };
     }
     let warning = "warning: " + why;
-    if warn_ignored_gitdir && env("GIT_DIR").is_none() {
+    if warn_ignored_gitdir && process.variable("GIT_DIR").is_none() {
       warning += "\nwarning: ignoring git dir '.git': " + why;
     }
     return RepoSetup { ...absent, warning: warning };
@@ -196,7 +196,7 @@ struct HashOutput { stream: Cell[gnu.Stdio], flush: i32, setting: string, termin
 
 function hash_output(): HashOutput {
   let stream = gnu.stdio_new();
-  let setting = env("GIT_FLUSH");
+  let setting = process.variable("GIT_FLUSH");
   let flush = match setting {
     Some(text) => config.Entry { name: "", value: text, line: 0, bare: false }.maybe_bool(),
     None => match stream.w.stat() { Ok(st) => if st.is_file { 0 } else { 1 }, Err(_) => 1 },
@@ -1315,7 +1315,7 @@ function cat_batch(r: refs.Repo, mode: string, buffered: bool, input_term: u8, o
     }
   }
   if pending.len() > 0 {
-    let setting = env("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
+    let setting = process.variable("GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT").unwrap_or("");
     let flag = config.Entry { name: "", value: setting, line: 0, bare: false }.maybe_bool();
     if flag < 0 {
       return fatal("bad boolean environment value '" + setting + "' for 'GIT_TEST_CAT_FILE_NO_FLUSH_ON_EXIT'");
@@ -2058,7 +2058,7 @@ function hidden_refs(r: refs.Repo, excludes: RefExclusions, section: string): Re
     }
   }
   let namespace = "";
-  for part in env("GIT_NAMESPACE").unwrap_or("").split("/") {
+  for part in process.variable("GIT_NAMESPACE").unwrap_or("").split("/") {
     if part != "" {
       namespace += "refs/namespaces/" + part + "/";
     }
@@ -2194,8 +2194,8 @@ function index_read_error(name: string, e: IoError): i32 {
 }
 
 function shared_index_path(r: refs.Repo): Result[string, i32] {
-  let dir = if r.prefix != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none() { ".git" } else { r.shown };
-  let name = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
+  let dir = if r.prefix != "" && r.dir == r.top + "/.git" && process.variable("GIT_DIR").is_none() { ".git" } else { r.shown };
+  let name = process.variable("GIT_INDEX_FILE").unwrap_or(dir + "/index");
   let b = match filesystem.read_bytes(r.index_path()) {
     Ok(bytes) => bytes,
     Err(e) => { return if errno.of(e) == errno.ENOENT { Ok("") } else { Err(index_read_error(name, e)) }; },
@@ -2264,9 +2264,9 @@ function show_git_path(r: refs.Repo, name: string, format: string, prefix: Optio
 // Git keeps a relative common directory relative to the worktree root.
 // Explicit formats resolve symlinks and are relative to the caller's cwd.
 function show_repo_dir(r: refs.Repo, option: string, format: string, prefix_override: Option[string]): i32 {
-  let name = if prefix_override.is_some() && r.shown == ".git" && env("GIT_DIR").is_none() && env("GIT_WORK_TREE").is_none() { r.dir } else { r.shown };
+  let name = if prefix_override.is_some() && r.shown == ".git" && process.variable("GIT_DIR").is_none() && process.variable("GIT_WORK_TREE").is_none() { r.dir } else { r.shown };
   if option == "--git-common-dir" {
-    if let Some(common) = env("GIT_COMMON_DIR") {
+    if let Some(common) = process.variable("GIT_COMMON_DIR") {
       name = common;
     } else if r.common != r.dir {
       name = canon.canonicalize(r.common, canon.existing(), false).unwrap_or(r.common);
@@ -3111,7 +3111,7 @@ function item_of(prefix: string, arg: string, repo: refs.Repo, original: string 
 }
 
 function pathspec_env(name: string): Result[bool, string] {
-  if let Some(value) = env(name) {
+  if let Some(value) = process.variable(name) {
     let flag = config.Entry { name: "", value: value, line: 0, bare: false }.maybe_bool();
     if flag < 0 {
       return Err("bad boolean environment value '" + value + "' for '" + name + "'");
@@ -3794,7 +3794,7 @@ function config_path(r: refs.Repo, name: string, otherwise: string): string {
     return otherwise;
   };
   if v.starts_with("~/") {
-    return env("HOME").unwrap_or("") + objects.part(v, 1, v.len());
+    return process.variable("HOME").unwrap_or("") + objects.part(v, 1, v.len());
   }
   v
 }
@@ -3810,7 +3810,7 @@ function gpg_programs(r: refs.Repo): sig.Programs {
   }
   let fault = sig.config_fault(r.config);
   if openpgp.starts_with("~/") {
-    openpgp = env("HOME").unwrap_or("") + objects.part(openpgp, 1, openpgp.len());
+    openpgp = process.variable("HOME").unwrap_or("") + objects.part(openpgp, 1, openpgp.len());
   }
   sig.Programs { dir: if r.prefix.len() > 0 { r.top } else { "" }, openpgp: openpgp, x509: config_path(r, "gpg.x509.program", "gpgsm"), ssh: config_path(r, "gpg.ssh.program", "ssh-keygen"), allowed: config_path(r, "gpg.ssh.allowedsignersfile", ""), revocation: config_path(r, "gpg.ssh.revocationfile", ""), min_trust: sig.trust_of(r.config.get("gpg.mintrustlevel").unwrap_or("undefined")).max(0), config_error: fault.0, config_died: fault.1 }
 }
@@ -3932,7 +3932,7 @@ function notes_of(r: refs.Repo, s_in: store.Store, o: LogOpts): (store.Store, no
   let names: string[] = [];
   if o.notes_default > 0 || o.notes_default == -1 && o.notes_extra.len() == 0 {
     names = names.append(notes.default_ref(r));
-    if let Some(v) = env("GIT_NOTES_DISPLAY_REF") {
+    if let Some(v) = process.variable("GIT_NOTES_DISPLAY_REF") {
       globs = v.split(":").filter((part: string): bool => part.len() > 0);
     } else {
       globs = r.config.all("notes.displayref");
@@ -4014,7 +4014,7 @@ function wants_color(choice: i32): bool {
   if choice != 2 {
     return choice == 1;
   }
-  terminal.is_terminal(1) && env("TERM").unwrap_or("dumb") != "dumb"
+  terminal.is_terminal(1) && process.variable("TERM").unwrap_or("dumb") != "dumb"
 }
 
 function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {
@@ -5481,7 +5481,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
     }
   }
   if let Some(file) = r.config.get("mailmap.file") {
-    let path = if file.starts_with("~/") { env("HOME").unwrap_or("") + objects.part(file, 1, file.len()) } else if file.starts_with("/") || r.top.len() == 0 { file } else { r.top + "/" + file };
+    let path = if file.starts_with("~/") { process.variable("HOME").unwrap_or("") + objects.part(file, 1, file.len()) } else if file.starts_with("/") || r.top.len() == 0 { file } else { r.top + "/" + file };
     m = mailmap.add_file(m, path);
   }
   m
@@ -5722,7 +5722,7 @@ function log_in(argv: string[], r: refs.Repo): i32 {
     o = LogOpts { ...o, patch: patch.Opts { ...o.patch, patch: true } };
   }
   if o.merges == "remerge" {
-    o = LogOpts { ...o, remerge: [merge.configured(r.config, merge.Options { ...merge.defaults(), repo: Some(r) }, env("GIT_MERGE_VERBOSITY").unwrap_or(""))] };
+    o = LogOpts { ...o, remerge: [merge.configured(r.config, merge.Options { ...merge.defaults(), repo: Some(r) }, process.variable("GIT_MERGE_VERBOSITY").unwrap_or(""))] };
   }
   if o.patch.patch || o.patch.stat || o.patch.numstat || o.patch.shortstat || o.pick.kind == 2 || o.walk.cherry_pick || o.walk.cherry_mark || o.patch.color || o.diff == "check" || o.lines.len() > 0 || o.merges == "remerge" {
     o = LogOpts { ...o, patch: patch.Opts { ...o.patch, attrs: [attr.load(r)], drivers: userdiff.from_config(r.config) } };
@@ -6981,7 +6981,7 @@ function main(): i32 {
       return fatal("could not open standard file descriptors: " + errno.text(errno.of(e)));
     }
   }
-  let argv = args();
+  let argv = process.arguments();
   let command = 1;
   while command < argv.len() {
     // The supported commands take no optional repository locks.

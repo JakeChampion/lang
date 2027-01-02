@@ -3,6 +3,7 @@ import "std/filetime";
 import "std/i32";
 import "std/i64";
 import "std/io";
+import "std/process";
 import "std/u32";
 
 function kind(e: IoError): string {
@@ -64,7 +65,7 @@ function show_stat(what: string, r: Result[FileStat, IoError]): () {
 }
 
 function main(): i32 {
-  let d: string = args()[1];
+  let d: string = process.arguments()[1];
   done("write_file", filesystem.write(d + "/a.txt", "hello\nworld\n"));
   match (filesystem.read(d + "/a.txt")) {
     Ok(s) => { write("read_file: " + s); },

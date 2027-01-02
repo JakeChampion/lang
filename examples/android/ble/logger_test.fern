@@ -12,6 +12,7 @@ import "std/android/ui/sim";
 import "std/hex";
 import "std/kv";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -145,7 +146,7 @@ function started(f: Fake): sim.Sim[logger.Model, logger.Msg] {
 }
 
 function saved(s: sim.Sim[logger.Model, logger.Msg], name: string): () {
-  if let Some(out) = env("BLE_UI_PNG") {
+  if let Some(out) = process.variable("BLE_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

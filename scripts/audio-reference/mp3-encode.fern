@@ -4,11 +4,12 @@ import "std/audio/pcm";
 import "std/audio/wire";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 
 // mp3-encode IN.f32 OUT.mp3 RATE CHANNELS KBPS: encode raw little-endian f32 PCM.
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() != 6 {
     return 1;
   }

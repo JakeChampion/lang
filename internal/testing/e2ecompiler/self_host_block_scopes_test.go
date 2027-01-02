@@ -106,7 +106,7 @@ func TestSelfHostStatementsInARowDoNotNest(t *testing.T) {
 		for i := range ifs {
 			fmt.Fprintf(&b, "  if (t %% %d == 1) { t = t ^ %d; }\n", i+2, i)
 		}
-		b.WriteString("  return t;\n}\nfunction main(): i32 { return f(args().len() as i32) & 63; }\n")
+		b.WriteString("  return t;\n}\nimport \"std/process\";\nfunction main(): i32 { return f(process.arguments().len() as i32) & 63; }\n")
 		return maxBlockDepth(cli.emit(t, "wasm32-wasi", b.String()))
 	}
 	few, many := depth(5), depth(200)

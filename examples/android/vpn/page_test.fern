@@ -11,6 +11,7 @@ import "std/array";
 import "std/net";
 import "std/option";
 import "std/poll";
+import "std/process";
 import "std/signal";
 import "std/worker";
 import "std/base64";
@@ -159,7 +160,7 @@ function connected(f: Fake): sim.Sim[page.App, page.Msg] {
 }
 
 function saved(s: sim.Sim[page.App, page.Msg], name: string): () {
-  if let Some(out) = env("VPN_UI_PNG") {
+  if let Some(out) = process.variable("VPN_UI_PNG") {
     let fr = sim.picture(s);
     let _ = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

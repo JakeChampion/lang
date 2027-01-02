@@ -1,5 +1,7 @@
 // A block that reads a part of a composite of literals gives a literal, so
 // it takes the type of the value beside it.
+import "std/process";
+
 struct Box[T] { v: T }
 
 function two[T](x: T, y: T): T {
@@ -7,7 +9,7 @@ function two[T](x: T, y: T): T {
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   print((if c { let t = (3, 4); t.0 } else { 2 }) + 5000000000);
   print((if c { let t = [3, 4]; t[1] } else { 2 }) + 5000000000);
   print((if c { let t = Box { v: 5 }; t.v } else { 2 }) + 5000000000);

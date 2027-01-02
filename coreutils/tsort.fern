@@ -1,5 +1,6 @@
 import "std/builder";
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io";
@@ -264,7 +265,7 @@ function run(text: u8[], fname: string): i32 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   // GNU accepts -w, the POSIX option that asks for a failure status on a loop, and already fails on one.
   let g = gnu.getopt_new(argv, [gnu.flag("w", "", 1)], "tsort", help_text(), 1);
   while true {

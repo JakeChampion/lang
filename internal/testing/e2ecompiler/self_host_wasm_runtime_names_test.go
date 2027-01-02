@@ -25,14 +25,14 @@ func TestSelfHostWasmUserNamesDoNotShadowTheRuntime(t *testing.T) {
 	for _, n := range names {
 		fmt.Fprintf(&b, "function %s(n: i32): i32 { if (n <= 0) { return 0; } return %s(n - 1) + 1; }\n", n, n)
 	}
-	b.WriteString("function main(): i32 {\n    let k: i32 = args().len();\n    let s: i32 = 0;\n")
+	b.WriteString("import \"std/process\";\n\nfunction main(): i32 {\n    let k: i32 = process.arguments().len();\n    let s: i32 = 0;\n")
 	for _, n := range names {
 		fmt.Fprintf(&b, "    s = s + %s(k);\n", n)
 	}
 	fmt.Fprintf(&b, `    print("hi");
     match (filesystem.read("absent")) { Ok(_) => { return 100; }, Err(_) => {} }
     if (clock.unix_millis() <= 0 as i64) { return 101; }
-    match (env("FERN_NAMES")) { Some(v) => { if (v != "set") { return 102; } }, None => { return 103; } }
+    match (process.variable("FERN_NAMES")) { Some(v) => { if (v != "set") { return 102; } }, None => { return 103; } }
     return s - %d * k;
 }
 `, len(names))

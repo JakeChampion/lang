@@ -18,6 +18,7 @@ func WriteStdioByteFixture(t testing.TB) string {
 	CopyCoreutilsLib(t, dir, "gnu")
 	source := `import "std/io";
 import "std/builder";
+import "std/process";
 import "std/string";
 import "./gnu";
 function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
@@ -27,7 +28,7 @@ function copy_bytes(data: u8[], lo: i32, hi: i32): u8[] {
   return bytes;
 }
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let mode: string = argv[1];
   let size: i32 = gnu.parse_number(argv[2]).0 as i32;
   if (mode == "closed-empty" || mode == "closed-flush") {

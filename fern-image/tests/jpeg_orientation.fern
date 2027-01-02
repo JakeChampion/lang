@@ -3,6 +3,7 @@ import "../packages/codecs/jpeg/orientation";
 import "../packages/codecs/jpeg/exif";
 import "../packages/pixels/pixels";
 import "std/i32";
+import "std/process";
 
 function signed_word(input: [u8], at: i32): i32 {
   let v = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
@@ -66,7 +67,7 @@ function emit(path: string): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

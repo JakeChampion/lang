@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./typeref";
 import "./viewerase";
 import "./sourcepos";
@@ -242,8 +243,7 @@ pub function report_clock(on: bool): i64 {
 }
 
 pub function ssa_refuse(name: string, why: string): i32 {
-  eprint("fern: error: internal: " + name + " did not lift to SSA: " + why + " — the register path is the only native emitter and every op the lowering produces must reach it");
-  exit(3);
+  internalerror.stop("SSA lift", name + " did not lift to SSA: " + why + " — the register path is the only native emitter and every op the lowering produces must reach it");
   0
 }
 
@@ -252,14 +252,12 @@ pub function ssa_refuse(name: string, why: string): i32 {
 pub function require_variant_order(name: string, ops: ir.Op[], structs: irtables.StructTab): () {
   let fault = irtables.variant_order_fault(ops, structs);
   if fault != "" {
-    eprint("fern: error: internal: " + name + ": " + fault);
-    exit(3);
+    internalerror.stop("instruction selection", name + ": " + fault);
   }
 }
 
 pub function flat_arm_missing(o: ir.Op): i32 {
-  eprint("fern: error: internal: emit_flat_op has no arm for op " + ir.kind_name(o.kind_tag));
-  exit(3);
+  internalerror.stop("instruction selection", "emit_flat_op has no arm for op " + ir.kind_name(o.kind_tag));
   0
 }
 
@@ -270,8 +268,7 @@ pub function strict_ir_refuse(what: string): i32 {
 }
 
 pub function ssa_block_id_collision(name: string, id: i32): i32 {
-  eprint("fern: error: internal: the SSA lift returned block " + util.i32_to_string(id) + " twice in " + name + " — one `.Lssa_` label would be written twice; this is a compiler bug (#9688)");
-  exit(3);
+  internalerror.stop("SSA lift", "the SSA lift returned block " + util.i32_to_string(id) + " twice in " + name + " — one `.Lssa_` label would be written twice; this is a compiler bug (#9688)");
   0
 }
 
@@ -485,22 +482,19 @@ pub function sysreg_refuse(name: string, isa: string): i32 {
 }
 
 pub function unsupported_op_refuse(kind: string, backend: string): string {
-  eprint("fern: error: no instruction selection for IR op " + kind + " on the " + backend + " backend — refusing to emit a silently dropped operation (#6917)");
-  exit(3);
+  internalerror.stop("instruction selection", "no instruction selection for IR op " + kind + " on the " + backend + " backend — refusing to emit a silently dropped operation (#6917)");
   ""
 }
 
 pub function ssa_inst_refuse(kind: string, what: string, backend: string): () {
-  eprint("fern: error: no instruction selection for SSA instruction " + kind + " " + what + " on the " + backend + " backend — refusing to emit it as a unary");
-  exit(3);
+  internalerror.stop("instruction selection", "no instruction selection for SSA instruction " + kind + " " + what + " on the " + backend + " backend — refusing to emit it as a unary");
 }
 
 pub function lower_failed_refuse(name: string, r: irtables.LowerResult): i32 {
   if r.ok {
     return 0;
   }
-  eprint("fern: error: " + name + " did not lower: " + r.why + " — the IR path bailed in this function and there is no AST emitter to fall back to (#8590)");
-  exit(3);
+  internalerror.stop("typed lowering", name + " did not lower: " + r.why + " — the IR path bailed in this function and there is no AST emitter to fall back to (#8590)");
   0
 }
 
@@ -547,9 +541,62 @@ pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl):
   if i < bodies.len() && bodies[i].ok {
     return bodies[i];
   }
-  eprint("fern: error: internal: no typed body for " + ast.decl_key(fd) + " — every declaration the emit reads is produced by the typed lowering or refused before it");
-  exit(3);
+  internalerror.stop("typed lowering", "no typed body for " + ast.decl_key(fd) + " — every declaration the emit reads is produced by the typed lowering or refused before it");
   bodies[0]
+}
+
+// Keeps the names of the functions of the unit for the backtrace. The table
+// has a count, the offset of each function from the first one in order of
+// address, and then the names. A name has a byte for the part that it shares
+// with the name before it, a byte for the length of the rest, and the rest.
+// The last row has no name. It is the end of the code of the unit.
+pub function with_frame_names(s: asmcore.EmitState, funcs: ast.FuncDecl[], cache: irtables.LowerResult[]): asmcore.EmitState {
+  if !asmcore.frame_names_on(s) {
+    return s;
+  }
+  let keys: string[] = [];
+  for i in 0..cache.len() {
+    if !cache[i].superseded {
+      keys = keys.append(if i < funcs.len() { ast.decl_key(funcs[i]) } else { cache[i].name });
+    }
+  }
+  let seen = util.name_index(keys);
+  let prior = "";
+  let offsets: string[] = [];
+  let names: string[] = [];
+  for i in 0..keys.len() {
+    if seen.find(keys[i]) != i {
+      continue;
+    }
+    let name = frame_name(keys[i]);
+    let kept = shared_head(name, prior);
+    offsets = offsets.append("    .long __fn_" + asmcore.sanitize_label(keys[i]) + " - .Lframe_first\n");
+    names = names.append(frame_name_row(kept, slice_unchecked(name, kept, name.len()).to_owned()));
+    prior = name;
+  }
+  let table = "    .long " + util.i32_to_string(offsets.len() + 1) + "\n" + offsets.join("") + "    .long .Lframe_end - .Lframe_first\n" + names.join("") + frame_name_row(0, "");
+  asmcore.EmitState { ...s, frame_names: "    .section .rodata\n    .p2align 2\n.Lframe_names:\n" + table }.write(".Lframe_end:\n")
+}
+
+function shared_head(a: string, b: string): i32 {
+  for i in 0..a.len() {
+    if i >= b.len() || a[i] != b[i] {
+      return i;
+    }
+  }
+  a.len()
+}
+
+// A name as the source spells it, cut so that a report line has one size limit.
+function frame_name(key: string): string {
+  let name = util.demangle(key);
+  if name.len() > FRAME_NAME_MAX { slice_unchecked(name, 0, FRAME_NAME_MAX).to_owned() } else { name }
+}
+
+const FRAME_NAME_MAX: i32 = 160;
+
+function frame_name_row(kept: i32, rest: string): string {
+  "    .byte " + util.i32_to_string(kept) + ", " + util.i32_to_string(rest.len()) + "\n" + (if rest == "" { "" } else { "    .ascii \"" + asmcore.escape_for_ascii(rest) + "\"\n" })
 }
 
 pub struct Lowered {
@@ -913,7 +960,7 @@ function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], nam
 
 pub function body_for_emit(name: string, r: irtables.LowerResult): irtables.Lowered {
   lower_failed_refuse(name, r);
-  match irtables.body_payload(r) { Some(body) => body, None => { eprint("fern: error: internal: superseded body reached emission: " + name); exit(3); } }
+  match irtables.body_payload(r) { Some(body) => body, None => { internalerror.stop("typed lowering", "superseded body reached emission: " + name); exit(internalerror.INTERNAL_ERROR_EXIT); } }
 }
 
 function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): bool {

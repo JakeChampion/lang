@@ -1,4 +1,5 @@
 import "./lib/locale";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/filesystem";
@@ -864,7 +865,7 @@ function all_fields(): i32[] {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts = declare_options();
 
   let unit = blocks.default_unit();

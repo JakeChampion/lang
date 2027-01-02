@@ -416,13 +416,19 @@ struct P { id: i32, m: Map[i32, i32] } function main(): i32 { let d = P { id: 1,
 		{"self-overwrite-guard-emitted/original",
 			`struct Point { x: i32, y: i32 } function main(): i32 { let d = Point { x: 3, y: 4 }; let c = Point { ...d, x: 10 }; return c.x + c.y; }`, "main", 14, false},
 		{"self-overwrite-guard-emitted/runtime",
-			`struct Point { x: i32, y: i32 } @noinline function probe(n: i32): i32 { let d = Point { x: n, y: n + 1 }; let c = Point { ...d, x: 10 }; return c.x + c.y; } function main(): i32 { return probe(args().len() + 2); }`, "probe", 14, true},
+			`import "std/process";
+
+struct Point { x: i32, y: i32 } @noinline function probe(n: i32): i32 { let d = Point { x: n, y: n + 1 }; let c = Point { ...d, x: 10 }; return c.x + c.y; } function main(): i32 { return probe(process.arguments().len() + 2); }`, "probe", 14, true},
 		{"inarm-reuse-guard-emitted/original",
 			`enum E { V(i32, i32), W(i32, i32) } function go(): i32 { let x = V(3, 4); let y = match (x) { V(a, b) => W(a + 1, b + 1), W(c, d) => V(c, d) }; let r = match (y) { V(a, b) => a + b, W(c, d) => c + d }; return r; } function main(): i32 { return go(); }`, "go", 9, false},
 		{"inarm-reuse-guard-emitted/runtime-v",
-			`enum E { V(i32, i32), W(i32, i32) } @noinline function probe(n: i32): i32 { let x = V(n, n + 1); let y = match (x) { V(a, b) => W(a + 1, b + 1), W(c, d) => V(c, d) }; let r = match (y) { V(a, b) => a + b, W(c, d) => c + d }; return r; } function main(): i32 { return probe(args().len() + 2); }`, "probe", 9, true},
+			`import "std/process";
+
+enum E { V(i32, i32), W(i32, i32) } @noinline function probe(n: i32): i32 { let x = V(n, n + 1); let y = match (x) { V(a, b) => W(a + 1, b + 1), W(c, d) => V(c, d) }; let r = match (y) { V(a, b) => a + b, W(c, d) => c + d }; return r; } function main(): i32 { return probe(process.arguments().len() + 2); }`, "probe", 9, true},
 		{"inarm-reuse-guard-emitted/runtime-w",
-			`enum E { V(i32, i32), W(i32, i32) } @noinline function probe(n: i32): i32 { let x = W(n, n + 1); let y = match (x) { V(a, b) => W(a + 1, b + 1), W(c, d) => V(c, d) }; let r = match (y) { V(a, b) => a + b, W(c, d) => c + d }; return r; } function main(): i32 { return probe(args().len() + 2); }`, "probe", 7, true},
+			`import "std/process";
+
+enum E { V(i32, i32), W(i32, i32) } @noinline function probe(n: i32): i32 { let x = W(n, n + 1); let y = match (x) { V(a, b) => W(a + 1, b + 1), W(c, d) => V(c, d) }; let r = match (y) { V(a, b) => a + b, W(c, d) => c + d }; return r; } function main(): i32 { return probe(process.arguments().len() + 2); }`, "probe", 7, true},
 	}
 	for _, tc := range guardCases {
 		t.Run(tc.name, func(t *testing.T) {

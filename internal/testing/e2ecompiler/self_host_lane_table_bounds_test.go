@@ -53,6 +53,8 @@ func laneTableProgram(main string) string {
 }
 
 const laneTableValidMain = `
+import "std/process";
+
 function main(): i32 {
   let copy: u8[] = [];
   for b in TABLE {
@@ -71,7 +73,7 @@ function main(): i32 {
   }
   if (partial(0u32) != checked(1) || wrapped(0u32) != checked(16)) { return 4; }
   if (shifted(0u32) != checked(0) || narrowed(0u32) != checked(0)) { return 5; }
-  if (checked(args().len()) != checked(1)) { return 6; }
+  if (checked(process.arguments().len()) != checked(1)) { return 6; }
   return 0;
 }
 `

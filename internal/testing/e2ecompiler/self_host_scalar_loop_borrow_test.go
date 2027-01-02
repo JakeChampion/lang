@@ -43,7 +43,7 @@ function main(): i32 {
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					command := runScaleTarget(t, target, bin)
-					command.Stdin = strings.NewReader(e2eharness.StubStdio(tc.source))
+					command.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(tc.source))
 					for label, ds := range map[string][]driverDiag{"self-host": driverDiags(runCheckerDriver(t, command, tc.name))} {
 						if tc.want == "" && len(ds) == 0 {
 							continue

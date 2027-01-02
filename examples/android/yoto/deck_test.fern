@@ -17,6 +17,7 @@ import "std/android/ui/sim";
 import "std/android/ui/scene";
 import "std/json";
 import "std/net";
+import "std/process";
 import "std/result";
 import "std/time";
 import "std/string";
@@ -148,7 +149,7 @@ function test_fonts(): text.Fonts {
 }
 
 function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): () {
-  if let Some(dir) = env("STORY_DECK_UI_PNG") {
+  if let Some(dir) = process.variable("STORY_DECK_UI_PNG") {
     let frame = sim.picture(s);
     let saved = testkit.save_png(frame, dir + "/" + name + ".png");
     draw.release(frame);
@@ -901,7 +902,7 @@ function test_launcher_icon(): test.TestOutcome {
   let frame = draw.offscreen(launcher_icon.SIZE, launcher_icon.SIZE);
   defer draw.release(frame);
   launcher_icon.render(frame);
-  if let Some(path) = env("STORY_DECK_ICON") {
+  if let Some(path) = process.variable("STORY_DECK_ICON") {
     if !testkit.save_png(frame, path) {
       return test.fail("write the Story Deck launcher icon");
     }

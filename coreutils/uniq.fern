@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/simd";
 import "std/array";
@@ -582,7 +583,7 @@ function take_file(f: Files, tok: string): Files {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("c", "count", opt_count()));
   opts = opts.append(gnu.flag("d", "repeated", opt_repeated()));
@@ -606,7 +607,7 @@ pub function main(): i32 {
 
   let files = Files { n: 0, in_name: "-", out_name: "-" };
   let posixly = false;
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       posixly = true;
     },

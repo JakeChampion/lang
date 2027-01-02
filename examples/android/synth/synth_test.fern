@@ -12,6 +12,7 @@ import "std/android/ui";
 import "std/android/ui/scene";
 import "std/android/ui/sim";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/test";
 import "./engine";
@@ -74,7 +75,7 @@ function started(f: Fake): sim.Sim[synth.Model, synth.Msg] {
 }
 
 function saved(s: sim.Sim[synth.Model, synth.Msg], name: string): () {
-  if let Some(out) = env("SYNTH_UI_PNG") {
+  if let Some(out) = process.variable("SYNTH_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

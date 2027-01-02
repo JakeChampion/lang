@@ -52,6 +52,28 @@ The compiler of that commit runs on one core, so the processor time is almost eq
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
 
+## Growth with the size of the program
+
+`scripts/scale-bench` finds work that grows faster than the program.
+Each of its dimensions makes one part of a program large: functions, arms, fields, depth, literals, instances.
+The bench compiles a program of size N and one of size 2N for x86-64, arm64 and wasm, and counts the instructions with valgrind.
+It subtracts the instructions of an empty program from both counts.
+A dimension fails when the larger count is more than 2.5 times the smaller one.
+A dimension that is over the limit must have an issue, and its entry in `KNOWN` names the issue.
+An entry that no target needs is also a failure.
+
+The larger program then compiles without valgrind.
+That compile fails when it takes more than 30 s or more than 2 GB of resident memory.
+
+```sh
+scripts/scale-bench                              # all dimensions and targets
+scripts/scale-bench -d loops -t x86-64-linux     # one dimension on one target
+```
+
+To find the cause of a failure, compile the two programs under callgrind and compare the cost of each function.
+A function whose cost grows by 4 when the program grows by 2 has the fault.
+The bench needs a new dimension when the language gets a construct that a program can repeat.
+
 ## Repeated work in the self-build
 
 This comparison is for the changes that remove repeated work from the `check`, `prepare`, `plan` and `emit` phases.
@@ -372,15 +394,36 @@ Publish results for each workload rather than a single score across different la
 
 An edit in the body of one function gets a quick check before the full one ([the language server](LSP-INTEGRATION-PLAN.md)).
 The table has the time from the change to the findings of the quick check.
-Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-01).
+Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-02).
+The server finishes a full check before the next function.
+The first document has only 13 functions that the script can select.
 
 | Document | Lines | Quick check, median | 90% | Most | Full check |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| A generated module | 2,006 | 29 ms | 33 ms | 63 ms | 0.2 s |
-| `compiler/checker.fern` | 73,000 | 740 ms | 788 ms | 1,123 ms | 5 s to 6 s |
+| `internal/testing/e2ecompiler/testdata/lsp/live.fern` | 215 | 9 ms | 11 ms | 15 ms | 0.1 s |
+| `examples/android/files/files.fern` | 5,154 | 126 ms | 180 ms | 444 ms | 5 s |
+| `compiler/semsource.fern` | 12,571 | 78 ms | 100 ms | 162 ms | 10 s |
+| `compiler/checker.fern` | 74,024 | 42 ms | 57 ms | 82 ms | 4 s |
 
-The quick check of `checker.fern` takes 140 ms for a function that reaches few others.
-Half of its functions reach about 2,700 others, and the ownership rules read the bodies of these.
+The quick check reads the bodies of the changed functions and the facts of the other ones.
+Its time thus comes from the size of the whole program, and not from the functions that the changed one reaches.
+`files.fern` imports more modules than `checker.fern`, and the quick check puts the declarations of all modules together for each edit.
+A change of many functions without a full check between them takes longer, because the quick check reads all of them.
+With 31 changed functions, `files.fern` takes 270 ms.
+
+### Edits of a declaration
+
+An edit of a declaration also gets a quick check, which parses the new text and merges the modules first.
+
+| Document | Quick check, median | 90% | Most | Full check |
+| --- | ---: | ---: | ---: | ---: |
+| `internal/testing/e2ecompiler/testdata/lsp/live.fern` | 0.06 s | 0.13 s | 0.17 s | 0.3 s |
+| `examples/android/files/files.fern` | 1.6 s | 2.9 s | 3.3 s | 5 s |
+| `compiler/semsource.fern` | 2.4 s | 5.4 s | 5.7 s | 10 s |
+| `compiler/checker.fern` | 1.5 s | 2.9 s | 4.0 s | 4 s |
+
+Each row has 25 random changes of a declaration, on the same computer.
+The work comes from the text and from the number of functions that name the changed declaration.
 
 ## Current profile
 
@@ -625,6 +668,8 @@ The next table uses `-jobs 1`.
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,001,904,688 | 65,992,901,065 | -0.01% |
 | Two parts of the certifier and the fold of constants do not read values that cannot change the result | The program that imports `std/fetch` | 40,923,683,436 | 40,780,514,831 | -0.35% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,013,869,843 | 65,915,000,246 | -0.15% |
+| The certifier keeps each list of live slots one time, and reads only the instructions that use a paid root | The program that imports `std/fetch` | 40,804,413,708 | 40,651,292,663 | -0.38% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,153,605,129 | 65,892,543,112 | -0.39% |
 
 Negative results:
 
@@ -733,7 +778,7 @@ A slot with no value at the start of a loop gets no phi there.
 
 The lowering still collects the writes of each loop in a walk of its body.
 The register allocator still reads the range of each value.
-`TestSelfHostLoopNestCompileTime` compares the time at 60 levels with the time at 240 levels.
+The `loop_depth` dimension of `scripts/scale-bench` gates this cost.
 
 ## Priorities
 

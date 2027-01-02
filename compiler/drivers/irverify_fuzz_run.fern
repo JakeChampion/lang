@@ -6,6 +6,7 @@ import "../irverifystack";
 import "../irverifyrc";
 import "../rcsigs";
 import "../util";
+import "std/process";
 
 // `irverify_fuzz_run verify FILE` decodes a byte file into an op sequence and
 // runs the three op-stream verifiers over it. Each verifier must return a
@@ -64,7 +65,7 @@ function decode(bytes: u8[]): ir.Op[] {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 || av[1] != "verify" {
     eprint("usage: irverify_fuzz_run verify FILE");
     return 2;

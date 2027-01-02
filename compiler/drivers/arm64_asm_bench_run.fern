@@ -1,9 +1,10 @@
 import "std/i64";
 import "std/io";
 import "../arm64_native";
+import "std/process";
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let dump = false;
   let dump_data = false;
   let dump_eh = false;

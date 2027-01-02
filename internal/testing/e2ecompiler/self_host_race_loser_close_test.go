@@ -15,13 +15,14 @@ import (
 const raceLoserSource = `import "std/filesystem";
 import "std/async";
 import "std/fetch";
+import "std/process";
 
 function parse(s: string): i32 {
     let n: i32 = 0; let i: i32 = 0;
     while (i < s.len()) { n = n * 10 + (s[i] as i32 - 48); i = i + 1; }
     return n;
 }
-function port(key: string): i32 { match (env(key)) { Some(s) => { return parse(s); }, None => { return 0; } } }
+function port(key: string): i32 { match (process.variable(key)) { Some(s) => { return parse(s); }, None => { return 0; } } }
 function body_at(key: string, path: string): string {
     match (fetch.send(fetch.get("http://127.0.0.1:" + port(key).to_string() + path))) {
         Ok(resp) => { return resp.body_text_lossy(); },

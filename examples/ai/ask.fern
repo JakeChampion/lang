@@ -24,6 +24,7 @@ import "std/crypto";
 import "std/hex";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 
 // The SHA-256 of each file of SmolLM2-360M-Instruct at the commit
@@ -369,7 +370,7 @@ const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--t
 
 function main(): i32 {
   let s = spec();
-  let a = match s.parse(args()) {
+  let a = match s.parse(process.arguments()) {
     Ok(a) => a,
     Err(e) => {
       eprint(e.message());

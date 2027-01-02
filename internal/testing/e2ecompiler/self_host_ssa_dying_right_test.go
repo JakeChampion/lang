@@ -68,9 +68,10 @@ func sha3BlocksListing(t *testing.T) string {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "sha3.fern")
 	prog := `import "std/crypto";
+import "std/process";
 
 function main(): i32 {
-    let d = crypto.sha3_256(__alloc_u8(136 * 4 + args().len()));
+    let d = crypto.sha3_256(__alloc_u8(136 * 4 + process.arguments().len()));
     return d[0] as i32;
 }
 `

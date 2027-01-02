@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./viewerase";
 import "./asmcore";
 import "./caps";
@@ -750,8 +751,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   }
   report_rows(r, "");
   if refused_n > 0 {
-    eprint("FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
-    exit(3);
+    internalerror.stop("typed lowering", "FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
   }
   array_storage_report(mod, built, r, opts.array_report);
   tally("module", "produced " + util.i32_to_string(n) + " of "
@@ -1036,8 +1036,7 @@ function runtime_lowering_with(opts: semsource.BuildOpts, source: ast.Module): p
 
 function runtime_refused(name: string, why: string): physicalbody.Lowered {
   report("runtime " + name, why);
-  eprint("FERN_SEM_IR: the typed lowering refused runtime helper " + name);
-  exit(3);
+  internalerror.stop("typed lowering", "FERN_SEM_IR: the typed lowering refused runtime helper " + name);
   physicalbody.empty()
 }
 
@@ -1050,14 +1049,14 @@ function first_name(mod: ast.Module): string {
 
 // `annotated` is the typed module of the checker. Its functions with a key in
 // `given` are not checked.
-pub function body_diags(annotated: ast.Module, given: util.NameIndex): util.Diag[] {
+pub function body_check(annotated: ast.Module, given: util.NameIndex, hands: semsource.Hands): semsource.BodyCheck {
   let typed = astpasses.module_with_builtins_typed(annotated);
   let im = ircore.lift_lambdas_typed(typed);
-  semsource.check_bodies(im, given)
+  semsource.check_bodies(im, given, hands)
 }
 
 pub function build_opts(debug: semsource.DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink): semsource.BuildOpts {
-  semsource.BuildOpts { given: util.name_index([]), jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes(), builtins: semsource.all_builtins() }
+  semsource.BuildOpts { given: util.name_index([]), hands: semsource.no_hands(), jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes(), builtins: semsource.all_builtins() }
 }
 
 pub function target_substitution(typed: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): ircore.Sub {

@@ -19,7 +19,9 @@ import (
 // the free list link. Each build clears that word, so "link" reads 0
 // in both. "rewind" writes a raw block, rewinds the bump past it
 // with __heap_release_to, and reads the block that the bump hands out again.
-const scrubSrc = `function secret(n: i32): u8[] {
+const scrubSrc = `import "std/process";
+
+function secret(n: i32): u8[] {
   let b: u8[] = __alloc_u8(n);
   let i: i32 = 0;
   while (i < n) {
@@ -54,7 +56,7 @@ function link(): i64 {
   }
 }
 function main(): i32 {
-  let mode: string = args()[1];
+  let mode: string = process.arguments()[1];
   if (mode == "link") {
     if (link() == 0 as i64) { print("0"); } else { print("1"); }
   } else if (mode == "rewind") {

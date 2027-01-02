@@ -13,6 +13,7 @@ import (
 func rccertifyDecidedSource() string {
 	return `import "./irverifygate"; import "./drivers/liftedinst";
 import "./ssa";
+import "std/process";
 
 function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
     return liftedinst.inst(kind, result, args, imm, str);
@@ -39,7 +40,7 @@ function kept(op: string, width: i32, a: i32, b: i32, same: bool): string {
 }
 
 function main(): i32 {
-    let av: string[] = args();
+    let av: string[] = process.arguments();
     let width: i32 = 16;
     if (av[2] == "32") { width = 32; }
     if (av[2] == "64") { width = 64; }

@@ -2,6 +2,7 @@ import "std/bigint";
 import "std/builder";
 import "std/errno";
 import "std/io";
+import "std/process";
 import "std/terminal";
 import "./lib/gnu";
 import "./lib/diagnostic";
@@ -1049,7 +1050,7 @@ function handle_stdin(st: State, exponents: bool): State {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [gnu.flag("h", "exponents", 1), gnu.flag("", "-debug", 2)];
   let g = gnu.getopt_new(argv, opts, "factor", help_text(), 1);
   let exponents = false;

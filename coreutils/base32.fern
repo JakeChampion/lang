@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -35,7 +36,7 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("d", "decode", opt_decode()));
   opts = opts.append(gnu.valued("w", "wrap", opt_wrap()));

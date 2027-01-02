@@ -34,7 +34,7 @@ function main(): i32 {
     if (!ended(b, process.Killed(signal.SIGTERM))) { return 4; }
     if (match (process.wait_for(a)) { Err(e) => errno.of(e) != 10, Ok(_) => true }) { return 5; }
     if (!process.disable_dumps()) { return 6; }
-    if (args().len() > 1) { return 0; }
+    if (process.arguments().len() > 1) { return 0; }
     let _ = signal.raise(signal.SIGQUIT);
     return 7;
 }

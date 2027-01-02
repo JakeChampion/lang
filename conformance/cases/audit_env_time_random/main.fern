@@ -1,4 +1,5 @@
 import "core/int";
+import "std/process";
 import "std/rand";
 import "std/clock";
 
@@ -13,7 +14,7 @@ import "std/clock";
 
 function main(): i32 {
 
-    match (env("FERN_AUDIT_UNSET_ZZZ")) {
+    match (process.variable("FERN_AUDIT_UNSET_ZZZ")) {
         Some(v) => { print("FAIL env"); return 11; },
         None => {}
     }
