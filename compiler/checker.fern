@@ -2536,10 +2536,13 @@ struct Queries {
   // None until the first step.
   steps: Cell[Option[ScopeSteps]],
   firsts: Cell[FirstEntries],
+  // The last long chain, and the index of the last call asked about.
+  chain: Cell[MethodChain],
+  chain_at: Cell[i32],
 }
 
 function new_queries(): Queries {
-  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), steps: cell_new(None), firsts: cell_new(no_first_entries()) }
+  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), steps: cell_new(None), firsts: cell_new(no_first_entries()), chain: cell_new(MethodChain { calls: [], plain: 0 }), chain_at: cell_new(0) }
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -62786,6 +62789,9 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // lit_free_lambda_args is lit_seed_lambda_args for the call e that no
 // destination gives a type.
 function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if long_chain_without_lambda(e, st.queries) {
+    return st;
+  }
   let out = lit_seed_lambda_args(e, s, st);
   if let ast.ExprCall(c) = e {
     if holds_lambda(c.args) {
@@ -62793,6 +62799,87 @@ function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out
+}
+
+// MethodChain is a chain of method calls. It has a hash of each call, from the
+// last call to the first. The calls at the index `plain` and after it have no
+// lambda in an argument or in the first receiver.
+struct MethodChain { calls: i64[], plain: i32 }
+
+const LONG_CHAIN: i32 = 16;
+
+// long_chain_without_lambda is true for a chain of LONG_CHAIN method calls or
+// more that holds no lambda. The literal pass asks it at each call of a chain,
+// and each answer covers all the receivers below. The walk of the chain that
+// answers the last call thus answers for the others. The pass goes down the
+// chain and up again, so the next call is beside chain_at.
+function long_chain_without_lambda(e: ast.Expr, q: Queries): bool {
+  if !chain_longer(e, LONG_CHAIN) {
+    return false;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let wanted = chain_call_hash(c);
+  let first = q.chain_at.get();
+  let chain = q.chain.get();
+  for k in (first - 2).max(0)..(first + 3).min(chain.calls.len()) {
+    if chain.calls[k] == wanted {
+      q.chain_at.set(k);
+      return k >= chain.plain;
+    }
+  }
+  let made = method_chain(c);
+  q.chain.set(made);
+  q.chain_at.set(0);
+  made.plain == 0
+}
+
+// chain_longer is true when e is a chain of n method calls or more.
+function chain_longer(e: ast.Expr, n: i32): bool {
+  let at = e;
+  for _ in 0..n {
+    let ast.ExprCall(c) = at else {
+      return false;
+    };
+    let ast.ExprFieldAccess(fa) = c.callee else {
+      return false;
+    };
+    at = fa.obj;
+  }
+  true
+}
+
+function method_chain(c: ast.ExprCall): MethodChain {
+  let calls: i64[] = [];
+  let plain = 0;
+  let at = ast.ExprCall(c);
+  loop {
+    let ast.ExprCall(link) = at else {
+      break;
+    };
+    let ast.ExprFieldAccess(fa) = link.callee else {
+      break;
+    };
+    calls = calls.append(chain_call_hash(link));
+    if link.args.any(reaches_lambda) {
+      plain = calls.len();
+    }
+    at = fa.obj;
+  }
+  MethodChain { calls: calls, plain: if reaches_lambda(at) { calls.len() } else { plain } }
+}
+
+function reaches_lambda(e: ast.Expr): bool {
+  astwalk.fold_expr(e, false, (x: ast.Expr, own found: bool): bool => found || if let ast.ExprLambda(_) = x { true } else { false })
+}
+
+// chain_call_hash is a hash of the position and the method of c. A call that
+// the parser makes has no position, so its first argument gives it.
+function chain_call_hash(c: ast.ExprCall): i64 {
+  let (line, col) = memo_place(c);
+  let method = if let ast.ExprFieldAccess(fa) = c.callee { __str_hash(fa.field, fa.col) } else { 0 };
+  source_position(line, col) * 1000003i64 + method as i64
 }
 
 // holds_lambda is true when one of es is a lambda.
@@ -69747,7 +69834,7 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let place = lit_call_place(fa.obj, s);
   let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
   let open_at = s;
-  if number_lambda_call(fa.obj) && literal_lambda_args(fa.obj, s) {
+  if !long_chain_without_lambda(fa.obj, st.queries) && number_lambda_call(fa.obj) && literal_lambda_args(fa.obj, s) {
     // The literal result of a lambda has a group only after the lambda is seeded.
     st = lit_free_lambda_args(fa.obj, s, st);
     open_at = lit_keyed(s, st);
