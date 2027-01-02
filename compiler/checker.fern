@@ -8309,15 +8309,40 @@ function dest_given_call(c: ast.ExprCall, t: typeinfo.Type, dest: typeinfo.Type,
   if spelled.len() == 0 { None } else { Some(ast.ExprCall { ...c, type_args: spelled }) }
 }
 
-// arg_takes is init_fits for an argument, also for each element of an array
-// literal.
+// arg_takes is init_fits for an argument, also for each part of a literal. An
+// argument can lend an array to a view, and a part of a literal cannot.
 function arg_takes(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  semtypes.lends_array(type_at(e, want, s), want) || part_takes(e, want, s)
+}
+
+function part_takes(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(at) = want {
-      return a.elements.all((el: ast.Expr): bool => arg_takes(el, at.elem, s));
+      return a.elements.all((el: ast.Expr): bool => part_takes(el, at.elem, s));
     }
   }
-  init_fits(e, type_at(e, want, s), want, s)
+  if let ast.ExprStructLit(sl) = e {
+    let dests = lit_field_dests(sl, want, s);
+    for i in 0..sl.field_values.len() {
+      if let Some(ft) = dests[i] {
+        if !type_contains_unknown(ft) && !part_takes(sl.field_values[i], ft, s) {
+          return false;
+        }
+      }
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if variant_ctor_call(c, s) && constructor_destination(c, want, s) {
+      let dests = payload_dests(c, want, s);
+      for i in 0..c.args.len().min(dests.len()) {
+        if !type_contains_unknown(dests[i]) && !part_takes(c.args[i], dests[i], s) {
+          return false;
+        }
+      }
+    }
+  }
+  let t = type_at(e, want, s);
+  settles_to_dest(e, want, s) || value_fits(e, t, want, s)
 }
 
 function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {

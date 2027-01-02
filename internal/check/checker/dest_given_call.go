@@ -159,7 +159,7 @@ func (c *checker) valueTakes(e ast.Expr, have, want ast.Type, given []givenCall)
 	if c.floatLitTree(e) {
 		return given, isFloat(want)
 	}
-	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want)) && c.intLiteralTree(e)
+	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want) && !c.intOnlyLitRead(e)) && c.intLiteralTree(e)
 }
 
 // typedArgRefuses reports whether argument i is a composite literal for a bare
