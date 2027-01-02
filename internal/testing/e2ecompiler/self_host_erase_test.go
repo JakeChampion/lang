@@ -85,6 +85,7 @@ function main(): i32 {
 `
 
 func TestSelfHostEraseZeroesStorage(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	_, qemu := arm64Tooling(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {

@@ -76,32 +76,52 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
 // takes each candidate that something else reads out of the set, and then
 // the candidates that it read.
 function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: bool): bool[] {
-  let c = candidates(f, g, uses.len());
-  let dead = c.dead;
-  if dead.len() == 0 {
-    return dead;
+  let n = uses.len();
+  let insts = candidates(f, g, n);
+  if insts.len() == 0 {
+    return [];
   }
-  let by_dead = reads_by(c.insts, dead.len(), bases);
+  let dead = __alloc_bool(n);
+  // For each value, the position of the candidate that defines it.
+  let at = __alloc_i32(n);
+  let by_dead = __alloc_i32(n);
+  for i in 0..insts.len() {
+    let ins = insts[i];
+    dead = dead.with(ins.result, true);
+    at = at.with(ins.result, i);
+    for a in ins.args {
+      by_dead = counted(by_dead, a, 1);
+    }
+    if bases {
+      by_dead = counted(by_dead, ssasem.update_base(ins), 1);
+    }
+  }
   let work: i32[] = [];
-  for v in 0..dead.len() {
+  for ins in insts {
+    let v = ins.result;
     if dead[v] && uses[v] != by_dead[v] {
+      dead = dead.with(v, false);
       work = work.append(v);
     }
   }
+  // `work` holds the values that left the set and whose reads still count.
   while work.len() > 0 {
     let next: i32[] = [];
     for v in work {
-      if dead[v] && uses[v] != by_dead[v] {
-        dead = dead.with(v, false);
-        let ins = c.insts[c.at[v]];
-        for a in ins.args {
-          by_dead = counted(by_dead, a, -1);
-          next = with_dead(next, dead, a);
+      let ins = insts[at[v]];
+      for a in ins.args {
+        by_dead = counted(by_dead, a, -1);
+        if in_range(a, n) && dead[a] {
+          dead = dead.with(a, false);
+          next = next.append(a);
         }
-        if bases {
-          let base = ssasem.update_base(ins);
-          by_dead = counted(by_dead, base, -1);
-          next = with_dead(next, dead, base);
+      }
+      if bases {
+        let base = ssasem.update_base(ins);
+        by_dead = counted(by_dead, base, -1);
+        if in_range(base, n) && dead[base] {
+          dead = dead.with(base, false);
+          next = next.append(base);
         }
       }
     }
@@ -110,33 +130,15 @@ function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: bool): bo
   dead
 }
 
-// The droppable instructions that no finalizer keeps, and for each value the
-// position of the candidate that defines it.
-struct Candidates { dead: bool[], insts: ssa.SInst[], at: i32[] }
-
-function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
-  let c = Candidates { dead: [], insts: [], at: [] };
+// The droppable instructions that no finalizer keeps.
+function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): ssa.SInst[] {
+  let plain = f.finalizers.len() == 0;
+  let out: ssa.SInst[] = [];
   for b in g.blocks {
     for ins in b.insts {
-      if droppable(ins) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result]) {
-        if c.dead.len() == 0 {
-          c = Candidates { dead: __alloc_bool(n), insts: [], at: util.minus_ones(n) };
-        }
-        c = Candidates { dead: c.dead.with(ins.result, true), insts: c.insts.append(ins), at: c.at.with(ins.result, c.insts.len()) };
+      if droppable(ins) && in_range(ins.result, n) && (plain || !ssasem.has_finalizer(f, f.values[ins.result])) {
+        out = out.append(ins);
       }
-    }
-  }
-  c
-}
-
-function reads_by(insts: ssa.SInst[], n: i32, bases: bool): i32[] {
-  let out = __alloc_i32(n);
-  for ins in insts {
-    for a in ins.args {
-      out = counted(out, a, 1);
-    }
-    if bases {
-      out = counted(out, ssasem.update_base(ins), 1);
     }
   }
   out
@@ -147,13 +149,6 @@ function counted(own out: i32[], v: i32, step: i32): i32[] {
     return out;
   }
   out.with(v, out[v] + step)
-}
-
-function with_dead(own work: i32[], dead: bool[], v: i32): i32[] {
-  if in_range(v, dead.len()) && dead[v] {
-    return work.append(v);
-  }
-  work
 }
 
 function in_range(v: i32, n: i32): bool {

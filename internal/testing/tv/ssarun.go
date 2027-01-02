@@ -8,6 +8,7 @@ import (
 	"maps"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -33,7 +34,8 @@ var SSAProvedPasses = []string{
 // limit on its work usually comes first, and it does not depend on the machine.
 const SSALimitMs = 20000
 
-// SSACorpus has each change of the validated passes one time.
+// SSACorpus has each change of the validated passes one time. The passes are
+// those of the machine SSA and the semantic ones.
 type SSACorpus struct {
 	mu   sync.Mutex
 	seen map[[sha256.Size]byte]SSAChange
@@ -41,7 +43,7 @@ type SSACorpus struct {
 
 func (c *SSACorpus) Add(changes []SSAChange) {
 	for _, x := range changes {
-		if !slices.Contains(SSAProvedPasses, x.Pass) {
+		if !slices.Contains(SSAProvedPasses, x.Pass) && !slices.Contains(SemProvedPasses, x.Pass) {
 			continue
 		}
 		key := sha256.Sum256(x.text())
@@ -191,8 +193,33 @@ func canFault(d *SSAInst) bool {
 		return len(d.Args) == 2 && d.Args[0] != d.Args[1]
 	case "binary":
 		return faults[d.Op] != ""
+	case "pure":
+		op, _ := semanticFault(d.Op)
+		return op != ""
 	}
 	return false
+}
+
+// semanticFaults has the wrong operation in place of each one of a semantic graph.
+var semanticFaults = map[string]string{
+	"+": "-", "-": "+", "*": "+", "&": "|", "|": "&", "^": "|",
+	"==": "!=", "!=": "==", "<": "<=", "<=": "<", ">": ">=", ">=": ">",
+}
+
+// semanticFault gives the operation with a wrong operator, or the same read of
+// a field with the offset to the wrong field.
+func semanticFault(op string) (string, int64) {
+	words := strings.Split(op, " ")
+	switch words[0] {
+	case "binary":
+		if wrong := semanticFaults[words[1]]; wrong != "" {
+			words[1] = wrong
+			return strings.Join(words, " "), 0
+		}
+	case "record_get", "tuple_get", "variant_get":
+		return op, 1
+	}
+	return "", 0
 }
 
 func plant(d *SSAInst) {
@@ -201,6 +228,10 @@ func plant(d *SSAInst) {
 		d.Args[0], d.Args[1] = d.Args[1], d.Args[0]
 	case "binary":
 		d.Op = faults[d.Op]
+	case "pure":
+		op, field := semanticFault(d.Op)
+		d.Op = op
+		d.Imm += field
 	default:
 		d.Imm++
 	}

@@ -14,7 +14,7 @@ pub struct Threaded { f: ssasem.Func, changed: i32 }
 
 pub function thread(f: ssasem.Func, stack_phi_joins: bool): Threaded {
   let changed = 0;
-  let cur = f;
+  let cur = ssasem.Func { ...f, graph: ssasem.with_base_args(f.graph) };
   let decides = decidable(f.graph);
   if decides {
     let r = rounds(cur);
@@ -44,7 +44,7 @@ pub function thread(f: ssasem.Func, stack_phi_joins: bool): Threaded {
   if changed == 0 {
     return Threaded { f: f, changed: 0 };
   }
-  Threaded { f: cur, changed: changed }
+  Threaded { f: ssasem.Func { ...cur, graph: ssasem.without_base_args(cur.graph) }, changed: changed }
 }
 
 struct Round { g: ssa.SFunc, changed: i32 }

@@ -218,7 +218,7 @@ function with_form(data: Option[u8[]], form: style.Form): Option[(u8[], style.Fo
 function (s: Show) at_hand(i: cloud.Item, far: Option[cloud.Cloud]): bool {
   let t = i.tile;
   let here = i.kind == cloud.Streets && (t.z <= WORLD_ZOOM || s.missing.get(i.key()).is_none() && s.source.regions.any((r: archive.MapFile): bool => r.covers(t)));
-  here || cached(far, i)
+  here || i.kind == cloud.Sharp && s.tiles.get(i.key()).is_some() || cached(far, i)
 }
 
 // The tile that has the data for `i`: the tile itself, or the nearest tile above it
@@ -238,7 +238,7 @@ function (s: Show) origin(i: cloud.Item, far: Option[cloud.Cloud]): Option[cloud
 function deepest(i: cloud.Item, far: cloud.Cloud): cloud.Item {
   let at = (z: i32): cloud.Item => cloud.Item { ...i, tile: i.tile.above(z) };
   let z = i.tile.z.min(cloud.usual(i.kind));
-  while z > 0 && cloud.void(far, at(z)) {
+  while z > cloud.least(i.kind) && cloud.void(far, at(z)) {
     z -= 1;
   }
   let most = i.tile.z.min(cloud.deepest(i.kind));
@@ -294,7 +294,7 @@ function (own s: Show) started(i: cloud.Item, far: Option[cloud.Cloud]): Show {
       };
       job = build.start(file, style.Contours, t.z);
     },
-    cloud.Photos => {
+    cloud.Photos | cloud.Sharp => {
       let file = match far {
         Some(c) => cloud.read(c, i).unwrap_or([]),
         None => [],
@@ -391,7 +391,7 @@ function wanted_for(l: look.Look, most: i32): cloud.Item[] {
     look.Plain => out,
     look.Hills => out.concat(more(cloud.Relief, 0)),
     // A phone has more than one pixel for each pixel of a photo of the same level.
-    look.Photos => out.concat(more(cloud.Photos, 1)),
+    look.Photos => out.concat(more(cloud.Photos, 1)).concat(more(cloud.Sharp, 1).filter((i: cloud.Item): bool => i.tile.z >= cloud.least(cloud.Sharp))),
   }
 }
 
@@ -441,7 +441,8 @@ function (own s: Show) gathered(st: Stage, l: look.Look): (Show, Scene) {
         cloud.Relief => {
           hills = hills.append(shown);
         },
-        cloud.Photos => {
+        // The sharp photos are over the others.
+        cloud.Photos | cloud.Sharp => {
           photos = photos.append(shown);
         }
       }

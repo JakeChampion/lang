@@ -76,8 +76,9 @@ pub function version(f: ssasem.Func): Versioned {
       sites = covered(out, ix, s);
     }
     if sites.len() > 0 {
-      if let Some(v) = versioned(out, ix, s, sites) {
-        out = v;
+      let based = ssasem.Func { ...out, graph: ssasem.with_base_args(out.graph) };
+      if let Some(v) = versioned(based, ix, s, sites) {
+        out = ssasem.Func { ...v, graph: ssasem.without_base_args(v.graph) };
         done = done.append(b.id);
         budget -= cost;
         ix = index_of(out);
@@ -460,10 +461,6 @@ function captures_inside(g: ssa.SFunc, ix: Index, ids: i32[]): bool {
 
 function cloned(ins: ssa.SInst, vmap: i32[]): ssa.SInst {
   let c = ssa.SInst { ...ins, result: mapped(vmap, ins.result), args: mapped_all(vmap, ins.args) };
-  let base = ssasem.update_base(ins);
-  if base >= 0 {
-    return ssa.SInst { ...c, imm: mapped(vmap, base) + 1 };
-  }
   let (first, count) = capture_range(ins);
   if count > 0 && ins.imm > 0 {
     return ssa.SInst { ...c, imm: ssasem.pair_capture_imm(mapped(vmap, first), ssasem.pair_capture_count(ins.imm), ssasem.pair_capture_wide(ins.imm)) };

@@ -1,0 +1,43 @@
+// FERN_DEBUG_TV_DUMP=sem writes the semantic graph of a function before and
+// after each pass that changes it, for the prover of internal/testing/tv.
+
+import "std/hex";
+import "./ast";
+import "./ssa";
+import "./ssadump";
+import "./ssasem";
+import "./typeinfo";
+import "./util";
+
+pub function dump(pass: string, before: ssasem.Func, after: ssasem.Func): () {
+  let was = text(before);
+  let now = text(after);
+  if was != now {
+    ssadump.dump("sem", pass, was, now);
+  }
+}
+
+// An operation has the name of its operator, a colon, and the type of its
+// result in hex.
+function text(f: ssasem.Func): string {
+  ssadump.graph(f.graph, (ins: ssa.SInst): string => {
+    let ty = if ins.result >= 0 && ins.result < f.values.len() { typeinfo.spelling(f.values[ins.result]) } else { "" };
+    (if ins.op == ast.NoOp { "none" } else { ast.binary_text(ins.op) }) + ":" + hex.encode(ty.bytes())
+  })
+}
+
+// The names of what the function `name` calls, each one time, or `?` when it
+// has no body that the compiler can read. `indirect` is a call of a function
+// value.
+pub function calls(name: string, f: ssasem.Func, usable: bool): () {
+  let out = util.name_index(if usable { [] } else { ["?"] });
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      let callee = if ins.kind_tag == ssa.CallValueSem { "indirect" } else if ins.kind_tag == ssa.CallSem { ins.str } else { "" };
+      if callee != "" && out.find(callee) < 0 {
+        out = out.added(callee);
+      }
+    }
+  }
+  eprint("fern-tv calls " + name + "\n" + out.names.map((n: string): string => "calls " + n + "\n").join("") + "fern-tv end");
+}

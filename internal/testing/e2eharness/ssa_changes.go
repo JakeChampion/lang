@@ -17,6 +17,17 @@ import (
 // the changes that the passes of the machine SSA make.
 func SSAChanges(t *testing.T, cli string, files []string) []tv.SSAChange {
 	t.Helper()
+	return passChanges(t, cli, files, "ssa", tv.ParseSSA)
+}
+
+// SemChanges gives the changes that the semantic passes make.
+func SemChanges(t *testing.T, cli string, files []string) []tv.SSAChange {
+	t.Helper()
+	return passChanges(t, cli, files, "sem", tv.ParseSem)
+}
+
+func passChanges(t *testing.T, cli string, files []string, part string, parse func(string) ([]tv.SSAChange, error)) []tv.SSAChange {
+	t.Helper()
 	start := time.Now()
 	type job struct{ file, target string }
 	var jobs []job
@@ -32,7 +43,11 @@ func SSAChanges(t *testing.T, cli string, files []string) []tv.SSAChange {
 		go func() {
 			defer wg.Done()
 			for i := range work {
-				changes, err := ssaDump(t, cli, jobs[i].file, jobs[i].target, filepath.Join(dir, fmt.Sprint(i)))
+				text, err := passDump(t, cli, jobs[i].file, jobs[i].target, part, filepath.Join(dir, fmt.Sprint(i)))
+				var changes []tv.SSAChange
+				if err == nil {
+					changes, err = parse(text)
+				}
 				if err != nil {
 					t.Errorf("%s for %s: %v", jobs[i].file, jobs[i].target, err)
 				}
@@ -49,28 +64,28 @@ func SSAChanges(t *testing.T, cli string, files []string) []tv.SSAChange {
 	return corpus.Changes()
 }
 
-func ssaDump(t *testing.T, cli, file, target, out string) ([]tv.SSAChange, error) {
+func passDump(t *testing.T, cli, file, target, part, out string) (string, error) {
 	dump := out + ".dump"
 	stderr, err := os.Create(dump)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	defer os.Remove(dump)
 	defer stderr.Close()
 	// One process writes the dump, so that no two writes mix.
 	cmd := exec.Command(cli, "-O", "-jobs", "1", "-target", target, "-emit", "asm", "-o", out, file, SelfHostStdlibRoot(t))
-	cmd.Env = SelfHostChildEnv("FERN_DEBUG_TV_DUMP=ssa")
+	cmd.Env = SelfHostChildEnv("FERN_DEBUG_TV_DUMP=" + part)
 	cmd.Stderr = stderr
 	runErr := cmd.Run()
 	os.Remove(out)
 	text, err := os.ReadFile(dump)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if runErr != nil {
-		return nil, fmt.Errorf("compile: %w\n%.2000s", runErr, text)
+		return "", fmt.Errorf("compile: %w\n%.2000s", runErr, text)
 	}
-	return tv.ParseSSA(string(text))
+	return string(text), nil
 }
 
 // ProveSSAChanges fails the test for each change that the prover covers and
