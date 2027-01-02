@@ -57,7 +57,7 @@ pub function arm64_refusals(target: platforms.Target, stage: string, unknown: st
 }
 
 pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): Image {
-  let p = arm64_native.arm64_gas_program_words(asm, words, -1);
+  let p = arm64_native.arm64_gas_program_words(asm, words, -1, emit_syms);
   if p.unknown.len() > 0 {
     return arm64_refusals(platforms.Arm64LinuxTarget, "assembler", p.unknown);
   }
@@ -131,7 +131,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
 }
 
 pub function arm64_android_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): Image {
-  let p = arm64_native.arm64_gas_program_words(asm, words, -1);
+  let p = arm64_native.arm64_gas_program_words(asm, words, -1, emit_syms);
   if p.unknown.len() > 0 {
     return arm64_refusals(platforms.Arm64AndroidTarget, "assembler", p.unknown);
   }
@@ -204,7 +204,7 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
 // An `android` image is a `pie` one.
 pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, android: bool): Image {
   util.arr_push_cliff_report("x86:emitted", 0);
-  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
+  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words, emit_syms);
   util.arr_push_cliff_report("x86:assembled", 0);
   let tv = elf.elf_x86_wx_text_vaddr() as i64;
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);

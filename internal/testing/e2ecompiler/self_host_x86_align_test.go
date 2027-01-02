@@ -20,15 +20,15 @@ function aligned(a: x86_native.X86Asm, tv: i32): i32 {
 }
 function main(): i32 {
     let asm = "    .text\n_start:\n    ret\n    .align 32\nt32:\n    ret\n    .section .rodata\n    .byte 1\n    .align 32\nc32:\n    .quad 1\n    .byte 2\n    .align 64\nc64:\n    .quad 2\n    .text\n";
-    let a = x86_native.x86_gas_assemble_words_unlinked(asm, []);
+    let a = x86_native.x86_gas_assemble_words_unlinked(asm, [], false);
     if (a.unknown.len() != 0) { return 1; }
     for tv in [elf.elf_x86_wx_text_vaddr(), elf.elf_x86_pie_text_vaddr(false), elf.elf_x86_pie_text_vaddr(true), elf.elf_text_off_so(false), elf.elf_text_off_so(true), elf.elf_text_off_pvh()] {
         let bad = aligned(a, tv);
         if (bad != 0) { return bad; }
     }
-    let data = x86_native.x86_gas_assemble_words_unlinked("    .data\n    .align 32\nd32:\n    .quad 1\n    .text\n", []);
+    let data = x86_native.x86_gas_assemble_words_unlinked("    .data\n    .align 32\nd32:\n    .quad 1\n    .text\n", [], false);
     if (data.unknown.len() == 0) { return 6; }
-    let wide = x86_native.x86_gas_assemble_words_unlinked("    .section .rodata\n    .align 128\nw:\n    .quad 1\n    .text\n", []);
+    let wide = x86_native.x86_gas_assemble_words_unlinked("    .section .rodata\n    .align 128\nw:\n    .quad 1\n    .text\n", [], false);
     if (wide.unknown.len() == 0) { return 7; }
     if (x86_native.x86_link(a, 16, 8192).unknown.len() == 0) { return 8; }
     return 0;
