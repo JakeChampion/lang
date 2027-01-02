@@ -8433,7 +8433,8 @@ function dest_given_call(c: ast.ExprCall, t: typeinfo.Type, dest: typeinfo.Type,
 function arg_takes(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(at) = want {
-      return a.elements.all((el: ast.Expr): bool => arg_takes(el, at.elem, s));
+      // An argument can lend an owned array to a view, and a stored element cannot.
+      return a.elements.all((el: ast.Expr): bool => arg_takes(el, at.elem, s) && !(typeinfo.is_array_view(at.elem) && typeinfo.is_owned_array(check_expr(el, s))));
     }
   }
   init_fits(e, type_at(e, want, s), want, s)
@@ -22139,8 +22140,8 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
       }
       return vb_settles(body, want, s);
     }
-    if dest_given_call(vc, check_expr(e, s), want, s).is_some() {
-      return true;
+    if let Some(given) = dest_given_call(vc, check_expr(e, s), want, s) {
+      return coercible(call_result_type(given, want, s), want, s);
     }
   }
   if tried_operand(e).is_some() {
