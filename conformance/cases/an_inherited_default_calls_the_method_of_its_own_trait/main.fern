@@ -1,0 +1,42 @@
+// An inherited default calls the method of its own trait, also when the type has
+// a method with the same name from a different trait.
+trait Loud {
+  function (self: Self) name(): string;
+  function (self: Self) twin(): Self;
+  function (self: Self) shout(): string {
+    let t = self.twin();
+    let f = () => t.name();
+    self.name() + "!" + self.twin().name() + f()
+  }
+  function (self: Self) pick(o: Option[Self]): string {
+    match o { Some(x) => { return x.name(); }, None => { return self.name(); } }
+  }
+  function (self: Self) all(xs: Self[]): string {
+    let out = "";
+    for x in xs { out += x.name(); }
+    if out.len() > 0 { out + self.name() } else { out }
+  }
+}
+trait Quiet {
+  function (self: Self) name(): i32;
+  function (self: Self) hush(): i32 { self.name() + 1 }
+}
+struct Dog { age: i32 }
+impl Quiet for Dog { function (self: Self) name(): i32 { self.age } }
+impl Loud for Dog {
+  function (self: Self) name(): string { "dog" }
+  function (self: Self) twin(): Self { Dog { age: 9 } }
+}
+struct Box[T] { v: T }
+impl[T] Quiet for Box[T] { function (self: Self) name(): i32 { 7 } }
+impl[T] Loud for Box[T] {
+  function (self: Self) name(): string { "box" }
+  function (self: Self) twin(): Self { self }
+}
+function main(): i32 {
+  let d = Dog { age: 3 };
+  print(d.shout() + " " + d.pick(Some(d)) + " " + d.pick(None) + " " + d.all([d, d]) + " " + d.hush().to_string());
+  let b = Box { v: 1 };
+  print(b.shout() + " " + b.pick(Some(b)) + " " + b.all([b]) + " " + b.hush().to_string());
+  0
+}
