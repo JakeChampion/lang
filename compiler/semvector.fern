@@ -20,7 +20,7 @@ import "core/cmp";
 //   it at the index that it writes, or above that index.
 // - A total changes its order only for operators of integers, which wrap.
 
-pub struct Vectored { f: ssasem.Func, loops: i32 }
+pub struct Vectored { f: ssasem.Func, changed: bool }
 
 // The most instructions of a loop that the copy can have.
 const MAX_BODY: i32 = 64;
@@ -55,12 +55,12 @@ struct Made { f: ssasem.Func, passes: i32 }
 pub function vectorize(f: ssasem.Func, log: remark.Log): Vectored {
   let told = log.wants(remark.Vectors);
   if !told && !any_unchecked(f.graph) {
-    return Vectored { f: f, loops: 0 };
+    return Vectored { f: f, changed: false };
   }
   let rows: remark.Remark[] = [];
   let out = f;
   let ix = semversion.index_of(f);
-  let loops = 0;
+  let changed = false;
   for b in f.graph.blocks {
     let s = semversion.shape(out, ix, ix.at[b.id]);
     if !s.ok {
@@ -74,7 +74,7 @@ pub function vectorize(f: ssasem.Func, log: remark.Log): Vectored {
         }
         out = made.f;
         ix = semversion.index_of(out);
-        loops += 1;
+        changed = true;
       },
       Err(w) => {
         if told {
@@ -84,7 +84,7 @@ pub function vectorize(f: ssasem.Func, log: remark.Log): Vectored {
     }
   }
   log.add(settled(rows));
-  Vectored { f: out, loops: loops }
+  Vectored { f: out, changed: changed }
 }
 
 // The position of the exit test, or the first one in the loop.
@@ -304,7 +304,7 @@ function total_operator(op: ast.Operator): ast.Operator {
 // in the loop reads the total.
 function totals(d: ssa.SInst[], l: Loop, v: i32, phi: i32, op: ast.Operator): bool {
   let r = ssa.copy_root(d, v);
-  if readers(d, l, r) != 1 {
+  if !read_once(d, l, r) {
     return false;
   }
   if r == phi {
@@ -317,19 +317,22 @@ function totals(d: ssa.SInst[], l: Loop, v: i32, phi: i32, op: ast.Operator): bo
   totals(d, l, a.args[0], phi, op) || a.op != ast.SubOp && totals(d, l, a.args[1], phi, op)
 }
 
-// The operands in one pass that read `v`.
-function readers(d: ssa.SInst[], l: Loop, v: i32): i32 {
-  let n = 0;
+// Reports that one operand in one pass reads `v`.
+function read_once(d: ssa.SInst[], l: Loop, v: i32): bool {
+  let seen = false;
   for ins in l.insts {
     if ins.kind_tag != ssa.CopyIns {
       for a in ins.args {
         if ssa.copy_root(d, a) == v {
-          n += 1;
+          if seen {
+            return false;
+          }
+          seen = true;
         }
       }
     }
   }
-  n
+  seen
 }
 
 // The loop with the counter and the bound of its exit test `cond`.
@@ -369,14 +372,14 @@ function bounded(f: ssasem.Func, ix: semversion.Index, l: Loop, cond: i32): Resu
 function plan_of(f: ssasem.Func, ix: semversion.Index, l: Loop): Result[Plan, Why] {
   let n = l.insts.len();
   let p = Plan { lanes: __alloc_bool(n), numbers: __alloc_bool(n), passes: 0 };
-  let results = 0;
+  let results = false;
   for c in l.carried {
     if c.role != Role.Counter {
       p = with_lanes(p, l, c.next);
-      results += 1;
+      results = true;
     }
   }
-  if results == 0 {
+  if !results {
     return why("no-result", "the loop writes no array and makes no total");
   }
   let k = n - 1;
@@ -1102,13 +1105,10 @@ function placed(f: ssasem.Func, l: Loop, c: Copy, blocks: ssa.SBlock[], joined: 
     } else if b.id == s.head {
       let entry = util.index_of_i32(b.preds, s.entry);
       let insts = b.insts;
-      let k = 0;
-      for at in 0..insts.len() {
-        if insts[at].kind_tag == ssa.PhiIns {
-          let ins = insts[at];
-          insts = insts.with(at, ssa.SInst { ...ins, args: ins.args.with(entry, joined[k]) });
-          k += 1;
-        }
+      // The phis are the first instructions of the block.
+      for k in 0..joined.len() {
+        let ins = insts[k];
+        insts = insts.with(k, ssa.SInst { ...ins, args: ins.args.with(entry, joined[k]) });
       }
       out = util.append_all(out, blocks).append(ssa.SBlock { ...b, insts: insts, preds: b.preds.with(entry, join) });
     } else {

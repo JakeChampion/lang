@@ -11683,7 +11683,7 @@ function vector_loops(all: Produced[], one: bool, log: remark.Log): Produced[] {
     let p = old;
     if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "vector", p.func.graph.name) {
       let v = semvector.vectorize(p.func, log);
-      if v.loops > 0 {
+      if v.changed {
         p = Produced { ...p, func: v.f, analysis: None };
       }
     }
