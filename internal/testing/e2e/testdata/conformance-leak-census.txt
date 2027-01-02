@@ -211,6 +211,7 @@ a_composite_literal_read_settles_an_integer_literal_local 0
 a_composite_result_follows_the_literal_of_a_lambda   0
 a_const_generic_type_implements_a_trait_with_self    0
 a_const_parameter_hides_a_module_const               0
+a_const_parameter_of_a_trait_hides_a_module_const    0
 a_const_parameter_of_an_imported_type                0
 a_constant_argument_leaves_the_parameter_out         0
 a_declared_type_reaches_a_part_of_a_call_result     0
