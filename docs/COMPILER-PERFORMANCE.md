@@ -634,7 +634,17 @@ Callgrind counts cold x86-64 compiles on main `185ec568ab`, with `-jobs 1`:
 | `compiler/drivers/arm64_asm_bench_run.fern` | 9,562,382,491 | 9,498,178,661 |
 | `jxl_decode_test.fern` | 13.248 G | 13.259 G |
 
-The time still grows with the square of N, because the token of the outer record has a use below each update.
+The token of the outer record had a use below each update, so its walks went to the end of the function.
+These walks now end at the join below the reuse of the box, when the token does not dominate that join.
+A reuse settles each load of the old box, so a later use of the new box cannot change the result.
+One function with N updates of a record in a record, with `-jobs 1` on x86-64:
+
+| N | `emit` before | `emit` after | heap before | heap after |
+| ---: | ---: | ---: | ---: | ---: |
+| 250 | 1.44 s | 0.71 s | 593 MB | 17 MB |
+| 500 | 6.71 s | 3.30 s | 2,341 MB | 31 MB |
+
+The time still grows with the square of N, because each token prunes the whole function one time.
 The census rows and the mutant verdicts do not change.
 For 5,121 programs of this repository, the loads that depend on a token are the same as with whole walks.
 A walk that ends at the last test of the token is not correct: a reuse of the box or a join of it with null can come later, and the origin of a load depends on them.

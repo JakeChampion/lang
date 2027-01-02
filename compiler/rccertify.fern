@@ -6655,8 +6655,10 @@ function joins_only(w: Walk, p: i32, names: i32[], below: bool[]): bool {
 }
 
 // The blocks below the token of `cut` that a path to a use of its box goes
-// through. The origin of a load depends on a use below it. The result is empty
-// when it has half of the blocks below the token or more.
+// through. The origin of a load depends on a use below it. A reuse settles each
+// load of the old box, so a join of the new box that the token does not dominate
+// is no use. The result is empty when it has half of the blocks below the token
+// or more.
 function near_uses(w: Walk, uses: BoxUses, cut: Cut): bool[] {
   let from = w.defs.block[cut.tok];
   let below = reached_from(w, from).with(from, true);
@@ -6676,7 +6678,7 @@ function near_uses(w: Walk, uses: BoxUses, cut: Cut): bool[] {
     }
     for k in uses.reuses.first[name]..uses.reuses.first[name + 1] {
       let other = uses.reuses.items[k];
-      if util.index_of_i32(names, other) < 0 {
+      if util.index_of_i32(names, other) < 0 && ssadeps.dom_holds(w.dom, w.defs.block[other], from) {
         names = names.append(other);
         open = open.append(other);
       }
