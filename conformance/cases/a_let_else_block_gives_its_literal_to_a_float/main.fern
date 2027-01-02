@@ -1,0 +1,53 @@
+function find(k: i32): Option[i32] {
+  if k > 0 { Some(k) } else { None }
+}
+
+// The literal after the let-else takes the float of the other arm.
+function arm(j: i32, k: i32): string {
+  let s = match j {
+    1 => {
+      let Some(_) = find(k) else {
+        return "left";
+      };
+      3
+    },
+    _ => 1.5,
+  };
+  f"{s}"
+}
+
+function branch(c: bool, k: i32): string {
+  let s = if c {
+    let Some(_) = find(k) else {
+      return "left";
+    };
+    3 + 1
+  } else {
+    1.5
+  };
+  f"{s}"
+}
+
+function nested(j: i32, k: i32): string {
+  let s = match j {
+    1 => {
+      let Some(a) = find(k) else {
+        return "left";
+      };
+      let Some(_) = find(a - 1) else {
+        return "one";
+      };
+      3
+    },
+    2 => 2,
+    _ => 1.5,
+  };
+  f"{s}"
+}
+
+function main(): i32 {
+  print(f"{arm(1, 1)} {arm(1, 0)} {arm(2, 0)}");
+  print(f"{branch(true, 1)} {branch(true, 0)} {branch(false, 0)}");
+  print(f"{nested(1, 2)} {nested(1, 1)} {nested(1, 0)} {nested(2, 0)} {nested(3, 0)}");
+  0
+}

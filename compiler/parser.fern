@@ -3827,11 +3827,21 @@ function block_after_head(head: Par, after: Par): Par {
 }
 
 // The else branch and the rest of the block of a let-else. When the block is
-// a value branch, the rest ends in the value, and `value_local` names the
-// local that both arms give the value to. It is empty when both arms end in a
-// jump, because then the let-else gives no value. When the block is a lambda
-// body, the rest ends in the return of its tail.
-struct LetElseTail { else_body: ast.Stmt[], rest: ast.Stmt[], value_local: string, par: Par }
+// a value branch, both arms return the value, and `gives_value` is true. It is
+// false when both arms end in a jump, because then the let-else gives no value.
+// When both arms store the value in a local, `value_local` names it. When the
+// block is a lambda body, the rest ends in the return of its tail.
+struct LetElseTail { else_body: ast.Stmt[], rest: ast.Stmt[], gives_value: bool, value_local: string, par: Par }
+
+// with_value_local is tail with the value stored in a local. A pattern that
+// takes more than one test needs it.
+function (tail: LetElseTail) with_value_local(line: i32, col: i32): LetElseTail {
+  if !tail.gives_value {
+    return tail;
+  }
+  let local = "__il" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_r";
+  LetElseTail { ...tail, else_body: matchdesugar.value_arm_body(tail.else_body, local), rest: matchdesugar.value_arm_body(tail.rest, local), value_local: local }
+}
 
 function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
   let kind = NoTail;
@@ -3873,10 +3883,9 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     }
     let (rest, rest_jumps) = finish_branch_body(leading, have_tail, tail, line, col);
     if else_jumps && rest_jumps {
-      return LetElseTail { else_body: astbuild.without_last(else_body), rest: leading, value_local: "", par: rp };
+      return LetElseTail { else_body: astbuild.without_last(else_body), rest: leading, gives_value: false, value_local: "", par: rp };
     }
-    let local = "__il" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_r";
-    return LetElseTail { else_body: matchdesugar.value_arm_body(else_body, local), rest: matchdesugar.value_arm_body(rest, local), value_local: local, par: rp };
+    return LetElseTail { else_body: else_body, rest: rest, gives_value: true, value_local: "", par: rp };
   }
   let void_branches: Option[bool] = match kind {
     LambdaTail => Some(false),
@@ -3885,7 +3894,7 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
   };
   if let Some(void_tail) = void_branches {
     let (body, bp) = parse_block_body_nested(p, true, false, void_tail);
-    return LetElseTail { else_body: else_body, rest: body, value_local: "", par: bp };
+    return LetElseTail { else_body: else_body, rest: body, gives_value: false, value_local: "", par: bp };
   }
   let rest: ast.Stmt[] = [];
   while p.peek_punct() != "}" && !p.at_end() {
@@ -3897,12 +3906,12 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     p = rp;
     rest = rest.append(rs);
   }
-  LetElseTail { else_body: else_body, rest: rest, value_local: "", par: p }
+  LetElseTail { else_body: else_body, rest: rest, gives_value: false, value_local: "", par: p }
 }
 
 // A let-else statement, or in a value branch the value it gives.
 function let_else_stmt(stmt: ast.Stmt, tail: LetElseTail, line: i32, col: i32): (ast.Stmt, Par) {
-  if tail.value_local.len() == 0 {
+  if !tail.gives_value {
     return (stmt, tail.par);
   }
   let chain = IfChain { par: tail.par, stmt: stmt, value_local: tail.value_local, scrut_bind: [] };
@@ -5052,6 +5061,13 @@ function parse_let_pattern(p: Par, start: Par, qualified_record: bool, vline: i3
   let lsp_wild = ast.MatchArm { pattern: astbuild.p_wildcard(), body: lsp_else, line: vline, col: vcol, guard: None, alt_cont: false };
   lsp_arms = lsp_arms.append(lsp_wild);
   lsp_written = lsp_written.append(lsp_wild);
+  if arms_take_flag_chain(lsp_arms) || arms_have_tuple_subpattern(lsp_arms) {
+    lsp_tail = lsp_tail.with_value_local(vline, vcol);
+    if lsp_tail.value_local.len() > 0 {
+      lsp_arms = arms_value_bodies(lsp_arms, lsp_tail.value_local);
+      lsp_written = arms_value_bodies(lsp_written, lsp_tail.value_local);
+    }
+  }
   if arms_take_flag_chain(lsp_arms) {
     return let_else_stmt(matchdesugar.with_sugar_origin(build_nested_arm_match(lsp_init, lsp_arms, lsp_written, vline, vcol), ast.LetElseMatch, false), lsp_tail, vline, vcol);
   }
@@ -5170,7 +5186,7 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
     if lel_ip.stopped_in(lel_init) {
       return (astbuild.s_expr(lel_init), lel_ip);
     }
-    let lel_tail = parse_let_else_tail(lel_ip, vline, vcol);
+    let lel_tail = parse_let_else_tail(lel_ip, vline, vcol).with_value_local(vline, vcol);
     let lel_else = lel_tail.else_body;
     let lel_rest = lel_tail.rest;
     p = lel_tail.par;
@@ -5309,7 +5325,7 @@ function parse_let_tuple_else(start: Par, vline: i32, vcol: i32): (ast.Stmt, Par
   if sp.stopped_in(scrut) {
     return (astbuild.s_expr(scrut), sp);
   }
-  let tail = parse_let_else_tail(sp.with_no_struct(start.no_struct), vline, vcol);
+  let tail = parse_let_else_tail(sp.with_no_struct(start.no_struct), vline, vcol).with_value_local(vline, vcol);
   let arms = tuple_alternative_arms(alts, tail.rest, tail.else_body, vline, vcol);
   let_else_stmt(matchdesugar.with_sugar_origin(matchdesugar.build_tuple_match(scrut, arms, vline, vcol), ast.LetElseMatch, false), tail, vline, vcol)
 }

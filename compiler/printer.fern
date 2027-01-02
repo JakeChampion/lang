@@ -947,7 +947,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: 
   if v.len() > 0 {
     return local_arm_value(body, v, bare, depth, f);
   }
-  if body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) && is_made_tail(body) {
+  if ends_after_jump(body) {
     return print_value_block(body, tail_expr(last), false, depth, f);
   }
   if !is_value_return(last) {
@@ -1107,8 +1107,11 @@ function print_let_else_rest(rest: ast.Stmt[], v: string, prev: i32, depth: i32,
       return print_block_lines(rest, rest.len() - 1, set.value, true, false, prev, depth, f);
     }
   }
-  if parser.is_missing_tail(last) {
+  if parser.is_missing_tail(last) || v.len() == 0 && ends_after_jump(rest) {
     return print_block_lines(rest, rest.len() - 1, last_tail_unknown(), false, false, prev, depth, f);
+  }
+  if v.len() == 0 && is_value_return(last) {
+    return print_block_lines(rest, rest.len() - 1, tail_expr(last), true, false, prev, depth, f);
   }
   print_block_lines(rest, rest.len(), last_tail_unknown(), false, false, prev, depth, f)
 }
@@ -1119,6 +1122,7 @@ function last_tail_unknown(): ast.Expr {
 
 // The let-else of a value branch, without the rest of its block (`stmts` is
 // empty when e is not one), the rest of the block, and the value local.
+// The local is "" when the rest returns the value.
 struct ValueLetElse { stmts: ast.Stmt[], rest: ast.Stmt[], v: string }
 
 function is_value_let_else(e: ast.Expr): bool {
@@ -1133,7 +1137,16 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   let ast.ExprLambda(lm) = c.callee else {
     return none;
   };
-  if c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.IfLambda || lm.body.len() != 3 {
+  if c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.IfLambda {
+    return none;
+  }
+  if lm.body.len() == 1 {
+    let ast.StmtMatch(m) = lm.body[0] else {
+      return none;
+    };
+    return if m.origin == ast.LetElseMatch { returning_let_else(m) } else { none };
+  }
+  if lm.body.len() != 3 {
     return none;
   }
   let v = value_local_name(lm.body[0], lm.body[2]);
@@ -1165,6 +1178,29 @@ function value_let_else(e: ast.Expr): ValueLetElse {
     sg = ast.MatchSugar { ...sg, lits: sg.lits.with(0, ast.LitArm { ...sg.lits[0], body: [] }) };
   }
   ValueLetElse { stmts: [ast.StmtIf(ast.StmtIf { ...f, sugar: sg })], rest: rest, v: v }
+}
+
+// returning_let_else is the let-else m whose arms return the value of the
+// block. The `return` after the jump of its else is not in the source.
+function returning_let_else(m: ast.StmtMatch): ValueLetElse {
+  let written = if m.sugar.len() > 0 { m.sugar } else { m.arms };
+  let els = written[written.len() - 1];
+  if ends_after_jump(els.body) || ends_in_missing_tail(els.body) {
+    els = ast.MatchArm { ...els, body: astbuild.without_last(els.body) };
+  }
+  let arms = written.with(0, ast.MatchArm { ...written[0], body: [] }).with(written.len() - 1, els);
+  let head = if m.sugar.len() > 0 { ast.StmtMatch { ...m, sugar: arms } } else { ast.StmtMatch { ...m, arms: arms } };
+  ValueLetElse { stmts: [ast.StmtMatch(head)], rest: written[0].body, v: "" }
+}
+
+// ends_after_jump is true for a body whose last statement is the `return` that
+// the parser adds after a jump.
+function ends_after_jump(body: ast.Stmt[]): bool {
+  body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) && is_made_tail(body)
+}
+
+function ends_in_missing_tail(body: ast.Stmt[]): bool {
+  body.len() > 0 && parser.is_missing_tail(body[body.len() - 1])
 }
 
 // print_value_tail prints a tail on its own line. With open, a tail that starts
