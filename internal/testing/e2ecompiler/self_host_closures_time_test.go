@@ -982,6 +982,8 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
 		{"negated map", "-[1].map((x: i32): i32 => ", ")[0]"},
 		{"tuple field", "two((x: i32): i32 => ", ").0"},
+		{"tuple read", "(gr((x: i32): i32 => ", "), 1).0"},
+		{"last part of a tuple", "(1, gr((x: i32): i32 => ", ")).1"},
 		{"filter chain", "[1].filter((x: i32): bool => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
 		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
