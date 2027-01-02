@@ -16,14 +16,20 @@ function main(): i32 {
   for e in all { print(text(worker.spawn((): Shape => work(e)).join())); }
   let back = worker.spawn((): Shape[] => all).join();
   for e in back { print(text(e)); }
+  let opts: Option[Option[string]][] = [None, Some(None), Some(Some("c" + 3.to_string()))];
+  for o in worker.spawn((): Option[Option[string]][] => opts).join() {
+    print(match o { None => "none", Some(None()) => "some none", Some(Some(s)) => s });
+  }
+  print(match worker.spawn((): Option[i64] => Some(9i64)).join() { Some(n) => n.to_string(), None => "none" });
   0
 }
 `
 
 // A worker gets and returns each kind of variant: one with no field, one with
-// a string, one with an array, and one with two fields.
+// a string, one with an array, and one with two fields. It also returns each
+// kind of option.
 func TestSelfHostWorkerSendsEachVariant(t *testing.T) {
-	want := strings.Repeat("dot\nline a1\ngroup 2\nb27\n", 2)
+	want := strings.Repeat("dot\nline a1\ngroup 2\nb27\n", 2) + "none\nsome none\nc3\n9\n"
 	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, e2eharness.TargetWasm32Wasi} {
 		t.Run(target, func(t *testing.T) {
 			stdout, stderr := runLeakChecked(t, target, sendVariantsSrc)
