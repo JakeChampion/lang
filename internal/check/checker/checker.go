@@ -6469,6 +6469,8 @@ type checker struct {
 	// Apply the casts after checking so every consumer sees the same AST.
 	numericTypes map[ast.Expr]ast.Type
 	numericCasts map[ast.Expr]*ast.CastExpr
+	// givenCalls holds each call that takes the type arguments of its destination.
+	givenCalls map[*ast.Call]bool
 	// armRewrites replaces a branch of a value if or match.
 	armRewrites map[ast.Expr]ast.Expr
 	// branchValue is true when settleNumeric settles a branch of a value if
@@ -15823,6 +15825,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.expectedType = elemExpected
 			t := c.checkExpr(el, s)
 			c.expectedType = nil
+			if c.joinExpects(elemExpected) && c.takeDest(el, t, elemExpected) {
+				return elemExpected
+			}
 			return t
 		}
 		if dt, ok := hint.(ast.DynTraitType); ok {
@@ -20925,6 +20930,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			}
 		}
 	case *ast.Call:
+		if c.givenCalls[x] {
+			return c.settledProjectionType(x)
+		}
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
 		}
@@ -21753,6 +21761,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		call.TypeArgs[i] = want
 	}
 	c.errRefusedArgs(call, fn, refused)
+	if call == e && len(refused) == 0 {
+		c.takeDest(call, c.settledProjectionType(call), hint)
+	}
 }
 
 // promoteLiteralParts makes the integer literals of a call such as `mk(2)`

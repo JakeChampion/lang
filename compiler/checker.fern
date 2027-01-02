@@ -8185,8 +8185,50 @@ function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typei
     return kept;
   }
   let t = call_result_type_once(c, dest, s);
+  if let Some(given) = dest_given_call(c, t, dest, s) {
+    t = call_result_type(given, dest, s);
+  }
   memo_keep(s, AskResult, c, dest, t, false, false);
   t
+}
+
+// dest_given_call is the call c with the type arguments that the destination
+// dest gives, where t is the type that the arguments of c give. It is None
+// when t fits dest, and when an argument cannot have its parameter type at
+// those type arguments. The receiver of a method keeps its type.
+function dest_given_call(c: ast.ExprCall, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): Option[ast.ExprCall] {
+  if c.type_args.len() > 0 || type_contains_unknown(dest) || type_contains_unknown(t) || coercible(t, dest, s) {
+    return None;
+  }
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return None;
+  };
+  if sig.all_type_params.len() == 0 || sig.ret_type_name.len() == 0 || v.args.len() != sig.param_types.len() {
+    return None;
+  }
+  let receiver: string[] = [];
+  if v.args.len() > c.args.len() {
+    receiver = ref_type_vars(sig_param_ref(sig, c.args.len()), sig.all_type_params, s, []);
+  }
+  let own = sig.all_type_params.filter((tp: string): bool => !util.has_str(receiver, tp));
+  let (names, types) = call_type_bindings(sig, v, s);
+  let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), [], []);
+  for k in 0..dn.len() {
+    if util.has_str(own, dn[k]) {
+      let (given, at) = with_bindings(names, types, [dn[k]], [dt[k]]);
+      names = given;
+      types = at;
+    }
+  }
+  for i in 0..v.args.len() {
+    let want = type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names());
+    if type_contains_unknown(want) || !init_fits(v.args[i], type_at(v.args[i], want, s), want, s) {
+      return None;
+    }
+  }
+  let spelled = spelled_type_args(FuncSig { ...sig, all_type_params: own }, names, own_params_named(types, s));
+  if spelled.len() == 0 { None } else { Some(ast.ExprCall { ...c, type_args: spelled }) }
 }
 
 function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
@@ -8784,7 +8826,7 @@ function inferred_sig_ret(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s:
   }
   // The destination settles an open call in a part of an argument, as in
   // `first([mk()])`.
-  if !is_unknown(dest) && c.type_args.len() == 0 && any_generic_call_value(c.args, s) {
+  if !is_unknown(dest) && c.type_args.len() == 0 && any_generic_value(c.args, true, s) {
     let held = held_call_ret(sig, c, dest, s);
     if !type_contains_unknown(held) {
       return held;
@@ -23708,6 +23750,7 @@ function array_builtin_arity(method: string, view: bool): i32 {
 
 function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest: typeinfo.Type): util.Diag[] {
   let c = s.impl_selected_call(c0);
+  c = dest_given_call(c, result, dest, s).unwrap_or(c);
   let out: util.Diag[] = [];
   if callee_too_large(c, s) {
     return out;
@@ -23935,7 +23978,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   for ai in 0..c.args.len().min(sig.param_types.len()) {
     let before = out.len();
     let at = type_at(c.args[ai], sig.param_types[ai], s);
-    if ai < dests.len() && (type_contains_unknown(at) && generic_call_value(c.args[ai], s) || open_first_element(c.args[ai], s)) {
+    if ai < dests.len() && ((type_contains_unknown(at) || c.type_args.len() > 0) && generic_call_value(c.args[ai], s) || open_first_element(c.args[ai], s)) {
       at = type_at(c.args[ai], dests[ai], s);
     }
     out = util.append_diags(out, dest_value_diags(c.args[ai], sig.param_types[ai], s));
@@ -54739,7 +54782,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       for i in 0..sli.field_values.len() {
         let field_value = sli.field_values[i];
         if let Some(ft) = dests[i] {
-          field_value = settle_before_annotate(field_value, ft, s);
+          field_value = placed_before_annotate(field_value, ft, s);
         }
         nfv = nfv.append(annotate_expr(field_value, s));
       }
@@ -55138,6 +55181,14 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
       return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
     }
   }
+  if let Some(given) = dest_given_call(c, call_result_type_once(c, dest, s), dest, s) {
+    let params = bound_call_param_types(given, s);
+    let args: ast.Expr[] = [];
+    for i in 0..given.args.len() {
+      args = args.append(stamped_at_dest(given.args[i], params[i], s));
+    }
+    return ast.ExprCall(ast.ExprCall { ...given, args: args });
+  }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if open_call_receiver(c, s) {
       let obj = stamped_at_dest(fa.obj, receiver_dest(c, fa, check_expr(fa.obj, s), dest, s), s);
@@ -55264,26 +55315,33 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
 // an element of an array or tuple literal, a field value of a struct literal, a
 // payload of a variant or the operand of `?` or of a sign.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
+  generic_value(e, true, s)
+}
+
+// generic_value is true when e is or holds a call with no written type
+// arguments of a generic function or method. With own_open, a method counts
+// only when its call leaves a type parameter open.
+function generic_value(e: ast.Expr, own_open: bool, s: Scope): bool {
   if let ast.ExprArray(a) = e {
-    return any_generic_call_value(a.elements, s);
+    return any_generic_value(a.elements, own_open, s);
   }
   if let ast.ExprTuple(t) = e {
-    return any_generic_call_value(t.elements, s);
+    return any_generic_value(t.elements, own_open, s);
   }
   if let ast.ExprStructLit(sl) = e {
-    return open_struct_lit(sl, s) || any_generic_call_value(sl.field_values, s);
+    return open_struct_lit(sl, s) || any_generic_value(sl.field_values, own_open, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == ast.TryOp || keeps_type(u.op)) && generic_call_value(u.operand, s);
+    return (u.op == ast.TryOp || keeps_type(u.op)) && generic_value(u.operand, own_open, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
   };
   if variant_ctor_call(c, s) {
-    return any_generic_call_value(c.args, s);
+    return any_generic_value(c.args, own_open, s);
   }
   if let ast.ExprLambda(lm) = c.callee {
-    return ast.is_value_block(c) && scoped_leaves(e, s).0.any((v: ScopedLeaf) => any_generic_call_value([v.value], v.scope));
+    return ast.is_value_block(c) && scoped_leaves(e, s).0.any((v: ScopedLeaf) => generic_value(v.value, own_open, v.scope));
   }
   if open_call_receiver(c, s) {
     return true;
@@ -55296,7 +55354,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     let Some(msig) = called_method(fa.field, recv, s) else {
       return false;
     };
-    return msig.all_type_params.len() > 0 && open_method_params(c, msig, method_binding(c, msig, recv, s), s).len() > 0;
+    return msig.all_type_params.len() > 0 && (!own_open || open_method_params(c, msig, method_binding(c, msig, recv, s), s).len() > 0);
   }
   let ast.ExprIdent(id) = c.callee else {
     return false;
@@ -55307,9 +55365,9 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
   sig.all_type_params.len() > 0
 }
 
-function any_generic_call_value(es: ast.Expr[], s: Scope): bool {
+function any_generic_value(es: ast.Expr[], own_open: bool, s: Scope): bool {
   for e in es {
-    if generic_call_value(e, s) {
+    if generic_value(e, own_open, s) {
       return true;
     }
   }
@@ -55357,7 +55415,7 @@ function mlit_generic_entry(e: ast.Expr, s: Scope): bool {
     if !literal_insert(c) || known_unjoined(table.get(), c, s) {
       break;
     }
-    if any_generic_call_value(c.args, s) {
+    if any_generic_value(c.args, true, s) {
       return true;
     }
     at = fa.obj;
@@ -56078,7 +56136,7 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
     return unsettled(annotate_lambda_expr(lm, s, rec_local_name(v), t_unknown("")));
   }
   if v.type_name.len() > 0 {
-    return annotate_typed(settle_before_annotate(v.init, var_bind_type(v, s), s), s);
+    return annotate_typed(placed_before_annotate(v.init, var_bind_type(v, s), s), s);
   }
   annotate_typed(settle_wide_beside_float(v.init, s), s)
 }
@@ -56110,7 +56168,7 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
 function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   match st {
     ast.StmtReturn(r) => {
-      return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(settle_before_annotate(r.value, s.ret_type, s), s), s.ret_type, s), line: r.line, col: r.col });
+      return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(placed_before_annotate(r.value, s.ret_type, s), s), s.ret_type, s), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
       return ast.StmtExpr(ast.StmtExpr { ...x, value: annotate_read(x.value, s).e });
@@ -56123,7 +56181,7 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
     },
     ast.StmtAssign(a) => {
       let at = s.lookup(a.target);
-      return ast.StmtAssign(ast.StmtAssign { ...a, value: settle_at(annotate_expr(settle_before_annotate(a.value, at, s), s), at, s) });
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: settle_at(annotate_expr(placed_before_annotate(a.value, at, s), s), at, s) });
     },
     ast.StmtMatch(m) => {
       return annotate_match_stmt(m, s);
@@ -56261,6 +56319,13 @@ function lambda_in_chain(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprFieldAccess(fa) = c.callee { lambda_in_chain(fa.obj) } else { false }
+}
+
+// placed_before_annotate is settle_before_annotate for the value e of a place
+// of the type t, where each generic call in e has the type arguments that the
+// place gives.
+function placed_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  settle_before_annotate(if generic_value(e, false, s) { stamped_at_dest(e, t, s) } else { e }, t, s)
 }
 
 // settle_before_annotate gives six forms the types of the place t before
@@ -56447,7 +56512,7 @@ function operand_before_annotate(e: ast.Expr, beside: ast.Expr, s: Scope): ast.E
 function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
   let settles = false;
   for arg in c.args {
-    settles = settles || open_result_lambda(arg) || lit_read_operand(arg);
+    settles = settles || open_result_lambda(arg) || lit_read_operand(arg) || generic_call_value(arg, s);
     if let ast.ExprCall(ac) = arg {
       settles = settles || ast.is_value_block(ac) || mlit_is_desugared(arg);
     }
@@ -56461,7 +56526,7 @@ function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
   }
   let out: ast.Expr[] = [];
   for i in 0..c.args.len() {
-    out = out.append(settle_before_annotate(c.args[i], params[i], s));
+    out = out.append(placed_before_annotate(c.args[i], params[i], s));
   }
   out
 }
