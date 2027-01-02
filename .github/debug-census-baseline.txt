@@ -9,13 +9,13 @@
 
 arm64/jq/lines.missing 1762
 arm64/jq/variables.missing 4633
-arm64/pigz/lines.missing 2506
-arm64/pigz/variables.missing 5376
-arm64/rg/lines.missing 2051
+arm64/pigz/lines.missing 2404
+arm64/pigz/variables.missing 5320
+arm64/rg/lines.missing 2104
 arm64/rg/variables.missing 4493
 x86_64/jq/lines.missing 1715
 x86_64/jq/variables.missing 4668
-x86_64/pigz/lines.missing 2475
-x86_64/pigz/variables.missing 5456
-x86_64/rg/lines.missing 1977
+x86_64/pigz/lines.missing 2367
+x86_64/pigz/variables.missing 5396
+x86_64/rg/lines.missing 2027
 x86_64/rg/variables.missing 4481
