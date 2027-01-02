@@ -1,0 +1,37 @@
+// spec: AB-16
+// A loop with a branch can do several passes at a time. An access behind the
+// branch aborts only in a pass that takes the branch.
+
+import "std/i32";
+
+@noinline
+function chosen(own c: i32[], a: i32[], least: i32): i32[] {
+  for i in 0..c.len() {
+    if c[i] >= least {
+      c = c.with(i, a[i] * 3);
+    }
+  }
+  c
+}
+
+function main(): i32 {
+  let a: i32[] = [];
+  let c: i32[] = [];
+  for i in 0..40 {
+    c = c.append(i);
+    if i < 30 {
+      a = a.append(i);
+    }
+  }
+  let first = chosen(c, a, 40);
+  print(first[39].to_string());
+  let falling: i32[] = [];
+  for i in 0..40 {
+    falling = falling.append(40 - i);
+  }
+  let second = chosen(falling, a, 11);
+  print((second[29] + second[30]).to_string());
+  let third = chosen(second, a, 10);
+  print(third[0].to_string());
+  0
+}

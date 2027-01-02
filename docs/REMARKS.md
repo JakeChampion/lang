@@ -112,7 +112,8 @@ remark one time. `-remarks` does not show a place in the standard library.
 | Reason | Meaning |
 | --- | --- |
 | `vectorized` | A copy of the loop does `passes` passes at a time. |
-| `branches` | The body of the loop has a branch. |
+| `branches` | A branch in the body leaves the loop. |
+| `costly` | The work that a branch can skip costs more than the lanes save. |
 | `check` | An access of an array in the loop tests its index. |
 | `effect` | The loop has a call, a division by a value that can be 0, or another effect. |
 | `float-order` | The loop makes a total of floats, and lanes change the order of the additions. |

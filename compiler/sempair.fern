@@ -4065,6 +4065,11 @@ function laid_reads(f: ssasem.Func, lay: Layout, rd: Reads, ins: ssa.SInst): ssa
       return [semscalarreturn.read_of_parts(ins, ins.result, rd.parts[rd.slot[a] - 1], rd.payloads[rd.slot[a] - 1])];
     }
   }
+  // A laid-out field has no box that an update of it can reuse.
+  let base = ssasem.update_base(ins);
+  if base >= 0 && base < rd.slot.len() && rd.slot[base] > 0 {
+    return [ssa.SInst { ...ins, imm: 0 }];
+  }
   [ins]
 }
 

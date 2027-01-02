@@ -1089,6 +1089,23 @@ pub function stack_pop(own s: i32[], count: i32): i32[] {
   s.with(0, s[0] - count)
 }
 
+// `start` and each value that `next` gives for one of them, each one time.
+pub function closure(start: i32, next: (i32) => i32[]): i32[] {
+  let out: i32[] = [];
+  let todo = stack_push(stack(), start);
+  while stack_len(todo) > 0 {
+    let v = stack_at(todo, 0);
+    todo = stack_pop(todo, 1);
+    if index_of_i32(out, v) < 0 {
+      out = out.append(v);
+      for w in next(v) {
+        todo = stack_push(todo, w);
+      }
+    }
+  }
+  out
+}
+
 pub function contains(haystack: string, needle: string): bool {
   index_of_sub(haystack, needle) >= 0
 }

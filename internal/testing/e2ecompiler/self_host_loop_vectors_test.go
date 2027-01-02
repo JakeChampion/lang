@@ -73,6 +73,52 @@ func (w loopWriter) value(t string, arrays []vectorArray, depth int) string {
 	return "(" + next(t) + " " + op + " " + next(t) + ")"
 }
 
+// test gives a condition on the elements of one pass.
+func (w loopWriter) test(arrays []vectorArray, depth int) string {
+	next := func() string { return w.test(arrays, depth-1) }
+	if depth > 0 {
+		switch w.Intn(6) {
+		case 0:
+			return "(" + next() + " && " + next() + ")"
+		case 1:
+			return "(" + next() + " || " + next() + ")"
+		case 2:
+			return "!" + next()
+		}
+	}
+	if w.Intn(12) == 0 {
+		return "yes"
+	}
+	t := w.pick(vectorTypes...)
+	return "(" + w.value(t, arrays, 1) + " " + w.pick("<", "<=", ">", ">=", "==", "!=") + " " + w.value(t, arrays, w.Intn(2)) + ")"
+}
+
+// branches puts what `leaf` makes behind tests.
+func (w loopWriter) branches(arrays []vectorArray, depth int, leaf func() string) string {
+	next := func() string { return w.branches(arrays, depth-1, leaf) }
+	if depth == 0 {
+		return leaf()
+	}
+	switch w.Intn(5) {
+	case 0:
+		return leaf()
+	case 1:
+		return next() + " " + next()
+	case 2:
+		return "if " + w.test(arrays, 2) + " { " + next() + " } else { " + next() + " }"
+	}
+	return "if " + w.test(arrays, 2) + " { " + next() + " }"
+}
+
+// extreme gives a statement that keeps the smallest or the largest value.
+func (w loopWriter) extreme(value string) string {
+	op := w.pick("<", ">", "<=", ">=")
+	return w.pick(
+		"if "+value+" "+op+" t { t = "+value+"; }",
+		"let e = "+value+"; if t "+op+" e { t = e; }",
+		"let e = "+value+"; t = if t "+op+" e { t } else { e };")
+}
+
 // loop gives the function `name` with one loop, and a statement that calls it
 // for each length.
 func (w loopWriter) loop(name string) (string, string) {
@@ -117,13 +163,22 @@ func (w loopWriter) loop(name string) (string, string) {
 			args = append(args, fmt.Sprintf("fill_%s(n + 4, %d)", a.elem, w.Intn(99)))
 		}
 	}
+	nested := 2 * w.Intn(2)
 	if writes {
-		body = append(body, "c = c.with(i, "+w.value(elem, arrays, 1+w.Intn(3))+");")
+		body = append(body, w.branches(arrays, nested, func() string {
+			return "c = c.with(i, " + w.value(elem, arrays, 1+w.Intn(3)) + ");"
+		}))
 	}
 	if sums {
-		t := w.pick("i32", "u32", "i64", "u64")
+		t := w.pick("i32", "u32", "i64", "u64", "u8", "i16", "u16")
 		before = append(before, fmt.Sprintf("let t: %s = %d;", t, w.Intn(90)))
-		body = append(body, fmt.Sprintf("t = t %s %s;", w.pick("+", "-", "*", "^", "&", "|"), w.value(t, arrays[:inputs], 1+w.Intn(3))))
+		op := w.pick("+", "-", "*", "^", "&", "|")
+		step := func() string { return fmt.Sprintf("t = t %s %s;", op, w.value(t, arrays[:inputs], 1+w.Intn(3))) }
+		if w.Intn(3) == 0 {
+			body = append(body, w.extreme(w.value(t, arrays[:inputs], 1+w.Intn(2))))
+		} else {
+			body = append(body, w.branches(arrays[:inputs], nested, step))
+		}
 		results = append(results, "t as u64")
 	}
 	w.Shuffle(len(body), func(i, j int) { body[i], body[j] = body[j], body[i] })
@@ -133,6 +188,8 @@ func (w loopWriter) loop(name string) (string, string) {
 		params = append(params, "k_"+t+": "+t)
 		args = append(args, w.literal(t))
 	}
+	params = append(params, "yes: bool")
+	args = append(args, w.pick("true", "false"))
 	to := w.pick("..n", "..n", "..=n", "..a0.len() - 4")
 	head := fmt.Sprintf("@noinline\nfunction %s(%s): u64 {\n  %s\n  for i in %s%s {\n    %s\n  }\n  let h: u64 = 7u64;\n", name, strings.Join(params, ", "), strings.Join(before, " "), from, to, strings.Join(body, "\n    "))
 	for _, r := range results {

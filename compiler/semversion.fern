@@ -229,7 +229,7 @@ pub function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   if exits.len() == 0 || util.index_of_i32(exits, h.preds[1 - back]) >= 0 || size(g, at, all) > MAX_INSTS || !captures_inside(g, ix, all) {
     return no_shape();
   }
-  let s = Shape { ok: true, head: h.id, entry: h.preds[1 - back], latch: h.preds[back], exits: exits, counters: [], blocks: in_order(g, at, all) };
+  let s = Shape { ok: true, head: h.id, entry: h.preds[1 - back], latch: h.preds[back], exits: exits, counters: [], blocks: in_order(at, all) };
   Shape { ...s, counters: counters_of(f, ix, s, back) }
 }
 
@@ -257,7 +257,7 @@ function holds(g: ssa.SFunc, at: i32[], latch: i32, head: i32): i32[] {
 }
 
 // The blocks of `all` that `start` reaches without passing `avoid`.
-function walk(g: ssa.SFunc, at: i32[], all: i32[], start: i32, avoid: i32): i32[] {
+pub function walk(g: ssa.SFunc, at: i32[], all: i32[], start: i32, avoid: i32): i32[] {
   let seen: i32[] = [];
   let todo = util.stack_push(util.stack(), start);
   while util.stack_len(todo) > 0 {
@@ -417,8 +417,8 @@ function range_of(c: Counter): Range {
   Range { low_base: c.bound, low: open, end_base: c.init, end: 1 }
 }
 
-// The ids in the order of their blocks, so the copy keeps the layout of the loop.
-function in_order(g: ssa.SFunc, at: i32[], ids: i32[]): i32[] {
+// The ids in the order that `at` gives to each block.
+pub function in_order(at: i32[], ids: i32[]): i32[] {
   let out: i32[] = [];
   for id in ids {
     let k = out.len();
@@ -650,8 +650,8 @@ function counter_at(s: Shape, v: i32): i32 {
 // phi that the loop changes only with `with`.
 pub function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
   let d = ix.defs;
-  let r = root(d, v);
-  if !typeinfo.is_array(f.values[r]) {
+  let r = lineage(ix, s, v).root;
+  if r < 0 || !typeinfo.is_array(f.values[r]) {
     return -1;
   }
   if !home_in(ix, r, s.blocks) {
@@ -663,22 +663,29 @@ pub function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
   }
   let h = f.graph.blocks[ix.at[s.head]];
   let entry = util.index_of_i32(h.preds, s.entry);
-  if entry < 0 || root(d, p.args[1 - entry]) != r || home_in(ix, p.args[entry], s.blocks) {
+  if entry < 0 || lineage(ix, s, p.args[1 - entry]).root != r || home_in(ix, p.args[entry], s.blocks) {
     return -1;
   }
   p.args[entry]
 }
 
-pub function root(d: ssa.SInst[], v: i32): i32 {
-  let r = ssa.copy_root(d, v);
-  for steps in 0..64 {
-    let w = d[r];
-    if w.kind_tag != ssa.WithSem || w.args.len() != 3 {
-      return r;
-    }
-    r = ssa.copy_root(d, w.args[0]);
-  }
-  r
+// The value that an array is before the updates that the loop makes, and the
+// results of those updates. `root` is -1 when the branches of the loop join
+// arrays that start from different values.
+pub struct Lineage { root: i32, updates: i32[] }
+
+pub function lineage(ix: Index, s: Shape, v: i32): Lineage {
+  let all = util.closure(ssa.copy_root(ix.defs, v), (r: i32): i32[] => array_parents(ix, s, r));
+  let starts = all.filter((r: i32): bool => array_parents(ix, s, r).len() == 0);
+  Lineage { root: if starts.len() == 1 { starts[0] } else { -1 }, updates: all.filter((r: i32): bool => ix.defs[r].kind_tag == ssa.WithSem) }
+}
+
+// The arrays that the loop makes the array `r` from.
+function array_parents(ix: Index, s: Shape, r: i32): i32[] {
+  let w = ix.defs[r];
+  let inner = w.kind_tag == ssa.PhiIns && ix.homes[r] != s.head && home_in(ix, r, s.blocks);
+  let from = if w.kind_tag == ssa.WithSem && w.args.len() == 3 { [w.args[0]] } else if inner { w.args } else { [] };
+  from.map((a: i32): i32 => ssa.copy_root(ix.defs, a))
 }
 
 // A call or an update in the loop that takes the array can change its length.
@@ -694,7 +701,7 @@ function handed_on(f: ssasem.Func, ix: Index, s: Shape, a: i32): bool {
   false
 }
 
-struct Built { insts: ssa.SInst[], values: typeinfo.Type[], next: i32 }
+pub struct Built { insts: ssa.SInst[], values: typeinfo.Type[], next: i32 }
 
 function add(own b: Built, kind: ssa.InstKind, args: i32[], imm: i32, text: string, t: typeinfo.Type): Built {
   let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: b.next, args: args, imm: imm, str: text, counted: false };
@@ -722,7 +729,7 @@ function wide(own b: Built, v: i32, d: ssa.SInst[]): Built {
 // and `end` is one past the highest element that an access reads. When a step can take a counter past
 // the i32 range, the OR also takes the room that the range leaves. The sums
 // are in 64 bits, so none of them overflows.
-function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
+pub function guard(f: ssasem.Func, ix: Index, s: Shape, sites: Site[]): Built {
   let d = ix.defs;
   let b = Built { insts: [], values: [], next: f.values.len() };
   let lows = util.minus_ones(s.counters.len());
