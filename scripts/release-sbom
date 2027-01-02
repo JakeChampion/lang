@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""release-sbom DIR --commit SHA --tag TAG --out FILE: write the SPDX file of a release.
+
+DIR holds the files of the release. FILE is an SPDX 2.3 document in JSON. It has:
+
+- each file of DIR, with its hashes,
+- the source repository at SHA, with each tracked file that the release
+  builds from, and its hashes,
+- the third-party code and data of licenses/components.json,
+- the stage0 compiler of bootstrap/stage0.lock for each host of the release,
+- the Media3 artifacts of tools/media3/media3.lock, for the APK that holds them.
+
+The document has no clock time but that of the commit, so one commit and the
+same files give the same bytes.
+"""
+import argparse
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REPOSITORY = "https://github.com/JakeChampion/lang"
+# The tracked files that the archives and the APKs are built from.
+SOURCES = ["Makefile", "bootstrap", "compiler", "coreutils", "examples/android",
+           "internal/stdlib", "internal/syntax/diag/explanations", "scripts/fern-embed-stage",
+           "tools/media3"]
+HOSTS = {"linux-x86_64": "x86-64-linux", "linux-arm64": "arm64-linux", "darwin-arm64": "arm64-darwin"}
+MEDIA3_APK = "fern-plex.apk"
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(ROOT), *args], check=True, capture_output=True, text=True,
+                          env={**os.environ, "TZ": "UTC"}).stdout
+
+
+def digests(path):
+    data = path.read_bytes()
+    return {"SHA1": hashlib.sha1(data).hexdigest(), "SHA256": hashlib.sha256(data).hexdigest()}
+
+
+def checksums(digest):
+    return [{"algorithm": a, "checksumValue": v} for a, v in digest.items()]
+
+
+def ref(*parts):
+    return "SPDXRef-" + re.sub(r"[^A-Za-z0-9.-]+", "-", "-".join(parts))
+
+
+class Document:
+    def __init__(self):
+        self.packages, self.files, self.relations = [], [], []
+
+    def package(self, spdx, name, version, location, **more):
+        row = {"SPDXID": spdx, "name": name, "downloadLocation": location, "filesAnalyzed": False,
+               "licenseConcluded": "NOASSERTION", "licenseDeclared": "NOASSERTION", "copyrightText": "NOASSERTION"}
+        if version:
+            row["versionInfo"] = version
+        row.update(more)
+        self.packages.append(row)
+        return spdx
+
+    def file(self, spdx, name, digest):
+        self.files.append({"SPDXID": spdx, "fileName": "./" + name, "checksums": checksums(digest),
+                           "licenseConcluded": "NOASSERTION", "copyrightText": "NOASSERTION"})
+        return spdx
+
+    def relate(self, a, kind, b):
+        self.relations.append({"spdxElementId": a, "relationshipType": kind, "relatedSpdxElement": b})
+
+
+def sources(doc, commit):
+    """The package of the repository at the commit, with its files."""
+    paths = [p for p in git("ls-files", "-z", "--", *SOURCES).split("\0") if p and (ROOT / p).is_file()]
+    hashed = [(p, digests(ROOT / p)) for p in paths]
+    # The verification code of SPDX 2.3, section 7.9: the SHA-1 of the sorted
+    # SHA-1 values.
+    code = hashlib.sha1("".join(sorted(d["SHA1"] for _, d in hashed)).encode()).hexdigest()
+    source = doc.package("SPDXRef-Source", "fern", commit, f"git+{REPOSITORY}@{commit}", filesAnalyzed=True,
+                         packageVerificationCode={"packageVerificationCodeValue": code},
+                         licenseInfoFromFiles=["NOASSERTION"],
+                         comment="The files are those that the release builds from.")
+    for i, (path, digest) in enumerate(hashed):
+        doc.relate(source, "CONTAINS", doc.file(f"SPDXRef-SourceFile-{i}", path, digest))
+    return source
+
+
+def components(doc, source):
+    rows = json.loads((ROOT / "licenses/components.json").read_text())
+    for row in rows:
+        for path in row["texts"] + row["paths"]:
+            if not (ROOT / path).exists():
+                sys.exit(f"licenses/components.json: {row['name']} names {path}, which does not exist")
+        where = "In " + ", ".join(row["paths"]) + "."
+        if row["texts"]:
+            where += " The license is in " + ", ".join(row["texts"]) + "."
+        spdx = doc.package(ref("Component", row["name"]), row["name"], row["version"], "NOASSERTION",
+                           homepage=row["url"], licenseDeclared=row["license"],
+                           copyrightText=row["copyright"], comment=where)
+        doc.relate(source, "CONTAINS", spdx)
+    texts = {t for row in rows for t in row["texts"]}
+    for d in sorted((ROOT / "licenses").iterdir()):
+        if d.is_dir() and f"licenses/{d.name}" not in texts:
+            sys.exit(f"licenses/components.json has no row for licenses/{d.name}")
+
+
+def stage0(doc, host):
+    pins = dict(line.split(" ", 1) for line in (ROOT / "bootstrap/stage0.lock").read_text().splitlines()
+                if line and not line.startswith("#"))
+    return doc.package(ref("Stage0", host), f"fern-selfhost-{host}", pins["source"],
+                       f"{pins['url']}/fern-selfhost-{host}.gz",
+                       checksums=[{"algorithm": "SHA256", "checksumValue": pins[host]}],
+                       comment="The compiler that builds fern. The checksum is that of the file after gunzip.")
+
+
+def media3(doc, apk):
+    for line in (ROOT / "tools/media3/media3.lock").read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        kind, url, sha256 = line.split()
+        name = url.rsplit("/", 1)[1]
+        spdx = doc.package(ref("Media3", name), name, url.split("/")[-2], url,
+                           checksums=[{"algorithm": "SHA256", "checksumValue": sha256}])
+        # D8 of R8 writes the DEX file. The classes of the others are in it.
+        if kind in ("aar", "jar"):
+            doc.relate(apk, "CONTAINS", spdx)
+        else:
+            doc.relate(spdx, "BUILD_TOOL_OF", apk)
+
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    args.add_argument("dir", type=pathlib.Path)
+    args.add_argument("--commit", required=True)
+    args.add_argument("--tag", required=True)
+    args.add_argument("--out", type=pathlib.Path, required=True)
+    opts = args.parse_args()
+    names = sorted(p.name for p in opts.dir.iterdir() if p.is_file() and p.resolve() != opts.out.resolve())
+    if not names:
+        sys.exit(f"{opts.dir} has no files")
+    commit = git("rev-parse", opts.commit).strip()
+    if commit != git("rev-parse", "HEAD").strip():
+        sys.exit(f"{commit} is not the commit of the working tree")
+    created = git("show", "-s", "--format=%cd", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", commit).strip()
+
+    doc = Document()
+    source = sources(doc, commit)
+    components(doc, source)
+    compilers = {}
+    for name in names:
+        spdx = doc.file(ref("Release", name), name, digests(opts.dir / name))
+        doc.relate("SPDXRef-DOCUMENT", "DESCRIBES", spdx)
+        if name.endswith(".sha256"):
+            continue
+        doc.relate(spdx, "GENERATED_FROM", source)
+        # The APKs are built on the x86-64 host.
+        host = next((t for p, t in HOSTS.items() if name.endswith(f"-{p}.tar.gz")), "x86-64-linux")
+        if host not in compilers:
+            compilers[host] = stage0(doc, host)
+        doc.relate(compilers[host], "BUILD_TOOL_OF", spdx)
+        if name == MEDIA3_APK:
+            media3(doc, spdx)
+    content = hashlib.sha256(json.dumps([doc.files, doc.packages]).encode()).hexdigest()
+    licenses = [{"licenseId": "LicenseRef-Natural-Earth-Public-Domain", "name": "Natural Earth terms of use",
+                 "extractedText": "All versions of Natural Earth raster + vector map data found on this website "
+                                  "are in the public domain.",
+                 "seeAlsos": ["https://www.naturalearthdata.com/about/terms-of-use/"]}]
+    opts.out.write_text(json.dumps({
+        "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT",
+        "name": f"fern {opts.tag} {commit[:12]}",
+        "documentNamespace": f"{REPOSITORY}/releases/{opts.tag}/{content}",
+        "creationInfo": {"created": created, "creators": ["Tool: fern-release-sbom"]},
+        "hasExtractedLicensingInfos": licenses,
+        "packages": doc.packages, "files": doc.files, "relationships": doc.relations,
+    }, indent=1) + "\n")
+    print(f"{opts.out}: {len(names)} release files, {len(doc.packages)} packages, "
+          f"{len(doc.files) - len(names)} source files")
+
+
+main()
