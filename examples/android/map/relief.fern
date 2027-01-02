@@ -1,0 +1,400 @@
+// The light and the contour lines of the hills of a tile, from a picture with
+// the heights. A worker makes them and keeps them in a file, and the map only
+// loads that file.
+//
+// The file has one byte of light for each pixel and then the lines. It has one
+// byte in all for a tile with no hill.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/mvt";
+import "std/webp";
+import "./camera";
+
+// The pixels of one side of a tile.
+pub const SIDE: i32 = 512;
+
+// The light of ground that is flat. A smaller byte is in the shade, and a larger
+// one is in the light.
+pub const FLAT: i32 = 128;
+
+// The layer of the lines, and the values of its key `class`.
+pub const LAYER: string = "contour";
+
+pub const THIN: string = "thin";
+
+pub const THICK: string = "thick";
+
+// A line of the height `metres`. The points are in the units of a tile.
+pub struct Line { metres: i32, points: i32[] }
+
+// The heights of a tile in 256th parts of a metre, or None when the bytes are not
+// a picture of this kind. Its red, green and blue are the three bytes of the
+// height above -32768 m.
+pub function heights(file: [u8]): Option[i32[]] {
+  let Ok(p) = webp.decode(file) else {
+    return None;
+  };
+  if p.width != SIDE || p.height != SIDE {
+    return None;
+  }
+  let out: i32[] = [];
+  for i in 0..SIDE * SIDE {
+    out = out.append((p.pixels[4 * i] as i32 << 16 | p.pixels[4 * i + 1] as i32 << 8 | p.pixels[4 * i + 2] as i32) - 8388608);
+  }
+  Some(out)
+}
+
+// The metres of the ground in one pixel of the row `row`.
+function metres_of(t: camera.Tile, row: i32): f64 {
+  let across = (1 << t.z) as f64;
+  let y = (t.y as f64 + (row as f64 + 0.5) / (SIDE as f64)) / across;
+  40075016.7 * camera.degrees_of(0.0, y).1.to_radians().cos() / across / (SIDE as f64)
+}
+
+// The level from which on a hill has its true slope. On a smaller map, a true
+// slope is too flat to see, so each level above it makes the slopes larger.
+const TRUE_LEVEL: i32 = 13;
+
+const STEEPER: f64 = 1.32;
+
+// The light of each pixel, from the northwest and from 45 degrees above the
+// ground.
+pub function shade(h: [i32], t: camera.Tile): u8[] {
+  let out: u8[] = [];
+  let more = STEEPER.pow((TRUE_LEVEL - t.z).max(0) as f64) / 256.0;
+  let level = 0.5.sqrt();
+  for j in 0..SIDE {
+    let (up, down) = (SIDE * (j - 1).max(0), SIDE * (j + 1).min(SIDE - 1));
+    let row = SIDE * j;
+    let k = more / metres_of(t, j);
+    let (wide, high) = (k / 8.0, k / 4.0 / (((down - up) / SIDE) as f64));
+    for i in 0..SIDE {
+      let (a, b) = ((i - 1).max(0), (i + 1).min(SIDE - 1));
+      // The corners count once and the sides twice.
+      let (nw, ne, sw, se) = (h[up + a], h[up + b], h[down + a], h[down + b]);
+      let east = (ne + 2 * h[row + b] + se - nw - 2 * h[row + a] - sw) as f64 * (if b - a == 2 { wide } else { 2.0 * wide });
+      let south = (sw + 2 * h[down + i] + se - nw - 2 * h[up + i] - ne) as f64 * high;
+      let light = ((east + south) / 2.0 + level) / (1.0 + east * east + south * south).sqrt() - level;
+      let part = if light < 0.0 { light / level } else { light / (1.0 - level) };
+      out = out.append(((FLAT as f64 + 127.0 * part.max(-1.0)).round() as i32) as u8);
+    }
+  }
+  out
+}
+
+// The metres between two lines on a tile of the level `z`, or 0 for a level with
+// no lines. Each fifth line is thick.
+pub function step(z: i32): i32 {
+  match z {
+    11 => 100,
+    12 => 50,
+    13 => 20,
+    _ => if z > 13 { 10 } else { 0 },
+  }
+}
+
+// The lines go between these points. The first and the last of a row are on the
+// edges of the tile, so a line goes on in the next tile.
+const CELLS: i32 = 256;
+
+const NODES: i32 = CELLS + 1;
+
+// The units of a tile between two nodes.
+const GAP: f64 = 16.0;
+
+// The value between the pixels `2 * k - 1` and `2 * k` of a row or a column that
+// starts at `from`.
+function between(h: [f64], from: i32, by: i32, k: i32): f64 {
+  let (a, b) = (from + by * (2 * k - 1), from + by * 2 * k);
+  if k == 0 {
+    1.5 * h[b] - 0.5 * h[b + by]
+  } else if k == CELLS {
+    1.5 * h[a] - 0.5 * h[a - by]
+  } else {
+    (h[a] + h[b]) / 2.0
+  }
+}
+
+// The heights of the nodes in metres.
+pub function nodes(h: [i32]): f64[] {
+  let metres: f64[] = [];
+  for v in h {
+    metres = metres.append(v as f64 / 256.0);
+  }
+  let rows: f64[] = [];
+  for j in 0..SIDE {
+    for i in 0..NODES {
+      rows = rows.append(between(metres, SIDE * j, 1, i));
+    }
+  }
+  let out: f64[] = [];
+  for j in 0..NODES {
+    for i in 0..NODES {
+      out = out.append(between(rows, i, NODES, j));
+    }
+  }
+  out
+}
+
+// The sides of a cell are 0 for its top, 1 for its right, 2 for its bottom and 3
+// for its left. A cell has the number of the node at its top left. The edge
+// `2 * n` goes from the node n to the right, and the edge `2 * n + 1` goes down.
+function edge(cell: i32, side: i32): i32 {
+  match side {
+    0 => 2 * cell,
+    1 => 2 * (cell + 1) + 1,
+    2 => 2 * (cell + NODES),
+    _ => 2 * cell + 1,
+  }
+}
+
+// The sum of the two sides that a line crosses, for the corners that are above
+// it: 1 for the top left, 2 for the top right, 4 for the bottom right and 8 for
+// the bottom left.
+const SIDES: i32[] = [0, 3, 1, 4, 3, 0, 2, 5, 5, 2, 0, 3, 4, 1, 3, 0];
+
+// The side on which a line leaves the cell that it enters on the side `side`.
+function exit(h: [f64], cell: i32, side: i32, level: f64): i32 {
+  let (a, b, c, d) = (h[cell], h[cell + 1], h[cell + NODES + 1], h[cell + NODES]);
+  let corners = (if a >= level { 1 } else { 0 }) | (if b >= level { 2 } else { 0 }) | (if c >= level { 4 } else { 0 }) | (if d >= level { 8 } else { 0 });
+  if corners == 5 || corners == 10 {
+    // Two lines cross this cell, and its middle tells which corners they cut off.
+    return if corners == 5 == (a + b + c + d) / 4.0 >= level { side ^ 1 } else { 3 - side };
+  }
+  SIDES[corners] - side
+}
+
+// The point where the line of the level crosses an edge.
+function crossing(h: [f64], e: i32, level: f64): (i32, i32) {
+  let (n, down) = (e >> 1, (e & 1) == 1);
+  let (a, b) = (h[n], h[if down { n + NODES } else { n + 1 }]);
+  let part = (level - a) / (b - a);
+  let (x, y) = ((n % NODES) as f64, (n / NODES) as f64);
+  if down { ((x * GAP) as i32, ((y + part) * GAP).round() as i32) } else { (((x + part) * GAP).round() as i32, (y * GAP) as i32) }
+}
+
+// Goes along a line from a side of a cell to the edge of the tile, or around to
+// its start. `seen` has the number `turn` for each edge that a line crossed.
+function walk(h: [f64], own seen: i32[], turn: i32, from: i32, enter: i32, level: f64): (i32[], i32[]) {
+  let first = edge(from, enter);
+  let (cell, side, e) = (from, enter, first);
+  let points: i32[] = [];
+  loop {
+    let (x, y) = crossing(h, e, level);
+    points = points.append(x).append(y);
+    if seen[e] == turn {
+      return (seen, points);
+    }
+    seen = seen.with(e, turn);
+    let (i, j) = (cell % NODES, cell / NODES);
+    if i >= CELLS || j < 0 || j >= CELLS || cell < 0 {
+      return (seen, points);
+    }
+    let out = exit(h, cell, side, level);
+    e = edge(cell, out);
+    // A line that leaves the tile on the left has no cell to go to.
+    if i == 0 && out == 3 {
+      let (x1, y1) = crossing(h, e, level);
+      return (seen.with(e, turn), points.append(x1).append(y1));
+    }
+    cell += match out {
+      0 => -NODES,
+      1 => 1,
+      2 => NODES,
+      _ => -1,
+    };
+    side = (out + 2) % 4;
+  }
+}
+
+// The distance in units of a tile by which a line can miss a point.
+const MISS: f64 = 3.0;
+
+// The line with fewer points.
+pub function fewer(ps: [i32]): i32[] {
+  let last = ps.len() / 2 - 1;
+  let kept = zeros(last + 1).with(0, 1).with(last, 1);
+  let parts = [(0, last)];
+  while parts.len() > 0 {
+    let (a, b) = parts[parts.len() - 1];
+    parts = parts.drop_last(1);
+    let (x, y) = (ps[2 * a] as f64, ps[2 * a + 1] as f64);
+    let (dx, dy) = (ps[2 * b] as f64 - x, ps[2 * b + 1] as f64 - y);
+    let long = (dx * dx + dy * dy).sqrt();
+    let (far, at) = (MISS, 0);
+    for k in a + 1..b {
+      let (px, py) = (ps[2 * k] as f64 - x, ps[2 * k + 1] as f64 - y);
+      let d = if long > 0.0 { (px * dy - py * dx).abs() / long } else { (px * px + py * py).sqrt() };
+      if d > far {
+        far = d;
+        at = k;
+      }
+    }
+    if at > 0 {
+      kept = kept.with(at, 1);
+      parts = parts.append((a, at)).append((at, b));
+    }
+  }
+  let out: i32[] = [];
+  for k in 0..last + 1 {
+    if kept[k] == 1 {
+      out = out.append(ps[2 * k]).append(ps[2 * k + 1]);
+    }
+  }
+  out
+}
+
+// The least width and height of a line in units of a tile. The ground has many
+// small bumps, and their lines are only dirt on the map.
+const LEAST: i32 = 48;
+
+function small(ps: [i32]): bool {
+  let (x0, y0, x1, y1) = (ps[0], ps[1], ps[0], ps[1]);
+  for k in 1..ps.len() / 2 {
+    x0 = x0.min(ps[2 * k]);
+    x1 = x1.max(ps[2 * k]);
+    y0 = y0.min(ps[2 * k + 1]);
+    y1 = y1.max(ps[2 * k + 1]);
+  }
+  (x1 - x0).max(y1 - y0) < LEAST
+}
+
+function zeros(n: i32): i32[] {
+  let out: i32[] = [];
+  for _i in 0..n {
+    out = out.append(0);
+  }
+  out
+}
+
+function crossed(h: [f64], a: i32, b: i32, level: f64): bool {
+  h[a] >= level != h[b] >= level
+}
+
+// The lines of the nodes `h`, one for each `step` metres. The line of the sea has
+// no value, because the map shows the coast.
+pub function lines(h: [f64], step: i32): Line[] {
+  if step == 0 {
+    return [];
+  }
+  let (least, most) = (h[0], h[0]);
+  for v in h {
+    least = least.min(v);
+    most = most.max(v);
+  }
+  let out: Line[] = [];
+  let seen = zeros(2 * NODES * NODES);
+  let from = (least / (step as f64)).ceil() as i32;
+  for k in from..(most / (step as f64)).floor() as i32 + 1 {
+    if k == 0 {
+      continue;
+    }
+    let level = (k * step) as f64;
+    // Each number of a turn is different and not 0.
+    let turn = k - from + 1;
+    let starts: (i32, i32)[] = [];
+    // A line that leaves the tile starts at its edge. The others are rings, and
+    // each ring goes over an edge that has no slope to the south.
+    for i in 0..CELLS {
+      let (top, bottom, left, right) = (i, CELLS * NODES + i, i * NODES, i * NODES + CELLS);
+      if crossed(h, top, top + 1, level) {
+        starts = starts.append((top, 0));
+      }
+      if crossed(h, bottom, bottom + 1, level) {
+        starts = starts.append((bottom - NODES, 2));
+      }
+      if crossed(h, left, left + NODES, level) {
+        starts = starts.append((left, 3));
+      }
+      if crossed(h, right, right + NODES, level) {
+        starts = starts.append((right - 1, 1));
+      }
+    }
+    for j in 1..CELLS {
+      let above = h[j * NODES] >= level;
+      for i in 0..CELLS {
+        let next = h[j * NODES + i + 1] >= level;
+        if next != above {
+          starts = starts.append((j * NODES + i, 0));
+          above = next;
+        }
+      }
+    }
+    for (cell, side) in starts {
+      if seen[edge(cell, side)] != turn {
+        let (after, points) = walk(h, seen, turn, cell, side, level);
+        seen = after;
+        if !small(points) {
+          out = out.append(Line { metres: k * step, points: fewer(points) });
+        }
+      }
+    }
+  }
+  out
+}
+
+const WHOLE: i32 = SIDE * SIDE;
+
+function with_short(own out: u8[], v: i32): u8[] {
+  out.append(v as u8).append((v >> 8) as u8)
+}
+
+// The bytes of a tile from the picture of its heights, or None when the picture
+// has damage.
+pub function file_of(picture: [u8], t: camera.Tile): Option[u8[]] {
+  let h = heights(picture)?;
+  let out = shade(h, t);
+  let ls = lines(nodes(h), step(t.z));
+  if ls.len() == 0 && out.all((b: u8): bool => b as i32 == FLAT) {
+    return Some([FLAT as u8]);
+  }
+  for l in ls {
+    // The count has two bytes. No line of real ground is so long.
+    if l.points.len() > 65535 {
+      continue;
+    }
+    out = with_short(with_short(out, l.metres), l.points.len());
+    for p in l.points {
+      out = with_short(out, p);
+    }
+  }
+  Some(out)
+}
+
+// Whether the tile has hills. The light of its pixels is then at the start of the
+// file.
+pub function hilly(file: [u8]): bool {
+  file.len() >= WHOLE
+}
+
+function short(file: [u8], i: i32): i32 {
+  file[i] as i32 | file[i + 1] as i32 << 8
+}
+
+// The lines of the file of a tile of the level `z`, as a layer of a map tile. A
+// thick line has its height as its name.
+pub function layer(file: [u8], z: i32): mvt.Layer {
+  let values = [mvt.Text(THIN), mvt.Text(THICK)];
+  let features: mvt.Feature[] = [];
+  let i = WHOLE;
+  while i + 4 <= file.len() {
+    let (metres, n) = (short(file, i) << 16 >> 16, short(file, i + 2));
+    i += 4;
+    if i + 2 * n > file.len() {
+      break;
+    }
+    let points: i32[] = [];
+    for k in 0..n {
+      points = points.append(short(file, i + 2 * k));
+    }
+    i += 2 * n;
+    let tags = [0, 0];
+    if metres % (5 * step(z)) == 0 {
+      tags = [0, 1, 1, values.len()];
+      values = values.append(mvt.Text(f"{metres}"));
+    }
+    features = features.append(mvt.Feature { id: 0i64, shape: mvt.Lines, tags: tags, points: points, starts: [0] });
+  }
+  mvt.Layer { name: LAYER, version: 2, extent: camera.EXTENT as i32, keys: ["class", "name"], values: values, features: features }
+}
