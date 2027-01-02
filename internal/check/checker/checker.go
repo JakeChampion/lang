@@ -6521,6 +6521,8 @@ type checker struct {
 	// Apply the casts after checking so every consumer sees the same AST.
 	numericTypes map[ast.Expr]ast.Type
 	numericCasts map[ast.Expr]*ast.CastExpr
+	// givenCalls holds each call that takes the type arguments of its destination.
+	givenCalls map[*ast.Call]bool
 	// armRewrites replaces a branch of a value if or match.
 	armRewrites map[ast.Expr]ast.Expr
 	// branchValue is true when settleNumeric settles a branch of a value if
@@ -10835,7 +10837,7 @@ func (c *checker) isUserFuncOrLocal(name string, s *scope) bool {
 }
 
 func (c *checker) funcVisibleHere(name string) bool {
-	return c.moduleSees(c.currentModule(), c.funcSources[name])
+	return c.moduleSees(c.currentModule(), c.funcSources[name]) && !c.isTypeParamInScope(name)
 }
 
 func (c *checker) visibleFuncSig(name string) (*ast.FuncType, bool) {
@@ -15200,6 +15202,13 @@ func (c *checker) typeParamsInScope() map[string]bool {
 	return set
 }
 
+// isTypeParamInScope reports a name that hides a function and a const of the
+// module.
+func (c *checker) isTypeParamInScope(name string) bool {
+	names := func(d *ast.FuncDecl) bool { return d != nil && slices.Contains(d.TypeParams, name) }
+	return names(c.current) || slices.ContainsFunc(c.captureChain, func(e captureEntry) bool { return names(e.outer) })
+}
+
 // errOpenArgLit reports the struct literal argument e when a field is an
 // array literal with no element and no other argument gave an array type for
 // it. The type of the parameter after the call is want.
@@ -15865,7 +15874,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && !c.isTypeParamInScope(n.Name) && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {
@@ -15927,6 +15936,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.expectedType = elemExpected
 			t := c.checkExpr(el, s)
 			c.expectedType = nil
+			if c.joinExpects(elemExpected) && c.takeDest(el, t, elemExpected) {
+				return elemExpected
+			}
 			return t
 		}
 		if dt, ok := hint.(ast.DynTraitType); ok {
@@ -17108,8 +17120,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			at := recvType
 			// A literal argument that cannot take the type that the destination
 			// gives it keeps its literal type, and the destination refuses the call.
+			// So does one beside a typed argument that cannot take it.
 			argSub := hintSub
-			if i < len(ft.Params) && c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) {
+			if i < len(ft.Params) && (c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) ||
+				genericFn != nil && c.typedArgRefuses(n.Args, ft.Params, i, hintSub, s)) {
 				argSub = sub
 			}
 			if !(recvIsArg0 && i == 0) {
@@ -20979,6 +20993,10 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		if t := c.litCompositeType(x); t != nil {
 			return t
 		}
+		// A place gives a unit variant its type arguments.
+		if unit, ok := c.info.EnumConstructions[x]; ok && len(unit.Type.Args) > 0 && !slices.Contains(unit.Type.Args, nil) && c.closedHere(unit.Type) {
+			return unit.Type
+		}
 	case *ast.Index:
 		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
 			return t
@@ -21083,6 +21101,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			}
 		}
 	case *ast.Call:
+		if c.givenCalls[x] {
+			return c.settledProjectionType(x)
+		}
 		if isCellNew(x) && len(x.TypeArgs) == 1 {
 			return ast.StructType{Name: "Cell", Args: []ast.Type{x.TypeArgs[0]}}
 		}
@@ -21930,6 +21951,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		call.TypeArgs[i] = want
 	}
 	c.errRefusedArgs(call, fn, refused)
+	if call == e && len(refused) == 0 {
+		c.takeDest(call, c.settledProjectionType(call), hint)
+	}
 }
 
 // promoteLiteralParts makes the integer literals of a call such as `mk(2)`

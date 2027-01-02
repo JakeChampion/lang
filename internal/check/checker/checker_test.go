@@ -3989,6 +3989,8 @@ func TestArrayDestinationBindsGenericElement(t *testing.T) {
 		function main(): i32 { let xs: i64[] = wrap(1234567890123); return (xs[0] / 1000000000000) as i32; }`,
 		"two literal arguments": `function two[T](a: T, b: T): T[] { return [a, b]; }
 		function main(): i32 { let xs: i64[] = two(1, 4611686018427387904); return xs[0] as i32; }`,
+		"narrower argument": `function wrap[T](x: T): T[] { return [x]; }
+		function main(): i32 { let xs: i64[] = wrap(5i32); return xs[0] as i32; }`,
 	}
 	for name, src := range accepted {
 		if err := checkSource(t, src); err != nil {
@@ -3996,14 +3998,14 @@ func TestArrayDestinationBindsGenericElement(t *testing.T) {
 		}
 	}
 	rejected := `function wrap[T](x: T): T[] { return [x]; }
-	function main(): i32 { let xs: i64[] = wrap(5i32); return xs[0] as i32; }`
+	function main(): i32 { let xs: i32[] = wrap(5i64); return xs[0]; }`
 	err := checkSource(t, rejected)
 	es, ok := err.(diag.Errors)
 	if !ok || len(es) == 0 {
-		t.Fatalf("concrete i32 element into i64[]: want E003, got %v", err)
+		t.Fatalf("concrete i64 element into i32[]: want E003, got %v", err)
 	}
 	if ce, ok := es[0].(*Error); !ok || ce.ErrCode != "E003" {
-		t.Errorf("concrete i32 element into i64[]: want E003, got %v", es[0])
+		t.Errorf("concrete i64 element into i32[]: want E003, got %v", es[0])
 	}
 }
 
