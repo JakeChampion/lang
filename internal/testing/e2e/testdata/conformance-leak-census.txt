@@ -409,6 +409,7 @@ local_named_like_a_builtin 0
 nested_ranges_step_their_own_counter                 0
 receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
+the_checker_gives_each_type_argument_of_an_associated_call 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
 the_place_of_a_method_call_settles_its_constructor 0
 a_later_use_settles_the_local_that_a_lambda_returns 0

@@ -1,0 +1,73 @@
+// The owner, the arguments and the expected type each give type arguments to an
+// associated function that declares type parameters of its own.
+import "std/option";
+
+trait Name {
+  function name(): string;
+}
+
+impl Name for i32 {
+  function name(): string {
+    "i32"
+  }
+}
+
+impl Name for u8 {
+  function name(): string {
+    "u8"
+  }
+}
+
+impl Name for string {
+  function name(): string {
+    "string"
+  }
+}
+
+struct Two[A, B] { a: A, b: B }
+
+trait Build {
+  function empty(): Self;
+  function label(): string;
+
+  function tagged[U: Name](tag: U): string {
+    f"{Self.label()} {U.name()}"
+  }
+
+  function expected[U: Name](): Option[U] {
+    print(f"{Self.label()} {U.name()}");
+    None
+  }
+
+  function both[U: Name, V: Name](first: U): Two[U, Option[V]] {
+    print(f"{Self.label()} {U.name()} {V.name()}");
+    Two { a: first, b: None }
+  }
+}
+
+struct Ring[T] { xs: T[] }
+
+impl[T: Name] Build for Ring[T] {
+  function empty(): Ring[T] {
+    Ring { xs: [] }
+  }
+
+  function label(): string {
+    T.name()
+  }
+}
+
+function through[F: Build, U: Name](witness: F, tag: U): string {
+  let got: Option[u8] = F.expected();
+  let pair: Two[U, Option[string]] = F.both(tag);
+  f"{F.tagged(tag)} {F.tagged(7)} {got.is_none()} {pair.b.is_none()}"
+}
+
+function main(): i32 {
+  let ring: Ring[u8] = Ring.empty();
+  print(ring.xs.len().to_string());
+  print(through(ring, "tag"));
+  let words: Ring[string] = Ring.empty();
+  print(through(words, 3u8));
+  0
+}

@@ -682,7 +682,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
         ast.ExprFieldAccess(fac) => {
           match fac.obj {
             ast.ExprIdent(modid) => {
-              if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, "", env, funcs, ins) {
+              if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, env, funcs, ins) {
                 return call;
               }
               let qn = modid.name + "." + fac.field;
@@ -954,7 +954,7 @@ function associated_owner_type(id: ast.ExprIdent, fa: ast.ExprFieldAccess, env: 
   if typeref.first_bracket(fa.obj_ty) > 0 && typeinfer.strip_struct_base(fa.obj_ty) == id.name { fa.obj_ty } else { id.name }
 }
 
-function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
+function mono_associated_call(c: ast.ExprCall, owner: string, field: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
   if owner.len() == 0 {
     return None;
   }
@@ -962,28 +962,16 @@ function mono_associated_call(c: ast.ExprCall, owner: string, field: string, exp
     return None;
   };
   let fd = found.template;
-  let written = util.append_all(found.args, c.type_args);
-  if written.len() > fd.type_params.len() {
-    return None;
-  }
-  let name = fd.name;
   if fd.type_params.len() == 0 {
     let (args, cur) = mono_call_args(c, "", env, funcs, ins);
-    return Some(RExpr { rexpr: assoc_call(c, name, args), rins: cur });
+    return Some(RExpr { rexpr: assoc_call(c, fd.name, args), rins: cur });
   }
-  let binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, fd.type_params);
-  for i in 0..written.len() {
-    binds = binds.ebind(fd.type_params[i], written[i]);
-  }
-  if expected.len() > 0 {
-    binds = typeinfer.bind_unify(fd.ret_type, expected, fd.type_params, binds, funcs);
-  }
-  let key = typeinfer.binds_to_key(fd.type_params, binds);
+  let key = typeinfer.explicit_inst_key(fd, util.append_all(found.args, c.type_args));
   if key.len() == 0 {
     return None;
   }
   let (values, cur) = mono_keyed_args(c, fd, key, env, funcs, ins);
-  Some(RExpr { rexpr: assoc_call(c, instkey.instance_name(name, key), values), rins: cur.iadd(name, key) })
+  Some(RExpr { rexpr: assoc_call(c, instkey.instance_name(fd.name, key), values), rins: cur.iadd(fd.name, key) })
 }
 
 function assoc_call(c: ast.ExprCall, name: string, args: ast.Expr[]): ast.Expr {
@@ -1035,7 +1023,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
           ast.ExprFieldAccess(fac) => {
             match fac.obj {
               ast.ExprIdent(modid) => {
-                if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, expected, env, funcs, ins) {
+                if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, env, funcs, ins) {
                   return call;
                 }
                 let qn = modid.name + "." + fac.field;
