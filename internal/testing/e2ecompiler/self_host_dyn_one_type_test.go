@@ -11,6 +11,7 @@ import (
 )
 
 const dynOneTypeSrc = `
+import "std/process";
 trait Shape { function (self: Self) area(): i32; }
 struct Sq { w: i32 }
 impl Shape for Sq { function (self: Sq) area(): i32 { self.w * self.w } }
@@ -40,7 +41,7 @@ function birds(): bool { false }
 function ringed(k: i32): i32 { total(Ring { r: k }, k) }
 
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   print(total(Sq { w: n + 4 }, 3));
   print(filled(Tail { n: n }, n));
   print(walked(Cat { k: n }, n) + walked(Bird { k: n }, n));
