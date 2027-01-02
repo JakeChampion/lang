@@ -1,6 +1,7 @@
 // The switch that checks the graph after each pass. FERN_DEBUG_CHECK_PASSES=1
 // turns it on. FERN_DEBUG_BREAK_PASS names a pass, and each graph that this
 // pass gives gets a fault, so that a test can see the report.
+// FERN_DEBUG_TV_DUMP=ssa writes each graph that a pass changes (ssadump).
 
 import "std/envflag";
 import "std/option";
@@ -8,14 +9,16 @@ import "std/process";
 import "./internalerror";
 import "./ssa";
 import "./ssacheck";
+import "./ssadump";
 
-pub struct Passes { on: bool, broke: string }
+// `dumps` is whether to write the graphs, and `last` is the text of the graph
+// that the last pass gave.
+pub struct Passes { on: bool, broke: string, dumps: bool, last: Cell[string] }
 
 pub function passes(): Passes {
-  if !envflag.on("FERN_DEBUG_CHECK_PASSES") {
-    return Passes { on: false, broke: "" };
-  }
-  Passes { on: true, broke: process.variable("FERN_DEBUG_BREAK_PASS").unwrap_or("") }
+  let on = envflag.on("FERN_DEBUG_CHECK_PASSES");
+  let broke = if on { process.variable("FERN_DEBUG_BREAK_PASS").unwrap_or("") } else { "" };
+  Passes { on: on, broke: broke, dumps: ssadump.wanted(), last: cell_new("") }
 }
 
 // Ends the compile when why is not "".
@@ -25,8 +28,24 @@ pub function report(pass: string, name: string, why: string): () {
   }
 }
 
+// The graph f that the first pass starts from.
+pub function (p: Passes) start(f: ssa.SFunc): ssa.SFunc {
+  if p.dumps {
+    p.last.set(ssadump.text(f));
+  }
+  f
+}
+
 // The graph f that the pass gave, after the check.
 pub function (p: Passes) after(pass: string, f: ssa.SFunc): ssa.SFunc {
+  if p.dumps {
+    let was = p.last.get();
+    let now = ssadump.text(f);
+    if was != "" && was != now {
+      ssadump.dump(pass, was, now);
+    }
+    p.last.set(now);
+  }
   if !p.on {
     return f;
   }
@@ -36,7 +55,7 @@ pub function (p: Passes) after(pass: string, f: ssa.SFunc): ssa.SFunc {
 }
 
 pub function (p: Passes) formed(pass: string, r: ssa.Formed): ssa.Formed {
-  if !p.on {
+  if !p.on && !p.dumps {
     return r;
   }
   ssa.Formed { ...r, f: p.after(pass, r.f) }

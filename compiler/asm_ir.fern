@@ -14429,7 +14429,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  let f = ck.start(formed.f);
+  f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("sum-offsets", ssa.shared_sum_offsets(f));
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, false));
   f = ck.after("hoist-constants", ssa.hoisted_constants(f, true));

@@ -6602,7 +6602,8 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  let f = ck.start(formed.f);
+  f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, true));
   f = ck.after("lane-addresses", ssa.shared_lane_addresses(f));
   f = ck.after("stride-pointers", ssastride.pointers(f));
@@ -7097,7 +7098,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let chosen = ssaprepare.with_selects(certified);
   let ck = passcheck.passes();
-  let picked = ck.after("bit-fields", ssabitfield.fields(chosen.formed.f));
+  let picked = ck.after("bit-fields", ssabitfield.fields(ck.start(chosen.formed.f)));
   picked = ck.after("conditional-operands", ssacondop.folded(picked));
   let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: picked } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);

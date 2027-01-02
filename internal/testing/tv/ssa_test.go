@@ -1,0 +1,174 @@
+package tv
+
+import (
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// ssaFunc is a dump of one change of a function with two parameters. Each side
+// is the lines of its blocks.
+func ssaFunc(before, after string) string {
+	side := func(s string) string {
+		head := "func f 0\nblock 0 -\nparam invalid 0 0 0 - x\nparam invalid 1 1 0 - x\n"
+		return head + strings.ReplaceAll(strings.TrimSpace(s), "; ", "\n") + "\n"
+	}
+	return "fern-tv ssa p\nbefore\n" + side(before) + "after\n" + side(after) + "fern-tv end\n"
+}
+
+const (
+	castI32 = "x696e745f636173743a693332"
+	castU32 = "x696e745f636173743a753332"
+	ret3    = "; term ret 0 0 0 0 3 -"
+	markU16 = "x753136"
+	markU8  = "x7538"
+)
+
+func TestProveSSA(t *testing.T) {
+	z, err := StartSolver(Z3(t), SSALimitMs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Stop()
+	loop := func(step, latch string) string {
+		return "term br 0 1 0 0 0 -; block 1 0,2; phi invalid 2 0 0 0," + latch + " x; const_int invalid 3 0 0 - x; binary " + step + " 4 0 0 2,3 x; term brif 4 0 2 3 0 -; " +
+			"block 2 1; const_int invalid 5 1 0 - x; binary sub 6 0 0 2,5 x; unary int_cast 7 0 0 6 " + castI32 + "; term br 0 1 0 0 0 -; block 3 1; term ret 0 0 0 0 2 -"
+	}
+	for _, c := range []struct {
+		name, before, after string
+		proved              bool
+		outside             string
+	}{
+		{"add_is_commutative", "binary add 3 0 0 0,1 x" + ret3, "binary add 3 0 0 1,0 x" + ret3, true, ""},
+		{"sub_is_not", "binary sub 3 0 0 0,1 x" + ret3, "binary sub 3 0 0 1,0 x" + ret3, false, ""},
+		{"a_wrap_that_a_later_wrap_hides",
+			"unary int_cast 2 0 0 0 " + castI32 + "; binary add 4 0 0 2,1 x; unary int_cast 3 0 0 4 " + castI32 + ret3,
+			"binary add 4 0 0 0,1 x; unary int_cast 3 0 0 4 " + castI32 + ret3, true, ""},
+		{"a_wrap_that_the_result_shows",
+			"unary int_cast 2 0 0 0 " + castI32 + "; binary add 3 0 0 2,1 x" + ret3,
+			"binary add 3 0 0 0,1 x" + ret3, false, ""},
+		{"a_shift_by_the_width_masks_its_count",
+			"const_int invalid 2 32 0 - x; binary shl 3 0 0 0,2 x" + ret3, "const_int invalid 2 0 0 - x; binary shl 3 0 0 0,2 x" + ret3, true, ""},
+		{"a_counter_down_to_zero", loop("gt_s", "7"), strings.Replace(loop("gt_s", "6"), "unary int_cast 7 0 0 6 "+castI32+"; ", "", 1), true, ""},
+		{"a_counter_past_zero", loop("lt_s", "7"), strings.Replace(loop("lt_s", "6"), "unary int_cast 7 0 0 6 "+castI32+"; ", "", 1), false, ""},
+		{"a_narrow_store_hides_a_wrap",
+			"unary int_cast 2 0 0 0 " + castI32 + "; st_at invalid 3 0 0 1,2 " + markU16 + "; term ret 0 0 0 0 1 -",
+			"st_at invalid 3 0 0 1,0 " + markU16 + "; term ret 0 0 0 0 1 -", true, ""},
+		{"a_wide_store_does_not",
+			"unary int_cast 2 0 0 0 " + castI32 + "; st_at invalid 3 0 0 1,2 x; term ret 0 0 0 0 1 -",
+			"st_at invalid 3 0 0 1,0 x; term ret 0 0 0 0 1 -", false, ""},
+		{"a_store_to_another_address",
+			"st_at invalid 3 0 0 1,0 x; term ret 0 0 0 0 1 -", "st_at invalid 3 8 0 1,0 x; term ret 0 0 0 0 1 -", false, ""},
+		{"a_load_at_a_sum",
+			"const_int invalid 2 8 0 - x; binary add 4 64 0 0,2 x; ld_sum invalid 3 0 0 4,1 " + markU8 + ret3,
+			"ld_sum invalid 3 8 0 0,1 " + markU8 + ret3, true, ""},
+		{"a_load_moved_over_a_store",
+			"ld_at invalid 3 0 0 0 x; st_at invalid 4 0 0 1,1 x" + ret3, "st_at invalid 4 0 0 1,1 x; ld_at invalid 3 0 0 0 x" + ret3, false, ""},
+		{"the_sign_of_a_checked_index",
+			"unary int_cast 2 0 0 1 " + castI32 + "; arr_at invalid 3 0 0 0,2 x" + ret3,
+			"unary int_cast 2 0 0 1 " + castU32 + "; arr_at invalid 3 0 0 0,2 x" + ret3, true, ""},
+		{"a_checked_index_without_its_wrap",
+			"unary int_cast 2 0 0 1 " + castI32 + "; arr_at invalid 3 0 0 0,2 x" + ret3, "arr_at invalid 3 0 0 0,1 x" + ret3, false, ""},
+		{"a_group_of_phis_that_copy_one_value",
+			"term br 0 1 0 0 0 -; block 1 0,1; phi invalid 2 0 0 0,4 x; phi invalid 4 0 0 0,2 x; term brif 1 0 1 2 0 -; block 2 1; term ret 0 0 0 0 4 -",
+			"term br 0 1 0 0 0 -; block 1 0,1; term brif 1 0 1 2 0 -; block 2 1; term ret 0 0 0 0 0 -", true, ""},
+		{"a_value_from_a_block_that_no_path_reaches",
+			"term br 0 2 0 0 0 -; block 1 -; const_int invalid 4 7 0 - x; term br 0 2 0 0 0 -; block 2 0,1; phi invalid 3 0 0 0,4 x" + ret3,
+			"term br 0 2 0 0 0 -; block 1 -; const_int invalid 4 8 0 - x; term br 0 2 0 0 0 -; block 2 0,1; phi invalid 3 0 0 0,4 x" + ret3, true, ""},
+		{"a_division_of_known_numbers",
+			"const_int invalid 2 18 0 - x; const_int invalid 4 249 0 - x; binary rem_s 5 0 0 2,4 x; binary rem_s 3 0 0 2,5 x" + ret3,
+			"const_int invalid 3 0 0 - x" + ret3, true, ""},
+		{"another_branch", "term brif 0 0 1 2 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 0; term ret 0 0 0 0 1 -",
+			"term br 0 1 0 0 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 -; term ret 0 0 0 0 1 -", false, "control flow"},
+		{"a_lost_call", "call invalid 3 0 0 0 x67" + ret3, "copy invalid 3 0 0 0 x" + ret3, false, "effects"},
+		{"a_float", "binary fadd 3 64 0 0,1 x" + ret3, "binary fadd 3 64 0 1,0 x" + ret3, false, "a fadd"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			changes, err := ParseSSA("a line of another tool\n" + ssaFunc(c.before, c.after))
+			if err != nil {
+				t.Fatal(err)
+			}
+			o, err := ProveSSA(z, changes[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Proved != c.proved || o.Outside != c.outside {
+				t.Errorf("proved %v, outside %q, want %v, %q: %s", o.Proved, o.Outside, c.proved, c.outside, o.Detail)
+			}
+		})
+	}
+}
+
+// Each interval holds the results of each pair of numbers from its operands.
+func TestSSASpans(t *testing.T) {
+	points := []int64{-1 << 63, -1 << 40, -1 << 31, -129, -2, -1, 0, 1, 7, 255, 1<<31 - 1, 1 << 33, 1<<63 - 1}
+	apply := map[string]func(x, y int64) int64{
+		"add": func(x, y int64) int64 { return x + y }, "sub": func(x, y int64) int64 { return x - y },
+		"mul": func(x, y int64) int64 { return x * y }, "and": func(x, y int64) int64 { return x & y },
+		"or": func(x, y int64) int64 { return x | y }, "xor": func(x, y int64) int64 { return x ^ y },
+		"shr_s": func(x, y int64) int64 { return x >> (y & 63) }, "shr_u": func(x, y int64) int64 { return int64(uint64(x) >> (y & 63)) },
+	}
+	var spans []interval
+	for i, lo := range points {
+		for _, hi := range points[i:] {
+			spans = append(spans, interval{lo, hi})
+		}
+	}
+	for op, f := range apply {
+		d := &SSAInst{Kind: "binary", Op: op, Imm: 64}
+		for _, x := range spans {
+			for _, y := range spans {
+				s := binarySpan(d, x, y)
+				for _, a := range []int64{x.lo, x.hi} {
+					for _, b := range []int64{y.lo, y.hi} {
+						if r := f(a, b); r < s.lo || r > s.hi {
+							t.Fatalf("%s of %v and %v is %v, but %d and %d give %d", op, x, y, s, a, b, r)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// The table of docs/TRANSLATION-VALIDATION.md has each pass of the machine SSA,
+// with the state that the prover gives it.
+func TestSSAPassTable(t *testing.T) {
+	doc, err := os.ReadFile("../../../docs/TRANSLATION-VALIDATION.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := map[string]string{}
+	for _, m := range regexp.MustCompile("(?m)^\\| `([a-z0-9-]+)` \\| (validated|not validated) \\|").FindAllStringSubmatch(string(doc), -1) {
+		state[m[1]] = m[2]
+	}
+	named := regexp.MustCompile(`\bck\.(?:after|formed)\("([a-z0-9-]+)"`)
+	found := 0
+	for _, file := range []string{"ssaform", "ssaprepare", "asm_ir", "asm_arm64_ir"} {
+		src, err := os.ReadFile("../../../compiler/" + file + ".fern")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range named.FindAllStringSubmatch(string(src), -1) {
+			found++
+			want := "not validated"
+			if slices.Contains(SSALocalPasses, m[1]) {
+				want = "validated"
+			}
+			if got := state[m[1]]; got != want {
+				t.Errorf("%s: the state of %s is %q, want %q", file, m[1], got, want)
+			}
+		}
+	}
+	if found < 50 {
+		t.Errorf("found %d passes: the search does not match the sources", found)
+	}
+	for _, p := range SSALocalPasses {
+		if state[p] == "" {
+			t.Error(fmt.Errorf("no row for %s", p))
+		}
+	}
+}
