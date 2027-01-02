@@ -67,6 +67,12 @@ function rank(p: Place, q: string): i32 {
   if p.keys.contains(" " + q) || p.keys.contains("-" + q) { 2 } else { 3 }
 }
 
+// True when a place has the text in its name, and false for a name that is almost
+// the same. A place with no keys is an answer of its own.
+pub function sure(p: Place, text: string): bool {
+  p.keys == "" || rank(p, folded(text.trim().to_owned())) < 3
+}
+
 // The first `most` places for what the person typed, the best rank first. The
 // file has the places with the most people first, and the places with one rank
 // keep that order. When no place has the text, the answer is the places with a

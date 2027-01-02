@@ -43,7 +43,8 @@ The app needs Android 8 or later.
 | `marks.fern` | The blue dot, the arrow of a car and the pin. |
 | `line.fern` | The line of a trip. |
 | `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
-| `places.fern` | The search. |
+| `places.fern` | The search in the places of the app. |
+| `lookup.fern` | The search on the internet, and its answer. |
 | `store.fern` | The directory with the map files of the app. |
 | `area.fern` | The tiles of an area in a large archive, and the map file that they make. |
 | `getting.fern` | The states of a download, and its work. |
@@ -106,8 +107,8 @@ The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
   Android can also remove them when the phone has not much room.
 - After an error, the app waits for 10 seconds.
 
-`Use the internet` on the page `Map files` turns these tiles and the routes of the
-servers off. It is on at the first start.
+`Use the internet` on the page `Map files` turns off these tiles, and the search and
+the routes of the servers. It is on at the first start.
 
 The tiles have the layers of
 [OpenMapTiles](https://openmaptiles.org/schema/), and a map file has those of
@@ -115,13 +116,19 @@ Protomaps. `style.fern` has both forms.
 
 ## Search
 
-The search knows 7584 places: the countries, and the large towns of each
+The search on the phone knows 7584 places: the countries, and the large towns of each
 country. It finds a place by its name in each of 25 languages. The accents and
 the case of a letter make no difference. It also takes a latitude and a
 longitude, such as `51.5, -0.12`.
 
 When no name has the text, the search shows the names that are almost the same.
 A text of 4 letters can have one error, and a text of 8 letters can have two.
+
+The app can also search the internet for an address, a street, a shop, a stop or a
+postcode of the United Kingdom. A postcode can have no space. The app sends the text
+only after Enter or a tap on `Search the internet`, and not for each letter. Each
+place shows its distance from the phone. When the answer has one place, the map goes
+there.
 
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
@@ -152,6 +159,12 @@ public transport shows its two times and its lines, in the time zone of the stop
 |---|---|
 | By car, on foot, by bicycle | [Valhalla](https://valhalla.github.io/valhalla/) at `valhalla1.openstreetmap.de`, which FOSSGIS runs |
 | By public transport | [Transitous](https://transitous.org/), which has the timetables of many countries |
+
+The search uses Transitous too, and [postcodes.io](https://postcodes.io/) for the
+postcodes of the United Kingdom. It sends the text to Transitous with the middle of
+the map, which has an error of about one kilometre. The data of the postcodes of
+Northern Ireland has a licence of its own, so read it before you earn money with this
+app.
 
 The app sends the start and the end of the trip to one of them, and only for the
 tab that the person looks at. It also sends the direction of a person who moves.
@@ -337,8 +350,8 @@ voice must read the next turn.
 - The traffic on the roads.
 - A voice for a trip by public transport, and a time for it that is not now.
 - Instructions in a language that is not English.
-- A search for an address, a street or a shop. The search knows only the places in
-  the app.
+- A search for a postcode of a country other than the United Kingdom.
+- Places that change while the person types an address. The search starts after Enter.
 - Icons for the points of interest. The map shows their names.
 - Terrain, satellite pictures and 3D buildings.
 - A download that goes on while the window of the app is away for a long time.
