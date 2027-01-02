@@ -21922,6 +21922,9 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
       }
       return vb_settles(body, want, s);
     }
+    if dest_given_call(vc, check_expr(e, s), want, s).is_some() {
+      return true;
+    }
   }
   if tried_operand(e).is_some() {
     return coercible(type_at(e, want, s), want, s);
