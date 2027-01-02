@@ -52,6 +52,12 @@ function main(): i32 {
   print("u16 widen_hi" + text(__u32x4_with(zeros(), 0, __u16x8_widen_hi(uw))));
   print("i16 widen_lo" + text(__i32x4_with(zeros(), 0, __i16x8_widen_lo(sw))));
   print("i16 widen_hi" + text(__i32x4_with(zeros(), 0, __i16x8_widen_hi(sw))));
+  let ul = __u32x4_load(xs, 0);
+  let sl = __i32x4_load(xs, 0);
+  print("u32 widen_lo" + text(__u64x2_with(zeros(), 0, __u32x4_widen_lo(ul))));
+  print("u32 widen_hi" + text(__u64x2_with(zeros(), 0, __u32x4_widen_hi(ul))));
+  print("i32 widen_lo" + text(__i64x2_with(zeros(), 0, __i32x4_widen_lo(sl))));
+  print("i32 widen_hi" + text(__i64x2_with(zeros(), 0, __i32x4_widen_hi(sl))));
   let a = __i16x8_of(-300, -129, -128, -1, 0, 127, 128, 255);
   let b = __i16x8_of(256, 300, 32767, -32768, 1, 2, 3, 4);
   print("i16 narrow" + text(__i8x16_with(zeros(), 0, __i16x8_narrow(a, b))));

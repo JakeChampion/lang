@@ -4854,7 +4854,7 @@ function emit_wasm_lane_shape(o: ir.Op): string {
     return "    i8x16.swizzle\n";
   }
   let sign = if k == ir.ViwidenlosKind || k == ir.ViwidenhisKind || k == ir.VinarrowsKind { "_s" } else { "_u" };
-  if k != ir.VinarrowsKind && k != ir.VinarrowuKind && k != ir.ViswizzleKind && (w == 8 || w == 16) {
+  if k != ir.VinarrowsKind && k != ir.VinarrowuKind && k != ir.ViswizzleKind && w <= 32 {
     return "    " + wasm_lane_widen(k == ir.ViwidenlosKind || k == ir.ViwidenlouKind, w) + sign + "\n";
   }
   if (k == ir.VinarrowsKind || k == ir.VinarrowuKind) && (w == 16 || w == 32) {
@@ -4865,7 +4865,10 @@ function emit_wasm_lane_shape(o: ir.Op): string {
 
 function wasm_lane_widen(low: bool, w: i32): string {
   let half = if low { "extend_low_" } else { "extend_high_" };
-  if w == 8 { "i16x8." + half + "i8x16" } else { "i32x4." + half + "i16x8" }
+  if w == 8 {
+    return "i16x8." + half + "i8x16";
+  }
+  if w == 16 { "i32x4." + half + "i16x8" } else { "i64x2." + half + "i32x4" }
 }
 
 function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {

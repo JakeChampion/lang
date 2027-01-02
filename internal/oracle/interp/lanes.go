@@ -641,7 +641,7 @@ func intLaneVerbs(like Lanes) []string {
 	if like.Signed && like.Width < 64 {
 		verbs = append(verbs, "abs")
 	}
-	if like.Width <= 16 {
+	if like.Width <= 32 {
 		verbs = append(verbs, "widen_lo", "widen_hi")
 	}
 	if like.Width == 8 && !like.Signed {
