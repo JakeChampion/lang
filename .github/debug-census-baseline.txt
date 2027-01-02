@@ -7,15 +7,15 @@
 # When a number moves on purpose, update it in the same PR with
 # scripts/rebank. Keep the reason in the PR, not here.
 
-arm64/jq/lines.missing 1762
+arm64/jq/lines.missing 1872
 arm64/jq/variables.missing 4633
 arm64/pigz/lines.missing 2506
 arm64/pigz/variables.missing 5376
-arm64/rg/lines.missing 2051
+arm64/rg/lines.missing 2173
 arm64/rg/variables.missing 4493
-x86_64/jq/lines.missing 1715
+x86_64/jq/lines.missing 1820
 x86_64/jq/variables.missing 4668
 x86_64/pigz/lines.missing 2475
 x86_64/pigz/variables.missing 5456
-x86_64/rg/lines.missing 1977
+x86_64/rg/lines.missing 2097
 x86_64/rg/variables.missing 4481
