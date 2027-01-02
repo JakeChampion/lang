@@ -120,7 +120,9 @@ function main(): i32 {
         }
       }
     }
-    held(ts.len() < 40, f"{ts.len()} tiles")
+    let finer = c.finer(V, 15, 1);
+    let parents = finer.all((t: camera.Tile): bool => ts.contains(t) || ts.contains(t.above(t.z - 1)));
+    held(ts.len() < 40 && parents && finer.len() > ts.len(), f"{ts.len()} and {finer.len()} tiles")
   });
 
   r = r.it("one finger keeps its place on the map", (): test.TestOutcome => {
