@@ -12,11 +12,12 @@ import (
 const laneLateParamSrc = `import "std/f64";
 
 @noinline function late(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, v: f64x2): f64 {
-  return __f64x2_lane(v, 1) + ((a + h) as f64);
+  return __f64x2_lane(v, 1) + ((a + b + c + d + e + f + g + h) as f64);
 }
 
 function main(): i32 {
-  print(late(1, 2, 3, 4, 5, 6, 7, 8, __f64x2_splat(0.5)).to_string());
+  let sum = late(1, 2, 3, 4, 5, 6, 7, 8, __f64x2_splat(0.5)) + late(2, 3, 4, 5, 6, 7, 8, 9, __f64x2_splat(1.5));
+  print(sum.to_string());
   return 0;
 }
 `
@@ -41,7 +42,7 @@ func TestSelfHostLaneParamPastRegisters(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("wasm compile: %v\n%s", err, out)
 	}
-	if out, err := e2eharness.RunWasmCore(t, bin).CombinedOutput(); err != nil || string(out) != "9.5\n" {
-		t.Fatalf("wasm run: %v, output %q, want %q", err, out, "9.5\n")
+	if out, err := e2eharness.RunWasmCore(t, bin).CombinedOutput(); err != nil || string(out) != "82\n" {
+		t.Fatalf("wasm run: %v, output %q, want %q", err, out, "82\n")
 	}
 }

@@ -9,6 +9,7 @@ import "../wasmframing";
 import "../util";
 import "../semlower";
 import "../treeshake";
+import "../constfold";
 import "std/process";
 
 function main(): i32 {
@@ -29,7 +30,7 @@ function main(): i32 {
     eprint(util.format_diags(arity_errs));
     return 1;
   }
-  let live = treeshake.treeshake(mod);
+  let live = treeshake.treeshake(constfold.prune_literal_branches(constfold.fold_target_name(mod, platforms.Wasm32WasiTarget)));
   let denied: util.Diag[] = [];
   for v in platforms.enforce(live, platforms.Wasm32WasiTarget) {
     denied = denied.append(platforms.violation_diag(v));

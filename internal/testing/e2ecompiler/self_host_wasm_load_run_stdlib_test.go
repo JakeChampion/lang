@@ -286,8 +286,8 @@ func TestSelfHostAsmLoadRunEmitForm(t *testing.T) {
 		t.Errorf("-emit component-core did not emit a component core:\n%s", wat)
 	}
 	reach := string(l.emit(t, strings.Replace(semReachProg, "OPTS", "opts()", 1), "-emit", "component-core"))
-	if !strings.Contains(reach, `(import "wasi:cli/exit@0.2.0" "exit"`) {
-		t.Errorf("-emit component-core over a decided branch did not import exit:\n%s", reach)
+	if !strings.Contains(reach, `(import "wasi:cli/stderr@0.2.0" "get-stderr"`) {
+		t.Errorf("-emit component-core over a decided branch did not import stderr, which its aborts write to:\n%s", reach)
 	}
 	mainPath := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(mainPath, []byte("function main(): i32 { return 0; }"), 0o644); err != nil {
