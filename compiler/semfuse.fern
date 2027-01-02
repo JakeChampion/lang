@@ -83,11 +83,12 @@ function context(funcs: ssasem.Func[], names: string[], usable: bool[], trusted:
   if !any && !reserves {
     return Context { index: index, verbs: verbs, report_verbs: report_verbs, bad: [], aborts: [], any: false };
   }
+  let calls = calls_of(funcs, index);
   let aborts: bool[] = [];
   if any {
-    aborts = may_abort(funcs, usable, index);
+    aborts = may_abort(funcs, usable, calls);
   }
-  Context { index: index, verbs: verbs, report_verbs: report_verbs, bad: effectful(funcs, usable, index), aborts: aborts, any: any }
+  Context { index: index, verbs: verbs, report_verbs: report_verbs, bad: effectful(funcs, usable, calls), aborts: aborts, any: any }
 }
 
 function fn_verb(usable: bool, name: string, trusted: util.NameIndex, iter_trusted: util.NameIndex): string {
@@ -201,12 +202,12 @@ function direct_effect(f: ssasem.Func): bool {
   false
 }
 
-function effectful(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex): bool[] {
+function effectful(funcs: ssasem.Func[], usable: bool[], calls: Calls): bool[] {
   let bad: bool[] = [];
   for i in 0..funcs.len() {
     bad = bad.append(!usable[i] || direct_effect(funcs[i]));
   }
-  through_calls(funcs, bad, index)
+  through_calls(bad, calls)
 }
 
 function aborting_kind(kind: ssa.InstKind): bool {
@@ -231,41 +232,64 @@ function concatenates(f: ssasem.Func, ins: ssa.SInst): bool {
   ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp && ssasem.is_text(f.values[ins.result])
 }
 
-function may_abort(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex): bool[] {
+function may_abort(funcs: ssasem.Func[], usable: bool[], calls: Calls): bool[] {
   let bad: bool[] = [];
   for i in 0..funcs.len() {
     bad = bad.append(!usable[i] || direct_abort(funcs[i]));
   }
-  through_calls(funcs, bad, index)
+  through_calls(bad, calls)
 }
 
-function through_calls(funcs: ssasem.Func[], bad: bool[], index: util.NameIndex): bool[] {
-  let i = 0;
-  let changed = true;
-  while changed {
-    changed = false;
-    for i in 0..funcs.len() {
-      if !bad[i] && calls_bad(funcs[i], bad, index) {
-        bad = bad.with(i, true);
-        changed = true;
-      }
-    }
+// `outside` marks a function that calls an unknown function. `callers` has,
+// per function, the functions that call it.
+struct Calls { outside: bool[], callers: i32[][] }
+
+function calls_of(funcs: ssasem.Func[], index: util.NameIndex): Calls {
+  let outside = __alloc_bool(funcs.len());
+  let callers: i32[][] = [];
+  for _ in 0..funcs.len() {
+    callers = callers.append([]);
   }
-  bad
-}
-
-function calls_bad(f: ssasem.Func, bad: bool[], index: util.NameIndex): bool {
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if ins.kind_tag == ssa.CallSem {
-        let at = index.find(ins.str);
-        if at < 0 && !ssabytes.word_read(ins.str) || at >= 0 && bad[at] {
-          return true;
+  for i in 0..funcs.len() {
+    for b in funcs[i].graph.blocks {
+      for ins in b.insts {
+        if ins.kind_tag == ssa.CallSem {
+          let at = index.find(ins.str);
+          if at >= 0 {
+            callers = callers.with(at, callers[at].append(i));
+          } else if !ssabytes.word_read(ins.str) {
+            outside = outside.with(i, true);
+          }
         }
       }
     }
   }
-  false
+  Calls { outside: outside, callers: callers }
+}
+
+// `bad0` with each function that reaches an unknown or a marked one marked too.
+function through_calls(bad0: bool[], calls: Calls): bool[] {
+  let bad = bad0;
+  let work: i32[] = [];
+  for i in 0..bad.len() {
+    if bad[i] || calls.outside[i] {
+      bad = bad.with(i, true);
+      work = work.append(i);
+    }
+  }
+  while work.len() > 0 {
+    let more: i32[] = [];
+    for at in work {
+      for i in calls.callers[at] {
+        if !bad[i] {
+          bad = bad.with(i, true);
+          more = more.append(i);
+        }
+      }
+    }
+    work = more;
+  }
+  bad
 }
 
 function no_chain(): Chain {
