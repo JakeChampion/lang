@@ -4444,21 +4444,17 @@ pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[
   None
 }
 
+// The place of the function or the const `name` of a module. A member of an
+// impl has no bare name.
 function (s: Scope) sig_at(name: string): i32 {
-  let first: i32 = -1;
   let i = s.sigs.index.chain(name);
   while i >= 0 {
-    if s.sigs.index.names[i] == name {
-      if s.sigs.sigs[i].receiver.len() == 0 {
-        return i;
-      }
-      if first < 0 {
-        first = i;
-      }
+    if s.sigs.index.names[i] == name && s.sigs.sigs[i].receiver.len() == 0 {
+      return i;
     }
     i = s.sigs.index.next[i];
   }
-  first
+  -1
 }
 
 pub function (s: Scope) lookup_sig(name: string): Option[FuncSig] {
