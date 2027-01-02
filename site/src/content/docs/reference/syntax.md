@@ -38,6 +38,7 @@ identifiers everywhere else:
 | `char`, `str`, `Self` | type position |
 | `Map` | before `{`, a map literal |
 | `own` | before a parameter name: the function consumes the argument |
+| `never` | the result of a function: see [functions that do not return](#functions-that-do-not-return) |
 | `fip`, `fbip`, `async` | before `function`: see [function modifiers](#function-modifiers) |
 | `assert`, `todo` | statement position: see [statement builtins](#statement-builtins) |
 
@@ -277,6 +278,31 @@ function main(): i32 {
   it and can read the enclosing function's bindings. Its name is in scope
   from its declaration. Nested functions that call each other are in scope
   from the first of them.
+
+### Functions that do not return
+
+A function with the result `never` does not return to its caller. Each path
+of its body must end in `exit`, in a call of another such function, or in a
+loop that does not stop (`E052`). A call of the function ends the path that
+it is on, as `return` does:
+
+```fern
+function fail(message: string): never {
+  eprint(message);
+  exit(1);
+}
+
+function port(value: Option[i32]): i32 {
+  let Some(number) = value else {
+    fail("no port");
+  };
+  number
+}
+```
+
+Only a function at the top level of a module can have this result. A method,
+a nested function and a lambda cannot. As a value, the function has the
+result `()`.
 
 ### Function modifiers
 

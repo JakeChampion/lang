@@ -721,7 +721,7 @@ func (p *parser) parseProgram() *ast.Program {
 			}
 			continue
 		}
-		fn, err := p.parseFunction()
+		fn, err := p.parseFunctionDecl(topFunc)
 		if err != nil {
 			p.errors = append(p.errors, err)
 			p.syncToTopLevel()
@@ -1344,7 +1344,7 @@ func (p *parser) parseImplItem(id *ast.ImplDecl) (*ast.FuncDecl, error) {
 		fn = &ast.FuncDecl{P: ckw.Pos, Name: cname.Text, ReturnType: ctype, AssocConst: true,
 			Body: &ast.Block{P: val.Pos(), Stmts: []ast.Stmt{&ast.Return{P: val.Pos(), Value: val}}}}
 	} else {
-		f, err := p.parseFunctionDecl(true)
+		f, err := p.parseFunctionDecl(implFunc)
 		if err != nil {
 			return nil, err
 		}
@@ -1969,9 +1969,14 @@ func (p *parser) parseOptBoundsWithArgs() ([]string, [][]ast.Type, error) {
 	return bounds, args, nil
 }
 
-func (p *parser) parseFunction() (*ast.FuncDecl, error) {
-	return p.parseFunctionDecl(false)
-}
+// funcPlace is where a function declaration stands.
+type funcPlace int
+
+const (
+	topFunc funcPlace = iota
+	nestedFunc
+	implFunc
+)
 
 // parseItemReceiver reads the receiver clause of a trait item or an impl
 // item. The receiver is the first parameter of the item.
@@ -2001,7 +2006,8 @@ func (p *parser) parseItemReceiver() (ast.Param, error) {
 
 // parseFunctionDecl reads a function. In an impl item, a receiver clause is
 // the first parameter of the function.
-func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
+func (p *parser) parseFunctionDecl(place funcPlace) (*ast.FuncDecl, error) {
+	item := place == implFunc
 	isUnsafe := p.unsafeFunctionAt(p.i)
 	if isUnsafe {
 		p.advance()
@@ -2155,6 +2161,11 @@ func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 		ret = t
 		retAnnotated = true
 	}
+	named, _ := ret.(ast.StructType)
+	never := named.Name == "never" && place == topFunc && receiver == nil && !retOwn
+	if never {
+		ret = ast.VoidType{}
+	}
 
 	owner := name.Text
 	if recvClause {
@@ -2203,6 +2214,7 @@ func (p *parser) parseFunctionDecl(item bool) (*ast.FuncDecl, error) {
 		ReturnType:        ret,
 		ReturnOwn:         retOwn,
 		ReturnUnannotated: !retAnnotated && body != nil,
+		Never:             never,
 		Unsafe:            isUnsafe,
 		Body:              body,
 		Receiver:          receiver,
@@ -2269,7 +2281,7 @@ func nestedDefaultMessage(fn, param string) string {
 }
 
 func (p *parser) parseLocalFunction() (ast.Stmt, error) {
-	fn, err := p.parseFunction()
+	fn, err := p.parseFunctionDecl(nestedFunc)
 	if err != nil {
 		return nil, err
 	}

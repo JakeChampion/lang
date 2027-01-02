@@ -59,6 +59,8 @@ type Info struct {
 	FuncSigs          map[string]*ast.FuncType
 	OwnFuncs          map[string][]bool
 	TypeHoldsNoHandle func(ast.Type) bool
+	// Never holds the functions with the result `never`.
+	Never map[string]bool
 	// LocalCallees holds each direct call whose callee is a local.
 	LocalCallees    map[*ast.Call]bool
 	Structs         map[string]*ast.StructDecl
@@ -2748,6 +2750,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		c.info.FuncSigs[fn.Name] = &ast.FuncType{Params: params, ParamOwn: ast.OwnFlags(owns, len(params)), Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
 		delete(c.builtinFuncs, fn.Name)
+		if fn.Never {
+			if c.info.Never == nil {
+				c.info.Never = map[string]bool{}
+			}
+			c.info.Never[fn.Name] = true
+		}
 		if fn.AssocConst {
 			c.info.AssocConsts[fn.Name] = true
 		}
@@ -6858,16 +6866,7 @@ func (c *checker) resolveTypesInBlock(b *ast.Block, params map[string]bool) {
 }
 
 func (c *checker) blockDiverges(b *ast.Block) bool {
-	return c.blockLeaves(b, nil)
-}
-
-// blockLeaves is blockDiverges where a call to a function noReturn names
-// also leaves.
-func (c *checker) blockLeaves(b *ast.Block, noReturn map[string]bool) bool {
-	if b == nil || len(b.Stmts) == 0 {
-		return false
-	}
-	return c.stmtLeaves(b.Stmts[len(b.Stmts)-1], noReturn)
+	return b != nil && c.stmtsDiverge(b.Stmts)
 }
 
 func letElseDivergentArm(m *ast.Match, i int) bool {
@@ -6924,15 +6923,11 @@ func loopCanBreak(body ast.Stmt, label string) bool {
 }
 
 func (c *checker) stmtDiverges(s ast.Stmt) bool {
-	return c.stmtLeaves(s, nil)
-}
-
-func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 	switch x := s.(type) {
 	case *ast.Return, *ast.Break, *ast.Continue:
 		return true
 	case *ast.ExprStmt:
-		return c.info.callNeverReturns(x.Expr, noReturn)
+		return c.info.callNeverReturns(x.Expr)
 	case *ast.Loop:
 		return !loopCanBreak(x.Body, x.Label)
 	case *ast.While:
@@ -6941,24 +6936,24 @@ func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 		}
 		return false
 	case *ast.Block:
-		return c.blockLeaves(x, noReturn)
+		return c.blockDiverges(x)
 	case *ast.If:
 		if lit, ok := x.Cond.(*ast.BoolLit); ok {
 			if lit.Value {
-				return c.stmtLeaves(x.Then, noReturn)
+				return c.stmtDiverges(x.Then)
 			}
-			return x.Else != nil && c.stmtLeaves(x.Else, noReturn)
+			return x.Else != nil && c.stmtDiverges(x.Else)
 		}
 		if x.Else == nil {
 			return false
 		}
-		return c.stmtLeaves(x.Then, noReturn) && c.stmtLeaves(x.Else, noReturn)
+		return c.stmtDiverges(x.Then) && c.stmtDiverges(x.Else)
 	case *ast.Match:
 		for i, arm := range x.Arms {
 			if letElseDivergentArm(x, i) {
 				continue
 			}
-			if !c.blockLeaves(arm.Body, noReturn) {
+			if !c.blockDiverges(arm.Body) {
 				return false
 			}
 		}
@@ -6979,7 +6974,7 @@ func (c *checker) stmtExits(s ast.Stmt) bool {
 	case *ast.Return:
 		return true
 	case *ast.ExprStmt:
-		return c.info.callNeverReturns(x.Expr, nil)
+		return c.info.callNeverReturns(x.Expr)
 	case *ast.Block:
 		return c.funcBodyExits(x)
 	case *ast.If:
@@ -7639,6 +7634,8 @@ func (c *checker) unknownTypeHint(name string) string {
 		return fmt.Sprintf(" (`%s` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn %s`)", demangle(name), demangle(name))
 	}
 	switch name {
+	case "never":
+		return " (`never` is only the result of a function that is not a method and not nested)"
 	case "int", "long":
 		return " (did you mean `i32`?)"
 	case "uint":
@@ -11352,6 +11349,25 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
+	if fn.Never && fn.Body != nil && (c.givesResult(fn.Body) || !c.funcBodyExits(fn.Body)) {
+		c.errfCode(fn.P, "E052", "%q has the result type never, but it can return", c.funcDisplayName(fn))
+	}
+}
+
+// givesResult reports a return statement in b whose value is not a call that
+// never returns.
+func (c *checker) givesResult(b *ast.Block) bool {
+	found := false
+	ast.Walk(b, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Return:
+			found = found || !c.info.callNeverReturns(x.Value)
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		}
+		return !found
+	})
+	return found
 }
 
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
@@ -11672,9 +11688,8 @@ func settledBesideLiteral(a, b ast.Type) (ast.Type, bool) {
 }
 
 // callNeverReturns reports a call that never returns: one that resolved to
-// the builtin exit, or a direct call of a name noReturn holds that no local
-// takes.
-func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
+// the builtin exit, or a direct call of a function with the result `never`.
+func (info *Info) callNeverReturns(e ast.Expr) bool {
 	call, ok := e.(*ast.Call)
 	if !ok || info == nil {
 		return false
@@ -11683,7 +11698,7 @@ func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
 		return true
 	}
 	id, ok := call.Callee.(*ast.Ident)
-	return ok && !id.Builtin && !info.LocalCallees[call] && noReturn[id.Name]
+	return ok && !id.Builtin && !info.LocalCallees[call] && info.Never[id.Name]
 }
 
 func (c *checker) ownedExprDiverges(e ast.Expr) bool {
@@ -11703,7 +11718,7 @@ func (c *checker) ownedExprDiverges(e ast.Expr) bool {
 		}
 		return true
 	}
-	return c.info.callNeverReturns(e, nil)
+	return c.info.callNeverReturns(e)
 }
 
 func (c *checker) checkBlock(b *ast.Block, parent *scope) {
