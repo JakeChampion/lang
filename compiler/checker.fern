@@ -9920,8 +9920,20 @@ function projects_bound(sig: FuncSig, ai: i32, names: string[]): bool {
   false
 }
 
+// branch_lends is view_arg_borrow for the argument e of type actual. A branch
+// value that settles to an array also lends to a view of it.
+function branch_lends(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, own: bool, s: Scope): bool {
+  if view_arg_borrow(actual, want, own) {
+    return true;
+  }
+  let (ast.ExprCall(c), true) = (e, typeinfo.is_array_view(want)) else {
+    return false;
+  };
+  ast.is_value_block(c) && settles_to(e, t_array(typeinfo.array_elem(want)), s)
+}
+
 function bound_arg_accepts(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, own: bool, s: Scope): bool {
-  is_unknown(actual) || settles_to(e, want, s) || view_arg_borrow(actual, want, own) || value_fits(e, actual, want, s) || literal_parts_take(e, actual, want, s)
+  is_unknown(actual) || settles_to(e, want, s) || branch_lends(e, actual, want, own, s) || value_fits(e, actual, want, s) || literal_parts_take(e, actual, want, s)
 }
 
 // A `str` value cannot go to a method that takes its `string` receiver as `own`.
@@ -13129,7 +13141,7 @@ function method_arg_diags(c: ast.ExprCall, method: string, msig: MethodSig, recv
 
 function method_arg_refused(c: ast.ExprCall, mi: i32, msig: MethodSig, rmb: MethodBinding, s: Scope): bool {
   let want = receiver_bound(msig.param_types[mi], param_type_name_at(msig, mi), rmb, s);
-  !fn_value_unresolved(c.args[mi], want, s) && !is_unknown(want) && !elem_checked_literal(c.args[mi], msig.param_types[mi]) && !bound_arg_accepts(c.args[mi], type_at(c.args[mi], want, s), want, param_owned(msig.param_own, mi), s)
+  !fn_value_unresolved(c.args[mi], want, s) && !is_unknown(want) && !elem_checked_literal(c.args[mi], msig.param_types[mi]) && !bound_arg_accepts(c.args[mi], type_at(c.args[mi], want, s), want, param_owned(msig.param_own, mi), s) && !(msig.type_params.len() == 0 && arms_split_at(c.args[mi], want, s))
 }
 
 // A method derived on a generic type takes only the instances whose type
@@ -18830,6 +18842,12 @@ function mx_struct_arm_target(e: ast.Expr, t: typeinfo.Type, targets: typeinfo.T
   if struct_lit_at_dest(e, t, targets[0]) {
     return targets[0];
   }
+  if let ast.ExprArray(_) = mx_arm_literal(e) {
+    if !literal_only(e) && settles_to(mx_arm_literal(e), targets[0], s) {
+      // A literal owns its elements, also at a view.
+      return t_array(typeinfo.array_elem(targets[0]));
+    }
+  }
   for i in 0..targets.len() {
     if composite_lit_yields(e, t, targets[i], i > 0, s) {
       return targets[i];
@@ -19341,6 +19359,9 @@ function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSi
   let pts: typeinfo.Type[] = [];
   if any_value_block(c.args) {
     pts = s.call_arg_dests(c, want);
+    if pts.len() == 0 {
+      pts = ctor_arg_dests(c, want, s);
+    }
   }
   for k in 0..c.args.len() {
     let want = dest_slot(pts, k);
@@ -19351,6 +19372,21 @@ function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSi
     out = util.append_diags(out, mx_expr_at(c.args[k], want, s, unions, enums));
   }
   out
+}
+
+// ctor_arg_dests gives the payload types of the variant constructor call c at a
+// destination of type want. Without one, it gives them only when no argument
+// infers a type argument of the enum.
+function ctor_arg_dests(c: ast.ExprCall, want: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  let given = lit_dest_payload(c, want, s);
+  if given.len() > 0 || !lit_variant_ctor(c, s) {
+    return given;
+  }
+  let whole = check_expr(ast.ExprCall(c), s);
+  if nominal_args(whole).len() > 0 && c.type_args.len() == 0 {
+    return given;
+  }
+  lit_dest_payload(c, whole, s)
 }
 
 // any_value_block is true when an expression of es is a value block, or holds
@@ -22783,41 +22819,48 @@ function holds_split_block(e: ast.Expr, s: Scope): bool {
 // without a destination. Such a block gives a type parameter no type for its
 // own arms.
 function vb_arms_differ(e: ast.Expr, s: Scope): bool {
-  let (arms, bs) = vb_arms_of(e, s);
-  arms_differ(arms, bs)
+  arms_differ_at(vb_arms_at(e, no_destination(), s), no_destination(), s)
 }
 
 // vb_typed_arms_differ is vb_arms_differ for the arms of e that hold no
 // untyped literal.
 function vb_typed_arms_differ(e: ast.Expr, s: Scope): bool {
-  let (arms, bs) = vb_arms_of(e, s);
-  arms_differ(arms.filter((arm: ast.Expr) => !lit_holds_int_literal(arm)), bs)
+  let arms = vb_arms_at(e, no_destination(), s);
+  let typed = ValueArms { exprs: [], types: [], scopes: [] };
+  for i in 0..arms.exprs.len() {
+    if !lit_holds_int_literal(arms.exprs[i]) {
+      typed = ValueArms { exprs: typed.exprs.append(arms.exprs[i]), types: typed.types.append(arms.types[i]), scopes: typed.scopes.append(arms.scopes[i]) };
+    }
+  }
+  arms_differ_at(typed, no_destination(), s)
 }
 
-// vb_arms_of gives the arms of the value block e and the scope of its body.
+// The arms of a value block, each with its type and with the scope at it.
+struct ValueArms { exprs: ast.Expr[], types: typeinfo.Type[], scopes: Scope[] }
+
+// vb_arms_at gives the arms of the value block e at a destination of type want.
 // It gives no arms when e is not a value block.
-function vb_arms_of(e: ast.Expr, s: Scope): (ast.Expr[], Scope) {
+function vb_arms_at(e: ast.Expr, want: typeinfo.Type, s: Scope): ValueArms {
+  let none = ValueArms { exprs: [], types: [], scopes: [] };
   let ast.ExprCall(c) = e else {
-    return ([], s);
+    return none;
   };
   let ast.ExprLambda(lm) = c.callee else {
-    return ([], s);
+    return none;
   };
   if !ast.is_value_block(c) {
-    return ([], s);
+    return none;
   }
-  (mx_body_result_exprs(lm.body), lambda_body_scope(lm, s))
+  let values = with_body_types(BranchValues { types: [], scopes: [] }, lm.body, want, lambda_body_scope(lm, s));
+  ValueArms { exprs: mx_body_result_exprs(lm.body), types: values.types, scopes: values.scopes }
 }
 
-function arms_differ(arms: ast.Expr[], bs: Scope): bool {
-  if arms.len() < 2 {
-    return false;
-  }
-  let types: typeinfo.Type[] = [];
-  for arm in arms {
-    types = types.append(check_expr(arm, bs));
-  }
-  !vb_arms_fold(mx_settle_struct_arms(types, arms, t_unknown("no destination"), [bs]), arms, bs).ok
+function no_destination(): typeinfo.Type {
+  t_unknown("no destination")
+}
+
+function arms_differ_at(arms: ValueArms, want: typeinfo.Type, s: Scope): bool {
+  arms.exprs.len() >= 2 && !vb_arms_fold(mx_settle_struct_arms(arms.types, arms.exprs, want, arms.scopes), arms.exprs, s).ok
 }
 
 // block_arithmetic_settles is true when e is arithmetic over a value block of
@@ -23066,7 +23109,11 @@ function variant_ctor_diags(qname: string, c: ast.ExprCall, dest: typeinfo.Type,
   let payload_owner: string = match variant_payload_struct(s, qname) { Some(sig) => sig.enum_owner, None => "" };
   out = util.append_diags(out, enum_type_arg_diags(qname, payload_owner, c, s));
   let whole = variant_ctor_type_at(s, payload_owner, qname, c, dest);
+  let dests = if any_value_block(c.args) { ctor_arg_dests(c, dest, s) } else { [] };
   for i in 0..c.args.len().min(want) {
+    if i < dests.len() && arms_split_at(c.args[i], dests[i], s) {
+      continue;
+    }
     out = payload_diags(qname, c, i, variant_pattern_payload_type(s, qname, whole, i), s, out);
   }
   out
@@ -23981,7 +24028,7 @@ function callable_param_diags(c: ast.ExprCall, f: typeinfo.TypeFunc, s: Scope): 
     let pt = f.param_types[i];
     let at = type_at(c.args[i], pt, s);
     out = util.append_diags(out, dest_value_diags(c.args[i], pt, s));
-    if !fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !view_arg_borrow(at, pt, param_owned(f.param_own, i)) && !value_fits(c.args[i], at, pt, s) {
+    if !fn_value_unresolved(c.args[i], pt, s) && !is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[i], pt, s) && !branch_lends(c.args[i], at, pt, param_owned(f.param_own, i), s) && !value_fits(c.args[i], at, pt, s) {
       out = out.append(value_fix(dg_at("E038", arg_subject(c, i + 1) + ": expected " + type_label(pt) + ", got " + argument_type_label(c.args[i], at, pt, s), expr_line(c.args[i]), expr_col(c.args[i])), c.args[i], at, pt));
     }
     out = util.append_diags(out, array_elem_check(array_elem_type_of(pt), c.args[i], s));
@@ -24600,7 +24647,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     if open_param && binds_nothing(c.args[ai], s) {
       out = util.append_diags(out, dest_param_diags(sig, c, ai, dest, s, cbn, cbt));
     }
-    if !bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !view_arg_borrow(at, sig.param_types[ai], param_owned(sig.param_own, ai)) && !value_fits(c.args[ai], at, sig.param_types[ai], s) {
+    if !bound_checked && !open_param && !(sig.all_type_params.len() > 0 && type_contains_unknown(sig.param_types[ai]) && binds_nothing(c.args[ai], s)) && !fn_value_unresolved(c.args[ai], sig.param_types[ai], s) && !is_unknown(at) && !is_unknown(sig.param_types[ai]) && !settles_to_dest(c.args[ai], sig.param_types[ai], s) && !branch_lends(c.args[ai], at, sig.param_types[ai], param_owned(sig.param_own, ai), s) && !value_fits(c.args[ai], at, sig.param_types[ai], s) {
       out = out.append(value_fix(dg_at("E038", arg_subject(c, ai + 1) + ": expected " + type_label(sig.param_types[ai]) + ", got " + argument_type_label(c.args[ai], at, sig.param_types[ai], s), expr_line(c.args[ai]), expr_col(c.args[ai])), c.args[ai], at, sig.param_types[ai]));
     }
     let joined = ai < dests.len() && type_contains_unknown(array_elem_type_of(dests[ai]));
@@ -28001,7 +28048,40 @@ function elem_checked_literal(e: ast.Expr, dest: typeinfo.Type): bool {
 
 // settles_to for a value in a destination slot that array_elem_check also covers.
 function settles_to_dest(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
-  elem_checked_literal(e, want) || settles_to(e, want, s)
+  elem_checked_literal(e, want) || settles_to(e, want, s) || arms_split_at(e, want, s)
+}
+
+// arms_split_at is true when the first arm of a value block in e fits want and
+// another arm does not join it. The block has the type of its first arm, so
+// the check of its arms gives the only error.
+function arms_split_at(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if let (ast.ExprTuple(t), typeinfo.TypeTuple(tt)) = (e, want) {
+    return parts_split_at(t.elements, tt.elements, s);
+  }
+  if let (ast.ExprArray(a), typeinfo.TypeArray(ta)) = (e, want) {
+    return parts_split_at(a.elements, a.elements.map((_: ast.Expr): typeinfo.Type => ta.elem), s);
+  }
+  if let ast.ExprCall(c) = e {
+    if !ast.is_value_block(c) {
+      return any_value_block(c.args) && parts_split_at(c.args, ctor_arg_dests(c, want, s), s);
+    }
+  }
+  let arms = vb_arms_at(e, want, s);
+  arms_differ_at(arms, want, s) && settles_or_assignable(arms.exprs[0], want, arms.scopes[0])
+}
+
+// parts_split_at is arms_split_at for the parts of a tuple, an array or a
+// constructor call. Each other part must fit its type.
+function parts_split_at(parts: ast.Expr[], wants: typeinfo.Type[], s: Scope): bool {
+  let split = false;
+  for i in 0..parts.len().min(wants.len()) {
+    if arms_split_at(parts[i], wants[i], s) {
+      split = true;
+    } else if !settles_or_assignable(parts[i], wants[i], s) {
+      return false;
+    }
+  }
+  split
 }
 
 // lit_read_place is true for a value that a read can take a literal from: a
@@ -69271,13 +69351,29 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
   ByDest
 }
 
+// args_settle_at is true when each argument of c that binds tp can take the
+// array type w in place of its own type, as `[n]` and `[9000000000]` can at
+// `i64[]`.
+function args_settle_at(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope): bool {
+  let typeinfo.TypeArray(_) = w else {
+    return false;
+  };
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let r = sig_param_ref(sig, k);
+    if type_ref_names_any(r, [tp]) && !lit_open_arg(c.args[k], s) && !settles_or_assignable(c.args[k], type_from_ref_subst(r, [tp], [w], s.type_names()), s) {
+      return false;
+    }
+  }
+  settled_type(w)
+}
+
 // gcall_demand_whole gives w to each composite literal argument of c that
 // binds tp as a whole, such as `(2, 3)` in `id((2, 3))`, and demands w of
 // each other argument that binds tp, such as `mk(250)` in `mk(mk(250))`.
 // A typed argument that binds tp gives its own type in place of w.
 function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], floated: bool[], s: Scope, st: LitInfer): LitInfer {
   let typed = gcall_typed_arg(c, sig, tp, s, lit_typed_scope(ast.ExprCall(c), s, st));
-  if !is_unknown(typed) {
+  if !is_unknown(typed) && !args_settle_at(c, sig, tp, w, s) {
     w = typed;
   }
   if is_unknown(w) {

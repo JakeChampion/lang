@@ -1,0 +1,41 @@
+// Each array argument of a generic call takes the type of the place of the call,
+// so a wide literal and an i32 element can be in the same array type.
+
+function ar[T](a: T, b: T[]): T {
+  b[0]
+}
+
+function a2[T](a: T, b: T): T {
+  b
+}
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function sum(a: i64[]): i64 {
+  let t: i64 = 0;
+  for x in a {
+    t = t * 10 + x;
+  }
+  t
+}
+
+function main(): i32 {
+  for n in 1..3 {
+    let a: i64[] = ar([n], [[9000000000, 1]]);
+    let b: i64[] = a2([n], [9000000000]);
+    let c: i64[] = pick([n, n], [9000000000]);
+    let q = [7, 8];
+    let d: i64[] = pick(q, [n]);
+    let e: i64[] = ar([n], [q]);
+    let f: i64[] = a2([n], id([9000000000]));
+    print(f"{sum(pick([n], [9000000000]))}");
+    print(f"{sum(a)} {sum(b)} {sum(c)} {sum(d)} {sum(e)} {sum(f)} {q[1]}");
+  }
+  0
+}

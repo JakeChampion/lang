@@ -1,0 +1,60 @@
+// Each branch of an if or a match takes the array type of the place of the
+// value, so a branch with an i32 element builds an array of i64.
+
+enum Event { Hit(i64[]), Miss }
+
+struct Box { v: i64[] }
+
+function id[T](a: T): T {
+  a
+}
+
+function returned(n: i32): i64[] {
+  if n > 0 { id([n]) } else { [n, 7] }
+}
+
+function matched(n: i32): i64[] {
+  match n { 1 => id([n]), 2 => [n, n], _ => [] }
+}
+
+function beside(n: i32, w: i64[]): i64[] {
+  if n > 0 { [n, 5] } else { w }
+}
+
+function sum(a: i64[]): i64 {
+  let t: i64 = 0;
+  for x in a {
+    t = t * 10 + x;
+  }
+  t
+}
+
+function seen(a: [i64]): i64 {
+  a[0] + a.len() as i64
+}
+
+function payload(e: Event): i64 {
+  match e { Hit(a) => sum(a), Miss => 0 - 1 }
+}
+
+function main(): i32 {
+  let w: i64[] = [5000000000, 2];
+  for n in 0..3 {
+    print(f"{sum(returned(n))} {sum(matched(n))} {sum(beside(n, w))}");
+    print(f"{sum(if n > 0 { [n, 3] } else { w })}");
+    let b = Box { v: if n > 1 { w } else { [n] } };
+    print(f"{sum(b.v)}");
+    let o: Option[i64[]] = Some(if n > 0 { [n, n] } else { w });
+    if let Some(a) = o {
+      print(f"{sum(a)}");
+    }
+    print(f"{payload(Hit(if n > 0 { w } else { [n, 4] }))}");
+    let t: (i64[], i32) = (if n > 0 { [0 - n] } else { w }, 1);
+    print(f"{sum(t.0)}");
+    print(f"{seen(if n > 0 { [n, n] } else { w })} {seen(match n { 1 => w, _ => [n] })}");
+    let u: i64[] = [1];
+    u = if n > 0 { [n, 9] } else { u };
+    print(f"{sum(u)}");
+  }
+  0
+}

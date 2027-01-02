@@ -15608,6 +15608,22 @@ func (c *checker) constType(cd *ast.ConstDecl) ast.Type {
 	return t
 }
 
+// bareGenericCall reports a call of a generic function with no written type
+// arguments.
+func (c *checker) bareGenericCall(call *ast.Call) bool {
+	id, ok := call.Callee.(*ast.Ident)
+	return ok && len(call.TypeArgs) == 0 && c.info.GenericFuncs[id.Name] != nil
+}
+
+// givesBranches reports an if, a match or a block that gives a value.
+func givesBranches(e ast.Expr) bool {
+	switch e.(type) {
+	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
+		return true
+	}
+	return false
+}
+
 // checkExprAt checks e in a position that expects a value of type want.
 func (c *checker) checkExprAt(e ast.Expr, s *scope, want ast.Type) ast.Type {
 	saved := c.expectedType
@@ -17275,6 +17291,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					} else if isArrayOrView(pt) {
 						// An array argument gives the parts that an earlier argument leaves open.
 						if (litArrayRooted(n.Args[i]) || c.litStepOnLocal(n.Args[i], s)) && !c.holdsOpenEnum(pt) {
+							c.expectedType = pt
+						}
+						// A typed parameter gives its type to the branches and to a generic call, as a typed let does.
+						if (givesBranches(n.Args[i]) || isCall && c.bareGenericCall(call)) && !containsParamType(ft.Params[i]) {
 							c.expectedType = pt
 						}
 						// A typed parameter settles the open locals in the array
