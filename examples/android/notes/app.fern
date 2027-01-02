@@ -3,12 +3,14 @@
 import "std/android";
 import "std/android/gl";
 import "std/android/launch";
+import "std/android/media";
 import "std/android/ui/app";
 import "std/android/ui/painter";
 import "std/clock";
 import "std/log";
 import "./hand";
 import "./notes";
+import "./send";
 import "./stage";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
@@ -30,6 +32,11 @@ function app_main(raw: usize): usize {
     show: (s: stage.Scene, news: hand.News[]): () => stage.show(st, s, news),
     close: (): () => stage.close(st),
     busy: (): bool => stage.busy(st),
+    share: (p: send.Parcel): bool => {
+      let done = media.share(ctx, p.name, p.mime, p.dir, p.bytes);
+      log.info(f"notes: shared {p.name} {p.bytes.len()} bytes {done}");
+      done
+    },
   };
   let first = notes.start(dev);
   log.info(f"notes: {first.all.len()} notes");

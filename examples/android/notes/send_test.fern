@@ -1,0 +1,120 @@
+// Reads the files of `send` back with the readers of the standard library.
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/png";
+import "std/result";
+import "std/test";
+import "./ink";
+import "./send";
+
+function line(x0: f64, y0: f64, x1: f64, y1: f64): ink.Stroke {
+  ink.begin(ink.Pen, 0).to(ink.Dot { x: x0, y: y0, r: 2.0 }).to(ink.Dot { x: x1, y: y1, r: 2.0 })
+}
+
+// The red byte of a pixel: dark on the ink, 255 on the paper.
+function red(rgba: u8[], w: i32, x: i32, y: i32): i32 {
+  rgba[(y * w + x) * 4] as i32
+}
+
+function bytes_of(title: string, strokes: ink.Stroke[], form: send.Form): u8[] {
+  send.parcel(title, strokes, form).map_or([], (p: send.Parcel): u8[] => p.bytes)
+}
+
+// A line of 200 units with the space around it, three pixels to a unit. The
+// place of the note on its page does not change the picture.
+function test_picture(): test.TestOutcome {
+  let b = bytes_of("", [line(-900.0, 5000.0, -700.0, 5000.0)], send.Picture);
+  match png.decode_rgba8(b, 4000000) {
+    Ok(p) => test.assert_eq(f"{p.width} {p.height} {red(p.rgba, p.width, p.width / 2, p.height / 2) < 60} {red(p.rgba, p.width, p.width / 2, 20)}", "756 156 true 255"),
+    Err(e) => test.fail(e.message()),
+  }
+}
+
+// A note of 20000 units makes a picture that is not larger than its limit.
+function test_large(): test.TestOutcome {
+  let b = bytes_of("", [line(0.0, 0.0, 20000.0, 9000.0)], send.Picture);
+  match png.decode_rgba8(b, 20000000) {
+    Ok(p) => test.assert_eq(f"{p.width.max(p.height) <= 4001} {p.width > 3900}", "true true"),
+    Err(e) => test.fail(e.message()),
+  }
+}
+
+// The count of the sheets, and the ink in the middle of each column of the
+// first and the last sheet.
+function sheets(strokes: ink.Stroke[]): string {
+  let Ok(d) = read.open(bytes_of("A plan", strokes, send.Pdf)) else {
+    return "not a PDF file";
+  };
+  let out = d.page_count().to_string();
+  for k in [0, d.page_count() - 1] {
+    let Some(p) = d.page(k) else {
+      return "no page";
+    };
+    let Ok(pic) = render.page(d, p, 1.0) else {
+      return "no picture";
+    };
+    let dark = 0;
+    for i in 0..pic.width * pic.height {
+      if pic.rgba[4 * i] as i32 < 128 {
+        dark += 1;
+      }
+    }
+    out = f"{out} {pic.width}x{pic.height} {dark > 100}";
+  }
+  out
+}
+
+function test_sheets(): test.TestOutcome {
+  let one = sheets([line(0.0, 0.0, 300.0, 400.0)]);
+  let long = sheets([line(100.0, 0.0, 300.0, 3000.0)]);
+  let longest = sheets([line(0.0, 0.0, 300.0, 90000.0)]);
+  test.assert_eq([one, long, longest.take(3)].join("|"), "1 596x842 true 596x842 true|3 596x842 true 596x842 true|12 ")
+}
+
+// The ink in the last row of pixels above the margin of the first sheet, for
+// rows of short lines and for one line that is longer than a sheet.
+function test_ends(): test.TestOutcome {
+  let rows: ink.Stroke[] = [];
+  for k in 0..60 {
+    rows = rows.append(line(0.0, 40.0 * (k as f64), 300.0, 40.0 * (k as f64) + 30.0));
+  }
+  let cut = (strokes: ink.Stroke[]): string => {
+    let Ok(d) = read.open(bytes_of("", strokes, send.Pdf)) else {
+      return "not a PDF file";
+    };
+    let top = d.page(1).and_then((p: read.Page): Option[render.Picture] => render.page(d, p, 1.0).ok());
+    let Some(pic) = top else {
+      return "no second sheet";
+    };
+    // A row that starts on this sheet starts at its left end.
+    let at = 0;
+    while at < pic.width && red(pic.rgba, pic.width, at, 25) > 128 {
+      at += 1;
+    }
+    f"{d.page_count()} {at < 200}"
+  };
+  test.assert_eq([cut(rows), cut([line(0.0, 0.0, 300.0, 3000.0)])].join("|"), "3 true|3 false")
+}
+
+function test_no_ink(): test.TestOutcome {
+  test.assert_eq(f"{bytes_of("", [], send.Picture).len() > 0} {sheets([]).take(2)}", "true 1 ")
+}
+
+function test_name(): test.TestOutcome {
+  let name = (t: string): string => send.parcel(t, [line(0.0, 0.0, 9.0, 9.0)], send.Picture).map_or("", (p: send.Parcel): string => p.name);
+  test.assert_eq([name("  "), name("1/2 a\nb"), name("x".repeat(300)).len().to_string()].join("|"), "Note.png|1-2 a b.png|64")
+}
+
+function main(): i32 {
+  let r = test.new("send");
+  r = r.it("a picture", test_picture);
+  r = r.it("a large picture", test_large);
+  r = r.it("the sheets of a PDF file", test_sheets);
+  r = r.it("the end of a sheet", test_ends);
+  r = r.it("a note with no ink", test_no_ink);
+  r = r.it("the name of a file", test_name);
+  r.finish()
+}
