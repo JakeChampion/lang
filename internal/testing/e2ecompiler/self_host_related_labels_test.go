@@ -33,8 +33,8 @@ function main(): i32 {
   let text: lsp.Text = lsp.text_of("🙂ab");
   let a: string = lsp.related_information("file:///a.fern", text, util.Related { line: 1, col: 5, length: 1, message: "first \"label\"" });
   let b: string = lsp.related_information("file:///b.fern", text, util.Related { line: 1, col: 6, length: 0, message: "second" });
-  print(lsp.diagnostic_with_related(text, 1, 1, "E013", "duplicate", false, "", [a, b]));
-  print(lsp.diagnostic(text, 1, 7, "P001", "at EOF", false, ""));
+  print(lsp.diagnostic_with_related(text, 1, 1, "E013", "duplicate", lsp.Error, "", [a, b]));
+  print(lsp.diagnostic_with_related(text, 1, 7, "P001", "at EOF", lsp.Error, "", []));
   return 0;
 }`
 	if err := os.WriteFile(filepath.Join(dir, "related_run.fern"), []byte(src), 0o644); err != nil {
