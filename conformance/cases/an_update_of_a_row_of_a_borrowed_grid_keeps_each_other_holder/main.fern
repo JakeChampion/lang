@@ -1,0 +1,247 @@
+// A function that borrows a grid takes a row out of it to update the row in
+// place. Each other holder of the grid or of the row keeps its numbers.
+import "std/i32";
+import "std/array";
+import "std/option";
+
+struct E { a: i32[], n: i32 }
+
+struct G { rows: i32[][], k: i32 }
+
+@noinline
+function put(rows: i32[][], k: i32, v: i32): i32[][] {
+  rows.with(k, rows[k].with(0, v))
+}
+
+@noinline
+function beside(rows: i32[][], r: i32[], v: i32): i32 {
+  let out = rows.with(0, rows[0].with(0, v));
+  out[0][0] * 100 + r[0]
+}
+
+@noinline
+function beside2(rows: i32[][], r: i32[], v: i32): i32[][] {
+  let out = rows.with(0, rows[0].with(0, v));
+  out.with(1, r)
+}
+
+@noinline
+function two(rows: i32[][], other: i32[][], v: i32): i32 {
+  let out = rows.with(0, rows[0].with(0, v));
+  out[0][0] * 100 + other[0][0]
+}
+
+@noinline
+function rec(rows: E[], k: i32, v: i32): E[] {
+  let r = rows[k];
+  rows.with(k, E { ...r, a: r.a.with(0, v) })
+}
+
+@noinline
+function swap(rows: i32[][], a: i32, b: i32): i32[][] {
+  let x = rows[a];
+  let t = rows.with(a, rows[b]);
+  t.with(b, x)
+}
+
+@noinline
+function differ(rows: i32[][], a: i32, b: i32, v: i32): i32[][] {
+  rows.with(a, rows[b].with(0, v))
+}
+
+@noinline
+function maybe(rows: i32[][], k: i32, v: i32): i32[][] {
+  if v > 5 { rows.with(k, rows[k].with(0, v)) } else { rows }
+}
+
+@noinline
+function call(rows: i32[][], k: i32, g: (i32[]) => i32[]): i32[][] {
+  rows.with(k, g(rows[k]))
+}
+
+@noinline
+function keep(rows: i32[][], k: i32, v: i32): (i32[][], i32[]) {
+  let r = rows[k];
+  (rows.with(k, r.with(0, v)), r)
+}
+
+@noinline
+function opt(rows: Option[i32[]][], k: i32, v: i32): Option[i32[]][] {
+  rows.with(k, match rows[k] { Some(r) => Some(r.with(0, v)), None => Some([v]) })
+}
+
+@noinline
+function fresh(): i32[][] {
+  let out: i32[][] = [];
+  for i in 0..3 {
+    out = out.append([i + 1, i + 10]);
+  }
+  out
+}
+
+@noinline
+function text(rows: i32[][]): string {
+  let s = "";
+  for r in rows {
+    s += r[0].to_string() + ",";
+  }
+  s
+}
+
+@noinline
+function chain(rows: i32[][], v: i32): i32[][] {
+  put(put(rows, 0, v), 1, v + 1)
+}
+
+@noinline
+function grid(n: i32): i32[][] {
+  let out: i32[][] = [];
+  for i in 0..n {
+    out = out.append([i + 1, i + 10]);
+  }
+  out
+}
+
+@noinline
+function lone(rows: i32[][], r: i32[], k: i32, v: i32): i32[][] {
+  let out = rows.with(k, rows[k].with(0, v + r[0]));
+  out.with(k, out[k].with(1, r[0]))
+}
+
+@noinline
+function early(rows: i32[][], k: i32, v: i32): i32[][] {
+  let r = rows[k];
+  if v % 3 == 0 {
+    return rows;
+  }
+  rows.with(k, r.with(0, v))
+}
+
+@noinline
+function grow(rows: i32[][], k: i32, v: i32): i32[][] {
+  rows.with(k, rows[k].append(v))
+}
+
+@noinline
+function size(rows: i32[][], k: i32, v: i32): i32[][] {
+  rows.with(k, rows[k].with(0, rows.len() + v))
+}
+
+@noinline
+function other(rows: i32[][], k: i32, v: i32): i32[][] {
+  rows.with(k, rows[k].with(0, rows[k][1] + rows[(k + 1) % rows.len()][0] + v))
+}
+
+@noinline
+function twice(rows: i32[][], k: i32, v: i32): i32[][] {
+  let a = rows.with(k, rows[k].with(0, v));
+  a.with(k, a[k].with(1, v))
+}
+
+function shared(): () {
+  let a = fresh();
+  let b = put(a, 0, 7);
+  print(text(a) + " " + text(b));
+  let c = fresh();
+  let held = c[0];
+  c = put(c, 0, 8);
+  print(text(c) + " " + held[0].to_string());
+  let d = fresh();
+  print(beside(d, d[0], 9).to_string());
+  let d2 = fresh();
+  print(text(beside2(d2, d2[0], 9)));
+  let e = fresh();
+  print(two(e, e, 9).to_string());
+  let same = [1, 2];
+  let f = [same, same];
+  f = put(f, 0, 5);
+  print(text(f) + " " + same[0].to_string());
+  let g = G { rows: fresh(), k: 1 };
+  let h = put(g.rows, 0, 6);
+  print(text(h) + " " + text(g.rows));
+  let g2 = G { ...g, rows: put(g.rows, 1, 6) };
+  print(text(g2.rows) + " " + text(g.rows));
+  let cc = cell_new(fresh());
+  let m = put(cc.get(), 0, 4);
+  print(text(m) + " " + text(cc.get()));
+  let es = [E { a: [1], n: 1 }, E { a: [2], n: 2 }];
+  let er = es[0];
+  es = rec(es, 0, 3);
+  print(es[0].a[0].to_string() + " " + er.a[0].to_string() + " " + es[1].n.to_string());
+  print(text(swap(fresh(), 0, 2)) + text(swap(fresh(), 1, 1)) + text(differ(fresh(), 0, 1, 9)) + text(differ(fresh(), 1, 1, 9)));
+  let q = fresh();
+  print(text(maybe(q, 0, 9)) + text(maybe(q, 0, 1)) + text(q));
+  let z = fresh();
+  print(text(call(z, 0, (r: i32[]) => r.append(z.len()).with(0, z[0][0] + 40))) + text(z));
+  let (k1, k2) = keep(fresh(), 1, 77);
+  print(text(k1) + " " + k2[0].to_string());
+  let os: Option[i32[]][] = [Some([1]), None];
+  os = opt(opt(os, 0, 5), 1, 6);
+  for o in os {
+    print(o.unwrap_or([])[0].to_string());
+  }
+  let fs = [put, (r: i32[][], k: i32, v: i32) => r];
+  let fa = fresh();
+  let fb = fs[0](fa, 0, 3);
+  print(text(fa) + " " + text(fb));
+  let w = fresh();
+  let w2 = w;
+  w = chain(w, 50);
+  print(text(w) + " " + text(w2));
+}
+
+function unique(): () {
+  let n = 3;
+  let a = grid(n);
+  let sum = 0;
+  for i in 0..30 {
+    let k = i % n;
+    a = put(a, k, i);
+    a = lone(a, a[k], k, i);
+    a = lone(a, a[(k + 1) % n], k, i);
+    a = early(a, k, i);
+    a = grow(a, k, i);
+    a = size(a, k, i);
+    a = other(a, k, i);
+    a = twice(a, k, i);
+    a = call(a, k, (r: i32[]) => r.append(i));
+    a = swap(a, k, 0);
+    a = differ(a, k, (k + 1) % n, i);
+    a = maybe(a, k, i);
+    a = chain(a, i);
+    let b = if i % 4 == 0 { a } else { [] };
+    a = put(a, k, i + 1);
+    if b.len() > 0 {
+      sum += b[k][0];
+    }
+    let (x, r) = keep(a, k, i * 2);
+    a = x;
+    sum += r[0];
+    for row in a {
+      for v in row {
+        sum = (sum * 31 + v) % 1000003;
+      }
+    }
+  }
+  print(sum.to_string());
+  let es: E[] = [];
+  let os: Option[i32[]][] = [];
+  for i in 0..n {
+    es = es.append(E { a: [i, i], n: i });
+    os = os.append(if i == 1 { None } else { Some([i]) });
+  }
+  for i in 0..30 {
+    es = rec(es, i % n, i);
+    os = opt(os, i % n, i);
+  }
+  for i in 0..n {
+    sum = sum * 7 + es[i].a[0] + os[i].unwrap_or([])[0];
+  }
+  print(sum.to_string());
+}
+
+function main(): i32 {
+  shared();
+  unique();
+  0
+}
