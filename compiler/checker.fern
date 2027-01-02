@@ -21589,7 +21589,20 @@ function reads_lit_local(e: ast.Expr, s: Scope): bool {
     }
     return false;
   }
-  unsettled_tree(e, s.lit_locals) && !arm_int_literal(e)
+  unsettled_tree(e, s.lit_locals) && !arm_int_literal(e) || call_yields_lit_local(e, s)
+}
+
+// call_yields_lit_local is true for a generic call, such as `id(n)` or
+// `apply(() => n)`, that returns the type of an integer literal local.
+function call_yields_lit_local(e: ast.Expr, s: Scope): bool {
+  let ast.ExprCall(c) = signed_operand(e) else {
+    return false;
+  };
+  if ast.is_value_block(c) || !is_integer(check_expr(ast.ExprCall(c), s)) || !gcall_yields_typevar(ast.ExprCall(c), s) {
+    return false;
+  }
+  let local = (x: ast.Expr): bool => !literal_only(x) && unsettled_tree(x, s.lit_locals);
+  c.args.any((a: ast.Expr): bool => if let ast.ExprLambda(lm) = a { lit_returned_values(lm.body, []).any(local) } else { local(a) })
 }
 
 function float_read_int_tree(e: ast.Expr): bool {
@@ -22031,11 +22044,17 @@ function mixed_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool
 function mixed_elements_settle(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): bool {
   let joined = element_marked(a, a.elements[0], s);
   let typed_first = !holds_poly_literal(joined);
+  // An integer literal at a float destination is a float beside an integer local.
+  let float = is_poly_float(joined) || float_read_int_tree(a.elements[0]);
   let lead = joined;
   let settled = false;
   let bad = false;
   for k in 1..a.elements.len() {
     let t = element_marked(a, a.elements[k], s);
+    if float && is_integer(t) && reads_lit_local(a.elements[k], s) {
+      bad = true;
+      continue;
+    }
     if type_contains_unknown(t) || holds_poly_literal(t) {
       continue;
     }
@@ -63527,11 +63546,12 @@ function lit_width_intern(types: typeinfo.Type[], w: typeinfo.Type): (typeinfo.T
 }
 
 // lit_open_as_float makes each open group of ids a group of float literals.
+// An integer local does not become a float, so its group stays an integer.
 function lit_open_as_float(st: LitInfer, ids: i32[]): LitInfer {
   let out = st;
   for k in ids {
     let r = lit_find(out, k);
-    if out.width[r] == LIT_OPEN_WIDTH {
+    if out.width[r] == LIT_OPEN_WIDTH && !lit_group_holds_part(out, r) {
       out = LitInfer { ...out, width: out.width.with(r, LIT_FLOAT_LITERAL_WIDTH) };
     }
   }
@@ -67552,6 +67572,27 @@ function gcall_given_number(c: ast.ExprCall, sig: FuncSig, tp: string, want: typ
   want
 }
 
+// gcall_int_local is true when an integer literal local binds the type
+// parameter tp of the call c, in an argument or as the result of a lambda, and
+// no float literal binds it too.
+function gcall_int_local(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st: LitInfer): bool {
+  // A float literal in the receiver of a method binds tp without the destination.
+  let receiver = if let ast.ExprFieldAccess(_) = c.callee { c.args.len() - 1 } else { -1 };
+  let holds = (id: i32): bool => id >= 0 && st.width[lit_find(st, id)] == LIT_OPEN_WIDTH && lit_group_holds_part(st, lit_find(st, id));
+  let local = false;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if lit_func_param(sig, k, tp) {
+      local = local || holds(lit_func_group(c.args[k], s));
+    } else if let Some(part) = typevar_part(sig_param_ref(sig, k), check_expr(c.args[k], s), tp) {
+      if k != receiver && (is_float(part) || lit_float_marker(part, st)) {
+        return false;
+      }
+      local = local || holds(lit_id(part));
+    }
+  }
+  local
+}
+
 // typevar_part is the part of the type t at the place of the type parameter
 // tp in the reference r, as the `u8` of `Option[u8]` for `T` in `Option[T]`.
 function typevar_part(r: typeref.TypeRef, t: typeinfo.Type, tp: string): Option[typeinfo.Type] {
@@ -67620,7 +67661,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
             if let Some(result) = lambda_result_want(c, sig, k, bn[i], bt[i], names, types, lit_typed_scope(c.args[k], s, st)) {
               let want = function_with_result(check_expr(c.args[k], s), result);
               st = lit_lambda_open(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(result) }, s, st);
-              st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+              if returned_locals_take(lm, result, s, st) {
+                st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+              }
             }
           }
         }
@@ -67673,6 +67716,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         w = kept;
       } else if hi >= 0 && out.xkeys.len() == marked {
         w = float_parts_kept(ht[hi], w).0;
+      }
+      if is_float(w) && gcall_int_local(c, sig, bn[i], s, out) {
+        continue;
       }
       if (is_integer(w) || is_float(w)) && lit_bound_typevar(sig, c, bn[i], s) {
         out = gcall_settle(c, sig, bn[i], w, names, types, floated, s, out);
@@ -67820,11 +67866,48 @@ function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
   if !returns_literals(e) {
     return false;
   }
-  scoped_returned_values(lm.body, lambda_body_scope(lm, s), []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
+  scoped_returned_values(lm.body, lambda_body_scope(lm, s), open_local_bind, []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
+}
+
+// returned_locals_take is true when each literal local that lm returns can have
+// its part of the type w, after the walk of the body. An earlier use in the body
+// can give a local a different type, as `let m: i32 = k;` does.
+function returned_locals_take(lm: ast.ExprLambda, w: typeinfo.Type, s: Scope, st: LitInfer): bool {
+  let bind = (stmt: ast.Stmt, cur: Scope) => lit_return_bind(stmt, cur, cur.lit_keys);
+  scoped_returned_values(lm.body, lambda_body_scope(lm, lit_keyed(s, st)), bind, []).all((v: ScopedLeaf) => given_locals_take(v.value, w, v.scope, st))
+}
+
+function given_locals_take(e: ast.Expr, w: typeinfo.Type, s: Scope, st: LitInfer): bool {
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = w {
+      for i in 0..t.elements.len().min(tt.elements.len()) {
+        if !given_locals_take(t.elements[i], tt.elements[i], s, st) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(ta) = w {
+      return a.elements.all((el: ast.Expr) => given_locals_take(el, ta.elem, s, st));
+    }
+    return true;
+  }
+  let ast.ExprIdent(id) = signed_operand(e) else {
+    return true;
+  };
+  let held = s.lookup(id.name);
+  if lit_id(held) < 0 || !lit_width_given(held, st) {
+    return true;
+  }
+  let given = lit_given_number(held, w, st);
+  type_eq(given, w) || typeinfo.lossless_widen(given, w)
 }
 
 // scoped_returned_values is lit_returned_values with the scope of each value.
-function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf[]): ScopedLeaf[] {
+// bind adds the locals of a statement to the scope.
+function scoped_returned_values(stmts: ast.Stmt[], s: Scope, bind: (ast.Stmt, Scope) => Scope, own out: ScopedLeaf[]): ScopedLeaf[] {
   let cur = s;
   for stmt in stmts {
     match stmt {
@@ -67832,23 +67915,23 @@ function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf
         out = out.append(ScopedLeaf { value: r.value, scope: cur });
       },
       ast.StmtIf(f) => {
-        out = scoped_returned_values(f.else_body, cur, scoped_returned_values(f.then_body, cur, out));
+        out = scoped_returned_values(f.else_body, cur, bind, scoped_returned_values(f.then_body, cur, bind, out));
       },
       ast.StmtWhile(w) => {
-        out = scoped_returned_values(w.body, cur, out);
+        out = scoped_returned_values(w.body, cur, bind, out);
       },
       ast.StmtFor(fr) => {
-        out = scoped_returned_values(fr.body, for_body_scope(fr, cur), out);
+        out = scoped_returned_values(fr.body, for_body_scope(fr, cur), bind, out);
       },
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), out);
+          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), bind, out);
         }
       },
       ast.StmtVar(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {}
     }
-    cur = open_local_bind(stmt, cur);
+    cur = bind(stmt, cur);
   }
   out
 }
@@ -70982,10 +71065,10 @@ function lit_float_join_group(st: LitInfer, k: i32, w: typeinfo.Type): LitInfer 
 }
 
 // lit_group_holds_local is true when the group r holds the group of a local.
-// The literal result of a call is not a local.
+// The literal result of a call or of a lambda is not a local.
 function lit_group_holds_local(st: LitInfer, r: i32): bool {
   for i in 0..st.parent.len() {
-    if st.keys[i].kind != NoSite && st.keys[i].kind != CallSite && lit_find(st, i) == r {
+    if st.keys[i].kind != NoSite && st.keys[i].kind != CallSite && st.keys[i].kind != LambdaSite && lit_find(st, i) == r {
       return true;
     }
   }
