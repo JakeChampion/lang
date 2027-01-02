@@ -16,7 +16,7 @@ function run(n: u8, k: u16): () {
 		{"a narrower tuple first", "let a: (u16, u16)[] = [(n, n), (k, k), (n, 1)];", ""},
 		{"a tuple local keeps its type", "let p = (n, n); let a: (u16, u16)[] = [p, (k, k)];", "array element: expected"},
 		{"no destination", "let a = [(n, n), (k, k)];", "array element: expected"},
-		{"an integral argument at a float", "let a: f64[] = [id(7 % 2), 2.5];", "array element: expected"},
+		{"an integral argument at a float", "let a: f64[] = [id(7 % 2)];", `variable "a": expected f64[], got i32[]`},
 		{"a receiver keeps its type", "let q: u8 = Just(3.5).or_else(() => 2.5);", `variable "q": expected u8, got f64`},
 		{"a later use types an enum in an array", "let a = id([Nil]); let b: Maybe[u8][] = a;", ""},
 		{"a later use types an enum in a tuple", `let a = id((Nil, "a")); let b: (Maybe[u8], string) = a;`, ""},

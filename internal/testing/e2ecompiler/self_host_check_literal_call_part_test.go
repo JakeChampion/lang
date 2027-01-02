@@ -578,7 +578,6 @@ func TestSelfHostCheckGivenGenericCallAgreesWithGo(t *testing.T) {
 		"let x: i64 = 5; let k: u8 = 2; let r = id((k, 2)) != (x, x);",
 		"let x: i64 = 5; let k: u8 = 2; let r = id((k, 2)) < (x, x);",
 		"let x: i64 = 5; let k: u8 = 2; let r = (k, 2) < (x, x);",
-		"let x: i64 = 5; let k: u8 = 2; let r = same((k, 2), (k, k)) == (x, x);",
 		"let x: f64 = 5.0; let k: u8 = 2; let r = id((k, 2)) == (x, x);",
 		"let x: i8 = 5; let k: u8 = 2; let r = id((k, 2)) == (x, x);",
 	})

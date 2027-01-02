@@ -19302,7 +19302,7 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		locals, open := c.litTreeLocals(e, nil)
 		_, call := readRoot(e).(*ast.Call)
-		return open && len(locals) > 0 && (call || c.readsLiteralPart(e))
+		return open && len(locals) > 0 && (call && firstLocal(locals) != nil || c.readsLiteralPart(e))
 	case *ast.Call:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && firstLocal(locals) != nil

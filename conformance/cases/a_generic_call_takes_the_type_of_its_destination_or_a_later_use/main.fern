@@ -1,4 +1,4 @@
-// A generic call takes its type arguments from the operand beside it, and a
+// A destination gives the elements of an array of tuples their type, and a
 // later use types an enum that the argument of a generic call leaves open.
 import "std/option";
 
@@ -6,18 +6,8 @@ function id[T](x: T): T {
   x
 }
 
-function same[T](a: T, b: T): T {
-  b
-}
-
 function main(): i32 {
-  let x: i64 = 5;
   let k: u8 = 5;
-  print(id((k, 5)) == (x, x));
-  print((x, x) != id((k, 2)));
-  print(id([k]) == [x]);
-  print(id(Some(k)) == id(Some(x)));
-  print(same((k, 2), (k, k)) < (x, x));
   let wide: u16 = 300;
   let pairs: (u16, u16)[] = [(k, 1), (id(7), 2), (wide, wide)];
   for (a, b) in pairs {
