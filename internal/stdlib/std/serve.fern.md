@@ -4293,7 +4293,7 @@ function __flight_watch[D: async.Driver](drv: D, fl: __Flight): __Flight {
     due = __Due { ns: time.instant_nanos(at) };
   }
   // A pair whose descriptor number closed gets no event, so the wait is due.
-  if async.stale(w.set) >= 0 {
+  if async.stale(w.set).is_some() {
     due = __Due { ns: 0i64 };
   }
   __Flight { ...fl, set: w.set, due: due }

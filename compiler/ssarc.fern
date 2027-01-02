@@ -1,3 +1,4 @@
+import "./debugtypes";
 import "./dynbox";
 import "./ast";
 import "./sourcepos";
@@ -947,8 +948,15 @@ function elements_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState 
 function with_elements_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.ArrayNewSem && ssaunits.fits_frame(ins) && has_children(f.values[ins.result], f) && !done.has(drop_helper_name(f.values[ins.result])) {
-        out = with_row(out, elements_helper(f.values[ins.result], f), done);
+      if ins.kind_tag == ssa.ArrayNewSem && ssaunits.fits_frame(ins) {
+        let t = f.values[ins.result];
+        let row = out.rows.len();
+        if has_children(t, f) && !done.has(drop_helper_name(t)) {
+          out = with_row(out, elements_helper(t, f), done);
+        }
+        if out.rows.len() > row {
+          out = Fresh { ...out, types: out.types.append(HelperType { row: row, ty: t, children_only: true }) };
+        }
       }
     }
   }
@@ -4920,20 +4928,20 @@ function frame(f: ssasem.Func): irtables.LowerState {
   for di in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[di];
     let binding = f.dbg_names[di];
-    let t = dbg_type(f, f.values[v], binding.source, []);
+    let t = debugtypes.word(debugtypes.no_defs(false), f, f.values[v], binding.source);
     if binding.known.len() > 0 {
-      if t != "" && !shown.has(binding.name) {
-        shown = shown.added(binding.name);
-        r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(f, binding, t, [v])) };
+      if t != "" && !shown.has(binding.key()) {
+        shown = shown.added(binding.key());
+        r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(binding, t, [v])) };
       }
     } else if t != "" {
-      r = irtables.LowerState { ...r, dbg_slots: r.dbg_slots.append(v), dbg_names: r.dbg_names.append(f.dbg_names[di].name), dbg_types: r.dbg_types.append(t) };
+      r = irtables.LowerState { ...r, dbg_vars: r.dbg_vars.append(irtables.DebugVar { slot: v, name: binding.name, ty: t, place: binding.place }) };
     }
   }
   for pieces in f.dbg_pieces {
-    let t = dbg_param_parts(f, pieces.ty, pieces.binding.source, pieces.values.len());
+    let t = debugtypes.parts(debugtypes.no_defs(false), f, pieces.ty, pieces.binding.source, pieces.values.len());
     if t != "" {
-      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(f, pieces.binding, t, pieces.values)) };
+      r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(dbg_parts(pieces.binding, t, pieces.values)) };
     }
   }
   for p in 0..f.params.len() {
@@ -4961,163 +4969,8 @@ function frame(f: ssasem.Func): irtables.LowerState {
   r
 }
 
-// The type `source` of a value that the function holds as the type `held`. The
-// two differ where a newtype is its integer (semnewtype). `held` gives the
-// layout, and `source` gives the names.
-function dbg_type(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, open: string[]): string {
-  let s = typeinfo.spelling(held);
-  for scalar in ["i32", "i64", "u8", "u32", "u64", "usize", "isize", "f64", "f32", "bool"] {
-    if s == scalar {
-      return if typeinfo.is_record(source) { dbg_in_place(f, source, open, 1) } else { s };
-    }
-  }
-  if typeinfo.has_fields(held) {
-    let at = semrecords.find(f.records, held);
-    if at < 0 {
-      return "";
-    }
-    let rec = f.records.list[at];
-    let sources = dbg_sources(f, rec, source);
-    let name = dbg_type_name(typeinfo.spelling(if sources.len() > 0 { source } else { held }));
-    if util.index_of_str(open, name) >= 0 {
-      return "*" + name;
-    }
-    let fields = if sources.len() > 0 { sources } else { dbg_written(rec) };
-    return "*" + name + "@" + util.i32_to_string((if rec.fields.len() > 0 { rec.fields.len() } else { 1 }) * 8) + "{" + dbg_record_members(f, rec, fields, open.append(name)) + "}";
-  }
-  if let typeinfo.TypeUnion(_) = held {
-    return dbg_enum(f, held, s);
-  }
-  ""
-}
-
-// The fields of `rec` as the program wrote them.
-function dbg_parts(f: ssasem.Func, b: ssasem.DebugName, ty: string, values: i32[]): irtables.DebugPieces {
-  let param = b.param || values.len() > 0 && values[0] < f.params.len();
-  irtables.DebugPieces { name: b.name, ty: ty, param: param, slots: values, known: b.known }
-}
-
-function dbg_written(rec: semrecords.Record): semrecords.Field[] {
-  if rec.declared.len() > 0 { rec.declared } else { rec.fields }
-}
-
-// The fields as written of the type `source` of a value that `rec` lays out, or
-// nothing when the function has no schema for it.
-function dbg_sources(f: ssasem.Func, rec: semrecords.Record, source: typeinfo.Type): semrecords.Field[] {
-  let at = if typeinfo.has_fields(source) { semrecords.find(f.records, source) } else { -1 };
-  if at < 0 {
-    return [];
-  }
-  let fields = dbg_written(f.records.list[at]);
-  if fields.len() == dbg_written(rec).len() { fields } else { [] }
-}
-
-function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
-  if !ssasem.immediate_enum(f, t) {
-    return "";
-  }
-  let out = "";
-  let variants = f.enums.list[semrecords.find_enum(f.enums, t)].variants;
-  for i in 0..variants.len() {
-    if i > 0 {
-      out += ",";
-    }
-    out = out + variants[i].name + "=" + util.i32_to_string(i);
-  }
-  "%" + dbg_type_name(s) + "{" + out + "}"
-}
-
-// The members of `rec`, with the types of `sources`. A field laid out in parts
-// reads as its declared record, held in place over its parts' slots.
-function dbg_record_members(f: ssasem.Func, rec: semrecords.Record, sources: semrecords.Field[], open: string[]): string {
-  let out = "";
-  let at = 0;
-  for fl in sources {
-    let slot = at;
-    let ft = "";
-    if at < rec.fields.len() && rec.fields[at].name == fl.name {
-      ft = dbg_type(f, rec.fields[at].ty, fl.ty, open);
-      at += 1;
-    } else {
-      while at < rec.fields.len() && rec.fields[at].name.starts_with(fl.name + "$") {
-        at += 1;
-      }
-      ft = dbg_in_place(f, fl.ty, open, at - slot);
-    }
-    out = dbg_member(out, fl.name, ft, slot);
-  }
-  out
-}
-
-// The type of a parameter passed as its parts. A field that param_layout
-// passes as its scalars is held in place over them.
-function dbg_param_parts(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, slots: i32): string {
-  let lay = semscalarreturn.param_layout(f, held);
-  if lay.types.len() == 0 {
-    let whole = dbg_in_place(f, source, [], slots);
-    return if whole != "" { whole } else { dbg_in_place(f, held, [], slots) };
-  }
-  let rec = f.records.list[semrecords.find(f.records, held)];
-  let sources = dbg_sources(f, rec, source);
-  let name = if sources.len() > 0 { source } else { held };
-  let fields = if sources.len() == rec.fields.len() { sources } else { rec.fields };
-  let members = "";
-  for j in 0..rec.fields.len() {
-    let ft = "";
-    if lay.nested[j] {
-      let end = if j + 1 < lay.start.len() { lay.start[j + 1] } else { lay.types.len() };
-      ft = dbg_in_place(f, fields[j].ty, [], end - lay.start[j]);
-    } else {
-      ft = dbg_type(f, rec.fields[j].ty, fields[j].ty, []);
-    }
-    members = dbg_member(members, fields[j].name, ft, lay.start[j]);
-  }
-  "&" + dbg_type_name(typeinfo.spelling(name)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
-}
-
-// A record or Option held in place over `slots` slots: an Option's flag comes first, then its payload.
-function dbg_in_place(f: ssasem.Func, t: typeinfo.Type, open: string[], slots: i32): string {
-  let members = "";
-  let payload = semscalarreturn.option_payload(f, t);
-  if payload.len() == 1 {
-    let value = dbg_type(f, payload[0], payload[0], open);
-    if let typeinfo.TypeStruct(_) = payload[0] {
-      value = dbg_in_place(f, payload[0], open, slots - 1);
-    }
-    members = dbg_member(dbg_member("", "some", "bool", 0), "value", value, 1);
-  } else if typeinfo.has_fields(t) {
-    let at = semrecords.find(f.records, t);
-    if at < 0 {
-      return "";
-    }
-    members = dbg_record_members(f, f.records.list[at], dbg_written(f.records.list[at]), open);
-  } else {
-    return "";
-  }
-  "&" + dbg_type_name(typeinfo.spelling(t)) + "@" + util.i32_to_string(slots * 8) + "{" + members + "}"
-}
-
-function dbg_member(out: string, name: string, ty: string, slot: i32): string {
-  if ty == "" {
-    return out;
-  }
-  if out != "" {
-    out += ",";
-  }
-  out + name + ":" + ty + ":" + util.i32_to_string(slot * 8)
-}
-
-function dbg_type_name(s: string): string {
-  let out = "";
-  let run = 0;
-  for i in 0..s.len() {
-    let c = s[i];
-    if c == b'@' || c == b'{' || c == b'}' || c == b',' || c == b':' || c == b'|' || c == b'*' || c == b'%' || c == b'=' {
-      out = out + slice_unchecked(s, run, i) + "_";
-      run = i + 1;
-    }
-  }
-  out + slice_unchecked(s, run, s.len())
+function dbg_parts(b: ssasem.DebugName, ty: string, values: i32[]): irtables.DebugPieces {
+  irtables.DebugPieces { name: b.name, ty: ty, place: b.place, slots: values, known: b.known }
 }
 
 // The signed integer IR kind of the operator, or "" when it has none.
@@ -8842,6 +8695,8 @@ function fs_op_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "getxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_getxattr_bytes())) },
     "lgetxattr" => Lowered { found: true, r: emit(r, ir.op_lgetxattr()) },
     "lgetxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_lgetxattr_bytes())) },
+    "listxattr" => Lowered { found: true, r: emit(r, ir.packed(ir.op_listxattr())) },
+    "llistxattr" => Lowered { found: true, r: emit(r, ir.packed(ir.op_llistxattr())) },
     "setxattr" => Lowered { found: true, r: emit(r, ir.op_setxattr()) },
     "setxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_setxattr_bytes())) },
     "lsetxattr" => Lowered { found: true, r: emit(r, ir.op_lsetxattr()) },

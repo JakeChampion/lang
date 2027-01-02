@@ -4130,7 +4130,7 @@ function laid_enum(e: semrecords.Enum, lay: Layout): semrecords.Enum {
   let variants: semrecords.Variant[] = [];
   for v in e.variants {
     let r = box_index(lay, e.ty, v.name);
-    variants = variants.append(if r >= 0 { semrecords.Variant { ...v, fields: lay.list[r].laid } } else { v });
+    variants = variants.append(if r >= 0 { v.laid(lay.list[r].laid) } else { v });
   }
   semrecords.own_checked_enum(semrecords.Enum { ...e, variants: variants, needs: semrecords.unknown_needs() })
 }

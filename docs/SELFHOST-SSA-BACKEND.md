@@ -1079,6 +1079,25 @@ names no other vector register keeps each float and lane value. A kernel that
 names a different one, such as `__count_byte` with `%ymm3`, has the kind
 `FloatKernelCall`. No float or lane value stays in a register across it.
 
+On x86-64 the call of a runtime routine also has the kind `KernelCall` when
+the routine keeps a register that a call can change. `compiler/rtkeeps.fern`
+has one row for each such routine, with the registers that every entry of it
+keeps. `__fern_alloc` keeps rsi and r8 to r10, and `__fern_box_dec` keeps r9
+and r10. `ssa_routine_clobbers` gives the mask of the call: the other caller
+registers, and the registers of its arguments. A cold call of such a routine
+does not save the registers that the routine keeps.
+
+A row is a promise of the routine:
+
+- The emitter does not use the registers of its row in a routine that it
+  compiles from Fern (`EmitState.ssa_deny` in `emit_runtime_module`).
+- `TestSelfHostRuntimeRoutinesKeepTheirRegisters` reads the text of each entry
+  of each routine, on each path, and compares it with the row.
+- `ssatext` finds the registers that a routine keeps from its text. So
+  `TestSelfHostSSATextAgrees` does not trust a row.
+- The sanitizer, the heap profile, the traces and the leak check change the
+  routines, so a build with one of them does not use the rows (`plain_heap`).
+
 With `cold_calls`, a phi can be read far more than its entry operand
 (`weight` more than 4 times). Such a phi takes a register even when that
 operand is spilled, and loads it on the entry edge.
@@ -1247,6 +1266,16 @@ of a select into the select. The select becomes `csinc`, `csinv` or `csneg`. A
 side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
 32-bit cast of the folded side moves behind the select, when the other side
 already has that form.
+
+### Arm64 joined compares
+
+One `ccmp` joins two integer compares that one `and` or `or` reads, and no
+other instruction. `ssacmppair.joins` makes a select of `p && q` or `p || q`
+such an operation. `ssacmppair.beside` puts the two compares directly before
+it. The emitter then writes `cmp` and `ccmp`, and a `cset` or a branch on the
+flags. The immediate of `ccmp` has 5 bits, so a larger one goes in the `cmp`.
+
+A `&&` or a `||` in the condition of an `if` keeps its two branches.
 
 ### Arm64 pairs
 

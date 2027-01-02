@@ -201,7 +201,7 @@ func (c *checker) fillGivenArgs(ts, hints []ast.Type) ([]ast.Type, bool) {
 }
 
 func (c *checker) beginOpenEnumLocal(decl *ast.Var, s *scope) {
-	if !c.holdsOpenEnum(decl.Type) {
+	if !c.holdsOpenEnum(decl.Type) || !holdsUnboundEnumArg(decl.Type) && !bareMap(decl.Type) && !c.openValue(decl.Init, s) {
 		return
 	}
 	if c.openEnumLocals == nil {
@@ -738,6 +738,50 @@ func (c *checker) passOverOpenLocal(decl *ast.Var) {
 		c.openPassedOver = map[*ast.Var]bool{}
 	}
 	c.openPassedOver[decl] = true
+}
+
+// openValue is false when the source text gives the type of e: a declared
+// local, a literal with written type arguments or the result of a function
+// that is not generic. An argument does not change such a type. A composite is
+// open when a part of it is.
+func (c *checker) openValue(e ast.Expr, s *scope) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		_, bound := s.lookup(x.Name)
+		return !bound || c.openEnumReceiver(x)
+	case *ast.FieldAccess:
+		return c.openValue(x.Target, s)
+	case *ast.Index:
+		return c.openValue(x.Array, s)
+	case *ast.StructLit:
+		parts := make([]ast.Expr, len(x.Fields))
+		for i, f := range x.Fields {
+			parts[i] = f.Value
+		}
+		return !x.TypeArgsWritten && c.anyOpenValue(parts, s)
+	case *ast.TupleLit:
+		return c.anyOpenValue(x.Elems, s)
+	case *ast.ArrayLit:
+		return c.anyOpenValue(x.Elems, s)
+	case *ast.Call:
+		id, named := x.Callee.(*ast.Ident)
+		if x.TypeArgsWritten {
+			return false
+		}
+		if named && !isCellNew(x) && c.info.GenericFuncs[id.Name] == nil {
+			if sig := c.info.FuncSigs[id.Name]; sig != nil && !containsParamType(sig.Result) {
+				return false
+			}
+		}
+		return !named || c.anyOpenValue(x.Args, s)
+	case *ast.NumberLit, *ast.FloatLit, *ast.StringLit, *ast.BoolLit:
+		return false
+	}
+	return true
+}
+
+func (c *checker) anyOpenValue(es []ast.Expr, s *scope) bool {
+	return len(es) == 0 || slices.ContainsFunc(es, func(e ast.Expr) bool { return c.openValue(e, s) })
 }
 
 // openEnumReceiver is true when recv reads an open enum local.

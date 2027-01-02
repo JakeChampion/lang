@@ -404,15 +404,15 @@ function __merged_path(base: string, rel: string): string {
   slice_unchecked(base, 0, cut).to_owned() + rel
 }
 
-function __url_compose(scheme: string, host: string, port: i32, path: string, query: string, fragment: string): string {
+function __url_compose(scheme: string, host: string, port: Option[i32], path: string, query: string, fragment: string): string {
   let out = scheme + "://";
   if host.contains(":") {
     out = out + "[" + host + "]";
   } else {
     out += host;
   }
-  if port != 0 {
-    out = out + ":" + __port_text(port);
+  if let Some(n) = port {
+    out = out + ":" + n.to_string();
   }
   out += path;
   if query.len() > 0 {
@@ -422,18 +422,6 @@ function __url_compose(scheme: string, host: string, port: i32, path: string, qu
     out = out + "#" + fragment;
   }
   out
-}
-
-function __port_text(port: i32): string {
-  let digits = "";
-  let n = port;
-  while n > 0 {
-    unsafe {
-      digits = string_from_bytes_unchecked([(48 + n % 10) as u8]) + digits;
-    }
-    n /= 10;
-  }
-  digits
 }
 ```
 
@@ -501,9 +489,9 @@ function __joined_path(segments: string[], absolute: bool): string {
 
 ```fern
 <<11 pub function parse(s: string): Result[Url, UrlError]>>=
-// The parts of a URL. `port` is 0 where the text gives none. `host` is
+// The parts of a URL. `port` is None where the text gives none. `host` is
 // empty where the text has no `//` authority, as in `mailto:a@b.example`.
-pub struct Url { scheme: string, host: string, port: i32, path: string, query: string, fragment: string }
+pub struct Url { scheme: string, host: string, port: Option[i32], path: string, query: string, fragment: string }
 
 // The URL a parse refused, and which part of it was at fault.
 pub struct UrlError { text: string, kind: UrlErrorKind }
@@ -605,7 +593,7 @@ pub function parse(s: string): Result[Url, UrlError] {
   }
 
   let host = "";
-  let port = 0;
+  let port: Option[i32] = None;
   if has_authority {
     let host_start = rest_start;
     i = rest_start;
@@ -665,19 +653,21 @@ pub function parse(s: string): Result[Url, UrlError] {
       host = slice_unchecked(s, host_start, host_end) + "";
     }
 
-    if colon >= 0 {
+    if colon >= 0 && colon + 1 < authority_end {
+      let n = 0;
       i = colon + 1;
       while i < authority_end {
         let b = s[i] as i32;
         if b < 48 || b > 57 {
           return Err(UrlError { text: s, kind: InvalidPort });
         }
-        port = port * 10 + (b - 48);
-        if port > 65535 {
+        n = n * 10 + (b - 48);
+        if n > 65535 {
           return Err(UrlError { text: s, kind: InvalidPort });
         }
         i += 1;
       }
+      port = Some(n);
     }
   }
 

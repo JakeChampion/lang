@@ -308,6 +308,8 @@ is the number of slots it leaves.
 | `lgetxattr` | 2 | 1 |
 | `lgetxattr_bytes` | 2 | 1 |
 | `line` | 0 | 0 |
+| `listxattr` | 1 | 1 |
+| `llistxattr` | 1 | 1 |
 | `load` | 1 | 1 |
 | `load_i32` | 1 | 1 |
 | `load_i64` | 1 | 1 |

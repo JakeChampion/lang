@@ -370,6 +370,8 @@ pub function gated_builtins(): Gate[] {
     Gate { builtin: "getxattr_bytes", capability: "xattr" },
     Gate { builtin: "lgetxattr", capability: "xattr" },
     Gate { builtin: "lgetxattr_bytes", capability: "xattr" },
+    Gate { builtin: "listxattr", capability: "xattr" },
+    Gate { builtin: "llistxattr", capability: "xattr" },
     Gate { builtin: "setxattr", capability: "xattr" },
     Gate { builtin: "setxattr_bytes", capability: "xattr" },
     Gate { builtin: "lsetxattr", capability: "xattr" },

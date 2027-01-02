@@ -69,7 +69,7 @@ func TestSelfHostUnrolledGroupCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, name := range []string{"row_f", "row_i"} {
-				body := asmFunction(string(asm), "__fn_"+name+":")
+				body := asmFunction(string(withoutTrapJumps(asm)), "__fn_"+name+":")
 				if got := strings.Count(body, "oob_abort"); got != 1 {
 					t.Errorf("%s has %d checks, want one for the 8 reads of the row\n%s", name, got, body)
 				}

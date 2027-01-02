@@ -20,6 +20,7 @@ import "./roadfile";
 import "./track";
 import "./transit";
 import "./trip";
+import "./units";
 
 // `Waiting` needs the place of the phone. `Looking` has a worker that looks for
 // a way. `Ready` has the plans and the index of the one that the map shows.
@@ -40,8 +41,9 @@ pub struct Start { name: string, x: f64, y: f64 }
 // and `ms` is the time of that one. `turn` is the number of the last question to
 // a worker. `ask` is true in the step that must start that worker, and `again`
 // when the drive goes on after its answer. `kept` has the plans of the modes that
-// the person looked at.
-pub struct Journey { stage: Stage, mode: modes.Mode, to: (f64, f64), from: Option[Start], recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool, kept: (modes.Mode, guide.Plan[])[] }
+// the person looked at. `rules` is true in the step that must ask for the speed limits
+// of the drive. `speed` is that of the last fix, in metres each second.
+pub struct Journey { units: units.Units, rules: bool, speed: f64, stage: Stage, mode: modes.Mode, to: (f64, f64), from: Option[Start], recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool, kept: (modes.Mode, guide.Plan[])[] }
 
 // A fix of the phone. `speed` is in metres each second, and `heading` is the
 // direction in degrees from the north.
@@ -52,16 +54,16 @@ pub struct Fix { latitude: f64, longitude: f64, metres: f64, speed: f64, heading
 pub enum Answer { Ways(guide.Plan[]), Nothing(string) }
 
 // The addresses of the servers for a way on the roads and for one by public
-// transport. An empty one is for no server.
-pub struct Servers { roads: string, transit: string }
+// transport. `limits` is for the speed limits. An empty one is for no server.
+pub struct Servers { roads: string, transit: string, limits: string }
 
-pub const OFFLINE: Servers = Servers { roads: "", transit: "" };
+pub const OFFLINE: Servers = Servers { roads: "", transit: "", limits: "" };
 
 // What a worker needs to look for a way.
-pub struct Question { mode: modes.Mode, recent: track.Fix[], to: (f64, f64), maps: string[], servers: Servers }
+pub struct Question { mode: modes.Mode, recent: track.Fix[], to: (f64, f64), maps: string[], servers: Servers, units: units.Units }
 
-pub function none(): Journey {
-  Journey { stage: Still, mode: modes.Drive, to: (0.0, 0.0), from: None, recent: [], ms: 0i64, turn: 0, ask: false, again: false, kept: [] }
+pub function none(u: units.Units): Journey {
+  Journey { units: u, rules: false, speed: 0.0, stage: Still, mode: modes.Drive, to: (0.0, 0.0), from: None, recent: [], ms: 0i64, turn: 0, ask: false, again: false, kept: [] }
 }
 
 // The speed from which a fix has a true direction.
@@ -122,12 +124,12 @@ pub function (j: Journey) question(maps: string[], servers: Servers): Question {
     Some(p) => [track.Fix { x: p.x * graph.WORLD, y: p.y * graph.WORLD, metres: 10.0, heading: None }],
     None => j.recent,
   };
-  Question { mode: j.mode, recent: recent, to: j.to, maps: maps, servers: servers }
+  Question { mode: j.mode, recent: recent, to: j.to, maps: maps, servers: servers, units: j.units }
 }
 
 // The journey in the step after its question to a worker.
 pub function (j: Journey) asked(): Journey {
-  if j.ask { Journey { ...j, ask: false } } else { j }
+  if j.ask || j.rules { Journey { ...j, ask: false, rules: false } } else { j }
 }
 
 // The journey ends, and an answer that comes later has no effect.
@@ -165,8 +167,21 @@ pub function (j: Journey) answered(turn: i32, a: Answer): Journey {
     return j;
   }
   match a {
-    Ways(plans) => if j.again { Journey { ...j, stage: Driving(drive.start(plans[0].trip, j.mode, j.last())) } } else { Journey { ...j, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } },
+    Ways(plans) => if j.again { j.begun(plans[0].trip) } else { Journey { ...j, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } },
     Nothing(why) => Journey { ...j, stage: Failed(why), again: false },
+  }
+}
+
+// The journey at the start of a drive, which asks for the speed limits.
+function (j: Journey) begun(t: guide.Trip): Journey {
+  Journey { ...j, stage: Driving(drive.start(t, j.mode, j.last())), turn: j.turn + 1, rules: j.mode == modes.Drive && t.shape != "", kept: [] }
+}
+
+// The journey with the speed limits of the drive with the number `turn`.
+pub function (j: Journey) limited(turn: i32, limits: i32[]): Journey {
+  match j.stage {
+    Driving(d) => if turn == j.turn { Journey { ...j, stage: Driving(drive.Drive { ...d, limits: limits }) } } else { j },
+    _ => j,
   }
 }
 
@@ -200,7 +215,7 @@ pub function (j: Journey) gaps(): ((f64, f64), (f64, f64))[] {
 
 pub function (j: Journey) started(): Journey {
   match j.stage {
-    Ready(plans, i) => Journey { ...j, stage: Driving(drive.start(plans[i].trip, j.mode, j.last())), kept: [] },
+    Ready(plans, i) => j.begun(plans[i].trip),
     _ => j,
   }
 }
@@ -209,7 +224,7 @@ pub function (j: Journey) started(): Journey {
 pub function (j: Journey) moved(f: Fix): (Journey, Option[string]) {
   let here = in_world(f);
   let old = if f.ms - j.ms > PAUSE_MS { [] } else { j.recent.take_last(RECENT - 1) };
-  let next = Journey { ...j, recent: old.append(here), ms: f.ms };
+  let next = Journey { ...j, recent: old.append(here), ms: f.ms, speed: f.speed };
   match next.stage {
     Waiting => (next.looking(false), None),
     Driving(d) => next.driven(d.moved(here, (f.ms - j.ms) as f64 / 1000.0)),
@@ -221,7 +236,7 @@ function (j: Journey) driven(d: drive.Drive): (Journey, Option[string]) {
   if d.lost() {
     return (j.looking(true), None);
   }
-  let (next, text) = d.spoken();
+  let (next, text) = d.spoken(j.units);
   (Journey { ...j, stage: if next.done() { Still } else { Driving(next) } }, text)
 }
 
@@ -301,7 +316,7 @@ pub function way(q: Question): Answer {
   let here = q.recent[q.recent.len() - 1];
   let ends = online.Ends { x0: here.x, y0: here.y, heading: here.heading, x1: q.to.0 * graph.WORLD, y1: q.to.1 * graph.WORLD };
   let Some(who) = q.mode.profile() else {
-    return by_transit(q.servers.transit, ends);
+    return by_transit(q.servers.transit, ends, q.units);
   };
   if q.servers.roads == "" {
     return on_phone(q, who);
@@ -315,11 +330,11 @@ pub function way(q: Question): Answer {
   }
 }
 
-function by_transit(server: string, ends: online.Ends): Answer {
+function by_transit(server: string, ends: online.Ends, u: units.Units): Answer {
   if server == "" {
     return Nothing("Public transport needs the internet. Turn it on in Map files.");
   }
-  match transit.ask(server, ends) {
+  match transit.ask(server, ends, u) {
     Ok(plans) => Ways(plans),
     Err(online.NoWay) => Nothing("The timetables have no connection to this place."),
     Err(online.Silent) => Nothing("The server for timetables does not answer."),

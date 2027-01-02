@@ -162,6 +162,8 @@ pub const BUILTIN_SIGS: BuiltinSig[] = [
   BuiltinSig { name: "isatty", params: ["i32"], result: "bool" },
   BuiltinSig { name: "lgetxattr", params: ["string", "string"], result: "Result[string, IoError]" },
   BuiltinSig { name: "lgetxattr_bytes", params: ["string", "string"], result: "Result[u8[], IoError]" },
+  BuiltinSig { name: "listxattr", params: ["string"], result: "Result[u8[], IoError]" },
+  BuiltinSig { name: "llistxattr", params: ["string"], result: "Result[u8[], IoError]" },
   BuiltinSig { name: "lsetxattr", params: ["string", "string", "string"], result: "Result[(), IoError]" },
   BuiltinSig { name: "lsetxattr_bytes", params: ["string", "string", "u8[]"], result: "Result[(), IoError]" },
   BuiltinSig { name: "lstat", params: ["string"], result: "Result[FileStat, IoError]" },
@@ -502,7 +504,7 @@ pub function builtin_function_names(): string[] {
     // the bytes of a file, mapped where the target can map it
     "map_file_unchecked",
     "rename_noreplace", "rename_exchange",
-    "getxattr", "getxattr_bytes", "lgetxattr", "lgetxattr_bytes",
+    "getxattr", "getxattr_bytes", "lgetxattr", "lgetxattr_bytes", "listxattr", "llistxattr",
     "setxattr", "setxattr_bytes", "lsetxattr", "lsetxattr_bytes",
     "chmod", "chmod_at", "set_file_times",
     "truncate",

@@ -169,6 +169,8 @@ var gatedBuiltins = map[string]string{
 	"getxattr_bytes":   "xattr",
 	"lgetxattr":        "xattr",
 	"lgetxattr_bytes":  "xattr",
+	"listxattr":        "xattr",
+	"llistxattr":       "xattr",
 	"setxattr":         "xattr",
 	"setxattr_bytes":   "xattr",
 	"lsetxattr":        "xattr",

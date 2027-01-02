@@ -1,0 +1,86 @@
+// A lambda that the source calls directly is a use of the literal local that it
+// returns, and its result stays open for a later use.
+function id[T](x: T): T {
+  x
+}
+
+function direct(): u8 {
+  let n = 4;
+  let p: u8 = (() => n)();
+  p
+}
+
+function later(): u8 {
+  let n = 4;
+  let q = ((x: i32) => n)(1);
+  let p: u8 = q;
+  p
+}
+
+function arithmetic(): u8 {
+  let n = 4;
+  let q = (() => n)() + 1;
+  let p: u8 = q;
+  p
+}
+
+function float(): f32 {
+  let n = 2.5;
+  let q = (() => n)() * 2.0;
+  let p: f32 = q;
+  p
+}
+
+function copied(): u8 {
+  let n = 4;
+  let q = (() => {
+    let m = n;
+    m + 1
+  })();
+  let p: u8 = q;
+  p
+}
+
+function early(): u8 {
+  let n = 4;
+  let q = (() => {
+    if n > 2 {
+      return n;
+    }
+    9
+  })();
+  let p: u8 = q;
+  p
+}
+
+function nested(): u8 {
+  let n = 4;
+  let q = (() => (() => n)())();
+  let p: u8 = id(q);
+  p
+}
+
+function assigned(): u8 {
+  let n = 4;
+  let q = 0;
+  q = (() => n)();
+  let p: u8 = q;
+  p
+}
+
+// A literal local takes the type of the parameter, whatever the callee is.
+function arguments(): u8 {
+  let m = 3;
+  let f = (x: u8) => x;
+  let fs = [(x: u8) => x + 1];
+  let pair = ((x: u8) => x + 2, 1);
+  let make = () => (x: u8) => x + 3;
+  let a = f(m);
+  a + ((x: u8) => x)(m) + fs[0](m) + pair.0(m) + make()(m)
+}
+
+function main(): i32 {
+  print(f"{direct()} {later()} {arithmetic()} {float()} {copied()} {early()} {nested()} {assigned()}");
+  print(arguments());
+  0
+}

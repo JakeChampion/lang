@@ -47,7 +47,7 @@ function parity_bodies(direct: irtables.Lowered[], selected: physicalbody.Lowere
   require(direct.len() == selected.bodies.len(), 112);
   let i = 0;
   for b in selected.bodies {
-    require(b.dbg_slots.len() == 0 && b.dbg_names.len() == 0 && b.dbg_types.len() == 0, 113);
+    require(b.dbg_vars.len() == 0, 113);
     require(b.name == direct[i].name, 114);
     if i < selected.declarations.len() {
       declaration(selected, i, b.n_params);

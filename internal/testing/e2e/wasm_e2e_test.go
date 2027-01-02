@@ -5091,6 +5091,7 @@ function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
 
 func TestWASMUrlParse(t *testing.T) {
 	src := `
+import "std/option";
 import "std/url";
 function main(): i32 {
 		// Full URL with every section.
@@ -5098,7 +5099,7 @@ function main(): i32 {
 			Ok(u) => {
 				if (u.scheme != "https") { return 1; }
 				if (u.host != "example.com") { return 2; }
-				if (u.port != 8080) { return 3; }
+				if (u.port != Some(8080)) { return 3; }
 				if (u.path != "/path/sub") { return 4; }
 				if (u.query != "q=1&r=2") { return 5; }
 				if (u.fragment != "section") { return 6; }
@@ -5106,24 +5107,24 @@ function main(): i32 {
 			Err(_) => { return 7; }
 		}
 
-		// No port — port should default to 0.
+		// No port.
 		match (url.parse("http://example.com/foo")) {
 			Ok(u) => {
 				if (u.scheme != "http") { return 10; }
 				if (u.host != "example.com") { return 11; }
-				if (u.port != 0) { return 12; }
+				if (u.port.is_some()) { return 12; }
 				if (u.path != "/foo") { return 13; }
 			},
 			Err(_) => { return 14; }
 		}
 
-		// Path-only / relative URL — no scheme, no host, port
-		// stays 0, path is the whole input.
+		// Path-only / relative URL — no scheme, no host, no
+		// port, path is the whole input.
 		match (url.parse("/just/a/path?q=hi")) {
 			Ok(u) => {
 				if (u.scheme != "") { return 20; }
 				if (u.host != "") { return 21; }
-				if (u.port != 0) { return 22; }
+				if (u.port.is_some()) { return 22; }
 				if (u.path != "/just/a/path") { return 23; }
 				if (u.query != "q=hi") { return 24; }
 				if (u.fragment != "") { return 25; }
@@ -5151,7 +5152,7 @@ function main(): i32 {
 		match (url.parse("http://localhost:3000")) {
 			Ok(u) => {
 				if (u.host != "localhost") { return 50; }
-				if (u.port != 3000) { return 51; }
+				if (u.port != Some(3000)) { return 51; }
 				if (u.path != "") { return 52; }
 			},
 			Err(_) => { return 53; }

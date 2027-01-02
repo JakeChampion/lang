@@ -13,6 +13,27 @@ pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePo
 // A part of a source variable that is the constant `value`.
 pub struct DebugPart { part: i32, value: i32 }
 
+// Where the variable of a debug row is. `scope` is the inlined call that it is
+// in, as in SourcePos. When two variables of one function have the same name,
+// `from` and `to` are the statements (`pack`) that declare it and that end its
+// block, and a debugger sees it after the first and up to the second. For other
+// variables they are 0. `param` marks a parameter of its function.
+pub struct DebugPlace { scope: i32, from: i64, to: i64, param: bool }
+
+// The place of a variable that the whole function sees.
+pub function whole_function(param: bool): DebugPlace {
+  DebugPlace { scope: 0, from: 0i64, to: 0i64, param: param }
+}
+
+pub function (p: DebugPlace) inlined(scope: i32): DebugPlace {
+  DebugPlace { ...p, scope: p.scope + scope }
+}
+
+// The statements that see a variable, in a part of a row's text.
+pub function (p: DebugPlace) text(): string {
+  util.i32_to_string(p.scope) + " " + util.i64_to_string(p.from) + " " + util.i64_to_string(p.to)
+}
+
 // The path of each source file, with the entry file first, and the directory of
 // the compile. With no files, the build has no debug information.
 pub struct Sources { files: string[], dir: string }

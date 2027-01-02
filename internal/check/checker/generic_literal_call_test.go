@@ -463,6 +463,14 @@ func TestIntegerLiteralCallPartBesideAFloatLocal(t *testing.T) {
 		{"the local stays open", "let n = f + mk(2).v; let z: f32 = f;", ""},
 		{"the result stays open", "let n = f + mk(2).v; let z: f32 = n;", ""},
 		{"integer local", "let n = f + mk(k).v;", "E009"},
+		{"stored at the float local", "f = mk(2).v; let z: f32 = f;", ""},
+		{"stored sum shares the width", "let x = 1; x = mk(1).v + id(2); let z: u8 = x;", ""},
+		{"stored literal that does not fit", "let x = 1; x = mk(300).v; let z: u8 = x;", "E047"},
+		{"stored wide literal", "let x = 1; x = mk(5000000000).v;", "E003"},
+		{"stored wide element", "let x = 1; x = id([5000000000])[0];", "E003"},
+		{"stored wide tuple part", "let x = 1; x = mk((5000000000, 1)).v.0;", "E003"},
+		{"stored sum with a wide literal", "let x = 1; x = mk(1).v + mk(5000000000).v;", "E003"},
+		{"stored wide literal at an i64 local", "let x = 1; x = mk(5000000000).v; let z: i64 = x;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, fns+test.src+" return 0; }\n")

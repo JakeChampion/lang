@@ -1,0 +1,175 @@
+// The program of ValuesInGDB and of ValuesInLLDB. A debugger stops at each line that has
+// `stop` in a comment. The comments after that line give the variables that it
+// must show there.
+import "core/map";
+import "std/option";
+import "std/ordmap";
+import "std/ordset";
+import "std/pmap";
+import "std/process";
+import "std/pset";
+
+struct Point { x: i32, y: i32 }
+
+struct Small { a: i16, b: f32, c: u16, d: u8, e: char, f: bool }
+
+struct Id { n: i32 }
+
+struct Named { name: string, at: Point, next: Option[i32], id: Id }
+
+struct Pair[A, B] { left: A, right: B }
+
+enum Color { Red, Green, Blue }
+
+enum Shape { Dot, Circle(i32), Box { w: i32, h: i32 }, Label(string, Color, bool), Dial(u8, i16, Color, i64) }
+
+enum Tree { Nil, Node(i32, Tree, Tree) }
+
+// Keeps a value to the end of the function that calls it.
+@noinline
+function keep[T](x: T): i32 {
+  let held = [x];
+  held.len()
+}
+
+@noinline
+function numbers(a: i16, b: u16, c: u8, d: i64, e: f64, f: f32, g: bool, h: char, i: u64): i32 {
+  print("numbers");  // stop
+  // a = -3
+  // b = 9
+  // c = 200
+  // d = -6
+  // e = 1.5
+  // f = 2.5
+  // g = true
+  // h = 'q'
+  // i = 18446744073709551615
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e) + keep(f) + keep(g) + keep(h) + keep(i)
+}
+
+@noinline
+function arrays(a: i32[], b: u8[], c: f32[], d: string[], e: Point[], f: Color[], g: (i32, string)[], h: i16[], i: i32[][], j: string): i32 {
+  print("arrays");  // stop
+  // a = [1, 2, 3]
+  // b = [7, 8]
+  // c = [1.5, 2.5]
+  // d = ["x", "yy"]
+  // e = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+  // f = [Green, Blue]
+  // g = [(1, "one")]
+  // h = [-1, 2]
+  // i = [[1], []]
+  // j = "a\n\"b\""
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e) + keep(f) + keep(g) + keep(h) + keep(i) + keep(j)
+}
+
+@noinline
+function records(a: Small, b: Named, c: (i32, string), d: Id, e: Pair[i32, string]): i32 {
+  print("records");  // stop
+  // a = Small { a: -3, b: 1.5, c: 9, d: 4, e: 'z', f: true }
+  // b = Named { name: "hal", at: Point { x: 1, y: 2 }, next: Some(1), id: Id { n: 7 } }
+  // c = (1, "two")
+  // d = Id { n: 1 }
+  // e = Pair { left: 1, right: "r" }
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e)
+}
+
+@noinline
+function enums(a: Shape, b: Shape, c: Shape, d: Shape, e: Shape, f: Color, g: Tree): i32 {
+  print("enums");  // stop
+  // a = Dot
+  // b = Circle(1)
+  // c = Box { w: 2, h: 1 }
+  // d = Label("tag", Blue, true)
+  // e = Dial(200, -2, Green, 1)
+  // f = Green
+  // g = Node(1, Nil, Node(1, Nil, Nil))
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e) + keep(f) + keep(g)
+}
+
+@noinline
+function options(a: Option[i32], b: Option[i32], c: Option[string], d: Option[string], e: Result[i32, string], f: Result[i32, string], g: Option[Color]): i32 {
+  print("options");  // stop
+  // a = Some(1)
+  // b = None
+  // c = Some("text")
+  // d = None
+  // e = Ok(1)
+  // f = Err("bad")
+  // g = Some(Blue)
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e) + keep(f) + keep(g)
+}
+
+@noinline
+function maps(a: Map[string, i32], b: Map[i32, string[]], c: ordmap.OrdMap[i32, string], d: pmap.PMap[i32, i32], e: Map[i32, i32]): i32 {
+  print("maps");  // stop
+  // a = {"ada": 36, "bo": 1}
+  // b = {1: ["p", "q"]}
+  // c = {1: "one", 2: "two"}
+  // d = {1: 5}
+  // e = {}
+  keep(a) + keep(b) + keep(c) + keep(d) + keep(e)
+}
+
+@noinline
+function sets(a: pset.PSet[i32], b: ordset.OrdSet[string], c: pset.PSet[i32]): i32 {
+  print("sets");  // stop
+  // a = {4}
+  // b = {"a", "b"}
+  // c = {}
+  keep(a) + keep(b) + keep(c)
+}
+
+@noinline
+function shadowed(n: i32): i32 {
+  let total = 0;
+  if n > 0 {
+    let value = n * 7;
+    print("first");  // stop
+    // n = 1
+    // value = 7
+    total += keep(value);
+  }
+  if n < 5 {
+    let value = "text" + n.to_string();
+    print("second");  // stop
+    // n = 1
+    // value = "text1"
+    total += keep(value);
+  }
+  total + keep(n)
+}
+
+// The compiler puts the code of this function in its caller.
+function scaled(amount: i32, by: i32): i32 {
+  let product = amount * by;
+  print("scaled");  // stop
+  // amount = 4
+  // product = 12
+  product + keep(amount)
+}
+
+@noinline
+function calls(n: i32): i32 {
+  scaled(n + 3, n + 2) + n
+}
+
+function main(): i32 {
+  let n = process.arguments().len();
+  let p = Point { x: n, y: 2 };
+  let total = numbers(-3i16, 9u16, 200u8, -5i64 - n as i64, 1.5, 2.5f32, n == 1, 'q', 18446744073709551615u64);
+  total += arrays([n, 2, 3], [7u8, 8u8], [1.5f32, 2.5f32], ["x", "yy"], [p, Point { x: 3, y: 4 }], [Green, Blue], [(n, "one")], [-1i16, 2i16], [[n], []], "a\n\"b\"");
+  total += records(Small { a: -3i16, b: 1.5f32, c: 9u16, d: 4u8, e: 'z', f: true }, Named { name: "hal", at: p, next: Some(n), id: Id { n: 7 } }, (n, "two"), Id { n: n }, Pair { left: n, right: "r" });
+  total += enums(Dot, Circle(n), Box { w: 2, h: n }, Label("tag", Blue, n == 1), Dial(200u8, -2i16, Green, n as i64), Green, Node(1, Nil, Node(n, Nil, Nil)));
+  total += options(Some(n), None, Some("text"), None, Ok(n), Err("bad"), Some(Blue));
+  let ordered: ordmap.OrdMap[i32, string] = ordmap.new();
+  let hashed: pmap.PMap[i32, i32] = pmap.new();
+  let empty: Map[i32, i32] = map.from([]);
+  total += maps(map.from([("ada", 36), ("bo", n)]), map.from([(n, ["p", "q"])]), ordered.insert(2, "two").insert(1, "one"), hashed.insert(n, 5), empty);
+  let numbers_held: pset.PSet[i32] = pset.new();
+  let names_held: ordset.OrdSet[string] = ordset.new();
+  total += sets(numbers_held.insert(4), names_held.insert("b").insert("a"), pset.new());
+  total += shadowed(n) + calls(n);
+  print(total.to_string());
+  0
+}

@@ -3110,6 +3110,10 @@ function byte_array_value(heap: interpheap.Heap, bytes: u8[]): Value {
 }
 
 function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
+  // The stage0 pin does not know these builtins, so the interpreter cannot call them until the pin moves.
+  if name == "listxattr" || name == "llistxattr" {
+    return enosys_error(arg_str(args, 0));
+  }
   let reading = name == "getxattr" || name == "lgetxattr" || name == "getxattr_bytes" || name == "lgetxattr_bytes";
   let count = 3;
   if reading {
@@ -12158,7 +12162,7 @@ const CALL_FUNC_TARGS_SET: string[] = ["__alloc_u8", "__alloc_u8_uninit", "__all
 
 const CALL_FUNC_TARGS_SET2: string[] = ["__clz32", "__ctz32", "__popcount32", "__clz64", "__ctz64", "__popcount64"];
 
-const CALL_FUNC_TARGS_SET3: string[] = ["getxattr", "lgetxattr", "setxattr", "lsetxattr", "getxattr_bytes", "lgetxattr_bytes", "setxattr_bytes", "lsetxattr_bytes"];
+const CALL_FUNC_TARGS_SET3: string[] = ["getxattr", "lgetxattr", "setxattr", "lsetxattr", "getxattr_bytes", "lgetxattr_bytes", "setxattr_bytes", "lsetxattr_bytes", "listxattr", "llistxattr"];
 
 function builtin_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   if args.len() != 1 {

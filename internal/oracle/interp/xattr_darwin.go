@@ -32,6 +32,25 @@ func getxattrBytes(path, name string, follow bool) ([]byte, error) {
 	return buf[:r], nil
 }
 
+func listxattrBytes(path string, follow bool) ([]byte, error) {
+	const sysListxattr = 240
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	var options uintptr
+	if !follow {
+		options = 1
+	}
+	buf := make([]byte, xattrBufBytes)
+	r, _, errno := syscall.Syscall6(sysListxattr, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(len(buf)), options, 0, 0)
+	if errno != 0 {
+		return nil, errno
+	}
+	return buf[:r], nil
+}
+
 func setxattrBytes(path, name string, value []byte, follow bool) error {
 	const sysSetxattr = 236
 	p, err := syscall.BytePtrFromString(path)
