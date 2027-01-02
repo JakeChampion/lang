@@ -641,7 +641,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
   masks
 }
 
-function inst_is_call(ins: SInst): bool {
+pub function inst_is_call(ins: SInst): bool {
   if flat_word(ins) {
     return false;
   }

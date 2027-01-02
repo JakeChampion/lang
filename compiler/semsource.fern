@@ -124,6 +124,10 @@ struct State {
   learned: string[],
   learned_types: typeinfo.Type[],
   debug: DebugRows,
+  // The position of the expression in progress, and the line of the last mark
+  // in the current block, with 0 for no mark.
+  at: Place,
+  marked: i32,
   narrowings: Narrowing[],
   dbg_vals: i32[],
   dbg_names: string[],
@@ -150,6 +154,12 @@ struct WordRead { id: i32, word: i32, shift: i32, bits: i32 }
 struct Tested { id: i32, member: string }
 
 struct Value { s: State, id: i32 }
+
+struct Place { line: i32, col: i32 }
+
+function (p: Place) packed(): i64 {
+  sourcepos.pack(sourcepos.SourcePos { line: p.line, col: util.i32_to_string(p.col), scope: 0 })
+}
 
 struct Narrowing { id: i32, scrut: i32, member: string }
 
@@ -200,24 +210,49 @@ function t_none(): ssa.STerm {
   ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }
 }
 
+// Marks the position of the expression in progress before an instruction of
+// this kind, when the last mark has another line.
+function placed(s: State, kind: ssa.InstKind): State {
+  if s.at.line == s.marked || s.at.line == 0 || unplaced(kind) { s } else { mark(s) }
+}
+
+// A mark does not come before a constant or a cast, because a fold looks for
+// them in the last instructions of the block.
+function unplaced(kind: ssa.InstKind): bool {
+  if let ssa.PhiIns | ssa.ConstIntIns | ssa.ConstBoolIns | ssa.ConstI64Ins | ssa.ConstFloatIns | ssa.ConstStrIns | ssa.CastSem = kind {
+    return true;
+  }
+  false
+}
+
+// Gives the next instructions the position of the expression in progress.
+function mark(s: State): State {
+  let id = s.values.len();
+  let line = inst(ssa.LineIns, id, [], s.at.line, util.i32_to_string(s.at.col));
+  let spans = if s.debug == VariableRows { s.spans.reached(s.at.packed()) } else { s.spans };
+  emit(State { ...s, values: s.values.append(typeinfo.t_void()), marked: s.at.line, spans: spans }, line)
+}
+
 function emit(s: State, ins: ssa.SInst): State {
   State { ...s, cur: ssa.SBlock { ...s.cur, insts: s.cur.insts.append(ins) } }
 }
 
 function define(s: State, kind: ssa.InstKind, args: i32[], imm: i32, str: string, ty: typeinfo.Type): Value {
+  s = placed(s, kind);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, inst(kind, id, args, imm, str)), id: id }
 }
 
 function define_binary(s: State, args: i32[], imm: i32, op: ast.Operator, ty: typeinfo.Type): Value {
+  s = placed(s, ssa.BinaryIns);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id }
 }
 
 function open(s: State, id: i32, preds: i32[]): State {
-  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true }
+  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true, marked: 0 }
 }
 
 function terminate(s: State, term: ssa.STerm): State {
@@ -260,9 +295,9 @@ function note_binding(s: State, name: string, value: i32): State {
 }
 
 // The statements that see each binding, for the variables of a debugger. `at` is
-// the last statement so far, and `far` the one that is last in the source.
+// the last statement so far, and `far` the position that is last in the source.
 // `from` is the statement that makes a binding, which is 0 for a parameter, and
-// `to` the last statement of its block. `to` is 0 while the block is open.
+// `to` the last position of its block. `to` is 0 while the block is open.
 struct Spans { at: i64, far: i64, symbols: util.NameIndex, from: i64[], to: i64[] }
 
 function no_spans(): Spans {
@@ -270,7 +305,11 @@ function no_spans(): Spans {
 }
 
 function (t: Spans) statement(at: i64): Spans {
-  Spans { ...t, at: at, far: t.far.max(at) }
+  Spans { ...t, at: at }
+}
+
+function (t: Spans) reached(at: i64): Spans {
+  Spans { ...t, far: t.far.max(at) }
 }
 
 function (t: Spans) opened(symbol: string): Spans {
@@ -4916,11 +4955,21 @@ function expr(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
   if !s.ok {
     return Value { s: s, id: -1 };
   }
-  let v = produce(e, s, expected);
+  let outer = s.at;
+  let v = produce(e, at_expr(s, e), expected);
   if !v.s.ok {
     return v;
   }
-  widen(v, expected)
+  let out = widen(v, expected);
+  if out.s.at.line == outer.line { out } else { Value { ...out, s: State { ...out.s, at: outer } } }
+}
+
+function at_expr(s: State, e: ast.Expr): State {
+  if s.debug == NoRows {
+    return s;
+  }
+  let line = ast.expr_line(e);
+  if line == 0 || line == s.at.line { s } else { State { ...s, at: Place { line: line, col: ast.expr_col(e) } } }
 }
 
 function zero_value(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
@@ -6331,11 +6380,9 @@ function line_mark(st: ast.Stmt, s: State): State {
   if ast.stmt_line(st) == 0 {
     return s;
   }
-  let v = define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
-  if s.debug != VariableRows {
-    return v.s;
-  }
-  State { ...v.s, spans: v.s.spans.statement(sourcepos.pack(sourcepos.SourcePos { line: ast.stmt_line(st), col: util.i32_to_string(ast.stmt_col(st)), scope: 0 })) }
+  let at = Place { line: ast.stmt_line(st), col: ast.stmt_col(st) };
+  let next = mark(State { ...s, at: at });
+  if s.debug == VariableRows { State { ...next, spans: next.spans.statement(at.packed()) } } else { next }
 }
 
 function stmts(body: ast.Stmt[], s: State): State {
@@ -6927,7 +6974,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], requested: util.name_index([]), foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug: m.layout.debug, dbg_vals: [], dbg_names: [], spans: no_spans(), packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
+    narrowings: [], debug: m.layout.debug, at: Place { line: 0, col: 0 }, marked: 0, dbg_vals: [], dbg_names: [], spans: no_spans(), packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
 }
 

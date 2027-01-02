@@ -143,7 +143,7 @@ decoder, a compatible encoder, and WAV tools.
   coverage and `fern -cover-report -lcov` writes an lcov tracefile.
 - **Debugging.** `fern -sanitize` catches double frees and use-after-free, and
   prints a leak census at exit. `-g` emits a symbol table. A fatal abort prints
-  a frame-pointer backtrace by default. `docs/SANITIZER.md`.
+  a backtrace with names and lines by default. `docs/SANITIZER.md`.
 - **Audio.** Native MP3, AAC-LC, Vorbis, ALAC, FLAC, and WavPack decode.
   Integer PCM WAVE and QOA have encoders and decoders.
   Opus supports SILK, hybrid, CELT, and Ogg file playback.

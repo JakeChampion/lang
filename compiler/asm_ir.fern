@@ -2081,7 +2081,7 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   if s.frame_names == "" {
     s = s.write("    movq $21, %rdx\n");
   } else {
-    s = s.write("    movq 24(%rsp), %rax\n    subq %r12, %rax\n    leaq .Lframe_names(%rip), %rsi\n    leaq .Lframe_first(%rip), %rdi\n    leaq 20(%rsp), %r8\n    call __fn___fern_frame_name.r\n    leaq 20(%rax), %rdx\n");
+    s = s.write("    movq 24(%rsp), %rax\n    subq %r12, %rax\n    leaq .Lframe_names(%rip), %rsi\n    leaq .Lframe_first(%rip), %rdi\n    leaq 20(%rsp), %r8\n    " + (if s.switches.line_files.len() > 0 { "leaq .Lframe_lines(%rip), %r9" } else { "xorl %r9d, %r9d" }) + "\n    call __fn___fern_frame_name.r\n    leaq 20(%rax), %rdx\n");
   }
   s = s.write("    movq $1, %rax\n");
   s = s.write("    movl $2, %edi\n");
@@ -5276,11 +5276,12 @@ function ssa_traps(): string[] {
 // function, so that the walk starts in the function that fails. Without a
 // backtrace it is the trap.
 function ssa_trap(s: asmcore.EmitState, trap: string): string {
-  if s.ssa_trap_base == "" || !util.has_str(ssa_traps(), trap) { trap } else { s.ssa_trap_base + trap }
+  if s.ssa_trap_base == "" || !util.has_str(ssa_traps(), trap) { trap } else { s.ssa_trap_base + asmcore.trap_key(s, trap) }
 }
 
 function ssa_trap_need(s: asmcore.EmitState, trap: string): asmcore.EmitState {
-  if ssa_trap(s, trap) == trap || util.has_str(s.ssa_trap_calls, trap) { s } else { asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(trap) } }
+  let key = asmcore.trap_key(s, trap);
+  if ssa_trap(s, trap) == trap || util.has_str(s.ssa_trap_calls, key) { s } else { asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(key) } }
 }
 
 function ssa_trap_jump(s: asmcore.EmitState, c: Cond, trap: string): asmcore.EmitState {
@@ -5288,9 +5289,12 @@ function ssa_trap_jump(s: asmcore.EmitState, c: Cond, trap: string): asmcore.Emi
 }
 
 // The calls that the checks of the function jump to.
-function emit_trap_calls(s: asmcore.EmitState): asmcore.EmitState {
-  for trap in s.ssa_trap_calls {
-    s = ssa_call_sym(s.need(trap + ".c").write(ssa_trap(s, trap) + ":\n"), trap + ".c");
+function emit_trap_calls(s: asmcore.EmitState, at: i32): asmcore.EmitState {
+  for k in 0..s.ssa_trap_calls.len() {
+    let key = s.ssa_trap_calls[k];
+    let stub = asmcore.trap_name(key) + ".c";
+    s = asmcore.trap_line(s.need(stub).write(s.ssa_trap_base + key + ":\n"), key, at + k);
+    s = ssa_call_sym(s, stub);
   }
   s
 }
@@ -14576,6 +14580,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
   s = asmcore.ssa_entry_loc(r, s);
+  s = asmcore.open_lines(s, "__fn_" + asmcore.sanitize_label(label_name), lp, r.source_positions);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
@@ -14725,7 +14730,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
       } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
-        s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
+        s = asmcore.call_line(asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s), ins, pos + ii);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, SlowSaves { mask: cold.by_pos[pos + ii], base: fr.cold_base, save: save }, s);
       }
       ii += 1;
@@ -14736,6 +14741,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = ssa_note(ssa_note_insts(blk, ii, blk.insts.len(), at_homes, s), ssanotes.end(blk.term));
     }
     if fu.eq >= 0 {
+      s = asmcore.call_line(s, blk.insts[fu.eq], pos + fu.eq);
       let mask = cold.by_pos[pos + fu.eq];
       s = ssa_cold_save(s, mask, fr.cold_base, save, false);
       s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
@@ -14755,7 +14761,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if split.early.len() > 0 {
     // No block that runs before the frame has a trap.
     if s.ssa_trap_calls.len() > 0 {
-      s = emit_trap_calls(ssa_cfi_bare_frame(s, saved));
+      s = emit_trap_calls(ssa_cfi_bare_frame(s, saved), pos);
     }
     s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
   }
@@ -14772,10 +14778,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
   }
   if split.early.len() == 0 {
-    s = emit_trap_calls(s);
+    s = emit_trap_calls(s, pos);
   }
   s = asmcore.EmitState { ...s, ssa_save: 0, ssa_arg_homes: [], ssa_trap_base: "", ssa_trap_calls: [], ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
-  s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg);
+  s = asmcore.close_lines(asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg));
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, homes, fusions)
 }
 

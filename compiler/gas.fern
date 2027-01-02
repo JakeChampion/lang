@@ -95,6 +95,11 @@ pub function with_le32(own out: i32[], off: i32, v: i32): i32[] {
   out
 }
 
+// The bytes `out` with the 16-bit word `v` at `off`.
+pub function with_le16(own out: i32[], off: i32, v: i32): i32[] {
+  out.with(off, v & 255).with(off + 1, v >> 8 & 255)
+}
+
 pub function dw_fields(line: string): string[] {
   let out: string[] = [];
   let i = 0;

@@ -55,6 +55,10 @@ When more than one `FROM` matches, the last flag on the command line wins, as wi
 An empty `TO` makes the path relative.
 A value with no `=` or with an empty `FROM` stops the compile with exit status 2.
 
+Each image with a backtrace also has a table with the path of each source file that makes a call.
+Such a path starts at the directory of the entry file, so it does not change with the place of the sources.
+A file outside that directory has its directory and its name only.
+
 A debugger finds the sources through its own path substitution, for example `set substitute-path /src /home/me/project` in gdb.
 
 ## Inputs that change an image
