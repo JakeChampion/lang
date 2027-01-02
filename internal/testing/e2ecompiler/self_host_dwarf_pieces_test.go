@@ -7,9 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // The compiler can pass a record parameter as its parts. DWARF then has one
@@ -82,16 +83,13 @@ function main(): i32 {
 			checkDwarfParamPieces(t, f, d, "total", "p", 2)
 		})
 	}
-	gdb, err := exec.LookPath("gdb")
-	if err != nil || runtime.GOARCH != "amd64" {
-		t.Skip("gdb on an amd64 host reads the x86-64 binary; none here")
-	}
+	gdb, target := e2eharness.GDB(t)
 	if t.Failed() {
 		return
 	}
 	// Lines 6, 10 and 7 are in sum, read and total. A breakpoint by name misses
 	// the register entry (#19813).
-	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:6", "-ex", "break pieces.fern:10", "-ex", "break pieces.fern:7", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print p", bins["x86-64-linux"]).CombinedOutput()
+	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:6", "-ex", "break pieces.fern:10", "-ex", "break pieces.fern:7", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print p", bins[target]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, out)
 	}

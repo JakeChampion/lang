@@ -113,6 +113,7 @@ jobs:
           qemu-package: qemu-user
           cross-libc: "true"
           host-gl: "true"
+          debuggers: "true"
       - name: build the e2e test binary
         run: |
           go test -c -o "$RUNNER_TEMP/e2e-other.test" ./internal/testing/e2e/
@@ -154,6 +155,7 @@ jobs:
         env:
           FERN_REQUIRE_ARM64_TOOLING: "1"
           FERN_REQUIRE_HOST_GL: "1"
+          FERN_REQUIRE_DEBUGGERS: "1"
           FERN_REQUIRE_TUN: "1"
         run: |
           set -euo pipefail
