@@ -147,6 +147,19 @@ function mono_fn_value(e: ast.Expr, expected: string, env: typeinfer.MEnv, funcs
 function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
   let name = "";
+  // The checker gives the function type of an element or of a result as its ty.
+  match c.callee {
+    ast.ExprLambda(lm) => {
+      return lm.params.map(typeinfer.param_spelling);
+    },
+    ast.ExprIndex(ix) => {
+      return typeinfer.callable_param_spellings(ix.ty);
+    },
+    ast.ExprCall(made) => {
+      return typeinfer.callable_param_spellings(made.ty);
+    },
+    _ => {}
+  }
   if let ast.ExprIdent(cid) = c.callee {
     if env.elook(cid.name).len() > 0 {
       return typeinfer.callable_param_spellings(env.elook(cid.name));
@@ -166,7 +179,9 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
       if folded.len() > 0 {
         return folded;
       }
-      return array_step_spellings(c, fa);
+      // A field or a tuple element that holds a function.
+      let held = typeinfer.callable_param_spellings(fa.ty);
+      return if held.len() > 0 { held } else { array_step_spellings(c, fa) };
     }
   }
   if name.len() == 0 {
