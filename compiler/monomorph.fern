@@ -148,17 +148,14 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
   let none: string[] = [];
   let name = "";
   // The checker gives the function type of an element or of a result as its ty.
-  match c.callee {
-    ast.ExprLambda(lm) => {
-      return lm.params.map(typeinfer.param_spelling);
-    },
-    ast.ExprIndex(ix) => {
-      return typeinfer.callable_param_spellings(ix.ty);
-    },
-    ast.ExprCall(made) => {
-      return typeinfer.callable_param_spellings(made.ty);
-    },
-    _ => {}
+  if let ast.ExprLambda(lm) = c.callee {
+    return lm.params.map(typeinfer.param_spelling);
+  }
+  if let ast.ExprIndex(ix) = c.callee {
+    return typeinfer.callable_param_spellings(ix.ty);
+  }
+  if let ast.ExprCall(made) = c.callee {
+    return typeinfer.callable_param_spellings(made.ty);
   }
   if let ast.ExprIdent(cid) = c.callee {
     if env.elook(cid.name).len() > 0 {

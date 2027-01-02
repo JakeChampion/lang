@@ -28588,7 +28588,10 @@ function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: t
   if let Some(msig) = called_method(field, rt, s) {
     return s.bound_method_param_types(c, msig, rt);
   }
-  let holds = match rt { typeinfo.TypeStruct(_) | typeinfo.TypeTuple(_) => true, _ => false };
+  let holds = if let typeinfo.TypeTuple(_) = rt { true } else { false };
+  if let typeinfo.TypeStruct(_) = rt {
+    holds = true;
+  }
   if holds {
     if let typeinfo.TypeFunc(ff) = check_expr(c.callee, s) {
       if ff.params_known {
@@ -60770,10 +60773,13 @@ function lit_lambda_type(e: ast.Expr, t: typeinfo.Type, s: Scope, keys: LitBindi
 // lit_call_result_id is the literal group of the result of a call of a
 // lambda value, or -1. The callee is a local or the lambda itself.
 function lit_call_result_id(c: ast.ExprCall, s: Scope): i32 {
-  match c.callee {
-    ast.ExprIdent(_) | ast.ExprLambda(_) => lit_func_group(c.callee, s),
-    _ => -1,
+  if let ast.ExprIdent(_) = c.callee {
+    return lit_func_group(c.callee, s);
   }
+  if let ast.ExprLambda(_) = c.callee {
+    return lit_func_group(c.callee, s);
+  }
+  -1
 }
 
 // lit_operand_literals is lit_call_literals for argument p of c. The site of
@@ -60994,6 +61000,10 @@ function receiver_refuses(sig: FuncSig, c: ast.ExprCall, bn: string[], bt: typei
       continue;
     };
     let number = is_integer(bt[i]) || is_float(bt[i]);
+    if number && is_float(own) && lit_bound_typevar(sig, c, bn[i], s) {
+      // Only literals bind both, and an integer literal takes the float.
+      continue;
+    }
     if lit_id(own) >= 0 && !number && !is_unknown(bt[i]) || settled_type(own) && settled_type(bt[i]) && !number_change_alone(own, bt[i]) {
       return true;
     }
@@ -62305,6 +62315,10 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprArray(arr) = e {
     return arr.elements.fold(st, (out: LitInfer, el: ast.Expr): LitInfer => lit_free_lambda_args(el, s, out));
   }
+  if let Some(obj) = part_read_object(e) {
+    let call = if let ast.ExprCall(_) = obj { true } else { false };
+    return if !call || number_lambda_call(obj) { lit_free_lambda_args(obj, s, st) } else { st };
+  }
   let ast.ExprCall(c) = e else {
     return st;
   };
@@ -62704,11 +62718,13 @@ function lit_tree_indices(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // calls_function_value is true when c gives arguments to a local or to a
 // lambda.
 function calls_function_value(c: ast.ExprCall, s: Scope): bool {
-  c.args.len() > 0 && match c.callee {
-    ast.ExprIdent(id) => s.ident_binding(id) >= 0,
-    ast.ExprLambda(_) => true,
-    _ => false,
+  if let ast.ExprIdent(id) = c.callee {
+    return c.args.len() > 0 && s.ident_binding(id) >= 0;
   }
+  if let ast.ExprLambda(_) = c.callee {
+    return c.args.len() > 0;
+  }
+  false
 }
 
 // lit_step_once walks the call c in a literal tree: an append or a with that an
@@ -65754,15 +65770,30 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   type_eq(t, want)
 }
 
+// part_read_object is the value that e reads a field or an element of.
+function part_read_object(e: ast.Expr): Option[ast.Expr] {
+  if let ast.ExprFieldAccess(fa) = e {
+    return Some(fa.obj);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return Some(ix.array);
+  }
+  None
+}
+
 // number_lambda_call is true for a call with a lambda argument, for a method
-// call on such a call, and for arithmetic on one of them.
+// call on such a call, for a field or an element of its result, and for
+// arithmetic on one of them.
 function number_lambda_call(e: ast.Expr): bool {
-  if !ast.has_operand_call(e) {
+  if !ast.has_operand_call(e) && !ast.can_keep_integer(e) {
     return false;
   }
   let operand = signed_operand(e);
   if let ast.ExprBinary(b) = operand {
     return ast.gives_integer(b.op) && (number_lambda_call(b.left) || number_lambda_call(b.right));
+  }
+  if let Some(obj) = part_read_object(operand) {
+    return number_lambda_call(obj);
   }
   if let ast.ExprCall(c) = operand {
     if holds_lambda(c.args) || c.args.any(number_lambda_call) {
@@ -65782,6 +65813,9 @@ function literal_lambda_args(e: ast.Expr, s: Scope): bool {
   let operand = signed_operand(e);
   if let ast.ExprBinary(b) = operand {
     return literal_lambda_args(b.left, s) && literal_lambda_args(b.right, s);
+  }
+  if let Some(obj) = part_read_object(operand) {
+    return literal_lambda_args(obj, s);
   }
   if let ast.ExprLambda(lm) = operand {
     return lit_literal_returns_in(lm.body, s);

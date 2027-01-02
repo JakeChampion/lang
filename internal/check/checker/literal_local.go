@@ -4100,6 +4100,52 @@ func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[strin
 	c.settleLitFuncDefault(ll, e.Pos())
 }
 
+// defaultLitFuncFloat gives the open float result of the lambda value e, an
+// argument at the parameter type t, its default type when the receiver recv at
+// the parameter type rt is an integer that takes no float. Such a receiver has
+// an integer type in sub, or reads an integer literal local.
+func (c *checker) defaultLitFuncFloat(e ast.Expr, t ast.Type, recv ast.Expr, rt ast.Type, sub map[string]ast.Type) {
+	ll := c.litFuncValues[e]
+	ft, ok := t.(*ast.FuncType)
+	if ll == nil || !ll.float || !ok {
+		return
+	}
+	tp, ok := ft.Result.(ast.ParamType)
+	if !ok || !isInteger(sub[tp.Name]) {
+		return
+	}
+	if isPolymorphicNumeric(sub[tp.Name]) && !c.readsIntLocalAt(recv, rt, tp.Name) {
+		return
+	}
+	c.settleLitFuncDefault(ll, e.Pos())
+}
+
+// readsIntLocalAt is true when a part of arg at the type parameter tp of the
+// parameter type t reads an open integer literal local. Such a local does not
+// become a float.
+func (c *checker) readsIntLocalAt(arg ast.Expr, t ast.Type, tp string) bool {
+	paths, _ := paramPaths(t, tp, nil)
+	var parts []argPart
+	for _, path := range paths {
+		parts = append(parts, argPart{arg: arg, path: path})
+	}
+	locals, _ := c.litPartLocalsAll(parts, nil, false)
+	return slices.ContainsFunc(locals, c.readsIntLocal)
+}
+
+// readsIntLocal is true for the group of an integer literal local, and for the
+// group of a lambda result with a value that reads one.
+func (c *checker) readsIntLocal(ll *litLocal) bool {
+	return ll.decl != nil || slices.ContainsFunc(ll.vals, func(v ast.Expr) bool {
+		read, _ := c.litTreeLocals(v, nil)
+		return len(read) > 0
+	})
+}
+
+func isOpenFloat(t ast.Type) bool {
+	return isFloat(t) && isPolymorphicNumeric(t)
+}
+
 // openFuncResult gives the returned literals of the lambda value e, an
 // argument at a parameter of type t, when the result of t is the type
 // parameter tp and the result of e is open.
@@ -4672,7 +4718,10 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 		if isCompositeType(have) {
 			t = takeSettledParts(t, have)
 		}
-		if isPolymorphicNumeric(have) && (settledNumeric(t) || !isFloat(have) && isFloat(t)) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
+		if isFloat(have) && !isFloat(t) || isOpenFloat(t) && isPolymorphicNumeric(have) && !isFloat(have) && c.readsIntLocalAt(n.Args[0], declared.Params[0], tp) {
+			continue
+		}
+		if isPolymorphicNumeric(have) && (settledNumeric(t) || isFloat(t)) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
 			want[tp] = t
 		}
 	}
@@ -4824,6 +4873,13 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		}
 		if isFloat(sub[tp]) && !open[leader].float && c.readsLiteralPart(n.Args[leader]) {
 			// The check of the instance reports the integer that the read gives.
+			continue
+		}
+		if first := idx[0]; first < leader && isFloat(argTypes[first]) && fnArgs[leader] != nil && !open[leader].float && c.readsIntLocal(fnArgs[leader]) {
+			// The float binds tp first, so the lambda does not fit.
+			c.settleLitFuncDefault(open[leader], n.Args[leader].Pos())
+			want := substituteType(paramAt(ft, leader), map[string]ast.Type{tp: argTypes[first]})
+			c.errArgMismatch(n, leader, recvIsArg0, want, c.postSettleType(n.Args[leader], argTypes[leader]))
 			continue
 		}
 		if !isPolymorphicNumeric(sub[tp]) {

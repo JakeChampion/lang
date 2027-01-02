@@ -6,6 +6,10 @@ function wrapf[T](f: () => T): Option[T] {
   Some(f())
 }
 
+function two[T](a: T, f: () => T): (T, T) {
+  (a, f())
+}
+
 function first(): u8 {
   let Some(v) = wrapf(() => 250) else {
     return 0;
@@ -53,5 +57,19 @@ function main(): i32 {
   };
   let k: f32 = h;
   print(f"{k}");
+
+  let m = wrapf(() => 0.1).unwrap_or(4);
+  let p: f32 = m;
+  print(f"{p == 0.1}");
+  let t = two(0.1, () => 4).0;
+  let u: f32 = t;
+  print(f"{u == 0.1}");
+  let x = two(250, () => 4).0;
+  let y: u8 = x;
+  print(f"{y + 10}");
+
+  let half: f32 = 0.5;
+  let z: f32 = two(if half < 1.0 { two(1.5, () => 4).0 } else { 2.5 }, () => 4).0 * half;
+  print(f"{z}");
   0
 }

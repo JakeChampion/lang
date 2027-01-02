@@ -17203,6 +17203,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
 				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
+				c.defaultLitFuncFloat(n.Args[i], paramAt(declaredFt, i), n.Args[0], paramAt(declaredFt, 0), sub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
