@@ -70,7 +70,9 @@ pub function table(): Table {
   rows = add(rows, ssabytes.reading_helpers(), inert(NoBox));
   rows = add(rows, task_words(), inert(NoBox));
   rows = add(rows, ["__fern_task_wait"], inert(Fresh));
-  rows = add(rows, [ssasem.seen_new_name(), ssasem.seen_free_name(), ssasem.seen_insert_name(), ssasem.seen_grow_name()], inert(NoBox));
+  rows = add(rows, [ssasem.seen_insert_name(), ssasem.seen_grow_name()], inert(NoBox));
+  rows = add(rows, [ssasem.seen_new_name()], inert(Fresh));
+  rows = add(rows, [ssasem.seen_free_name()], sig(0, Release, NoBox));
   // A hit returns the copy with a retain of its own, and a miss returns null.
   rows = add(rows, [ssasem.seen_get_name()], inert(Fresh));
   // The copy's unit passes through the table to the result.
