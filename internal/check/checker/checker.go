@@ -6521,11 +6521,14 @@ type checker struct {
 	implKeys     map[*ast.ImplDecl]string
 	laterImpls   map[string]bool
 	seededParams map[string]bool
-	wideLits     []wideLit
-	wideSeen     map[*ast.NumberLit]bool
-	negatedLits  map[*ast.NumberLit]bool
-	litLocals    []*litLocal
-	litLocalOf   map[*ast.Var]*litLocal
+	// writtenParams holds the type parameters that unifyType keeps at the type
+	// that the source gives them, also when it names a generic type bare.
+	writtenParams map[string]bool
+	wideLits      []wideLit
+	wideSeen      map[*ast.NumberLit]bool
+	negatedLits   map[*ast.NumberLit]bool
+	litLocals     []*litLocal
+	litLocalOf    map[*ast.Var]*litLocal
 	// litRecvCalls maps a method call on an open literal receiver to the
 	// numeric arguments that wait for the method of the settled width.
 	litRecvCalls map[*ast.Call][]int
@@ -7210,7 +7213,8 @@ func (c *checker) resolveType(slot *ast.Type, params map[string]bool, pos ast.Po
 			return
 		}
 		if _, isEnum := c.info.Enums[t.Name]; isEnum {
-			*slot = ast.EnumType{Name: t.Name}
+			*slot = ast.EnumType{Name: t.Name, Args: t.Args}
+			c.resolveType(slot, params, pos)
 			return
 		}
 		if _, isResource := c.info.Resources[t.Name]; isResource && len(t.Args) == 0 {
@@ -9121,6 +9125,9 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			if e, ok := existing.(ast.EnumType); ok {
 				if a, ok := actual.(ast.EnumType); ok {
 					if merged, ok := mergeEnumInference(e, a); ok {
+						if c.writtenParams[p.Name] {
+							return ast.Equal(merged, existing)
+						}
 						sub[p.Name] = merged
 						return true
 					}
@@ -9144,7 +9151,7 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 			}
 			// Literal and open parts join with the parts that the other arguments bound.
 			if holdsPolymorphicNumeric(existing) || holdsPolymorphicNumeric(actual) || c.joinsAtOpenPart(existing) || c.joinsAtOpenPart(actual) {
-				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name]) {
+				if j := unifyIfArms(existing, actual); j != nil && (ast.Equal(j, existing) || !c.seededParams[p.Name] && !c.writtenParams[p.Name]) {
 					sub[p.Name] = j
 					return true
 				}
@@ -9155,7 +9162,7 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 				if aa == 0 {
 					return true
 				}
-				if ea == 0 {
+				if ea == 0 && !c.writtenParams[p.Name] {
 					sub[p.Name] = actual
 					return true
 				}
@@ -16421,12 +16428,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				var destSub map[string]ast.Type
 				// The destination gives each type argument of a declared enum that it settles.
-				seeded := map[string]bool{}
+				seeded, writtenParams := map[string]bool{}, map[string]bool{}
 				if ed != nil {
 					if da := destEnumArgs(callExpected, vr.enumName, len(ed.TypeParams)); da != nil {
 						destSub = make(map[string]ast.Type, len(da))
 						for i, p := range ed.TypeParams {
 							destSub[p] = da[i]
+							if written {
+								writtenParams[p] = true
+							}
 							if written || !builtinEnumDecl(ed) && !unboundEnumArg(da[i]) && !containsParamType(da[i]) && !holdsPolymorphicNumeric(da[i]) {
 								sub[p] = da[i]
 								seeded[p] = true
@@ -16474,9 +16484,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					c.seededParams = seeded
+					c.seededParams, c.writtenParams = seeded, writtenParams
 					fits := c.unifyType(vr.payloads[i], at, sub)
-					c.seededParams = nil
+					c.seededParams, c.writtenParams = nil, nil
 					fits = fits || dynPayloadOK ||
 						c.joinStringParamToStr(vr.payloads[i], at, sub, tps, blocked) ||
 						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
@@ -16885,6 +16895,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
+		writtenParams := map[string]bool{}
 		recvRefused := false
 		// A type parameter that only a refused argument binds has its report
 		// in the error of that argument.
@@ -16934,6 +16945,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							continue
 						}
 						sub[fn.TypeParams[offset+i]] = ta
+						writtenParams[fn.TypeParams[offset+i]] = true
 					}
 				}
 			}
@@ -17169,6 +17181,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					continue
 				}
 				if sub != nil {
+					c.writtenParams = writtenParams
 					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
@@ -17197,6 +17210,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
+					c.writtenParams = nil
 				} else if recvWidth {
 				} else {
 					c.litDefaulting = litRecv
@@ -17230,7 +17244,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			methodRecv := recvIsArg0 || n.Method != nil
 			var opened map[string]ast.Type
 			if sub != nil && (!methodRecv || c.openEnumReceiver(n.Args[0])) {
-				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub, methodRecv)
+				opened = c.unbindOpenVariantParams(n, ft, genericFn, sub, writtenParams, methodRecv)
 				if methodRecv && len(opened) > 0 {
 					// The use that gives the local its type checks this call again.
 					c.passOverOpenLocal(c.litCompositeReads[n.Args[0].(*ast.Ident)])
@@ -17245,7 +17259,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.unifyOutsideHints(ft.Result, callExpected, sub)
 			} else if callExpected != nil && sub != nil {
 				before := maps.Clone(sub)
+				c.writtenParams = writtenParams
 				c.unifyType(ft.Result, callExpected, sub)
+				c.writtenParams = nil
 				c.keepIntegerLocalParts(genericFn, n, before, sub)
 			}
 			c.checkOpenedArgs(n, ft, genericFn, sub, opened, recvIsArg0)
@@ -18333,7 +18349,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.TypeArgsWritten = false
 		}
 		var sub map[string]ast.Type
-		seeded := map[string]bool{}
+		seeded, writtenParams := map[string]bool{}, map[string]bool{}
 		// litArgs holds each untyped literal type of the destination. It is
 		// no type yet, so it gives a type argument only that no field gives.
 		litArgs := map[string]ast.Type{}
@@ -18357,6 +18373,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if n.TypeArgsWritten {
 				for i, tp := range sd.TypeParams {
 					sub[tp] = n.TypeArgs[i]
+					writtenParams[tp] = true
 				}
 			}
 		}
@@ -18476,9 +18493,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			if sub != nil {
 				openBound = openBound || c.buildsFromLitLocal(f.Value)
-				c.seededParams = seeded
+				c.seededParams, c.writtenParams = seeded, writtenParams
 				unified := c.unifyType(expected, vt, sub)
-				c.seededParams = nil
+				c.seededParams, c.writtenParams = nil, nil
 				if !unified && !dynFieldOK {
 					unified = c.joinStringParamToStr(expected, vt, sub, sd.TypeParams, blocked)
 				}
