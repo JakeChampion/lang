@@ -54,7 +54,7 @@ The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**219 of 220** claims are pinned by a conformance case. The remaining
+**221 of 222** claims are pinned by a conformance case. The remaining
 **one is a freedom** — see below. There are no gaps left.
 
 ## Freedoms are not gaps
