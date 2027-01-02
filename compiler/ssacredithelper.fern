@@ -8,6 +8,20 @@ pub struct FlatChildren { offsets: i32[] }
 
 pub struct Proof { ok: bool, function_name: string, message: string }
 
+// The last value that an instruction defines, or -1. A pass that removes an
+// instruction leaves its number without a definition.
+pub function last_value(f: ssa.SFunc): i32 {
+  let last = -1;
+  for b in f.blocks {
+    for op in b.insts {
+      if op.result > last {
+        last = op.result;
+      }
+    }
+  }
+  last
+}
+
 function refused(f: ssa.SFunc, why: string): Proof {
   Proof { ok: false, function_name: f.name, message: why }
 }

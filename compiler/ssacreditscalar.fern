@@ -8,11 +8,7 @@ function refused(f: ssa.SFunc, why: string): helper.Proof {
 }
 
 function input_error(f: ssa.SFunc): string {
-  let count = 0;
-  for b in f.blocks {
-    count += b.insts.len();
-  }
-  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || f.nvals > count || ssa.block_with_id(f, f.entry) < 0 {
+  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || helper.last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0 {
     return "invalid scalar helper boundary";
   }
   let blocks: i32[] = [];

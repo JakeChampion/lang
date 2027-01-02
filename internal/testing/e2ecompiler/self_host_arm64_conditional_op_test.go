@@ -68,6 +68,43 @@ func TestSelfHostArm64ConditionalOpShapes(t *testing.T) {
 	}
 }
 
+const equalSelectShapes = `@noinline function zero(ok: bool): i32 { if ok { return 0; } return 0; }
+@noinline function check(ok: bool): () { if ok { return; } return; }
+@noinline function differ(ok: bool): i32 { if ok { return 1; } return 2; }
+function main(): i32 {
+  let n = args().len();
+  check(n > 3);
+  return zero(n > 1) + zero(n > 2) + differ(n > 9) + differ(n > 0) - 3;
+}
+`
+
+// A select of two equal constants is the constant.
+func TestSelfHostEqualSelectSidesAreAConstant(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(equalSelectShapes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	choice := regexp.MustCompile(`(?m)^\s+(cs(el|inc|inv|neg|et\w*)|cmov\w+|set\w+|cmp|test\w*)\s`)
+	for _, target := range []string{"arm64-linux", "x86-64-linux"} {
+		t.Run(target, func(t *testing.T) {
+			raw, err := os.ReadFile(cli.emit(t, src, target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for fn, want := range map[string]bool{"zero": false, "check": false, "differ": true} {
+				body := tailCallBody(t, string(raw), fn)
+				if choice.MatchString(body) != want {
+					t.Errorf("%s: a select is there = %v, want %v:\n%s", fn, !want, want, body)
+				}
+			}
+			if stderr, code := cli.exitOfFile(t, src, target, nil); code != 0 {
+				t.Errorf("exit %d: %s", code, stderr)
+			}
+		})
+	}
+}
+
 // Each pair of sides gives the same result as Go, for each type and on values
 // that wrap.
 func TestSelfHostArm64ConditionalOps(t *testing.T) {
