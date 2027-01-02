@@ -45,21 +45,112 @@ func TestWrittenTypeArgumentIsFixed(t *testing.T) {
 		{`let a = idd[Option[bool]](Some(true)); let b = S { n: 1 }.m[Option[S]](Some(S { n: 1 })); let c = idd[Option[E]](Some(B));`, ``},
 		{`let a = two[Option[i64]](None, Some(3)); let b = idd[E[E[i64]]](A(B));`, ``},
 	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkBothAgree(t, cli, oracle, writtenTypeArgumentDecls, tc.stmt, tc.want) })
+	}
+}
+
+const declaredReceiverDecls = `import "core/map";
+import "std/option";
+import "std/result";
+enum E[T] { A(T), B }
+struct Box[T] { v: T }
+function mk(): Box[E] { Box { v: B } }
+function wr[T](x: T): Option[T] { Some(x) }
+function (self: Box[T]) put(x: T): i32 { 1 }
+`
+
+// TestArgumentKeepsADeclaredReceiverType calls a method on a receiver whose
+// type names a generic enum without its type arguments. An argument gives them
+// only when no source text declares the type.
+func TestArgumentKeepsADeclaredReceiverType(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const put = `error[E038]: argument 1 to "put": expected E, got E[i32]`
+	const insert = `error[E038]: argument 2 to "insert": expected E, got E[i32]`
+	for _, tc := range []struct{ stmt, want string }{
+		{`let b: Box[E] = Box { v: B }; let k = b.put(A(3));`, put},
+		{`let b = Box[E] { v: B }; let k = b.put(A(3));`, put},
+		{`let k = Box[E] { v: B }.put(A(3));`, put},
+		{`let b = mk(); let k = b.put(A(3));`, put},
+		{`let k = mk().put(A(3));`, put},
+		{`let b: Box[E] = mk(); let c = b; let k = c.put(A(3));`, put},
+		{`let b: Box[E] = mk(); let t = Box { v: b }; let k = t.v.put(A(3));`, put},
+		{`let b: Box[Option[E]] = Box { v: None }; let k = b.put(Some(A(3)));`, `error[E038]: argument 1 to "put": expected Option[E], got Option[E[i32]]`},
+		{`let m = map_new[i32, E](8).insert(1, A(3));`, insert},
+		{`let m = map_new[i32, E](8); let n = m.insert(1, A(3));`, insert},
+		{`let m: Map[i32, E] = map_new(8); m = m.insert(1, A(3));`, insert},
+		{`let b = Box { v: B }; let k = b.put(A(3));`, ``},
+		{`let b = Box { v: B }; let c = b; let k = c.put(A(3));`, ``},
+		{`let b = Box { v: None }; let k = b.put(Some(3));`, ``},
+		{`let b = Box { v: B }; if true { let b: Box[E] = mk(); let j = b.put(A(3)); }`, put},
+		{`let b: Box[E] = mk(); let k = b.put(B); let c: Box[E[i64]] = Box { v: B }; let j = c.put(A(3));`, ``},
+		{`let r = Err("e"); let t: Result[u8, string] = r;`, ``},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkBothAgree(t, cli, oracle, declaredReceiverDecls, tc.stmt, tc.want) })
+	}
+}
+
+const barePartDecls = `import "core/map";
+enum E[T] { A(T), B }
+struct Box[T] { v: T }
+struct Held { b: Box[E[i64]] }
+@noinline
+function boxed(): Box[E] { Box { v: B } }
+@noinline
+function list(): E[] { [B] }
+function take(b: Box[E[i64]]): i32 { 1 }
+function back(b: Box[E]): Box[E] { b }
+`
+
+// A bare enum in a part of a type makes a type of its own. A value with such a
+// type does not fit a destination that gives type arguments to the part.
+func TestBareEnumPartIsATypeOfItsOwn(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const variable = `error[E003]: variable "t": expected `
+	for _, tc := range []struct{ stmt, want string }{
+		{`let b = boxed(); let t: Box[E[i64]] = b;`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: Box[E[i64]] = boxed();`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: Box[E[i64]] = Box { v: A(3) }; t = boxed();`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: E[i64][] = list();`, variable + `E[i64][], got E[]`},
+		{`let b: E[] = [B]; let t: E[i64][] = b;`, variable + `E[i64][], got E[]`},
+		{`let b: (E, i32) = (B, 1); let t: (E[i64], i32) = b;`, variable + `(E[i64], i32), got (E, i32)`},
+		{`let b: Option[E] = Some(B); let t: Option[E[i64]] = b;`, variable + `Option[E[i64]], got Option[E]`},
+		{`let b: Cell[E] = cell_new(B); let t: Cell[E[i64]] = b;`, variable + `Cell[E[i64]], got Cell[E]`},
+		{`let k = take(boxed());`, `error[E038]: argument 1 to "take": expected Box[E[i64]], got Box[E]`},
+		{`let h = Held { b: boxed() };`, `error[E043]: field "b": expected Box[E[i64]], got Box[E]`},
+		{`let b: E = B; let t: E[i64] = b;`, ``},
+		{`let b: E = B; let t: Box[E[i64]] = Box { v: b }; let u: E[i64][] = [b];`, ``},
+		{`let b = Box { v: B }; let t: Box[E[i64]] = b;`, ``},
+		{`let b = [B]; let t: E[i64][] = b;`, ``},
+		{`let t: Cell[Option[i32]] = cell_new(None); let u: Box[E] = back(boxed());`, ``},
+	} {
 		t.Run(tc.stmt, func(t *testing.T) {
-			src := filepath.Join(t.TempDir(), "main.fern")
-			program := writtenTypeArgumentDecls + "function main(): i32 { " + tc.stmt + " 0 }\n"
-			if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			for name, cmd := range map[string]*exec.Cmd{
-				"oracle":    exec.Command(oracle, "-check", src),
-				"self-host": runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib),
-			} {
-				_, stderr, code := runInterpCLI(t, cmd, "")
-				if (code == 0) != (tc.want == "") || !strings.Contains(stderr, tc.want) {
-					t.Errorf("%s: exit %d, want %q; stderr:\n%s", name, code, tc.want, stderr)
+			checkBothAgree(t, cli, oracle, barePartDecls, tc.stmt, tc.want)
+			if tc.want == "" {
+				if stderr, code := cli.exitOf(t, barePartDecls+"function main(): i32 { "+tc.stmt+" 0 }\n", "x86-64-linux"); code != 0 {
+					t.Errorf("exit %d, want 0\n%s", code, stderr)
 				}
 			}
 		})
+	}
+}
+
+// checkBothAgree checks stmt in main with the two checkers. Each one gives the
+// diagnostic want, or accepts the program when want is empty.
+func checkBothAgree(t *testing.T, cli *selfHostCLI, oracle, decls, stmt, want string) {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(decls+"function main(): i32 { "+stmt+" 0 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, cmd := range map[string]*exec.Cmd{
+		"oracle":    exec.Command(oracle, "-check", src),
+		"self-host": runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib),
+	} {
+		_, stderr, code := runInterpCLI(t, cmd, "")
+		if (code == 0) != (want == "") || !strings.Contains(stderr, want) {
+			t.Errorf("%s: exit %d, want %q; stderr:\n%s", name, code, want, stderr)
+		}
 	}
 }

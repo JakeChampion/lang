@@ -129,7 +129,9 @@ The set is `unsafe_builtin_methods` in `compiler/checker.fern` and `UnsafeBuilti
 
 These take a typed value together with a length or an index.
 They do not forge an address.
-The audit of their internal range checks belongs to SEC-005 and SEC-035.
+Each one checks its own ranges.
+`TestSelfHostKernelsCheckTheirRanges` calls them with arrays that are too short and with counts that are too large.
+[The bounds audit](BOUNDS-AUDIT.md) has the results.
 
 - Scan and count kernels: `__memchr`, `__rmemchr`, `__memchr_bytes`, `__rmemchr_bytes`, `__mismatch`, `__mismatch_bytes`, `__mismatch_bytes_str`, `__count_byte`, `__count_byte_bytes`, `__count_runs`, `__count_runs_bytes`, `__count_below_u64`, `__scan_set`, `__scan_set_bytes`, `__ascii_run`, `__sum_bytes`, `__sum_bytes_array`, `__bsd_sum`, `__bsd_sum_bytes`, `__crc32_cksum`, `__crc32_cksum_array`, `__crc32_ieee_array`, `__str_hash`.
 - Byte views: `__bytes_into`, `__bytes_owned`, `__bytes_range`.

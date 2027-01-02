@@ -529,9 +529,7 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 			}
 			bins[target] = out
 			vars, subs := dwarfVars(t, out)
-			if _, ok := vars["f"]["s"]; ok {
-				t.Errorf("f's string parameter s has a DIE; only scalars are described")
-			}
+			checkDwarfStruct(t, dwarfVarStruct(t, out, "f", "s"), "string", 16, [][3]string{{"data", "0", "*u8"}, {"length", "8", "i64"}})
 			spilled := false
 			for fn, want := range wants {
 				for name, typ := range want {
@@ -708,7 +706,7 @@ func TestSelfHostDWARFStructVars(t *testing.T) {
 			}
 			bins[target] = out
 			checkDwarfStruct(t, dwarfVarStruct(t, out, "main", "pt"), "Point", 40, point)
-			checkDwarfStruct(t, dwarfVarStruct(t, out, "describe", "p"), "Person", 24, [][3]string{{"age", "8", "i32"}, {"score", "16", "i32"}})
+			checkDwarfStruct(t, dwarfVarStruct(t, out, "describe", "p"), "Person", 24, [][3]string{{"name", "0", "*struct string"}, {"age", "8", "i32"}, {"score", "16", "i32"}})
 			rect := dwarfVarStruct(t, out, "area", "r")
 			checkDwarfStruct(t, rect, "Rect", 24, [][3]string{{"origin", "0", "*struct Point"}, {"w", "8", "i32"}, {"h", "16", "i32"}})
 			if p, ok := rect.Field[0].Type.(*dwarf.PtrType); ok {

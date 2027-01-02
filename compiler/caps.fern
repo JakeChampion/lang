@@ -14,7 +14,6 @@ pub struct BuiltinCap { builtin: string, capability: string }
 
 pub function builtin_caps(): BuiltinCap[] {
   [
-    BuiltinCap { builtin: "tcp_listen", capability: "net" },
     BuiltinCap { builtin: "tcp_accept", capability: "net" },
     BuiltinCap { builtin: "tcp_accept_with", capability: "net" },
     BuiltinCap { builtin: "tcp_local_port", capability: "net" },
@@ -83,6 +82,8 @@ pub function builtin_caps(): BuiltinCap[] {
     BuiltinCap { builtin: "getxattr_bytes", capability: "fs" },
     BuiltinCap { builtin: "lgetxattr", capability: "fs" },
     BuiltinCap { builtin: "lgetxattr_bytes", capability: "fs" },
+    BuiltinCap { builtin: "listxattr", capability: "fs" },
+    BuiltinCap { builtin: "llistxattr", capability: "fs" },
     BuiltinCap { builtin: "setxattr", capability: "fs" },
     BuiltinCap { builtin: "setxattr_bytes", capability: "fs" },
     BuiltinCap { builtin: "lsetxattr", capability: "fs" },

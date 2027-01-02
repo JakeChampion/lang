@@ -25,7 +25,7 @@ const sandboxSocketProg = e2eharness.NetImports + e2eharness.NetCalls + `functio
 `
 
 // sandboxRuleProg reaches every call the filter checks an argument of: socket
-// and setsockopt through tcp_listen, ioctl through isatty, prctl through
+// and setsockopt through a listener, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, and clone
 // through proc_fork on arm64. It is compiled, never run.
 const sandboxRuleProg = `import "std/filesystem";

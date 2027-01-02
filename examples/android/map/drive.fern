@@ -8,18 +8,20 @@ import "./graph";
 import "./guide";
 import "./modes";
 import "./track";
+import "./units";
 
 // `metres` is how far the person is on the trip, and `step` the index of the next
 // step. `said` is how many times the app spoke of that step. `away` counts the
 // fixes that are not on the trip. `x` and `y` are the place on the trip, and
 // `speed` is in metres each second. `joined` is false until the person is on the
 // trip for the first time, and `gap` is then the smallest distance to it so far.
-pub struct Drive { joined: bool, gap: f64, trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
+// `limits` has the speed limit after each point of the trip, or nothing.
+pub struct Drive { joined: bool, gap: f64, trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64, limits: i32[] }
 
 // The start of a drive for a person at the fix `f`, who can be in a building that
 // is not on a road.
 pub function start(t: guide.Trip, m: modes.Mode, f: track.Fix): Drive {
-  Drive { joined: false, gap: 1.0e9, trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }.moved(f, 0.0)
+  Drive { joined: false, gap: 1.0e9, trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0, limits: [] }.moved(f, 0.0)
 }
 
 // The distance from the trip that a fix with the error `error` can have.
@@ -47,8 +49,22 @@ pub function (d: Drive) left(): f64 {
   d.trip.metres[d.trip.metres.len() - 1] - d.metres
 }
 
-// The seconds to the end.
+// The speed limit at the place of the person in kilometres each hour, or None when the
+// app does not know it.
+pub function (d: Drive) limit(): Option[i32] {
+  let v = d.limits.get(point_at(d.trip, d.metres)).unwrap_or(0);
+  if d.joined && v > 0 { Some(v) } else { None }
+}
+
+// The seconds to the end. A part of a step takes the same part of its time.
 pub function (d: Drive) seconds(): i32 {
+  let t = d.trip;
+  let i = d.step.min(t.steps.len() - 1);
+  if t.times.len() == t.steps.len() && i > 0 {
+    let (from, to) = (t.metres[t.steps[i - 1].point], t.metres[t.steps[i].point]);
+    let part = if to > from { ((to - d.metres) / (to - from)).max(0.0).min(1.0) } else { 0.0 };
+    return (t.times[t.times.len() - 1] - t.times[i] + part * (t.times[i] - t.times[i - 1])).round() as i32;
+  }
   let all = d.trip.metres[d.trip.metres.len() - 1];
   if all == 0.0 { 0 } else { (d.trip.seconds as f64 * d.left() / all) as i32 }
 }
@@ -57,6 +73,25 @@ pub function (d: Drive) seconds(): i32 {
 pub function (d: Drive) next(): (guide.Step, f64) {
   let s = d.trip.steps[d.step.min(d.trip.steps.len() - 1)];
   (s, (d.trip.metres[s.point] - d.metres).max(0.0))
+}
+
+// The step after the next one, when it comes so soon that the person must know it
+// before the next one.
+pub function (d: Drive) then(): Option[guide.Step] {
+  d.soon(d.step)
+}
+
+function (d: Drive) soon(i: i32): Option[guide.Step] {
+  if i + 1 >= d.trip.steps.len() {
+    return None;
+  }
+  let (a, b) = (d.trip.steps[i], d.trip.steps[i + 1]);
+  let most = match d.mode {
+    modes.Walk => 25.0,
+    modes.Cycle => 50.0,
+    _ => (d.speed * 8.0).max(80.0).min(250.0),
+  };
+  if b.turn != guide.Arrive && d.trip.metres[b.point] - d.trip.metres[a.point] <= most { Some(b) } else { None }
 }
 
 // The index of the last point of the trip that is not after `metres`.
@@ -147,7 +182,7 @@ pub function (d: Drive) moved(f: track.Fix, seconds: f64): Drive {
   while step < d.trip.steps.len() - 1 && d.trip.metres[d.trip.steps[step].point] < at - 5.0 {
     step += 1;
   }
-  Drive { ...d, metres: at, x: px, y: py, step: step, said: if step == d.step { d.said } else { 0 }, away: 0, speed: speed }
+  Drive { ...d, metres: at, x: px, y: py, step: step, said: if step == d.step { d.said } else if d.said == 2 && step == d.step + 1 && d.then().is_some() { 1 } else { 0 }, away: 0, speed: speed }
 }
 
 // The metres before a step at which the app speaks: some time before it, and
@@ -166,16 +201,19 @@ function (d: Drive) last_call(): f64 {
 
 // The drive after what the app says now, and the text for the voice, or None
 // when it says nothing.
-pub function (d: Drive) spoken(): (Drive, Option[string]) {
+pub function (d: Drive) spoken(u: units.Units): (Drive, Option[string]) {
   if !d.joined {
     return (Drive { ...d, said: 1 }, if d.said == 0 { Some(capital(d.approach())) } else { None });
   }
   let (s, far) = d.next();
   if d.said < 2 && far <= d.last_call() {
-    return (Drive { ...d, said: 2 }, Some(capital(action(s))));
+    return (Drive { ...d, said: 2 }, Some(capital(action(s)) + match d.then() {
+      Some(next) => " Then " + action(next) + ".",
+      None => "",
+    }));
   }
   if d.said < 1 && far <= d.first_call() {
-    return (Drive { ...d, said: 1 }, Some(f"In {distance(far, true)}, {action(s)}."));
+    return (Drive { ...d, said: 1 }, Some(f"In {u.distance(far, true)}, {action(s)}." + (if s.lanes.len() == 0 { "" } else { " " + capital(lane_words(s.lanes)) })));
   }
   (d, None)
 }
@@ -190,20 +228,6 @@ function capital(s: string): string {
   s.take(1).to_ascii_upper() + s.drop(1) + "."
 }
 
-// A distance that is simple to read or to hear. A voice says the long words.
-pub function distance(metres: f64, voice: bool): string {
-  let (m, km) = if voice { (" metres", " kilometres") } else { (" m", " km") };
-  if metres < 95.0 {
-    f"{((metres / 10.0).round() as i32 * 10).max(10)}{m}"
-  } else if metres < 975.0 {
-    f"{(metres / 50.0).round() as i32 * 50}{m}"
-  } else if metres < 9950.0 {
-    f"{(metres / 1000.0).to_string_prec(1)}{km}"
-  } else {
-    f"{(metres / 1000.0).round() as i32}{km}"
-  }
-}
-
 const ORDER: string[] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
 
 // The road of a step: its name, or its number.
@@ -211,10 +235,32 @@ pub function road(s: guide.Step): string {
   if s.name != "" { s.name } else { s.number }
 }
 
+// The lanes that go along the trip, such as "use the 2 right lanes".
+pub function lane_words(lanes: guide.Lane[]): string {
+  let n = lanes.len();
+  let good = (i: i32): bool => lanes[i].on != 0;
+  let (left, right, all) = (0, 0, 0);
+  for i in 0..n {
+    all += if good(i) { 1 } else { 0 };
+    left += if left == i && good(i) { 1 } else { 0 };
+    right += if right == i && good(n - 1 - i) { 1 } else { 0 };
+  }
+  let side = if left == all { "left" } else if right == all { "right" } else if all == 1 && n == 3 { "middle" } else { "" };
+  if side == "" {
+    "use the lanes with the bright arrows"
+  } else if all == 1 {
+    "use the " + side + " lane"
+  } else {
+    f"use the {all} {side} lanes"
+  }
+}
+
 // What the person does in a step, as a part of a sentence.
 // fern-lint: allow cyclomatic-complexity
 pub function action(s: guide.Step): string {
-  let onto = if road(s) == "" { "" } else { " onto " + road(s) };
+  let to = if s.toward == "" { "" } else { " towards " + s.toward };
+  let onto = (if road(s) == "" { "" } else { " onto " + road(s) }) + to;
+  let exit = (side: string): string => "take " + (if s.exit == "" { "the exit" } else { "exit " + s.exit }) + " on the " + side + onto;
   match s.turn {
     guide.Leave => "start" + (if road(s) == "" { "" } else { " on " + road(s) }),
     guide.Straight => "continue" + onto,
@@ -227,9 +273,9 @@ pub function action(s: guide.Step): string {
     guide.Back => "turn around",
     guide.KeepLeft => "keep left" + onto,
     guide.KeepRight => "keep right" + onto,
-    guide.ExitLeft => "take the exit on the left" + onto,
-    guide.ExitRight => "take the exit on the right" + onto,
-    guide.Join => "join " + (if road(s) == "" { "the road" } else { road(s) }),
+    guide.ExitLeft => exit("left"),
+    guide.ExitRight => exit("right"),
+    guide.Join => "join " + (if road(s) == "" { "the road" } else { road(s) }) + to,
     guide.Round(n) => "at the roundabout, take the " + (if n <= ORDER.len() { ORDER[n - 1] } else { f"{n}th" }) + " exit" + onto,
     guide.Ferry => "take the ferry",
     guide.Foot => "walk to " + (if s.name == "" { "the end" } else { s.name }),

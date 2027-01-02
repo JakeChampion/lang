@@ -1371,7 +1371,7 @@ TestSelfHostSSALiftPtrWidthIsAConstant 4
 TestSelfHostSSALiftRefusesUnplacedSlot 4
 TestSelfHostSSALiftResultContracts 13
 TestSelfHostSSALiveLengths 62
-TestSelfHostSSAPassesProved 90
+TestSelfHostSSAPassesProved 140
 TestSelfHostSSAPhiMate 2
 TestSelfHostSSAPhysicalRC 77
 TestSelfHostSSAPhysicalRCIRArm64 154

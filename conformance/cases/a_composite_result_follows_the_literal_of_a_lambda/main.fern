@@ -1,0 +1,53 @@
+// The literal that a lambda argument returns takes the type that a later use of
+// the composite result, or of the local that the lambda reads, gives it.
+import "std/option";
+
+struct Box[T] { v: T }
+
+function make[T](f: () => T): Box[T] {
+  Box { v: f() }
+}
+
+function pair[T](a: T, f: () => T): (T, T) {
+  (a, f())
+}
+
+function one[T](f: () => T): T[] {
+  [f()]
+}
+
+function main(): i32 {
+  let n = 4;
+  let b = make(() => n);
+  let c: Box[u8] = b;
+  let small: u8 = n;
+  print(f"{c.v + small}");
+
+  let x = 2.5;
+  let d = make(() => x);
+  let e: Box[f32] = d;
+  print(f"{e.v * 2.0f32}");
+
+  let t = pair(1, () => 200);
+  let u: (u8, u8) = t;
+  print(f"{u.0 + u.1}");
+
+  let list = one(() => 7);
+  let first: i64 = list[0];
+  print(f"{first + 5000000000}");
+
+  let o = Some("a").map((s: string) => 9);
+  let p: Option[u8] = o;
+  print(p.unwrap_or(0));
+
+  let y = 1.5;
+  let q = Some(3.5).unwrap_or_else(() => y);
+  let r: f32 = q;
+  print(f"{r}");
+
+  let k = 6;
+  let w = Some(3).unwrap_or_else(() => k);
+  let z: u8 = w;
+  print(f"{z}");
+  0
+}

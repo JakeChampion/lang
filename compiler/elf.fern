@@ -1,3 +1,4 @@
+import "./debugtypes";
 import "./internalerror";
 import "./gas";
 import "./util";
@@ -1358,7 +1359,7 @@ function elf_debug_abbrev(lines: bool, vars: bool, inlines: bool): i32[] {
 
 // 12 is the function that an inlined call names. An inlined call is 13 when
 // its code is one range, 14 when it has a list of ranges, and 15 or 16 when it
-// has inlined calls of its own.
+// has variables or scopes of its own. A block of variables is 25 or 26.
 function dw_inline_abbrevs(b: i32[]): i32[] {
   b = dw_uleb(dw_uleb(b, 12), 46).append(0);
   b = dw_attr(dw_attr(b, 3, 8), 32, 11);
@@ -1374,7 +1375,8 @@ function dw_inline_abbrevs(b: i32[]): i32[] {
     b = dw_attr(dw_attr(dw_attr(b, 88, 15), 89, 15), 87, 15);
     b = dw_attr(b, 0, 0);
   }
-  b
+  b = dw_attr(dw_attr(dw_attr(dw_uleb(dw_uleb(b, 25), 11).append(1), 17, 1), 18, 1), 0, 0);
+  dw_attr(dw_attr(dw_uleb(dw_uleb(b, 26), 11).append(1), 85, 23), 0, 0)
 }
 
 function dw_type_abbrevs(b: i32[]): i32[] {
@@ -1395,174 +1397,247 @@ function dw_type_abbrevs(b: i32[]): i32[] {
   b = dw_attr(b, 0, 0);
   b = dw_uleb(dw_uleb(b, 11), 40).append(0);
   b = dw_attr(dw_attr(b, 3, 8), 28, 13);
-  dw_attr(b, 0, 0)
+  b = dw_attr(b, 0, 0);
+  // An array, its one dimension, the dimension of an array with no length, and
+  // the variable that gives the length. A reference to a variable is the one form
+  // of a computed length that LLDB reads.
+  b = dw_attr(dw_attr(dw_uleb(dw_uleb(b, 18), 1).append(1), 73, 19), 0, 0);
+  b = dw_attr(dw_attr(dw_uleb(dw_uleb(b, 19), 33).append(0), 55, 19), 0, 0);
+  b = dw_attr(dw_uleb(dw_uleb(b, 20), 33).append(0), 0, 0);
+  b = dw_attr(dw_attr(dw_attr(dw_attr(dw_uleb(dw_uleb(b, 23), 52).append(0), 73, 19), 52, 25), 2, 24), 0, 0);
+  // The part of a struct that has variants, a variant, and the tag.
+  b = dw_attr(dw_attr(dw_uleb(dw_uleb(b, 21), 51).append(1), 21, 19), 0, 0);
+  b = dw_attr(dw_attr(dw_uleb(dw_uleb(b, 22), 25).append(1), 22, 13), 0, 0);
+  b = dw_attr(dw_attr(dw_attr(dw_uleb(dw_uleb(b, 24), 13).append(0), 3, 8), 73, 19), 56, 13);
+  dw_attr(dw_attr(b, 52, 25), 0, 0)
 }
 
-// `m_head` and `m_tail` give the first and the last member of each type, and
-// `m_next` the member after each member of the same type, or -1.
-struct DwTypes { keys: util.NameIndex, kinds: i32[], sizes: i32[], m_head: i32[], m_tail: i32[], m_next: i32[], m_names: string[], m_types: string[], m_offs: i32[] }
+// The entry of a type. `at` are the references in `bytes`, and `to` the key of
+// the type of each. `inner` has the place of a reference to an entry inside this one
+// and the place of that entry.
+struct DwEntry { bytes: i32[], at: i32[], to: string[], inner: i32[] }
 
-struct DwParsed { t: DwTypes, key: string, next: i32 }
-
-function dw_types_new(): DwTypes {
-  DwTypes { keys: util.name_index([]), kinds: [], sizes: [], m_head: [], m_tail: [], m_next: [], m_names: [], m_types: [], m_offs: [] }
+function dw_entry(abbrev: i32): DwEntry {
+  DwEntry { bytes: dw_uleb([], abbrev), at: [], to: [], inner: [] }
 }
 
-function dw_types_add(t: DwTypes, key: string, kind: i32, size: i32): DwTypes {
-  if t.keys.has(key) {
-    return t;
-  }
-  DwTypes { ...t, keys: t.keys.added(key), kinds: t.kinds.append(kind), sizes: t.sizes.append(size), m_head: t.m_head.append(-1), m_tail: t.m_tail.append(-1) }
+function (e: DwEntry) text(s: string): DwEntry {
+  DwEntry { ...e, bytes: elf_str_bytes(e.bytes, s) }
 }
 
-// `t` with one more member of the type `k`.
-function dw_member_add(t: DwTypes, k: i32, name: string, ty: string, off: i32): DwTypes {
-  let m = t.m_names.len();
-  let head = t.m_head;
-  let next = t.m_next.append(-1);
-  if head[k] < 0 {
-    head = head.with(k, m);
-  } else {
-    next = next.with(t.m_tail[k], m);
-  }
-  DwTypes { ...t, m_head: head, m_tail: t.m_tail.with(k, m), m_next: next, m_names: t.m_names.append(name), m_types: t.m_types.append(ty), m_offs: t.m_offs.append(off) }
+function (e: DwEntry) uleb(v: i32): DwEntry {
+  DwEntry { ...e, bytes: dw_uleb(e.bytes, v) }
 }
 
-function dw_token(s: string, i: i32): string {
-  let j = i;
-  while j < s.len() && s[j] != b'@' && s[j] != b'{' && s[j] != b'}' && s[j] != b',' && s[j] != b':' && s[j] != b'=' {
-    j += 1;
-  }
-  slice_unchecked(s, i, j).to_owned()
+function (e: DwEntry) sleb(v: i32): DwEntry {
+  DwEntry { ...e, bytes: dw_sleb(e.bytes, v) }
 }
 
-function dw_type_parse(t: DwTypes, s: string, i: i32): DwParsed {
-  if s[i] == b'%' {
-    return dw_enum_parse(t, s, i);
-  }
-  if s[i] == b'&' {
-    return dw_in_place_parse(t, s, i);
-  }
-  if s[i] != b'*' {
-    let name = dw_token(s, i);
-    let bt = dw_base_type(name);
-    return DwParsed { t: dw_types_add(t, name, 0, bt[0]), key: name, next: i + name.len() };
-  }
-  let name = dw_token(s, i + 1);
-  let at = i + 1 + name.len();
-  t = dw_types_add(t, "*" + name, 1, 8);
-  if at < s.len() && s[at] == b'@' {
-    let size = dw_token(s, at + 1);
-    let p = dw_members_parse(dw_types_add(t, name, 2, dw_atoi(size)), name, s, at + 2 + size.len());
-    return DwParsed { ...p, key: "*" + name };
-  }
-  DwParsed { t: t, key: "*" + name, next: at }
+function (e: DwEntry) ref(key: string): DwEntry {
+  DwEntry { ...e, bytes: util.le32(e.bytes, 0), at: e.at.append(e.bytes.len()), to: e.to.append(key) }
 }
 
-// `&Name@size{...}` is a record held in place rather than behind a pointer.
-function dw_in_place_parse(t: DwTypes, s: string, i: i32): DwParsed {
-  let name = dw_token(s, i + 1);
-  let at = i + 1 + name.len();
-  let size = dw_token(s, at + 1);
-  dw_members_parse(dw_types_add(t, "&" + name, 4, dw_atoi(size)), "&" + name, s, at + 2 + size.len())
-}
+// The types that variables name, and the types that those name. `keys` has each
+// of them in the order of the entries, and `offs` the place of each entry.
+// `defs` gives the row of each key that is not a number type (debugtypes). One
+// source type can have more than one layout. LLDB takes two structs with one name
+// and one size as the same, so a later layout of the same size has `$` and a number
+// in its name.
+struct DwTypes { rows: string[][], defs: util.NameIndex, keys: util.NameIndex, offs: i32[] }
 
-function dw_enum_parse(t: DwTypes, s: string, i: i32): DwParsed {
-  let name = dw_token(s, i + 1);
-  t = dw_types_add(t, name, 3, 8);
-  let k = t.keys.find(name);
-  let first = t.m_head[k] < 0;
-  let at = i + 2 + name.len();
-  while at < s.len() && s[at] != b'}' {
-    let variant = dw_token(s, at);
-    let value = dw_token(s, at + variant.len() + 1);
-    if first {
-      t = dw_member_add(t, k, variant, "", dw_atoi(value));
+function dw_types(rows: string[], used: string[]): DwTypes {
+  let defs = util.name_index([]);
+  let parts: string[][] = [];
+  let layouts = util.name_index([]);
+  let names: string[] = [];
+  let named = util.name_index([]);
+  let counts: i32[] = [];
+  for row in rows {
+    let p = row.split("|");
+    if !defs.has(p[1]) {
+      let layout = p.slice(2, p.len()).join("|");
+      let same = layouts.find(layout);
+      if same >= 0 {
+        p = p.with(2, names[same]);
+      } else {
+        layouts = util.grown(layouts, layout);
+        let size = p[2] + "|" + p[3];
+        let at = named.find(size);
+        if at < 0 {
+          named = util.grown(named, size);
+          counts = counts.append(1);
+        } else {
+          counts = counts.with(at, counts[at] + 1);
+          p = p.with(2, p[2] + "$" + counts[at].to_string());
+        }
+        names = names.append(p[2]);
+      }
+      defs = util.grown(defs, p[1]);
+      parts = parts.append(p);
     }
-    at = at + variant.len() + 1 + value.len();
-    if at < s.len() && s[at] == b',' {
-      at += 1;
+    if p[0] == "variants" {
+      for v in dw_variant_rows(p) {
+        if !defs.has(v[1]) {
+          defs = util.grown(defs, v[1]);
+          parts = parts.append(v);
+        }
+      }
     }
   }
-  DwParsed { t: t, key: name, next: at + 1 }
-}
-
-function dw_members_parse(t: DwTypes, owner: string, s: string, i: i32): DwParsed {
-  let k = t.keys.find(owner);
-  let first = t.m_head[k] < 0;
-  while i < s.len() && s[i] != b'}' {
-    let field = dw_token(s, i);
-    let p = dw_type_parse(t, s, i + field.len() + 1);
-    let off = dw_token(s, p.next + 1);
-    t = p.t;
-    if first {
-      t = dw_member_add(t, k, field, p.key, dw_atoi(off));
-    }
-    i = p.next + 1 + off.len();
-    if i < s.len() && s[i] == b',' {
-      i += 1;
+  let keys = util.name_index([]);
+  for key in used {
+    if !keys.has(key) {
+      keys = util.grown(keys, key);
     }
   }
-  DwParsed { t: t, key: owner, next: i + 1 }
+  DwTypes { rows: parts, defs: defs, keys: keys, offs: [] }
 }
 
-struct DwEmit { die: i32[], offs: i32[], p_at: i32[], p_key: string[] }
+struct DwTyped { types: DwTypes, die: i32[] }
 
-function dw_types_emit(e: DwEmit, t: DwTypes): DwEmit {
-  for k in 0..t.keys.names.len() {
-    e = DwEmit { ...e, offs: e.offs.append(11 + e.die.len()) };
-    e = dw_type_emit(e, t, k);
+// `die` with the entry of each type.
+function dw_types_emit(own t: DwTypes, own die: i32[]): DwTyped {
+  let keys = t.keys;
+  let offs: i32[] = [];
+  let at: i32[] = [];
+  let to: i32[] = [];
+  let k = 0;
+  while k < keys.names.len() {
+    let key = keys.names[k];
+    let row = t.defs.find(key);
+    let e = if row >= 0 { dw_type_entry(t.rows[row]) } else { dw_plain_entry(key) };
+    let base = die.len();
+    offs = offs.append(11 + base);
+    for b in e.bytes {
+      die = die.append(b);
+    }
+    if e.inner.len() == 2 {
+      die = elf_patch_le32(die, base + e.inner[0], 11 + base + e.inner[1]);
+    }
+    for i in 0..e.at.len() {
+      if !keys.has(e.to[i]) {
+        keys = util.grown(keys, e.to[i]);
+      }
+      at = at.append(base + e.at[i]);
+      to = to.append(keys.find(e.to[i]));
+    }
+    k += 1;
   }
-  let i = 0;
-  while i < e.p_at.len() {
-    e = DwEmit { ...e, die: elf_patch_le32(e.die, e.p_at[i], e.offs[t.keys.find(e.p_key[i])]) };
-    i += 1;
+  for i in 0..at.len() {
+    die = elf_patch_le32(die, at[i], offs[to[i]]);
   }
-  e
+  DwTyped { types: DwTypes { ...t, keys: keys, offs: offs }, die: die }
 }
 
-function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
-  let key = t.keys.names[k];
-  if t.kinds[k] == 0 {
-    let bt = dw_base_type(key);
-    return DwEmit { ...e, die: elf_str_bytes(dw_uleb(e.die, 4), key).append(bt[0]).append(bt[1]) };
+// A pointer, or a number type.
+function dw_plain_entry(key: string): DwEntry {
+  if key.starts_with("*") {
+    return dw_entry(7).uleb(8).ref(slice_unchecked(key, 1, key.len()).to_owned());
   }
-  if t.kinds[k] == 1 {
-    return dw_type_ref(DwEmit { ...e, die: dw_uleb(e.die, 7).append(8) }, slice_unchecked(key, 1, key.len()).to_owned());
+  let (name, size, encoding) = dw_base_type(key);
+  dw_entry(4).text(name).uleb(size).uleb(encoding)
+}
+
+function dw_type_entry(row: string[]): DwEntry {
+  if row[0] == "enum" {
+    return dw_enum_entry(row);
   }
-  if t.kinds[k] == 3 {
-    return dw_enum_emit(e, t, k);
+  if row[0] == "variants" {
+    return dw_variants_entry(row);
   }
-  let name = key;
-  if t.kinds[k] == 4 {
-    name = slice_unchecked(key, 1, key.len()).to_owned();
+  if row[0] == "slots" {
+    return dw_slots_entry(row);
   }
-  let m = t.m_head[k];
-  let abbrev = if m < 0 { 17 } else { 8 };
-  e = DwEmit { ...e, die: dw_uleb(elf_str_bytes(dw_uleb(e.die, abbrev), name), t.sizes[k]) };
-  if m < 0 {
+  dw_struct_entry(row)
+}
+
+function dw_struct_entry(row: string[]): DwEntry {
+  let e = dw_entry(if row.len() > 4 { 8 } else { 17 }).text(row[2]).uleb(dw_atoi(row[3]));
+  if row.len() == 4 {
     return e;
   }
-  while m >= 0 {
-    e = dw_type_ref(DwEmit { ...e, die: elf_str_bytes(dw_uleb(e.die, 9), t.m_names[m]) }, t.m_types[m]);
-    e = DwEmit { ...e, die: dw_uleb(e.die, t.m_offs[m]) };
-    m = t.m_next[m];
+  for k in 0..(row.len() - 4) / 3 {
+    let i = 4 + k * 3;
+    e = e.uleb(9).text(row[i]).ref(row[i + 1]).uleb(dw_atoi(row[i + 2]));
   }
-  DwEmit { ...e, die: dw_uleb(e.die, 0) }
+  e.uleb(0)
 }
 
-function dw_enum_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
-  let die = elf_str_bytes(dw_uleb(e.die, 10), t.keys.names[k]).append(t.sizes[k]);
-  let m = t.m_head[k];
-  while m >= 0 {
-    die = dw_sleb(elf_str_bytes(dw_uleb(die, 11), t.m_names[m]), t.m_offs[m]);
-    m = t.m_next[m];
+function dw_enum_entry(row: string[]): DwEntry {
+  let e = dw_entry(10).text(row[2]).uleb(dw_atoi(row[3]));
+  for k in 0..(row.len() - 4) / 2 {
+    let i = 4 + k * 2;
+    e = e.uleb(11).text(row[i]).sleb(dw_atoi(row[i + 1]));
   }
-  DwEmit { ...e, die: dw_uleb(die, 0) }
+  e.uleb(0)
 }
 
-function dw_type_ref(e: DwEmit, key: string): DwEmit {
-  DwEmit { die: util.le32(e.die, 0), offs: e.offs, p_at: e.p_at.append(e.die.len()), p_key: e.p_key.append(key) }
+// The place of each variant in a row of variants.
+function dw_variant_starts(row: string[]): i32[] {
+  let out: i32[] = [];
+  let i = 6;
+  while i < row.len() {
+    out = out.append(i);
+    i += 3 + dw_atoi(row[i + 2]) * 3;
+  }
+  out
+}
+
+// A struct with the members of each variant, and the enum of their tags.
+function dw_variant_rows(row: string[]): string[][] {
+  let out: string[][] = [];
+  let tags = ["enum", dw_tag_type(row), row[2] + ".Tag", row[5]];
+  for i in dw_variant_starts(row) {
+    tags = tags.append(row[i]).append(row[i + 1]);
+    out = out.append(util.append_all(["struct", row[1] + "." + row[i], row[2] + "." + row[i], row[3]], row.slice(i + 3, i + 3 + dw_atoi(row[i + 2]) * 3)));
+  }
+  out.append(tags)
+}
+
+function dw_tag_type(row: string[]): string {
+  row[1] + ".Tag"
+}
+
+// A struct with a part for each variant. The part has one member, which is the
+// struct of the variant. The tag is the last member, because gdb stops at a tag
+// that is before the value.
+function dw_variants_entry(row: string[]): DwEntry {
+  let e = dw_entry(8).text(row[2]).uleb(dw_atoi(row[3])).uleb(21);
+  let to_tag = e.bytes.len();
+  e = DwEntry { ...e, bytes: util.le32(e.bytes, 0) };
+  for i in dw_variant_starts(row) {
+    e = e.uleb(22).sleb(dw_atoi(row[i + 1]));
+    e = e.uleb(9).text(row[i]).ref(row[1] + "." + row[i]).uleb(0).uleb(0);
+  }
+  e = DwEntry { ...e, inner: [to_tag, e.bytes.len()] };
+  e.uleb(24).text("tag").ref(dw_tag_type(row)).sleb(dw_int(row[4])).uleb(0).uleb(0)
+}
+
+// An array. Its length is the number in the 8 bytes before it, divided by the
+// words of each element.
+function dw_slots_entry(row: string[]): DwEntry {
+  let words = dw_atoi(row[4]);
+  if words == 0 {
+    return dw_entry(18).ref(row[3]).uleb(20).uleb(0);
+  }
+  // DW_OP_push_object_address, DW_OP_lit8, DW_OP_minus and DW_OP_deref.
+  let expr = [151, 56, 28, 6];
+  if words > 1 {
+    // DW_OP_constu and DW_OP_div.
+    expr = dw_uleb(expr.append(16), words).append(27);
+  }
+  // DW_OP_stack_value.
+  expr = expr.append(159);
+  let e = dw_entry(18).ref(row[3]);
+  let at = e.bytes.len();
+  e = e.uleb(23).ref("i64").uleb(expr.len());
+  e = DwEntry { ...e, bytes: util.append_all(e.bytes, expr) }.uleb(19);
+  e = DwEntry { ...e, inner: [e.bytes.len(), at] };
+  DwEntry { ...e, bytes: util.le32(e.bytes, 0) }.uleb(0)
+}
+
+function dw_int(s: string): i32 {
+  if s.starts_with("-") { -dw_atoi(slice_unchecked(s, 1, s.len()).to_owned()) } else { dw_atoi(s) }
 }
 
 function dw_atoi(s: string): i32 {
@@ -1573,40 +1648,60 @@ function dw_atoi(s: string): i32 {
   n
 }
 
-struct DwVars { fns: string[], names: string[], types: string[], params: bool[], loc_at: i32[], loc: i32[] }
+struct DwVars { fns: string[], scopes: i32[], names: string[], types: string[], params: bool[], loc_at: i32[], loc: i32[], defs: string[] }
 
-// The variables of each function, in the order of `DwVars`. `first` gives
-// the first variable of each name of `fns`, and `next` the variable after
-// each variable of the same function, or -1.
-struct DwFnVars { fns: util.NameIndex, first: i32[], next: i32[] }
+// The variables of each function and of each scope in it, in the order of
+// `DwVars`. `first[f]` is the first variable of the function f of `fns`,
+// `inner[c]` that of the scope c + 1, and `next` the variable after each variable
+// in the same place. They are -1 for none.
+struct DwPlaces { fns: util.NameIndex, first: i32[], inner: i32[], next: i32[] }
 
-function dw_fn_vars(d: DwVars): DwFnVars {
+function dw_places(d: DwVars, t: Inlines): DwPlaces {
   let fns = util.name_index([]);
   let first: i32[] = [];
-  let last: i32[] = [];
+  let inner = dw_filled(t.calls.len());
   let next = dw_filled(d.fns.len());
-  for v in 0..d.fns.len() {
+  // From the last variable, so that each list is in order.
+  for k in 0..d.fns.len() {
+    let v = d.fns.len() - 1 - k;
+    let scope = d.scopes[v];
+    if scope > 0 {
+      next = next.with(v, inner[scope - 1]);
+      inner = inner.with(scope - 1, v);
+      continue;
+    }
     let f = fns.find(d.fns[v]);
     if f < 0 {
       fns = util.grown(fns, d.fns[v]);
       first = first.append(v);
-      last = last.append(v);
     } else {
-      next = next.with(last[f], v);
-      last = last.with(f, v);
+      next = next.with(v, first[f]);
+      first = first.with(f, v);
     }
   }
-  DwFnVars { fns: fns, first: first, next: next }
+  DwPlaces { fns: fns, first: first, inner: inner, next: next }
 }
 
-pub struct VarRanges { fns: string[], names: string[], types: string[], params: bool[], lo: i32[], hi: i32[], locs: string[] }
+// `die` with the variables from `v` in one place.
+function dw_variables(own die: i32[], vars: DwVars, places: DwPlaces, types: DwTypes, v: i32): i32[] {
+  while v >= 0 {
+    die = elf_str_bytes(dw_uleb(die, if vars.params[v] { 5 } else { 6 }), vars.names[v]);
+    die = util.le32(util.le32(die, types.offs[types.keys.find(vars.types[v])]), vars.loc_at[v]);
+    v = places.next[v];
+  }
+  die
+}
+
+// `types` has the keys of the types that the rows `defs` describe (debugtypes).
+// `scopes` has the inlined call or the block of each variable, as in InlineRows.
+pub struct VarRanges { fns: string[], scopes: i32[], names: string[], types: string[], params: bool[], lo: i32[], hi: i32[], locs: string[], defs: string[] }
 
 pub function no_var_ranges(): VarRanges {
-  VarRanges { fns: [], names: [], types: [], params: [], lo: [], hi: [], locs: [] }
+  VarRanges { fns: [], scopes: [], names: [], types: [], params: [], lo: [], hi: [], locs: [], defs: [] }
 }
 
 function dw_vars(r: VarRanges): DwVars {
-  let d = DwVars { fns: [], names: [], types: [], params: [], loc_at: [], loc: [] };
+  let d = DwVars { fns: [], scopes: [], names: [], types: [], params: [], loc_at: [], loc: [], defs: r.defs };
   let nb = r.fns.len() * 2 + 1;
   let bucket = dw_filled(nb);
   let chain: i32[] = [];
@@ -1621,7 +1716,7 @@ function dw_vars(r: VarRanges): DwVars {
     }
     if k < 0 {
       k = d.fns.len();
-      d = DwVars { ...d, fns: d.fns.append(r.fns[i]), names: d.names.append(r.names[i]), types: d.types.append(r.types[i]), params: d.params.append(r.params[i]) };
+      d = DwVars { ...d, fns: d.fns.append(r.fns[i]), scopes: d.scopes.append(r.scopes[i]), names: d.names.append(r.names[i]), types: d.types.append(r.types[i]), params: d.params.append(r.params[i]) };
       chain = chain.append(bucket[b]);
       bucket = bucket.with(b, k);
       head = head.append(i);
@@ -1648,7 +1743,7 @@ function dw_vars(r: VarRanges): DwVars {
 }
 
 function dw_same_var(d: DwVars, k: i32, r: VarRanges, i: i32): bool {
-  d.fns[k] == r.fns[i] && d.names[k] == r.names[i] && d.params[k] == r.params[i]
+  d.fns[k] == r.fns[i] && d.names[k] == r.names[i] && d.scopes[k] == r.scopes[i] && d.params[k] == r.params[i]
 }
 
 function dw_var_bucket(r: VarRanges, i: i32, nb: i32): i32 {
@@ -1671,26 +1766,15 @@ function dw_filled(n: i32): i32[] {
   out
 }
 
-function dw_base_type(t: string): i32[] {
-  if t == "i32" {
-    return [4, 5];
+// The name, the size and the encoding of a number type. `f32.4` is an `f32` in
+// an array, and the other `f32` values have 8 bytes.
+function dw_base_type(key: string): (string, i32, i32) {
+  for t in [("i32", 4, 5), ("u32", 4, 7), ("i16", 2, 5), ("u16", 2, 7), ("u8", 1, 8), ("char", 4, 16), ("bool", 1, 2), ("f64", 8, 4), ("f32", 8, 4), ("u64", 8, 7), ("usize", 8, 7)] {
+    if t.0 == key {
+      return t;
+    }
   }
-  if t == "u32" {
-    return [4, 7];
-  }
-  if t == "u8" {
-    return [1, 8];
-  }
-  if t == "bool" {
-    return [1, 2];
-  }
-  if t == "f64" || t == "f32" {
-    return [8, 4];
-  }
-  if t == "u64" || t == "usize" {
-    return [8, 7];
-  }
-  [8, 5]
+  if key == "f32.4" { ("f32", 4, 4) } else { (key, 8, 5) }
 }
 
 function dw_unhex(s: string): i32[] {
@@ -1710,8 +1794,10 @@ function dw_hex_digit(c: u8): i32 {
   (c - b'0') as i32
 }
 
-// The inlined calls of the assembler: the operands of each .fern_inline row,
-// "parent file line column symbol", and the call that each .loc row is in.
+// The scopes of the assembler: the operands of each .fern_inline row, which are
+// "parent file line column symbol" for an inlined call and "parent" for a block
+// of variables, and the scope that each .loc row is in. The scopes have the
+// numbers from 1.
 pub struct InlineRows { calls: string[], at: i32[] }
 
 // `lo` and `hi` are the ranges of all calls, and `spans[c]` the ranges of the
@@ -1782,6 +1868,9 @@ struct InlineDies { die: i32[], ranges: i32[], names: util.NameIndex, origins: i
 // One entry for each function that an inlined call names.
 function dw_origins(own d: InlineDies, t: Inlines): InlineDies {
   for c in 0..t.calls.len() {
+    if t.calls[c].len() == 1 {
+      continue;
+    }
     let name = t.calls[c][4];
     if t.spans[c].len() > 0 && !d.names.has(name) {
       d = InlineDies { ...d, names: util.grown(d.names, name), origins: d.origins.append(11 + d.die.len()) };
@@ -1791,13 +1880,28 @@ function dw_origins(own d: InlineDies, t: Inlines): InlineDies {
   d
 }
 
-function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text: DwText): InlineDies {
+// The variables of the unit, for the entry of each scope.
+struct DwScoped { vars: DwVars, places: DwPlaces, types: DwTypes }
+
+// The scopes of `calls` that have an entry: each inlined call, and each block that
+// has a variable or an entry in it.
+function (d: DwScoped) shown(t: Inlines, calls: i32[]): i32[] {
+  calls.filter((c: i32): bool => t.calls[c - 1].len() > 1 || d.places.inner[c - 1] >= 0 || d.shown(t, t.kids[c - 1]).len() > 0)
+}
+
+function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], scoped: DwScoped, text: DwText): InlineDies {
   for c in calls {
     let f = t.calls[c - 1];
     let spans = t.spans[c - 1];
-    let kids = t.kids[c - 1];
-    let kind = (if kids.len() > 0 { 15 } else { 13 }) + (if spans.len() > 1 { 1 } else { 0 });
-    let die = util.le32(dw_uleb(d.die, kind), d.origins[d.names.find(f[4])]);
+    let kids = scoped.shown(t, t.kids[c - 1]);
+    let filled = kids.len() > 0 || scoped.places.inner[c - 1] >= 0;
+    let listed = if spans.len() > 1 { 1 } else { 0 };
+    let die = d.die;
+    if f.len() == 1 {
+      die = dw_uleb(die, 25 + listed);
+    } else {
+      die = util.le32(dw_uleb(die, (if filled { 15 } else { 13 }) + listed), d.origins[d.names.find(f[4])]);
+    }
     let ranges = d.ranges;
     if spans.len() == 1 {
       die = dw_address(dw_address(die, text, text.vaddr + t.lo[spans[0]] as i64), text, text.vaddr + t.hi[spans[0]] as i64);
@@ -1808,10 +1912,15 @@ function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text: DwText): 
       }
       ranges = dw_address(dw_address(ranges, text, 0i64), text, 0i64);
     }
-    die = dw_uleb(dw_uleb(dw_uleb(die, dw_atoi(f[1])), dw_atoi(f[2])), dw_atoi(f[3]));
+    if f.len() > 1 {
+      die = dw_uleb(dw_uleb(dw_uleb(die, dw_atoi(f[1])), dw_atoi(f[2])), dw_atoi(f[3]));
+    }
+    die = dw_variables(die, scoped.vars, scoped.places, scoped.types, scoped.places.inner[c - 1]);
     d = InlineDies { ...d, die: die, ranges: ranges };
     if kids.len() > 0 {
-      d = dw_inlined(d, t, kids, text);
+      d = dw_inlined(d, t, kids, scoped, text);
+    }
+    if filled {
       d = InlineDies { ...d, die: dw_uleb(d.die, 0) };
     }
   }
@@ -1846,60 +1955,27 @@ function elf_debug_info(text: DwText, sym_names: string[], sym_offs: i32[], sym_
   if lines {
     die = util.le32(die, 0);
   }
-  let tys = dw_types_new();
-  // Match the full spelling: a pointer reference and a later definition
-  // share a type key, but the definition still has members to register.
-  let spellings = util.name_index([]);
-  let type_ids: i32[] = [];
-  let var_types: i32[] = [];
-  for t in vars.types {
-    let known = spellings.find(t);
-    if known >= 0 {
-      var_types = var_types.append(type_ids[known]);
-    } else {
-      let p = dw_type_parse(tys, t, 0);
-      tys = p.t;
-      let id = tys.keys.find(p.key);
-      spellings = util.grown(spellings, t);
-      type_ids = type_ids.append(id);
-      var_types = var_types.append(id);
-    }
-  }
-  let emitted = dw_types_emit(DwEmit { die: die, offs: [], p_at: [], p_key: [] }, tys);
-  let named = dw_origins(InlineDies { die: emitted.die, ranges: [], names: util.name_index([]), origins: [] }, inlines);
+  let typed = dw_types_emit(dw_types(vars.defs, vars.types), die);
+  let tys = typed.types;
+  let named = dw_origins(InlineDies { die: typed.die, ranges: [], names: util.name_index([]), origins: [] }, inlines);
   die = named.die;
-  let by_fn = dw_fn_vars(vars);
+  let places = dw_places(vars, inlines);
+  let scoped = DwScoped { vars: vars, places: places, types: tys };
   for i in 0..sym_names.len() {
-    let f = by_fn.fns.find(sym_names[i]);
-    let has_vars = f >= 0;
-    let has_children = has_vars || inlines.roots[i].len() > 0;
-    if has_children {
-      die = dw_uleb(die, 3);
-    } else {
-      die = dw_uleb(die, 2);
-    }
-    die = dw_source_name(die, sym_names[i]);
+    let f = places.fns.find(sym_names[i]);
+    let roots = scoped.shown(inlines, inlines.roots[i]);
+    let filled = f >= 0 || roots.len() > 0;
+    die = dw_source_name(dw_uleb(die, if filled { 3 } else { 2 }), sym_names[i]);
     die = dw_address(die, text, text.vaddr + sym_offs[i] as i64);
     die = dw_address(die, text, text.vaddr + (sym_offs[i] + sym_sizes[i]) as i64);
-    if has_vars {
-      let v = by_fn.first[f];
-      while v >= 0 {
-        if vars.params[v] {
-          die = dw_uleb(die, 5);
-        } else {
-          die = dw_uleb(die, 6);
-        }
-        die = elf_str_bytes(die, vars.names[v]);
-        die = util.le32(die, emitted.offs[var_types[v]]);
-        die = util.le32(die, vars.loc_at[v]);
-        v = by_fn.next[v];
-      }
+    if f >= 0 {
+      die = dw_variables(die, vars, places, tys, places.first[f]);
     }
-    if inlines.roots[i].len() > 0 {
-      named = dw_inlined(InlineDies { ...named, die: die }, inlines, inlines.roots[i], text);
+    if roots.len() > 0 {
+      named = dw_inlined(InlineDies { ...named, die: die }, inlines, roots, scoped, text);
       die = named.die;
     }
-    if has_children {
+    if filled {
       die = dw_uleb(die, 0);
     }
   }

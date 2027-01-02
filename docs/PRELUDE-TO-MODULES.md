@@ -367,8 +367,8 @@ followed to the end). Covered end-to-end by the self-host IR e2e gates
 
 There is no prelude injector anymore. No stdlib module is visible to a program
 until the program imports it. The builtins are still visible with no import:
-the free functions in `compiler/builtinsigs.fern` (`read_file`, `write_file`,
-`tcp_listen` and more), the reserved struct names in `is_reserved_struct_name`
+the output functions (`print`, `write`, `eprint` and `putchar`), `exit`, the
+pure functions of `compiler/builtinsigs.fern`, the reserved struct names in `is_reserved_struct_name`
 (`compiler/parser.fern`), and the `__` intrinsics.
 
 A builtin that `stdlib_only_wrapper` (`compiler/checker.fern`) names is the

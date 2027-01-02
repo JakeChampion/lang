@@ -31,6 +31,23 @@ func getxattrBytes(path, name string, follow bool) ([]byte, error) {
 	return buf[:r], nil
 }
 
+func listxattrBytes(path string, follow bool) ([]byte, error) {
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	sysno := uintptr(syscall.SYS_LISTXATTR)
+	if !follow {
+		sysno = syscall.SYS_LLISTXATTR
+	}
+	buf := make([]byte, xattrSizeMax)
+	r, _, errno := syscall.Syscall(sysno, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if errno != 0 {
+		return nil, errno
+	}
+	return buf[:r], nil
+}
+
 func setxattrBytes(path, name string, value []byte, follow bool) error {
 	p, err := syscall.BytePtrFromString(path)
 	if err != nil {

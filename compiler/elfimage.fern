@@ -325,29 +325,29 @@ function x86_self_relocation(own a: x86_native.X86Asm, tv: i32, dv: i32, reloc_a
 }
 
 function x86_var_ranges(a: x86_native.X86Asm): elf.VarRanges {
-  let out = elf.no_var_ranges();
+  let out = elf.VarRanges { ...elf.no_var_ranges(), defs: a.dtypes };
   for row in a.dvars {
     let f = row.split("|");
-    out = var_range(out, f, x86_native.x86_label_off(a, f[4]), x86_native.x86_label_off(a, f[5]));
+    out = var_range(out, f, x86_native.x86_label_off(a, f[5]), x86_native.x86_label_off(a, f[6]));
   }
   out
 }
 
 pub function arm64_var_ranges(p: arm64_native.Arm64GasProg): elf.VarRanges {
-  let out = elf.no_var_ranges();
+  let out = elf.VarRanges { ...elf.no_var_ranges(), defs: p.asm.dtypes };
   for row in p.asm.dvars {
     let f = row.split("|");
-    out = var_range(out, f, arm64_native.arm64_asm_label_off(p.asm, f[4]), arm64_native.arm64_asm_label_off(p.asm, f[5]));
+    out = var_range(out, f, arm64_native.arm64_asm_label_off(p.asm, f[5]), arm64_native.arm64_asm_label_off(p.asm, f[6]));
   }
   out
 }
 
 function var_range(r: elf.VarRanges, f: string[], lo: i32, hi: i32): elf.VarRanges {
-  if lo < 0 || hi <= lo || f[2] == "" {
+  if lo < 0 || hi <= lo || f[3] == "" {
     return r;
   }
   elf.VarRanges {
-    fns: r.fns.append(f[0]), names: r.names.append(f[1]), types: r.types.append(f[2]), params: r.params.append(f[3] == "1"),
-    lo: r.lo.append(lo), hi: r.hi.append(hi), locs: r.locs.append(f[6]),
+    ...r, fns: r.fns.append(f[0]), scopes: r.scopes.append(util.digits_to_i32(f[1])), names: r.names.append(f[2]), types: r.types.append(f[3]), params: r.params.append(f[4] == "1"),
+    lo: r.lo.append(lo), hi: r.hi.append(hi), locs: r.locs.append(f[7]),
   }
 }

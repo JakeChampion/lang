@@ -75,7 +75,24 @@ pub function no_records(): Records {
   records_of(none)
 }
 
-pub struct Variant { name: string, fields: Field[] }
+// `written` has the fields as the program wrote them when `fields` holds some of
+// them in parts, in a shared word or as the integer of a newtype, and is empty
+// otherwise. `labels` has the names that the program gives the fields, and is
+// empty for fields that have a place only.
+pub struct Variant { name: string, fields: Field[], written: Written[], labels: string[] }
+
+// `at` is the first byte of a field in the word that it shares, and `size` its
+// number of bytes there. `at` is -1 for a field that shares no word.
+pub struct Written { name: string, ty: typeinfo.Type, at: i32, size: i32 }
+
+pub function variant_of(name: string, fields: Field[]): Variant {
+  Variant { name: name, fields: fields, written: [], labels: [] }
+}
+
+// `v` with other fields.
+pub function (v: Variant) laid(fields: Field[]): Variant {
+  Variant { ...v, fields: fields, written: if v.written.len() > 0 { v.written } else { v.fields.map((fl: Field): Written => Written { name: fl.name, ty: fl.ty, at: -1, size: 8 }) } }
+}
 
 // Whether `fields` differ from the fields of the declaration. A field that is
 // not in the declaration has a `$` in its name.

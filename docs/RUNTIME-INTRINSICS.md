@@ -337,9 +337,9 @@ each backend lowers it, and the migration order.
    — the same shape the hand-written helpers already emit inline.
 3. **Unsafe, unchecked, internal.** These are `__`-prefixed and are not
    documented user surface. Only the names in `UNSAFE_INTRINSICS`
-   (`compiler/checker.fern`) need an `unsafe` block. The checker accepts the
-   other registered intrinsics in user code (#14400). They carry no bounds checks (the helpers that use them are
-   audited), matching the language's no-runtime-check stance.
+   (`compiler/checker.fern`) need an `unsafe` block. They carry no bounds
+   checks. The other registered intrinsics check their own ranges, so safe
+   code can call them (`docs/security/UNSAFE-INVENTORY.md`, group C).
 4. **Same four-backend parity** as the helper migrations: x86-64 AST + IR,
    arm64 AST + IR, recognized once in `try_emit_builtin` (AST) and the IR op
    emitter, so a helper written against them lowers everywhere.
