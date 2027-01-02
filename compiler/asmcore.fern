@@ -487,11 +487,79 @@ pub function (s: EmitState) with_named(name: string): EmitState {
 
 // RuntimeUnits keeps each runtime module that this emission loaded and lowered, by its roots.
 // The runtime fixpoint emits the runtime again when it finds a new need, and reuses them.
-pub struct RuntimeUnits { roots: util.NameIndex, mods: ast.Module[], lowered: physicalbody.Lowered[] }
+// `parts` has the units that are parts of their own, by their roots.
+pub struct RuntimeUnits { roots: util.NameIndex, mods: ast.Module[], lowered: physicalbody.Lowered[], store: RuntimeStore, part_roots: util.NameIndex, parts: RuntimePart[] }
+
+// Where rtcache keeps the units of this emission. `dir` is "" when it is off.
+pub struct RuntimeStore { dir: string, slot: string, key: string }
+
+// A runtime unit that is emitted as a part. `names` has its `declared`
+// functions, and then the helpers that its lowering adds. `whole` is false when
+// its code has a value of the program.
+pub struct RuntimePart { declared: i32, names: string[], part: Part, whole: bool }
+
+pub function no_runtime_store(): RuntimeStore {
+  RuntimeStore { dir: "", slot: "", key: "" }
+}
+
+pub function (s: EmitState) with_runtime_store(store: RuntimeStore): EmitState {
+  EmitState { ...s, runtime_units: RuntimeUnits { ...s.runtime_units, store: store } }
+}
+
+pub function with_runtime_part(s: EmitState, roots: string, p: RuntimePart): EmitState {
+  let u = s.runtime_units;
+  EmitState { ...s, runtime_units: RuntimeUnits { ...u, part_roots: u.part_roots.added(roots), parts: u.parts.append(p) } }
+}
+
+// The state that emits a runtime unit as a part. It has nothing of the program
+// but the declarations, and a read of those is in `missed`. A runtime function
+// has no rows in the table of lines, so the state has no `line_files`.
+pub function runtime_part_state(s: EmitState): EmitState {
+  let none = new_state();
+  let source = PartSource { ...part_source(s), switches: Switches { ...s.switches, line_maps: [], line_files: [], jobs: 1, debug_types: [] }, funcs: [], reg_entries: none.reg_entries, float_abi: none.float_abi, float_abi_masks: [], leaves: none.leaves };
+  EmitState { ...part_state(source), missed: Some(builder.new(64)) }
+}
+
+// The part that `t` has, or None when its code can depend on a need or a line
+// map of the program.
+pub function runtime_part(t: EmitState, declared: i32, names: string[]): Option[RuntimePart] {
+  let Some(missed) = t.missed else {
+    return None;
+  };
+  let reads = missed.take();
+  for i in 0..reads.len() {
+    if reads[i] != b'd' {
+      return None;
+    }
+  }
+  Some(RuntimePart { declared: declared, names: names, part: part_of(t), whole: reads.len() == 0 })
+}
+
+// Records that the code in emission has a value of the program: "d" for its
+// declarations, and "l" for its line maps.
+function reads_program(s: EmitState, what: string): () {
+  if s.part {
+    if let Some(missed) = s.missed {
+      missed.push(what);
+    }
+  }
+}
+
+// Adds a runtime unit to the output.
+pub function with_placed_unit(s: EmitState, p: RuntimePart): EmitState {
+  for i in 0..p.declared {
+    refuse_runtime_name(s, p.names[i]);
+  }
+  s = with_part(s, p.part);
+  for name in p.names {
+    s = s.with_named(name);
+  }
+  s
+}
 
 pub function with_runtime_unit(s: EmitState, roots: string, m: ast.Module, lowered: physicalbody.Lowered): EmitState {
   let u = s.runtime_units;
-  EmitState { ...s, runtime_units: RuntimeUnits { roots: u.roots.added(roots), mods: u.mods.append(m), lowered: u.lowered.append(lowered) } }
+  EmitState { ...s, runtime_units: RuntimeUnits { ...u, roots: u.roots.added(roots), mods: u.mods.append(m), lowered: u.lowered.append(lowered) } }
 }
 
 // The lowering of a runtime module reads the struct table of that module, and
@@ -775,7 +843,7 @@ pub function new_state(): EmitState {
     cold_in: false,
     cold_dw: 0,
     rt_lower: no_rt_lower,
-    runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
+    runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [], store: no_runtime_store(), part_roots: util.name_index([]), parts: [] },
     kernel: Arm64LinuxKernel,
     named: util.name_index([]),
     frame_names: "",
@@ -950,6 +1018,7 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 // `inline` names the inlined call or the block, for the assembler of this compiler
 // only.
 pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
+  reads_program(s, "l");
   let row = "    .loc " + place(s.line_maps, pos);
   if s.var_rows {
     let at = scope_at(s.inlines, pos.scope, sourcepos.pack(sourcepos.SourcePos { ...pos, scope: 0 }));
@@ -6031,6 +6100,7 @@ pub function san_gap_text(): string {
 // The number of shape ids of the program under -sanitize: one for each
 // declaration, and one for each primitive type that a dyn box holds.
 pub function san_shape_count(s: EmitState): i32 {
+  reads_program(s, "d");
   s.struct_decls.decls.len() + irtables.prim_type_ids().len()
 }
 
@@ -6079,6 +6149,7 @@ pub function san_ascii(name: string): string {
 // program, or of a primitive type that a dyn box holds. A tuple has only its
 // number of words, and an array has zero.
 pub function shape_tag(s: EmitState, name: string): i64 {
+  reads_program(s, "d");
   let at = irtables.shape_index(s.struct_decls, name);
   let words = 1;
   if at >= 0 {
@@ -6096,12 +6167,10 @@ pub function shape_tag(s: EmitState, name: string): i64 {
 // A runtime routine and a free program function with one name would be two
 // definitions of one symbol. The build stops and names the function. A method
 // of that name has its own symbol.
-pub function refuse_runtime_name(s: EmitState, fns: ast.FuncDecl[]): () {
-  for f in fns {
-    if !s.has_named(f.name) && top_level_fn(f.name, s) >= 0 {
-      eprint("fern: the program defines function \"" + f.name + "\", which is the name of a runtime routine; rename it");
-      exit(2);
-    }
+pub function refuse_runtime_name(s: EmitState, name: string): () {
+  if !s.has_named(name) && top_level_fn(name, s) >= 0 {
+    eprint("fern: the program defines function \"" + name + "\", which is the name of a runtime routine; rename it");
+    exit(2);
   }
 }
 
