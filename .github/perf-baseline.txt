@@ -121,13 +121,13 @@ x86_64/utf8_ingest_validated.ir	3582313
 # tolerance its x86_64 twin does, for the same per-process hash seed, which is
 # drawn per process rather than per ISA.
 
-aarch64/array_append.text	1732
+aarch64/array_append.text	1833
 aarch64/array_append.ir	12005935
 aarch64/array_index.text	1772
 aarch64/array_index.ir	3513213
-aarch64/array_scale_f64.text	1872
+aarch64/array_scale_f64.text	1973
 aarch64/array_scale_f64.ir	25339496
-aarch64/array_with.text	1613
+aarch64/array_with.text	1714
 aarch64/array_with.ir	21309961
 aarch64/ascii_scan.text	2645
 aarch64/ascii_scan.ir	39925138
@@ -135,19 +135,19 @@ aarch64/byte_copy_append.text	1821
 aarch64/byte_copy_append.ir	8456735
 aarch64/byte_copy_with.text	1826
 aarch64/byte_copy_with.ir	7951663
-aarch64/call_overhead.text	696
+aarch64/call_overhead.text	797
 aarch64/call_overhead.ir	7275522
-aarch64/closure_call.text	1558
+aarch64/closure_call.text	1659
 aarch64/closure_call.ir	36426191
 aarch64/deflate_decode.ir	21157844
 aarch64/deflate_decode.text	12042
 aarch64/deflate_encode.ir	35363607
 aarch64/deflate_encode.text	7142
-aarch64/enum_match.text	658
+aarch64/enum_match.text	759
 aarch64/enum_match.ir	10350103
 aarch64/http_hello.text	16905
 aarch64/http_hello.ir	21172517
-aarch64/int_loop.text	643
+aarch64/int_loop.text	744
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	5026
 aarch64/map_int.ir	18200057
@@ -161,9 +161,9 @@ aarch64/pmap_insert.text	4346
 aarch64/pmap_insert.ir	48408062
 aarch64/pvec_with.text	3770
 aarch64/pvec_with.ir	37811732
-aarch64/record_update.text	1613
+aarch64/record_update.text	1714
 aarch64/record_update.ir	21309961
-aarch64/sort_inplace.text	2042
+aarch64/sort_inplace.text	2143
 aarch64/sort_inplace.ir	27344219
 aarch64/sort_ints.text	2790
 aarch64/sort_ints.ir	16308414
@@ -171,7 +171,7 @@ aarch64/sort_strings.text	3879
 aarch64/sort_strings.ir	84578198
 aarch64/string_build.text	2267
 aarch64/string_build.ir	40387780
-aarch64/string_count_byte.text	1912
+aarch64/string_count_byte.text	2011
 aarch64/string_count_byte.ir	75235258
 aarch64/string_find_byte.text	2418
 aarch64/string_find_byte.ir	55735315
@@ -179,11 +179,11 @@ aarch64/string_rfind_byte.text	2457
 aarch64/string_rfind_byte.ir	55668589
 aarch64/string_scan.text	2474
 aarch64/string_scan.ir	58777737
-aarch64/string_slice.text	1549
+aarch64/string_slice.text	1649
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	2815
 aarch64/struct_drop.ir	184980300
-aarch64/tokenize.text	1665
+aarch64/tokenize.text	1763
 aarch64/tokenize.ir	26500123
 aarch64/utf8_ingest_unchecked.text	9314
 aarch64/utf8_ingest_unchecked.ir	1620470
@@ -203,7 +203,7 @@ aarch64/perceus_cfold.text	2626
 aarch64/perceus_cfold.ir	35754881
 aarch64/perceus_deriv.text	3450
 aarch64/perceus_deriv.ir	55489287
-aarch64/perceus_nqueens.text	1912
+aarch64/perceus_nqueens.text	2013
 aarch64/perceus_nqueens.ir	62062959
 aarch64/perceus_rbtree.text	3031
 aarch64/perceus_rbtree.ir	21011309
@@ -215,10 +215,10 @@ aarch64/video_qtrle.text 5406
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	2417
 x86_64/hex_encode.ir	32194158
-aarch64/hex_encode.text	2027
+aarch64/hex_encode.text	2129
 x86_64/base64_encode.text	2699
 x86_64/base64_encode.ir	55166547
-aarch64/base64_encode.text	2266
+aarch64/base64_encode.text	2374
 aarch64/hex_encode.ir	30487704
 aarch64/base64_encode.ir	41224064
 x86_64/hex_decode.text	2940
@@ -329,7 +329,7 @@ x86_64/utf8_ingest_unchecked.dr	1178663
 x86_64/utf8_ingest_validated.dr	1332263
 x86_64/utf8_validate.dr	48808203
 x86_64/video_qtrle.dr	138127990
-aarch64/draw_blend.text	2005
+aarch64/draw_blend.text	2103
 aarch64/draw_blend.ir	71775030
 aarch64/draw_blend.dr	6784406
 x86_64/draw_blend.text	2351
@@ -347,7 +347,7 @@ x86_64/draw_rgba.dr	8537410
 x86_64/jpeg_decode.text	23706
 x86_64/jpeg_decode.ir	68681202
 x86_64/jpeg_decode.dr	12442486
-aarch64/draw_fill.text	1994
+aarch64/draw_fill.text	2091
 aarch64/draw_fill.ir	59845650
 aarch64/draw_fill.dr	3424938
 aarch64/draw_mask.text	2628
@@ -359,7 +359,7 @@ aarch64/draw_rgba.dr	6178299
 aarch64/jpeg_decode.text	24801
 aarch64/jpeg_decode.ir	68981713
 aarch64/jpeg_decode.dr	9051267
-aarch64/draw_image.text	2022
+aarch64/draw_image.text	2123
 aarch64/draw_image.ir	12161283
 aarch64/draw_image.dr	2153341
 aarch64/draw_scaled.text	2763
@@ -380,12 +380,12 @@ aarch64/draw_shapes.dr	7383806
 x86_64/dot_f32.text	2167
 x86_64/dot_f32.ir	57703170
 x86_64/dot_f32.dr	16406463
-aarch64/dot_f32.text	1827
+aarch64/dot_f32.text	1928
 aarch64/dot_f32.ir	74026248
 aarch64/dot_f32.dr	16414647
 x86_64/max_f32.text	2143
 x86_64/max_f32.ir	177659106
 x86_64/max_f32.dr	29433948
-aarch64/max_f32.text	1800
+aarch64/max_f32.text	1901
 aarch64/max_f32.ir	182004558
 aarch64/max_f32.dr	19605239
