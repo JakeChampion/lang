@@ -1032,17 +1032,19 @@ func (q *query) unary(d *SSAInst, arg func(int) string) string {
 		if op == "fs_from_int" {
 			op = "int_to_f32"
 		}
-		if strings.HasSuffix(d.Text, ":64") {
-			return q.call(fmt.Sprint(op, " ", d.Imm), 64, x)
+		switch {
+		case strings.HasSuffix(d.Text, ":64"):
+			op = fmt.Sprint(op, " ", d.Imm)
+		case !strings.HasSuffix(d.Text, ":32"):
+			return ""
+		case d.Imm == 1:
+			x = zero(32, low(32, x))
+		default:
+			x = sign(32, low(32, x))
 		}
-		if strings.HasSuffix(d.Text, ":32") {
-			if d.Imm == 1 {
-				x = zero(32, low(32, x))
-			} else {
-				x = sign(32, low(32, x))
-			}
-			return q.call(op, 64, x)
-		}
+		r := q.call(op, 64, x)
+		q.ordered(r)
+		return r
 	}
 	return ""
 }
