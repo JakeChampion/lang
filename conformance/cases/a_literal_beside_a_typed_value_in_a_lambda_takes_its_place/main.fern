@@ -1,0 +1,37 @@
+import "std/option";
+
+struct Box[T] { v: T }
+
+function show(p: (u8, string)): string {
+  (p.0 + 10).to_string() + " " + p.1
+}
+
+function main(): i32 {
+  let none: (u8, string) = (0, "none");
+  let plain: Option[(u8, string)] = Some("a").map((v: string) => (250, v));
+  let chain: (u8, string) = Some("b").map((v: string) => (251, v)).unwrap_or((4, "none"));
+  let boxed: Option[Box[(u8, string)]] = Some("c").map((v: string) => Box { v: (252, v) });
+  let early: Option[(u8, string)] = Some("d").map((v: string) => {
+    if v.len() > 3 {
+      return (253, v);
+    }
+    (254, "short " + v)
+  });
+  let nested: Option[(u8, (f32, string))] = Some("e").map((v: string) => (5, (0.5, v)));
+  let wide: Option[(u64, i32)] = Some("four").map((v: string) => (5000000000, v.len()));
+  let n = 254;
+  let local: Option[(u8, u8)] = Some("f").map((v: string) => (5, n + 1));
+  let grown: Option[(u8, u8[])] = Some("g").map((v: string) => (5, [1, 2].append(255)));
+  // A u8 wraps at 256.
+  print(show(plain.unwrap_or(none)));
+  print(show(chain));
+  print(show(boxed.unwrap_or(Box { v: none }).v));
+  print(show(early.unwrap_or(none)));
+  let (_, inner) = nested.unwrap_or((0, (0.0, "")));
+  print((inner.0 + 0.25).to_string() + " " + inner.1);
+  let (big, length) = wide.unwrap_or((0, 0));
+  print((big * 4).to_string() + " " + length.to_string());
+  print((local.unwrap_or((0, 0)).1 + 3).to_string());
+  print((grown.unwrap_or((0, [0, 0, 0])).1[2] + 2).to_string());
+  0
+}

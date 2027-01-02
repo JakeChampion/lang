@@ -117,7 +117,7 @@ func TestSelfHostOptBisectGatesTheCleanups(t *testing.T) {
 		t.Skip("no self-host target runs natively here")
 	}
 	for _, c := range []struct{ name, pass string }{
-		{"match_arm_tuple", "fold-constants"},
+		{"format_placeholders", "fold-constants"},
 		{"match_arm_tuple", "thread"},
 		{"alloc_flat_read_chunk", "prune"},
 	} {

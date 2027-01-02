@@ -1,6 +1,9 @@
 package e2ecompiler
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The arm64 assembler checks the operands of one line text one time. A line
 // with a fault is refused at each place it stands, and a sound line between
@@ -15,7 +18,7 @@ func TestSelfHostArm64AssemblerRefusesEachRepeatedFault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if want := "add:arity\nadd:arity\n"; string(out) != want {
+	if want := strings.Repeat("add: no form takes the operands x0, x1\n", 2); string(out) != want {
 		t.Errorf("refusals %q, want %q", out, want)
 	}
 }

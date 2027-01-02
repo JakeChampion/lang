@@ -1,0 +1,465 @@
+import "core/cmp";
+import "./ast";
+import "./closurenames";
+import "./elfimage";
+import "./gas";
+import "./stackuse";
+import "./util";
+import "std/array";
+import "std/json";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+
+// -size-report: the bytes of an image, with one row for each function, each
+// literal and each part of the file format. The rows cover the image with no
+// gap, so their sum is its size.
+
+@derive(cmp.Eq)
+pub enum Kind { FunctionPart, LiteralPart, DataPart, FormatPart }
+
+function kind_name(kind: Kind): string {
+  match kind { FunctionPart => "function", LiteralPart => "literal", DataPart => "data", FormatPart => "format" }
+}
+
+// The start of a part in the file. The part ends at the next mark.
+struct Mark { at: i32, kind: Kind, name: string }
+
+pub struct Row { bytes: i32, kind: Kind, origin: string, module: string, name: string, symbol: string }
+
+const PADDING: string = "padding";
+
+function le(image: u8[], at: i32, bytes: i32): i64 {
+  let v = 0i64;
+  for k in 0..bytes {
+    v |= image[at + k] as i64 << (8 * k) as i64;
+  }
+  v
+}
+
+function word(image: u8[], at: i32): i32 {
+  le(image, at, 4) as i32
+}
+
+function text_at(image: u8[], at: i32, most: i32): string {
+  let out: u8[] = [];
+  for k in at..image.len().min(at + most) {
+    if image[k] == 0 {
+      break;
+    }
+    out = out.append(image[k]);
+  }
+  utf8.from_bytes(out).unwrap_or("")
+}
+
+function format(at: i32, name: string): Mark {
+  Mark { at: at, kind: FormatPart, name: name }
+}
+
+// A range of the file that the loader maps at `addr`.
+struct Mapped { addr: i64, at: i32, size: i32 }
+
+// The place in the file of the address `addr`, or -1.
+function file_at(maps: Mapped[], addr: i64): i32 {
+  for m in maps {
+    if addr >= m.addr && addr < m.addr + m.size as i64 {
+      return m.at + (addr - m.addr) as i32;
+    }
+  }
+  -1
+}
+
+function label_marks(own out: Mark[], built: elfimage.Image, maps: Mapped[]): Mark[] {
+  // An inner label of a Mach-O image starts with L.
+  let macho = built.bytes[0] == 0xcf;
+  for l in built.labels {
+    for k in 0..l.names.len() {
+      let name = l.names[k];
+      let sec = if l.secs.len() == 0 { gas.TextSection } else { l.secs[k] };
+      if name.len() == 0 || sec == gas.TextSection && (util.is_inner_label(name) || macho && name[0] == b'L') {
+        continue;
+      }
+      let (base, kind) = match sec {
+        gas.NoSection | gas.BssSection => (-1i64, DataPart),
+        gas.TextSection => (l.text, FunctionPart),
+        gas.RodataSection => (l.rodata, LiteralPart),
+        gas.RelroSection => (l.data, LiteralPart),
+        gas.DataSection => (l.data, DataPart),
+      };
+      let at = if base < 0i64 { -1 } else { file_at(maps, base + l.offs[k] as i64) };
+      if at >= 0 {
+        out = out.append(Mark { at: at, kind: kind, name: name });
+      }
+    }
+  }
+  for end in [built.code_end, built.gap] {
+    let at = file_at(maps, end);
+    if end > 0i64 && at >= 0 {
+      out = out.append(format(at, PADDING));
+    }
+  }
+  out
+}
+
+function elf_marks(built: elfimage.Image): Mark[] {
+  let image = built.bytes;
+  let out = [format(0, "header")];
+  let maps: Mapped[] = [];
+  let ph = le(image, 32, 8) as i32;
+  for k in 0..le(image, 56, 2) as i32 {
+    let p = ph + 56 * k;
+    let at = le(image, p + 8, 8) as i32;
+    let size = le(image, p + 32, 8) as i32;
+    if size == 0 {
+      continue;
+    }
+    let kind = word(image, p);
+    if kind == 1 {
+      maps = maps.append(Mapped { addr: le(image, p + 16, 8), at: at, size: size });
+      out = out.append(format(at, "segment")).append(format(at + size, PADDING));
+    } else if kind == 2 {
+      out = out.append(format(at, ".dynamic")).append(format(at + size, PADDING));
+    } else if kind == 4 {
+      out = out.append(format(at, "note")).append(format(at + size, PADDING));
+    } else if kind == 0x6474e550 {
+      out = out.append(format(at, "unwind tables"));
+    }
+  }
+  let sh = le(image, 40, 8) as i32;
+  let count = le(image, 60, 2) as i32;
+  if sh > 0 && count > 0 {
+    let names = le(image, sh + 64 * (le(image, 62, 2) as i32) + 24, 8) as i32;
+    for k in 0..count {
+      let s = sh + 64 * k;
+      let size = le(image, s + 32, 8) as i32;
+      let at = le(image, s + 24, 8) as i32;
+      // The labels divide the sections of the program itself.
+      if size > 0 && word(image, s + 4) != 8 && (le(image, s + 8, 8) & 2i64) == 0i64 {
+        out = out.append(format(at, text_at(image, names + word(image, s), 64))).append(format(at + size, PADDING));
+      } else if size > 0 && word(image, s + 4) > 1 && word(image, s + 4) != 8 {
+        out = out.append(format(at, text_at(image, names + word(image, s), 64))).append(format(at + size, PADDING));
+      }
+    }
+    out = out.append(format(sh, "section headers")).append(format(sh + 64 * count, PADDING));
+  }
+  label_marks(out, built, maps)
+}
+
+function macho_marks(built: elfimage.Image): Mark[] {
+  let image = built.bytes;
+  let out = [format(0, "header")];
+  let maps: Mapped[] = [];
+  let at = 32;
+  for _ in 0..word(image, 16) {
+    let cmd = word(image, at);
+    if cmd == 0x19 {
+      let file = le(image, at + 40, 8) as i32;
+      let size = le(image, at + 48, 8) as i32;
+      maps = maps.append(Mapped { addr: le(image, at + 24, 8), at: file, size: size });
+      if size > 0 {
+        out = out.append(format(file, text_at(image, at + 8, 16))).append(format(file + size, PADDING));
+      }
+      for k in 0..word(image, at + 64) {
+        let s = at + 72 + 80 * k;
+        let start = word(image, s + 48);
+        out = out.append(format(start, text_at(image, s, 16))).append(format(start + le(image, s + 40, 8) as i32, PADDING));
+      }
+    } else if cmd == 2 {
+      if word(image, at + 12) > 0 {
+        out = out.append(format(word(image, at + 8), "symbol table")).append(format(word(image, at + 16), "symbol names"));
+      }
+    } else if cmd == 0x1d {
+      out = out.append(format(word(image, at + 8), "signature"));
+    } else if (cmd & 0xff) == 0x22 {
+      for k in [8, 16] {
+        if word(image, at + k + 4) > 0 {
+          out = out.append(format(word(image, at + k), if k == 8 { "rebase opcodes" } else { "bind opcodes" }));
+        }
+      }
+    }
+    at += word(image, at + 4);
+  }
+  label_marks(out, built, maps)
+}
+
+// An unsigned LEB128 number: its value, and the place after it.
+function leb(image: u8[], at: i32): (i32, i32) {
+  let v = 0;
+  let next = at;
+  for k in 0..5 {
+    let b = image[at + k] as i32;
+    v |= (b & 127) << 7 * k;
+    next = at + k + 1;
+    if b < 128 {
+      break;
+    }
+  }
+  (v, next)
+}
+
+const CORE_SECTIONS: string[] = ["custom", "types", "imports", "function types", "tables", "memory", "globals", "exports", "start", "elements", "code", "data", "data count"];
+
+const COMPONENT_SECTIONS: string[] = ["custom", "core module", "core instance", "core type", "component", "instance", "alias", "type", "canon", "start", "import", "export"];
+
+// The places of a WebAssembly module or component. `found` has the functions of
+// each core module, in order, from its name section.
+struct Walk { marks: Mark[], found: string[][] }
+
+// The module or component in `image` from `start` up to `end`. `names` has the
+// functions of each core module, as `found`.
+function wasm_walk(own w: Walk, image: u8[], start: i32, end: i32, names: string[][]): Walk {
+  let core = image[start + 4] == 1;
+  w = Walk { ...w, marks: w.marks.append(format(start, if core { "module header" } else { "component header" })) };
+  let module = w.found.len();
+  if core {
+    w = Walk { ...w, found: w.found.append([]) };
+  }
+  let at = start + 8;
+  while at < end {
+    let id = image[at] as i32;
+    let (size, body) = leb(image, at + 1);
+    let label = if core { CORE_SECTIONS[id] } else { COMPONENT_SECTIONS[id] };
+    if id == 0 {
+      let (n, text) = leb(image, body);
+      label = "custom " + text_at(image, text, n);
+      if core && label == "custom name" {
+        w = Walk { ...w, found: w.found.with(module, function_names(image, text + n, body + size)) };
+      }
+    }
+    w = Walk { ...w, marks: w.marks.append(format(at, label + " section")) };
+    if core && id == 10 {
+      w = Walk { ...w, marks: code_marks(w.marks, image, body, if module < names.len() { names[module] } else { [] }) };
+    } else if core && id == 11 {
+      w = Walk { ...w, marks: segment_marks(w.marks, image, body) };
+    } else if !core && (id == 1 || id == 4) {
+      w = wasm_walk(w, image, body, body + size, names);
+    }
+    at = body + size;
+  }
+  w
+}
+
+function code_marks(own out: Mark[], image: u8[], body: i32, names: string[]): Mark[] {
+  let (count, at) = leb(image, body);
+  for k in 0..count {
+    let (size, code) = leb(image, at);
+    let name = if names.len() >= count { names[names.len() - count + k] } else { "function " + util.i32_to_string(k) };
+    out = out.append(Mark { at: at, kind: FunctionPart, name: name });
+    at = code + size;
+  }
+  out
+}
+
+// Each data segment is active at a constant address, so it starts with the
+// kind 0 and `i32.const ADDRESS end`.
+function segment_marks(own out: Mark[], image: u8[], body: i32): Mark[] {
+  let (count, at) = leb(image, body);
+  for _ in 0..count {
+    let (addr, past) = leb(image, at + 2);
+    let (size, bytes) = leb(image, past + 1);
+    out = out.append(Mark { at: at, kind: LiteralPart, name: "segment at " + util.i32_to_string(addr) + " " + preview(image, bytes, bytes + size) });
+    at = bytes + size;
+  }
+  out
+}
+
+// The function names in the contents of a name section, in the order of the
+// functions.
+function function_names(image: u8[], at: i32, end: i32): string[] {
+  let out: string[] = [];
+  while at < end {
+    let id = image[at];
+    let (size, body) = leb(image, at + 1);
+    if id == 1 {
+      let (count, p) = leb(image, body);
+      for _ in 0..count {
+        let (_, named) = leb(image, p);
+        let (n, text) = leb(image, named);
+        out = out.append(text_at(image, text, n));
+        p = text + n;
+      }
+    }
+    at = body + size;
+  }
+  out
+}
+
+// The functions of each core module of a WebAssembly image with name sections.
+pub function wasm_names(image: u8[]): string[][] {
+  if image.len() < 8 || image[0] != 0 {
+    return [];
+  }
+  wasm_walk(Walk { marks: [], found: [] }, image, 0, image.len(), []).found
+}
+
+const PREVIEW: i32 = 40;
+
+// The bytes of a literal as text, with a dot for each byte that is not
+// printable ASCII.
+function preview(image: u8[], at: i32, end: i32): string {
+  let out: u8[] = [];
+  for k in at..end.min(at + PREVIEW) {
+    let c = image[k];
+    out = out.append(if c >= 32 && c < 127 { c } else { b'.' });
+  }
+  "\"" + utf8.from_bytes(out).unwrap_or("") + "\"" + (if end - at > PREVIEW { "..." } else { "" })
+}
+
+function digits_from(name: string, at: i32): bool {
+  for k in at..name.len() {
+    if name[k] < b'0' || name[k] > b'9' {
+      return false;
+    }
+  }
+  at < name.len()
+}
+
+// The prefixes of the instances of a method on a type that is not a struct.
+const INSTANCE_PREFIXES: string[] = ["__arrm_", "__mapm_", "__viewm_", "__smm_"];
+
+// The origin of a function, from the name that the compiler gave it. `declared`
+// is true when the program has the function.
+function origin_of(name: string, declared: bool): string {
+  let last = name.last_index_of("$").unwrap_or(-1);
+  if name.starts_with("__sem_release_") {
+    return "release helper";
+  }
+  if name.starts_with("__sem_drop_") {
+    return "drop helper";
+  }
+  if name.starts_with("__sem_") {
+    return "generated helper";
+  }
+  if digits_from(name, last + 1) && last > 0 {
+    return "clone";
+  }
+  if name.contains("$wrap") {
+    return "function value";
+  }
+  if name.contains("$clo") || name.contains("$iife") || closurenames.is_lambda_name(name) {
+    return "closure";
+  }
+  if last >= 0 || name.starts_with_any(INSTANCE_PREFIXES) || !declared && !name.starts_with("_") && !name.starts_with("function ") {
+    return "generic instance";
+  }
+  if declared { "source" } else { "runtime" }
+}
+
+// The name in the symbol of the function `f`.
+function symbol_name(f: ast.FuncDecl): string {
+  if f.receiver_type.len() == 0 { f.name } else { f.receiver_type + "__" + f.name }
+}
+
+// The index of the function that `name` is, or that its instance, clone or
+// closure came from, or -1.
+function declaration_of(index: util.NameIndex, name: string): i32 {
+  // A WebAssembly name has a point between the receiver and the method.
+  let key = name.before("$").unwrap_or(name).replace(".", "__");
+  while key.len() > 0 {
+    let k = index.find(key);
+    if k >= 0 {
+      return k;
+    }
+    key = slice_unchecked(key, 0, key.last_index_of("__").unwrap_or(0)).to_owned();
+  }
+  -1
+}
+
+function row_of(m: Mark, image: u8[], end: i32, funcs: ast.FuncDecl[], index: util.NameIndex): Row {
+  let row = Row { bytes: end - m.at, kind: m.kind, origin: "", module: "", name: m.name, symbol: m.name };
+  match m.kind {
+    FunctionPart => {
+      let name = m.name.remove_prefix("__fn_");
+      let k = declaration_of(index, name);
+      let module = if k < 0 { "" } else { funcs[k].module };
+      Row { ...row, origin: origin_of(name, k >= 0 && symbol_name(funcs[k]) == name.replace(".", "__")), module: module, name: stackuse.shown(name) }
+    },
+    LiteralPart => if m.name.starts_with(".S") && digits_from(m.name, 2) { Row { ...row, origin: "string", name: preview(image, m.at, end) } } else if m.name.starts_with(".SB") { Row { ...row, origin: "string header" } } else { row },
+    DataPart | FormatPart => row,
+  }
+}
+
+// The rows of an image, with the largest first. `names` has the functions of a
+// WebAssembly image, and `funcs` the declarations of the program.
+pub function rows(built: elfimage.Image, names: string[][], funcs: ast.FuncDecl[]): Row[] {
+  let image = built.bytes;
+  let marks = if image[0] == 0 {
+    wasm_walk(Walk { marks: [], found: [] }, image, 0, image.len(), names).marks
+  } else if image[0] == 127 {
+    elf_marks(built)
+  } else {
+    macho_marks(built)
+  };
+  // Of the marks at one place, a label comes before the format, and padding is
+  // the last.
+  let rank = (m: Mark): i32 => if m.kind != FormatPart { 0 } else if m.name == "segment" { 2 } else if m.name == PADDING { 3 } else { 1 };
+  marks = util.sorted_by(marks, (a: Mark, b: Mark): bool => a.at > b.at || a.at == b.at && rank(a) > rank(b));
+  let index = util.name_index(funcs.map(symbol_name));
+  let out: Row[] = [];
+  for k in 0..marks.len() {
+    let m = marks[k];
+    if m.at >= image.len() || k > 0 && marks[k - 1].at == m.at {
+      continue;
+    }
+    let end = image.len();
+    for next in k + 1..marks.len() {
+      if marks[next].at != m.at {
+        end = end.min(marks[next].at);
+        break;
+      }
+    }
+    out = out.append(row_of(m, image, end, funcs, index));
+  }
+  util.sorted_by(out, (a: Row, b: Row): bool => a.bytes < b.bytes)
+}
+
+function padded(n: i32): string {
+  util.i32_to_string(n).pad_start(10, ' ')
+}
+
+// The total, the sum for each kind and origin, and then each row.
+pub function as_text(rows: Row[], target: string): string {
+  let total = 0;
+  let groups: string[] = [];
+  let sums: i32[] = [];
+  for r in rows {
+    let group = kind_name(r.kind) + (if r.origin.len() > 0 { ", " + r.origin } else { "" });
+    let at = util.index_of_str(groups, group);
+    if at < 0 {
+      groups = groups.append(group);
+      sums = sums.append(r.bytes);
+    } else {
+      sums = sums.with(at, sums[at] + r.bytes);
+    }
+    total += r.bytes;
+  }
+  let out = target + ": " + util.i32_to_string(total) + " bytes\n";
+  let order: i32[] = [];
+  for k in 0..groups.len() {
+    order = order.append(k);
+  }
+  order = util.sorted_by(order, (a: i32, b: i32): bool => sums[a] < sums[b]);
+  for k in order {
+    out += padded(sums[k]) + "  " + groups[k] + "\n";
+  }
+  out += "\n";
+  for r in rows {
+    out += padded(r.bytes) + "  " + kind_name(r.kind).pad_end(8, ' ') + "  " + r.origin.pad_end(16, ' ') + "  " + r.name + "\n";
+  }
+  out
+}
+
+function field(name: string, value: string): string {
+  ",\"" + name + "\":\"" + json.escape(value) + "\""
+}
+
+pub function as_json(rows: Row[], target: string): string {
+  let out = "";
+  let total = 0;
+  for r in rows {
+    out += (if total == 0 { "" } else { ",\n" }) + "{\"bytes\":" + util.i32_to_string(r.bytes) + field("kind", kind_name(r.kind)) + field("origin", r.origin) + field("module", r.module) + field("name", r.name) + field("symbol", r.symbol) + "}";
+    total += r.bytes;
+  }
+  "{\"bytes\":" + util.i32_to_string(total) + field("target", target) + ",\"rows\":[\n" + out + "\n]}\n"
+}

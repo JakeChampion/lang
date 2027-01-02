@@ -26,6 +26,11 @@
 # Deterministic for a given commit, like perf-bench, so a 1% move is signal
 # rather than noise and the comparator's default tolerance applies unchanged.
 #
+# It also builds four real programs for the three targets and records the size
+# of each image as `image/<target>/<program>.bytes`. To find what moved a row,
+# compare the output of `fern -size-report text` before and after the change
+# (docs/SIZE-REPORT.md).
+#
 # A compile that fails or emits nothing is a hard error, not a skipped row: a
 # size lane that quietly measures fewer benchmarks than it claims reports green
 # for a corpus it never compiled.
@@ -52,6 +57,7 @@ trap 'rm -rf "$work"' EXIT
 {
   echo "# scripts/perf-bench-selfhost report — emitted size, self-hosted compiler"
   echo "# metric key: selfhost/<target>/<benchmark>.emit"
+  echo "# metric key: image/<target>/<program>.bytes"
 } > "$work/report"
 
 benches=0
@@ -84,5 +90,18 @@ if [ "$benches" = 0 ]; then
   echo "perf-bench-selfhost: no benchmarks found under $BENCH_DIR" >&2
   exit 1
 fi
+
+for src in examples/jq/jq.fern examples/markdown/md.fern examples/ulc/ulc.fern coreutils/sort.fern; do
+  name="$(basename "$src" .fern)"
+  for target in x86-64-linux arm64-linux wasm32-wasi; do
+    out="$work/$name.$target.image"
+    if ! "$SELFHOST" -target "$target" -o "$out" "$ROOT/$src" "$STDLIB" > "$work/err" 2>&1; then
+      echo "perf-bench-selfhost: $src failed to compile for $target" >&2
+      sed -n '1,20p' "$work/err" >&2
+      exit 1
+    fi
+    printf 'image/%s/%s.bytes\t%s\n' "$target" "$name" "$(stat -c %s "$out")" >> "$work/report"
+  done
+done
 
 cat "$work/report" > "$REPORT"

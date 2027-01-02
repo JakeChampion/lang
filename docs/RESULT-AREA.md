@@ -87,7 +87,9 @@ field goes to the area with its count. The lanes apply the same guards, but
 they take only a record of scalars, and four parts at most.
 
 The area takes apart an enum element of a tuple when each return builds
-the element (`semscalarreturn.enum_element`). The element then has its tag
+the element (`semscalarreturn.enum_element`). A return can also take the
+element from a call whose callee returns in words and builds each box of its
+result (`sempair.variant_in_words`). The element then has its tag
 and the parts of the payload of each variant, as an enum result has. Thus
 `(Work, Result[Frame, E])` makes no box for the `Result` (#18532). A value
 of the enum must be a box, so an enum of unit variants and a niche `Option`
@@ -143,7 +145,14 @@ releases the reference.
 The caller of an enum callee (`sempair.rebuild_area_enum`) reads the tag
 from word 0. It then reads the parts of each variant in its own branch. For a
 tuple with an enum element, `sempair.rebuild_area_tuple` reads the other
-parts and the tag before the branches. It builds the tuple at their join.
+parts and the tag after the call.
+
+The branches go to the first read of the element in the block (`element_read`).
+When nothing in the block reads the element, they go to the end of the block.
+Thus a record update before that read stays in the block of the call. The plan
+can then take an argument of the call out of the record. When the tuple has a
+different use, the function builds the tuple at the join of the branches.
+
 The branches join one construction for each variant, as for a result in the
 pair words. A match on the call reads the payload from those constructions,
 so neither the enum nor the payload is built.

@@ -3654,6 +3654,9 @@ function x86_gas_vex_three(own a: X86Asm, mnem: string, rest: string): X86Asm {
   }
   let pp = 1;
   let fma = mnem.starts_with("vfmadd") || mnem.starts_with("vfnmsub");
+  if fma && vd >= 16 && mnem[mnem.len() - 2] == b's' {
+    return x86_gas_bad(a, mnem + " " + rest);
+  }
   if mnem.len() >= 2 && mnem[mnem.len() - 2] == b'p' && mnem[mnem.len() - 1] == b's' && !fma {
     pp = 0;
   }

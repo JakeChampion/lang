@@ -725,7 +725,7 @@ pub function bounds(text: string): Result[Bound[], string] {
 
 // The name of a label for a person: the name of the function in the source,
 // with its module before it, or the name of a routine of the runtime.
-function shown(label: string): string {
+pub function shown(label: string): string {
   let name = label.remove_prefix("__fn_").remove_suffix(".r").remove_suffix(".k").remove_prefix(util.ENTRY_SHADOW_PREFIX);
   if name.starts_with("__") { name } else { name.replace("__", ".") }
 }
