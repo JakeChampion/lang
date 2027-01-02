@@ -9967,8 +9967,39 @@ pub function select_branches(f: SFunc): Selection {
     picked = picked || r.picked;
     out = Selection { f: r.s.f, from: util.append_all(out.from, r.s.from), to: util.append_all(out.to, r.s.to) };
   }
-  // A pick does not read the compare that its branch read.
-  if picked { Selection { ...out, f: prune_dead(out.f) } } else { out }
+  let g = decided_selects(out.f);
+  // A pick does not read the compare that its branch read, and a decided
+  // select reads nothing.
+  if picked || g.changed { Selection { ...out, f: prune_dead(g.f) } } else { out }
+}
+
+// A select of two equal integer constants is that constant.
+function decided_selects(f: SFunc): Threading {
+  if !has_kind(f, SelectIns) {
+    return Threading { f: f, changed: false };
+  }
+  let defs = inst_defs(f);
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if ins.kind_tag != SelectIns {
+        continue;
+      }
+      let yes = defs[ins.args[1]];
+      let no = defs[ins.args[2]];
+      if is_known_int(yes) && yes.kind_tag == no.kind_tag && known_int(yes) == known_int(no) {
+        insts = insts.with(k, SInst { ...yes, result: ins.result });
+        changed = true;
+      }
+    }
+    if changed {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+    }
+  }
+  Threading { f: SFunc { ...f, blocks: blocks }, changed: changed }
 }
 
 struct SelectRound { s: Selection, changed: bool, picked: bool }

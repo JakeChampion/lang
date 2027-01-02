@@ -173,13 +173,20 @@ def check_notification(out, light, dark):
     reaches(out, "turned-off", light)
 
 
+def start_time(now):
+    """The first minute of the day that is 30 seconds or more after `now`,
+    which is HH:MM:SS. The new start of the service takes a part of that
+    time, and the screen must not be dark before it."""
+    hour, minute, second = map(int, now.strip().split(":"))
+    return (hour * 60 + minute + (1 if second <= 30 else 2)) % 1440
+
+
 def check_schedule(out, light, dark):
-    hour, minute = map(int, adb("shell", "date", "+%H:%M").strip().split(":"))
-    begin(on="false", auto_on="true", on_at=str((hour * 60 + minute + 1) % 1440))
+    begin(on="false", auto_on="true", on_at=str(start_time(adb("shell", "date", "+%H:%M:%S"))))
     reaches(out, "before-start-time", light)
-    # The next minute can be 60 seconds away, and the app looks at the clock
+    # The start time can be 89 seconds away, and the app looks at the clock
     # each 30 seconds.
-    reaches(out, "start-time", dark, 100)
+    reaches(out, "start-time", dark, 130)
 
 
 def check_sensor(out, light, dark):
