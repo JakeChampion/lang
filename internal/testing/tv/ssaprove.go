@@ -1160,6 +1160,12 @@ func indexed(d *SSAInst) bool {
 	return (d.Kind == "arr_at" || d.Kind == "arr_st" || d.Kind == "str_at") && d.Imm == 1 && len(d.Args) >= 2
 }
 
+// laneAccess is whether the instruction reads or writes the lanes of an array
+// at an index.
+func laneAccess(d *SSAInst) bool {
+	return d.Kind == "binary" && d.Op == "vget" || d.Kind == "lane_store" && d.Op == "vset"
+}
+
 // word is the 64 bits of memory at `addr`: two halves of 32 bits. A narrow
 // load reads its low part.
 func (q *query) word(g *graph, addr string, l location, at place) string {
@@ -1298,7 +1304,18 @@ func (q *query) sameEffect(x, y *SSAInst, at place) string {
 		}
 		claims = append(claims, equalLow(n, arg(b, x, i), arg(a, y, i)))
 	}
-	return "(and " + strings.Join(claims, " ") + ")"
+	same := "(and " + strings.Join(claims, " ") + ")"
+	if laneAccess(x) {
+		// The two graphs stop for an index that is not below the length, and a
+		// mark says that no such index occurs.
+		n := q.length(b, x.Args[0], false, at)
+		before, after := "(bvult "+arg(b, x, 1)+" "+n+")", "(bvult "+arg(a, y, 1)+" "+n+")"
+		if strings.Contains(x.Text, ":unchecked") {
+			q.assert(before)
+		}
+		return "(and (= " + before + " " + after + ") (=> " + before + " " + same + "))"
+	}
+	return same
 }
 
 // blockDominators is the immediate dominator of each block, by position, or -1.
