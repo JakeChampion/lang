@@ -62,6 +62,9 @@ func (c *checker) destGivenCalls(call *ast.Call, want ast.Type, given []givenCal
 		}
 		g.typeArgs = append(g.typeArgs, at[tp])
 	}
+	if !c.assignable(want, c.resolveProj(substituteType(declared, at))) {
+		return nil, false
+	}
 	for i, p := range fn.Params {
 		to := c.resolveProj(substituteType(p.Type, at))
 		var ok bool

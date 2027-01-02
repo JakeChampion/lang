@@ -10,6 +10,7 @@ import "./lexer";
 import "./irtables";
 import "./ir";
 import "./ireffects";
+import "./passcheck";
 import "./physicalbody";
 import "./lift";
 import "./parser";
@@ -877,7 +878,7 @@ function selected_helpers(built: semsource.Built, helpers: ssarc.Helpers, lent: 
   let producers: physicalbody.Metadata[] = [app];
   let origins = helper_origins(helpers);
   if keys.len() > 0 {
-    let lowered = runtime_lowering_with(semsource.plain_build_with(built.builtins), keyhelpers.module(keys));
+    let lowered = runtime_lowering_with(semsource.plain_build_with(built.builtins), keyhelpers.module(keys), true);
     origins = util.append_all(origins, physicalbody.lowered_origins(lowered, producers.len()));
     producers = producers.append(physicalbody.metadata(lowered));
     for body in lowered.bodies {
@@ -1019,12 +1020,14 @@ pub function runtime_lowering(src: string): physicalbody.Lowered {
 }
 
 pub function runtime_module_lowering(source: ast.Module): physicalbody.Lowered {
-  runtime_lowering_with(semsource.plain_build(), source)
+  runtime_lowering_with(semsource.plain_build(), source, true)
 }
 
-function runtime_lowering_with(opts: semsource.BuildOpts, source: ast.Module): physicalbody.Lowered {
+// Without `gate`, the source must be a module of the runtime bundle, which
+// drivers/runtime_modules_run.fern checks in full.
+function runtime_lowering_with(opts: semsource.BuildOpts, source: ast.Module, gate: bool): physicalbody.Lowered {
   let mod = ast.Module { ...source, structs: builtinenums.inject_builtin_enums(unpositioned(source.structs)) };
-  let diags = checker.build_runtime_gate_diags(mod);
+  let diags = if gate { checker.build_runtime_gate_diags(mod) } else { [] };
   if diags.len() > 0 {
     eprint(util.pos_str("(runtime)", rtmodule.paths(), diags[0].line, diags[0].col) + ": " + diags[0].code + ": " + diags[0].message);
     return runtime_refused(first_name(mod), "does not type-check: " + diags[0].message);
@@ -1121,7 +1124,8 @@ function substitution_of(im: ast.Module, opts: semsource.BuildOpts): ircore.Sub 
   util.arr_push_cliff_report("sem:gated", 0);
   let sub = substitution(im, stab, opts);
   let plain = semsource.plain_build_with(opts.builtins);
-  ircore.Sub { ...sub, rt_lower: (m: ast.Module): physicalbody.Lowered => runtime_lowering_with(plain, m) }
+  let gate = passcheck.passes().on;
+  ircore.Sub { ...sub, rt_lower: (m: ast.Module): physicalbody.Lowered => runtime_lowering_with(plain, m, gate) }
 }
 
 pub struct Driven { full: ast.Module, sub: ircore.Sub }
