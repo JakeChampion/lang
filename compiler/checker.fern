@@ -12881,6 +12881,10 @@ function var_declared_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
 }
 
 function declared_func_sig(fd: ast.FuncDecl, tn: TypeNames, pts: typeinfo.Type[], ptn: string[]): FuncSig {
+  // An import can omit its result type, and then it gives no result.
+  if fd.import_iface.len() > 0 && fd.ret_type.len() == 0 {
+    fd = ast.FuncDecl { ...fd, ret_type: "()" };
+  }
   let powns: bool[] = [];
   for param in fd.params {
     powns = powns.append(param.own);
@@ -57756,6 +57760,8 @@ pub function ensure_annotated_parts(mods: ast.Module[]): ast.Module[] {
   out
 }
 
+// vb_local_name is the value local of a value form that stores each branch in
+// it, or "". A local that the source names is no value local.
 function vb_local_name(body: ast.Stmt[]): string {
   if body.len() < 3 {
     return "";
@@ -57763,7 +57769,7 @@ function vb_local_name(body: ast.Stmt[]): string {
   let name = "";
   match body[0] {
     ast.StmtVar(v) => {
-      if v.type_name.len() > 0 && !typeinfer.is_value_local_name(v.name) || v.destr.binds.len() > 1 {
+      if !typeinfer.is_value_local_name(lexical.source_name(v.name)) || v.destr.binds.len() > 1 {
         return "";
       }
       name = v.name;
