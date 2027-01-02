@@ -15,10 +15,10 @@ import (
 // or one block. The prover validates each change that they make, with the
 // exceptions of docs/TRANSLATION-VALIDATION.md.
 var SSALocalPasses = []string{
-	"bit-fields", "conditional-operands", "constant-phis", "entry-homes", "extended-indices",
+	"bit-fields", "bool-selects", "conditional-operands", "constant-phis", "entry-homes", "extended-indices",
 	"extended-reads", "field-loads", "fold-constant-operations", "fold-extensions",
 	"fold-identities", "fold-offsets", "forwarding-phis", "fuse-and-not", "fuse-carries",
-	"fuse-low-bits", "fuse-rotates", "group-wraps", "hoist-constants", "lane-wraps",
+	"fuse-low-bits", "fuse-rotates", "group-wraps", "hoist-constants", "joined-compares", "lane-wraps",
 	"low-wraps", "mask-selects", "merge-dominated", "merge-duplicates", "product-operands",
 	"prune-dead", "shifted-products", "signed-conversions", "sum-access", "sum-access-prune",
 	"sum-offsets", "trivial-phis",
