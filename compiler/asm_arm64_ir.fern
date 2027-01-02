@@ -6783,6 +6783,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
       } else if !san_redzone_on(s) && !(emitted + 1 < pool_sites.len() && pool_sites[emitted + 1]) && ii + 1 < blk.insts.len() - fu.n && ssa_word_pair(fr, reg_of, blk, ii) {
+        if noting {
+          s = ssa_note_insts(blk, ii + 1, ii + 2, at_homes, s);
+        }
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_word_pair_emit(fr, reg_of, ins, blk.insts[ii + 1], s);
         ii += 1;
