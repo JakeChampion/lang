@@ -267,7 +267,8 @@ function main(): i32 {
       return test.fail("the steps");
     }
     s = sim.tap(sim.back(s), "Close");
-    held(p.way.get() == 0 && filesystem.entries(p.dir).unwrap_or([]).len() == 2, "the line")
+    // The map file, its graph, and the order of its nodes for a car.
+    held(p.way.get() == 0 && filesystem.entries(p.dir).unwrap_or([]).len() == 3, "the line")
   });
   r = r.it("a drive speaks, goes on without the window, and finds a new way", (): test.TestOutcome => {
     let p = phone.phone();
@@ -304,6 +305,24 @@ function main(): i32 {
       s = sim.send(s, drive_fix(x, y, 90.0, 14 + 4 * i));
     }
     held(p.said.get().ends_with("You arrive.\n") && p.notice.get() == "" && !s.shell.app.journey.drives(), p.said.get())
+  });
+  r = r.it("a map file has the ways on foot and by bicycle", (): test.TestOutcome => {
+    let p = phone.phone();
+    let s = sim.send(sim.tap(in_town(p), "Route"), drive_fix(town.corner(2), town.corner(3), 180.0, 0));
+    s = phone.rest(sim.jobs_done(s), p);
+    let car = s.shell.app.journey.line().map((t: guide.Trip): i32 => t.seconds).unwrap_or(0);
+    s = phone.rest(sim.jobs_done(sim.send(s, map.By(2))), p);
+    let foot = s.shell.app.journey.line().map((t: guide.Trip): i32 => t.seconds).unwrap_or(0);
+    s = phone.rest(sim.jobs_done(sim.send(s, map.By(3))), p);
+    let bicycle = s.shell.app.journey.line().map((t: guide.Trip): i32 => t.seconds).unwrap_or(0);
+    // A person on foot can start, and the voice speaks near to the turn.
+    s = sim.tap(sim.send(s, map.By(2)), "Start");
+    if !(car > 0 && car < bicycle && bicycle < foot && s.shell.app.journey.drives()) {
+      return test.fail(f"{car} {bicycle} {foot}");
+    }
+    s = sim.tap(sim.back(sim.back(s)), "Map files");
+    s = sim.tap(s, "Delete town");
+    held(filesystem.entries(p.dir).unwrap_or(["x"]).len() == 0, "the files of the roads are there")
   });
   r = r.it("a place on no map file has no route", (): test.TestOutcome => {
     let p = phone.phone();

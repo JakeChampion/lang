@@ -1,4 +1,4 @@
-// The bytes of a file on a web server, a part at a time.
+// The answers of web servers: one text, or the bytes of a file, a part at a time.
 import "core/map";
 import "std/clock";
 import "std/fetch";
@@ -7,6 +7,7 @@ import "std/i32";
 import "std/i64";
 import "std/option";
 import "std/result";
+import "std/time";
 
 // The most bytes of one answer.
 const MOST: i32 = 33554432;
@@ -73,4 +74,17 @@ pub function connected(url: string, tag: Cell[string]): (i64, i32) => Result[u8[
   let sockets = fetch.sockets();
   let policy = fetch.Policy { ...fetch.public_policy(), public_only: false };
   reader(url, tag, (r: fetch.Request): Result[HttpResponse, fetch.FetchError] => fetch.send_on(sockets, r, policy), (seconds: i32): () => clock.sleep_millis(seconds as i64 * 1000i64))
+}
+
+// The name of the app for a server that wants one.
+const AGENT: string = "FernMap/1.0";
+
+// The status and the text of an answer, or None when the server does not give one
+// in a short time.
+pub function answer(url: string): Option[(i32, string)] {
+  let seconds = (s: i64): time.Duration => time.duration_seconds(s);
+  let limits = fetch.Timeouts { connect: seconds(5i64), inactivity: seconds(12i64), total: seconds(20i64) };
+  let req = fetch.get(url).with_header("User-Agent", AGENT).with_header("Accept", "application/json").with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_timeouts(limits);
+  let r = fetch.send_on(fetch.sockets(), req, fetch.Policy { ...fetch.public_policy(), public_only: false }).ok()?;
+  Some((r.status, r.body_text_lossy()))
 }

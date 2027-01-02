@@ -5996,12 +5996,17 @@ function __h3_message[D: async.Driver](drv: D, c: __Conns, fls: __Flights, i: i3
 }
 
 function __h3_datagram[D: async.Driver](drv: D, c: __Conns, fls: __Flights, d: [u8], from: [u8], tos: i32, burst: __H3Burst, opts: Config, stop: __Stop): (__Conns, __Flights, __H3Burst) {
-  let found = __h3_route(c, d, from, opts, stop);
-  let cur = found.0;
-  let i = found.1;
-  if i < 0 {
-    return (cur, fls, burst);
-  }
+  let cur = c;
+  let i = match __h3_find(c.quic, d) {
+    Some(i) => i,
+    None => {
+      let Some(opened) = __h3_accept(c.quic, d, from, opts, stop) else {
+        return (cur, fls, burst);
+      };
+      cur = __Conns { ...cur, quic: cur.quic.__h3_added(opened, from, opts) };
+      cur.quic.conns.len() - 1
+    },
+  };
   let q = cur.quic;
   let serial = q.serials[i];
   cur = __h3_repathed(__Conns { ...cur, quic: __Quic { ...q, conns: q.conns.with(i, q.conns[i].receive_from(d, from, tos, clock.instant())) } }, i);
@@ -6010,39 +6015,31 @@ function __h3_datagram[D: async.Driver](drv: D, c: __Conns, fls: __Flights, d: [
   (more.0, more.1, __h3_touched(taken.1, serial))
 }
 
-// __h3_route finds the connection a datagram is for, accepting a new one
-// for an Initial; a short header naming an ID this server issued is
-// matched without parsing the header.
-function __h3_route(c: __Conns, d: [u8], from: [u8], opts: Config, stop: __Stop): (__Conns, i32) {
-  let known = __h3_short_find(c.quic, d);
-  if known >= 0 {
-    return (c, known);
+// The connection that a datagram is for. A short header that names an ID of
+// this server is matched without a parse of the header.
+function __h3_find(q: __Quic, d: [u8]): Option[i32] {
+  if let Some(i) = __h3_short_find(q, d) {
+    return Some(i);
   }
-  let Ok(h) = packet.parse(d, 0, c.quic.cfg.cid_len) else {
-    return (c, -1);
+  let Ok(h) = packet.parse(d, 0, q.cfg.cid_len) else {
+    return None;
   };
-  let i = __h3_find(c.quic, h.dcid);
-  if i >= 0 {
-    return (c, i);
-  }
-  __h3_accept(c, h, d, from, opts, stop)
+  __h3_named(q, h.dcid)
 }
 
-function __h3_short_find(q: __Quic, d: [u8]): i32 {
+function __h3_short_find(q: __Quic, d: [u8]): Option[i32] {
   let n = q.cfg.cid_len;
   if d.len() < 1 + n || (d[0] as i32 & 128) != 0 {
-    return -1;
+    return None;
   }
-  let i = 0;
-  while i < q.keys.len() {
+  for i in 0..q.keys.len() {
     for key in q.keys[i] {
       if __names(key, d, n) {
-        return i;
+        return Some(i);
       }
     }
-    i += 1;
   }
-  -1
+  None
 }
 
 function __names(key: u8[], d: [u8], n: i32): bool {
@@ -6076,20 +6073,19 @@ function __h3_repathed(c: __Conns, i: i32): __Conns {
   __Conns { ...c, quic: out }
 }
 
-function __h3_find(q: __Quic, dcid: u8[]): i32 {
-  let i: i32 = 0;
-  while i < q.conns.len() {
+// The connection with the ID `dcid`.
+function __h3_named(q: __Quic, dcid: u8[]): Option[i32] {
+  for i in 0..q.conns.len() {
     if __bytes_same(q.origs[i], dcid) {
-      return i;
+      return Some(i);
     }
     for key in q.keys[i] {
       if __bytes_same(key, dcid) {
-        return i;
+        return Some(i);
       }
     }
-    i = i + 1;
   }
-  0 - 1
+  None
 }
 
 function __bytes_same(a: u8[], b: u8[]): bool {
@@ -6116,24 +6112,36 @@ function __h3_from_ip(q: __Quic, ip: net.IpAddr): i32 {
   n
 }
 
-function __h3_accept(c: __Conns, h: packet.Header, d: [u8], path: [u8], opts: Config, stop: __Stop): (__Conns, i32) {
-  let q = c.quic;
+// A connection that the server opened, and the ID that its first datagram
+// named.
+struct __H3Opened { conn: quic.Conn, orig: u8[] }
+
+// __h3_accept opens a connection for a datagram of no connection, when it is
+// an Initial and the limits permit it.
+function __h3_accept(q: __Quic, d: [u8], path: [u8], opts: Config, stop: __Stop): Option[__H3Opened] {
+  let Ok(h) = packet.parse(d, 0, q.cfg.cid_len) else {
+    return None;
+  };
   let from = net.sender(path);
   if !__h3_initial(h) || d.len() < packet.MIN_INITIAL_DATAGRAM || q.stopping || __serve_stopping(stop) || q.conns.len() >= opts.max_connections {
-    return (c, -1);
+    return None;
   }
   if opts.max_connections_per_ip > 0 && __h3_from_ip(q, from.ip) >= opts.max_connections_per_ip {
-    return (c, -1);
+    return None;
   }
   let Ok(odcid) = __h3_admitted(q, h, path, from, opts) else {
-    return (c, -1);
+    return None;
   };
   let Ok(made) = __h3_opened(q, h, odcid) else {
-    return (c, -1);
+    return None;
   };
-  let conn = h3q.server(made, h3.config()).with_max_body(opts.limits.body as i64);
-  let grown = __Quic { ...q, conns: q.conns.append(conn), keys: q.keys.append(made.local_cids()), versions: q.versions.append(made.cids_version()), origs: q.origs.append(h.dcid), peers: q.peers.append(from), paths: q.paths.append(__bytes_range(path, 0, path.len())), serials: q.serials.append(q.next), next: q.next + 1 };
-  (__Conns { ...c, quic: grown }, grown.conns.len() - 1)
+  Some(__H3Opened { conn: made, orig: h.dcid })
+}
+
+// Adds the connection as the last one.
+function (q: __Quic) __h3_added(o: __H3Opened, path: [u8], opts: Config): __Quic {
+  let conn = h3q.server(o.conn, h3.config()).with_max_body(opts.limits.body as i64);
+  __Quic { ...q, conns: q.conns.append(conn), keys: q.keys.append(o.conn.local_cids()), versions: q.versions.append(o.conn.cids_version()), origs: q.origs.append(o.orig), peers: q.peers.append(net.sender(path)), paths: q.paths.append(__bytes_range(path, 0, path.len())), serials: q.serials.append(q.next), next: q.next + 1 }
 }
 
 // __h3_retry_wanted is whether a new client must prove its address with a

@@ -19,6 +19,7 @@ import "./archive";
 import "./area";
 import "./buttons";
 import "./camera";
+import "./cloud";
 import "./download";
 import "./drive";
 import "./flight";
@@ -28,6 +29,7 @@ import "./guide";
 import "./hand";
 import "./journey";
 import "./look";
+import "./modes";
 import "./panel";
 import "./places";
 import "./roadfile";
@@ -39,7 +41,9 @@ import "./store";
 // permission. `ask` shows the question for it. `take` gives the descriptor and
 // the name of a map file that another app sent. `say` speaks. `drive` keeps the
 // app at work with no window while it gets a text, which is for the notification,
-// and None ends that. The functions after `languages` are those of stage.fern.
+// and None ends that. `cloud` has the tiles of a server, and `servers` the
+// addresses of those for routes. The functions after `languages` are those of
+// stage.fern.
 pub struct Device {
   now: () => i64,
   dir: string,
@@ -49,10 +53,13 @@ pub struct Device {
   take: () => Option[(i32, string)],
   say: (string) => (),
   drive: (Option[string]) => (),
+  cloud: Option[cloud.Cloud],
+  servers: journey.Servers,
   languages: string[],
   show: (look.Look) => (),
   show_regions: (archive.MapFile[]) => (),
   show_way: (i32[]) => (),
+  again: () => (),
   trim: (bool) => (),
   busy: () => bool,
 }
@@ -75,6 +82,9 @@ pub enum Page { Map, Search, Maps, Steps, Download }
 @derive(cmp.Eq)
 pub enum Fixes { Silent, Asked, Running }
 
+// `choosing` is true while the search is for the start of a trip. `online` is the
+// permission of the person to use the internet, and `crew` has the workers that
+// get the tiles.
 pub struct Model {
   cam: camera.Camera,
   window: Option[Window],
@@ -93,6 +103,9 @@ pub struct Model {
   journey: journey.Journey,
   address: string,
   get: getting.Get,
+  choosing: bool,
+  online: bool,
+  crew: Option[cloud.Crew],
 }
 
 pub enum Msg {
@@ -115,6 +128,12 @@ pub enum Msg {
   Delete(i32),
   Unpin,
   Route,
+  By(i32),
+  Plan(i32),
+  // The search for the start of the trip, and the phone as the start.
+  ChooseStart,
+  FromMe,
+  Online,
   Answered(i32, journey.Answer),
   Begin,
   End,
@@ -140,7 +159,11 @@ const WORLD_CREDIT: string = "Natural Earth";
 // The state of a new app, which opens the map files of the phone.
 pub function start(dev: Device): Model {
   let (x, y) = camera.place_of(10.0, 30.0);
-  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(), address: "", get: getting.start(dev.dir) }
+  let crew: Option[cloud.Crew] = match dev.cloud {
+    Some(c) => Some(cloud.crew(c)),
+    None => None,
+  };
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
 }
 
 function regions(dev: Device): Region[] {
@@ -173,6 +196,9 @@ function (own m: Model) fly(dev: Device, to: camera.Camera): own Model {
 // The map shows a place that the person chose.
 function (own m: Model) chose(dev: Device, p: places.Place): own Model {
   let (x, y) = camera.place_of(p.longitude, p.latitude);
+  if m.choosing {
+    return Model { ...m, page: Map, choosing: false, journey: m.journey.from_place(Some(journey.Start { name: p.name, x: x, y: y })) };
+  }
   let to = camera.Camera { ...m.cam, x: x, y: y, zoom: p.zoom };
   Model { ...m, page: Map, journey: m.journey.ended(), follow: false, chosen: Some(Chosen { name: p.name, note: p.country, x: x, y: y }) }.fly(dev, to)
 }
@@ -192,7 +218,7 @@ function (own m: Model) go_home(dev: Device): own Model {
   Model { ...m, follow: true }.fly(dev, to)
 }
 
-// The place of the car on the window, as parts of its width and its height.
+// The place of the person on the window, as parts of its width and its height.
 const CAR_X: f64 = 0.5;
 
 const CAR_Y: f64 = 0.66;
@@ -269,7 +295,6 @@ function (own m: Model) framed(ns: i64): own Model {
   m
 }
 
-// The places of the search for `text`. The first search reads the file.
 // The places of the search, which the app reads one time.
 function (m: Model) towns(dev: Device): places.Place[] {
   if m.places.len() == 0 { places.read(dev.places()) } else { m.places }
@@ -277,7 +302,7 @@ function (m: Model) towns(dev: Device): places.Place[] {
 
 function (own m: Model) opened(dev: Device, p: Page): own Model {
   let all = if p == Download { m.towns(dev) } else { m.places };
-  Model { ...m, page: p, note: "", places: all }
+  Model { ...m, page: p, note: "", places: all, choosing: false }
 }
 
 function (own m: Model) typed(dev: Device, text: string): own Model {
@@ -286,6 +311,7 @@ function (own m: Model) typed(dev: Device, text: string): own Model {
 }
 
 function (own m: Model) resumed(dev: Device): own Model {
+  dev.again();
   if m.fixes == Silent {
     return m;
   }
@@ -320,7 +346,7 @@ function (own m: Model) added(path: string): own Model {
     store.remove(path);
     return Model { ...m, note: "The file is not a map of vector tiles." };
   };
-  store.remove(roadfile.path_of(path));
+  roadfile.forget(path);
   let rest = m.regions.filter((r: Region): bool => r.path != path);
   Model { ...m, regions: rest.append(Region { path: path, file: f }), note: "" }
 }
@@ -411,7 +437,7 @@ function (own m: Model) without(i: i32): own Model {
   }
   let path = m.regions[i].path;
   store.remove(path);
-  store.remove(roadfile.path_of(path));
+  roadfile.forget(path);
   Model { ...m, regions: m.regions.filter((r: Region): bool => r.path != path) }
 }
 
@@ -432,27 +458,106 @@ function (own m: Model) route(dev: Device): own Model {
   let Some(c) = m.chosen else {
     return m;
   };
-  let asked = Model { ...m, journey: m.journey.to_place(c.x, c.y) };
-  if asked.fixes == Running { asked } else { asked.locate(dev) }
+  Model { ...m, journey: m.journey.to_place(c.x, c.y) }.placed(dev)
 }
 
-// The map shows the whole trip that a worker found.
+// The fixes start when the trip waits for the place of the phone.
+function (own m: Model) placed(dev: Device): own Model {
+  if let journey.Waiting = m.journey.stage {
+    return if m.fixes == Running { m } else { m.locate(dev) };
+  }
+  m
+}
+
+// The trip starts at the phone again.
+function (own m: Model) from_me(dev: Device): own Model {
+  Model { ...m, page: Map, choosing: false, journey: m.journey.from_place(None) }.placed(dev)
+}
+
+// A different way to travel. Its plans can be there already.
+function (own m: Model) by(dev: Device, i: i32): own Model {
+  Model { ...m, journey: m.journey.by(modes.ALL[i]) }.fitted(dev)
+}
+
+// The app uses the internet, or it does not.
+function (own m: Model) online(dev: Device, on: bool): own Model {
+  if let Some(c) = dev.cloud {
+    cloud.allow(c, on);
+  }
+  dev.again();
+  Model { ...m, online: on }
+}
+
+// Takes the tiles that came, and looks at the download.
+function (own m: Model) looked(dev: Device): own Model {
+  let next = Model { ...m, get: m.get.looked(dev.dir) };
+  let Some(c) = dev.cloud else {
+    return next;
+  };
+  let (crew, came) = worked(next.crew, c);
+  if came {
+    dev.again();
+  }
+  Model { ...next, crew: crew }
+}
+
+function worked(own crew: Option[cloud.Crew], c: cloud.Cloud): (Option[cloud.Crew], bool) {
+  match crew {
+    Some(w) => {
+      let (next, came) = w.worked(c);
+      return (Some(next), came);
+    },
+    None => {
+      return (None, false);
+    }
+  }
+}
+
+// The ms to the next look at the tiles and at the download, or -1.
+function wait(m: Model, dev: Device): i32 {
+  let get = if m.get.runs() { PROGRESS } else { -1 };
+  let (Some(w), Some(c)) = (m.crew, dev.cloud) else {
+    return get;
+  };
+  let tiles = w.wait(c);
+  if tiles < 0 || get < 0 { tiles.max(get) } else { tiles.min(get) }
+}
+
+// The answer of a worker, with its first plan on the map.
 function (own m: Model) answered(dev: Device, turn: i32, a: journey.Answer): own Model {
   let trip = m.journey.answered(turn, a);
   let next = Model { ...m, journey: trip };
-  let journey.Ready(t) = trip.stage else {
-    return next;
+  if turn != trip.turn { next } else { next.fitted(dev) }
+}
+
+// The part of the height of the window that the trip takes, and its middle. The
+// bar is above it and the card is below it.
+const ROOM: f64 = 0.21;
+
+const ROOM_Y: f64 = 0.23;
+
+// The map shows the whole trip that waits for its start, with north up.
+function (own m: Model) fitted(dev: Device): own Model {
+  let journey.Ready(plans, i) = m.journey.stage else {
+    return m;
   };
-  let (x0, y0, x1, y1) = (t.points[0], t.points[1], t.points[0], t.points[1]);
-  for i in 1..t.points.len() / 2 {
-    x0 = x0.min(t.points[2 * i]);
-    x1 = x1.max(t.points[2 * i]);
-    y0 = y0.min(t.points[2 * i + 1]);
-    y1 = y1.max(t.points[2 * i + 1]);
+  let Some(w) = m.window else {
+    return m;
+  };
+  let p = plans[i].trip.points;
+  let (x0, y0, x1, y1) = (p[0], p[1], p[0], p[1]);
+  for k in 1..p.len() / 2 {
+    x0 = x0.min(p[2 * k]);
+    x1 = x1.max(p[2 * k]);
+    y0 = y0.min(p[2 * k + 1]);
+    y1 = y1.max(p[2 * k + 1]);
   }
-  // The bar and the card are over the ends of the window.
-  let (dx, dy) = (0.1 * ((x1 - x0) as f64), 0.35 * ((y1 - y0) as f64));
-  Model { ...next, page: Map, follow: false }.over(dev, (x0 as f64 - dx) / graph.WORLD, (y0 as f64 - dy) / graph.WORLD, (x1 as f64 + dx) / graph.WORLD, (y1 as f64 + dy) / graph.WORLD, 16.0)
+  let (wide, high) = ((x1 - x0).max(1) as f64 / graph.WORLD, (y1 - y0).max(1) as f64 / graph.WORLD);
+  let v = w.view;
+  let zoom = (0.84 * (v.width as f64) / v.tile / wide).log2().min((ROOM * (v.height as f64) / v.tile / high).log2()).min(16.0);
+  let flat = camera.Camera { x: (x0 as f64 + x1 as f64) / 2.0 / graph.WORLD, y: (y0 as f64 + y1 as f64) / 2.0 / graph.WORLD, zoom: zoom, turn: 0.0, lean: 0.0 };
+  let to = camera.Camera { ...flat, y: flat.y + (0.5 - ROOM_Y) * (v.height as f64) / flat.size(v) };
+  Model { ...m, page: Map, follow: false }.fly(dev, to)
 }
 
 function (own m: Model) begun(dev: Device): own Model {
@@ -463,6 +568,9 @@ function (own m: Model) begun(dev: Device): own Model {
 function (own m: Model) paused(dev: Device): own Model {
   if !m.journey.drives() {
     let _ = dev.locate(false);
+  }
+  if let Some(c) = dev.cloud {
+    cloud.want(c, []);
   }
   m
 }
@@ -501,6 +609,14 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     Delete(i) => m.without(i),
     Unpin => Model { ...m, chosen: None, journey: m.journey.ended() },
     Route => m.route(dev),
+    By(i) => m.by(dev, i),
+    Plan(i) => Model { ...m, journey: m.journey.picked(i) }.fitted(dev),
+    ChooseStart => Model { ...m.opened(dev, Search), choosing: true },
+    FromMe => m.from_me(dev),
+    Online => {
+      let on = !m.online;
+      m.online(dev, on)
+    },
     Answered(turn, a) => m.answered(dev, turn, a),
     Begin => m.begun(dev),
     End => m.parked(dev),
@@ -508,7 +624,7 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     Ask => m.asked(),
     Size(turn, a) => Model { ...m, get: m.get.answered(turn, a) },
     Get => Model { ...m, get: m.get.started(dev.dir) },
-    Look => Model { ...m, get: m.get.looked(dev.dir) },
+    Look => m.looked(dev),
     Got(turn, o) => m.got(dev, turn, o),
     Drop => Model { ...m, get: m.get.ended(dev.dir) },
   }
@@ -538,8 +654,8 @@ function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
     return [];
   }
   let maps = m.regions.map((r: Region): string => r.path);
-  let (turn, recent, to) = (j.turn, j.recent, j.to);
-  [worker.spawn((): Msg => Answered(turn, journey.way(maps, recent, to)))]
+  let (turn, q) = (j.turn, j.question(maps, if m.online { dev.servers } else { journey.OFFLINE }));
+  [worker.spawn((): Msg => Answered(turn, journey.way(q)))]
 }
 
 function download_job(m: Model, dev: Device): own worker.Worker[Msg] {
@@ -584,7 +700,7 @@ pub function shows(m: Model, dev: Device): Option[look.Look] {
 
 // The names of the makers of the data that the map shows.
 pub function credits(m: Model): string {
-  let out = WORLD_CREDIT;
+  let out = if m.online && m.crew.is_some() { cloud.CREDIT + ", " + WORLD_CREDIT } else { WORLD_CREDIT };
   for r in m.regions {
     if r.file.credit.len() > 0 && !out.contains(r.file.credit) {
       out = r.file.credit + ", " + out;
@@ -614,13 +730,13 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 function acts(): panel.Acts[Msg] {
-  panel.Acts { go: Route, begin: Begin, steps: Open(Steps), end: End }
+  panel.Acts { go: Route, begin: Begin, steps: Open(Steps), end: End, start: ChooseStart, by: (i: i32): Msg => By(i), pick: (i: i32): Msg => Plan(i) }
 }
 
 function card(c: Chosen, j: journey.Journey): ui.El[Msg] {
   let words = ui.column([ui.text[Msg](c.name).sized(18.0).weighted(500).clamped(1), ui.text[Msg](c.note).colored(ui.Muted).clamped(1)].take(if c.note == "" { 1 } else { 2 })).spaced(2.0).wide();
   let top = ui.row([words, ui.text_button("Close", Unpin)]).aligned(ui.Center).wide();
-  ui.column([top, panel.trip_row(j, acts())]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+  ui.column([top, panel.trip_part(j, acts())]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }
 
 // The top and the bottom of the map: the search and the card of a place, or the
@@ -661,13 +777,16 @@ function found_row(p: places.Place, i: i32): ui.El[Msg] {
 function search_page(m: Model): ui.El[Msg] {
   let field = ui.field[Msg]("search", m.query, "A town, a country, or 51.5, -0.12").on_edit((text: string): Msg => Typed(text)).on_submit(First).wide();
   let rows: ui.El[Msg][] = [];
+  if m.choosing {
+    rows = rows.append(ui.text[Msg]("My place").padding_xy(20.0, 14.0).wide().on_tap(FromMe).described("My place"));
+  }
   for i in 0..m.found.len() {
     rows = rows.append(found_row(m.found[i], i));
   }
-  if m.query.trim().len() > 0 && rows.len() == 0 {
+  if m.query.trim().len() > 0 && m.found.len() == 0 {
     rows = rows.append(ui.text[Msg]("No place has this name.").colored(ui.Muted).padding(20.0));
   }
-  ui.column([ui.app_bar("Search", Some(Open(Map)), []), field.padding_xy(16.0, 8.0), ui.column(rows).wide().scroll("found").grow(1.0)]).background(ui.Background).wide().tall()
+  ui.column([ui.app_bar(if m.choosing { "Start of the trip" } else { "Search" }, Some(Open(Map)), []), field.padding_xy(16.0, 8.0), ui.column(rows).wide().scroll("found").grow(1.0)]).background(ui.Background).wide().tall()
 }
 
 function region_row(r: Region, i: i32): ui.El[Msg] {
@@ -677,15 +796,22 @@ function region_row(r: Region, i: i32): ui.El[Msg] {
   ui.row([words, ui.text_button("Delete", Delete(i)).described("Delete " + name)]).aligned(ui.Center).padding_xy(20.0, 8.0).wide()
 }
 
+// The permission for the internet, and what goes there.
+function online_row(m: Model): ui.El[Msg] {
+  let words = ui.column([ui.text[Msg]("Map and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
+  ui.row([words, ui.toggle(m.online, "Use the internet", Online)]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 12.0).wide()
+}
+
 function maps_page(m: Model): ui.El[Msg] {
   let rows: ui.El[Msg][] = [];
   if m.note.len() > 0 {
     rows = rows.append(ui.text[Msg](m.note).wrapped().padding_xy(20.0, 12.0));
   }
+  rows = rows.append(online_row(m));
   for i in 0..m.regions.len() {
     rows = rows.append(region_row(m.regions[i], i));
   }
-  rows = rows.append(ui.text[Msg]("The app has a map of the world with few details. To add a region with streets, get it from a web server, or open a .pmtiles file with vector tiles from the files app of your phone and choose Fern Map.").wrapped().colored(ui.Muted).padding(20.0));
+  rows = rows.append(ui.text[Msg]("A region on the phone has its streets and its routes with no network. To add one, get it from a web server, or open a .pmtiles file with vector tiles from the files app of your phone and choose Fern Map.").wrapped().colored(ui.Muted).padding(20.0));
   rows = rows.append(ui.row([ui.button(if m.get.stored() { "Show the download" } else { "Get the area on the map" }, Open(Download))]).padding_xy(20.0, 0.0));
   ui.column([ui.app_bar("Map files", Some(Open(Map)), []), ui.column(rows).wide().scroll("maps").grow(1.0)]).background(ui.Background).wide().tall()
 }
@@ -753,10 +879,10 @@ function back(m: Model): Option[Msg] {
 
 function save(m: Model, k: kv.Store): kv.Store {
   let c = m.cam;
-  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address)
+  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online)
 }
 
-function restore(own m: Model, k: kv.Store): own Model {
+function restore(own m: Model, k: kv.Store, dev: Device): own Model {
   let ns: f64[] = [];
   for t in k.text("camera", "").split(" ") {
     if let Ok(n) = t.parse[f64]() {
@@ -765,7 +891,8 @@ function restore(own m: Model, k: kv.Store): own Model {
       }
     }
   }
-  let old = Model { ...m, address: k.text("address", "") };
+  let on = k.flag("online", true);
+  let old = Model { ...m.online(dev, on), address: k.text("address", "") };
   if ns.len() != 5 { old } else { Model { ...old, cam: camera.Camera { x: ns[0], y: ns[1], zoom: ns[2], turn: ns[3], lean: ns[4] } } }
 }
 
@@ -790,9 +917,14 @@ function notice(j: journey.Journey): Option[string] {
   if j.drives() { Some("The app looks for a new way.") } else { None }
 }
 
-// The number of the trip whose line the map shows, or 0.
-function way_of(j: journey.Journey): i32 {
-  if j.line().is_some() { j.turn } else { 0 }
+// The number of the trip whose line the map shows and the index of its plan, or 0
+// and 0.
+function way_of(j: journey.Journey): (i32, i32) {
+  match j.stage {
+    journey.Ready(_, i) => (j.turn, i),
+    journey.Driving(_) => (j.turn, -1),
+    _ => (0, 0),
+  }
 }
 
 // The update of the app, with the changes of the map files and of the trip on
@@ -820,5 +952,5 @@ function update(own m: Model, msg: Msg, dev: Device): own Model {
 const PROGRESS: i32 = 500;
 
 pub function program(dev: Device): ui.Program[Model, Msg] {
-  ui.program(view, (own m: Model, msg: Msg): own Model => update(m, msg, dev)).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => jobs(m, msg, dev)).with_effects((own m: Model): own Model => effects(m, dev)).with_frames((m: Model): bool => animating(m, dev), (ns: i64): Msg => Frame(ns)).with_visible((m: Model, s: ui.Screen, _l: ui.Layout, _i: ui.Input): Option[Msg] => seen(m, s)).with_state(save, restore).with_tick((m: Model): i32 => if m.get.runs() { PROGRESS } else { -1 }, Look).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, dev))
+  ui.program(view, (own m: Model, msg: Msg): own Model => update(m, msg, dev)).with_jobs((m: Model, msg: Msg): own worker.Worker[Msg][] => jobs(m, msg, dev)).with_effects((own m: Model): own Model => effects(m, dev)).with_frames((m: Model): bool => animating(m, dev), (ns: i64): Msg => Frame(ns)).with_visible((m: Model, s: ui.Screen, _l: ui.Layout, _i: ui.Input): Option[Msg] => seen(m, s)).with_state(save, (own m: Model, k: kv.Store): own Model => restore(m, k, dev)).with_tick((m: Model): i32 => wait(m, dev), Look).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, dev))
 }
