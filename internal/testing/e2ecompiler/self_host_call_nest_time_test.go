@@ -276,6 +276,7 @@ func TestSelfHostLeavingBranchNestChecksInPolynomialTime(t *testing.T) {
 		{"if let", "if let Some(k) = find(z) { let q = ", "; q } else { return 0; }"},
 		{"match", "match find(z) { Some(k) => { let q = ", "; q }, None => { return 0; } }"},
 		{"if", "if z > 1 { let q = ", "; q } else { return 0; }"},
+		{"nested pattern", "match Some(find(z)) { Some(Some(1)) => { let q = ", "; q }, _ => { return 0; } }"},
 	} {
 		for _, value := range []string{"xs", "[1, 2]", "Some(z)", `"x"`} {
 			t.Run(tc.name+" of "+value, func(t *testing.T) {

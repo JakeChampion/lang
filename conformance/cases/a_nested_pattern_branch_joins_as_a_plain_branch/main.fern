@@ -1,0 +1,87 @@
+enum Two[A, B] {
+  Nil,
+  Has(Option[A], B),
+}
+
+function (o: Two[A, B]) right(d: B): B {
+  match o {
+    Two.Has(_, y) => y,
+    Two.Nil => d,
+  }
+}
+
+function find(k: i32): Option[i32] {
+  if k > 0 { Some(k) } else { None }
+}
+
+// The integer local joins the float local of a later arm.
+function local(w: Two[i32, i32]): string {
+  let n = 4;
+  let x = 2.5;
+  let s = match w {
+    Two.Has(Some(_), 1) => n,
+    Two.Has(Some(_), 2) => x,
+    _ => 3,
+  };
+  f"{s}"
+}
+
+function part(w: Two[i32, i32]): string {
+  let n = 4;
+  let s = match w {
+    Two.Has(Some(_), 1) => Some(n),
+    Two.Has(Some(_), 2) => Some(1.5),
+    _ => None,
+  };
+  match s {
+    Some(z) => f"{z}",
+    None => "none",
+  }
+}
+
+function pair(w: Two[i32, i32]): string {
+  let n = 4;
+  let s = if let Two.Has(Some(_), 1) = w { (n, 1) } else { (1.5, 2) };
+  f"{s.0} {s.1}"
+}
+
+function declared(w: Two[i32, i32]): i64 {
+  let s: i64 = match w {
+    Two.Has(Some(_), 1) => 3000000000,
+    Two.Has(Some(_), 2) => 2,
+    _ => 1,
+  };
+  s
+}
+
+// The text gives its type to the open payload, which two nested blocks give.
+function open(k: i32): string {
+  let w = Two.Has(None, 3);
+  let g = match w {
+    Two.Has(Some(x), _) => {
+      let Some(a) = find(k) else {
+        return "left";
+      };
+      {
+        let Some(_) = find(a - 1) else {
+          return "one";
+        };
+        x
+      }
+    },
+    _ => "text",
+  };
+  let h: u8 = w.right(0);
+  f"{g} {h}"
+}
+
+function main(): i32 {
+  let one = Two.Has(Some(1), 1);
+  let two = Two.Has(Some(1), 2);
+  print(f"{local(one)} {local(two)} {local(Two.Nil)}");
+  print(f"{part(one)} {part(two)} {part(Two.Nil)}");
+  print(f"{pair(one)} {pair(two)}");
+  print(f"{declared(one)} {declared(two)} {declared(Two.Nil)}");
+  print(open(2));
+  0
+}

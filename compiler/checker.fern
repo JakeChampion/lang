@@ -63765,8 +63765,7 @@ function lit_body_yields_float(body: ast.Stmt[]): bool {
 // records the scope at each tail. A route then reads only the tails, so a
 // nested value block is not walked again by each route. When opens is true, no
 // destination gives a number type to a tail, and each open tail gets a literal
-// group. A body that stores a composite in its value local, or that has
-// statements before an `if` or `match` tail, is not walked here.
+// group. A body that stores a composite in its value local is not walked here.
 function lit_walk_value(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitInfer {
   let ast.ExprCall(c) = e else {
     return st;
@@ -63802,18 +63801,49 @@ function tail_value_local(e: ast.Expr): bool {
 }
 
 // stores_at_tails is true for the body of a value local that gets its value
-// at the end of each branch. A match with a nested pattern is a sequence of
-// `if` statements, and each one can store the value.
+// at the end of each branch, in the form of chained_stores.
 function stores_at_tails(body: ast.Stmt[]): bool {
-  if !value_local_body(body) {
-    return false;
+  value_local_body(body) && !stores_before_tail([chained_stores(body)], vb_local_name(body))
+}
+
+// chained_stores is the statement that stores the value of the value local
+// body, with each sequence of stores as a chain.
+function chained_stores(body: ast.Stmt[]): ast.Stmt {
+  store_chain([body[1]], vb_local_name(body), body[2])[0]
+}
+
+// store_chain puts the statements after an `if` that can store the value local
+// name into the `else` of that `if`. A match with a nested pattern is a
+// sequence of such `if` statements, and the first one that matches stores the
+// value. A branch that stores nothing leaves before the value `none`.
+function store_chain(body: ast.Stmt[], name: string, none: ast.Stmt): ast.Stmt[] {
+  for i in 0..body.len() {
+    if !stmt_stores(body[i], name) {
+      continue;
+    }
+    if let ast.StmtMatch(m) = body[i] {
+      return body.with(i, ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.map((a: ast.MatchArm): ast.MatchArm => ast.MatchArm { ...a, body: store_chain(a.body, name, none) }) }));
+    }
+    let ast.StmtIf(f) = body[i] else {
+      return body;
+    };
+    let then_body = store_chain(f.then_body, name, none);
+    if f.else_body.len() > 0 {
+      return body.with(i, ast.StmtIf(ast.StmtIf { ...f, then_body: then_body, else_body: store_chain(f.else_body, name, none) }));
+    }
+    let rest = store_chain(body.slice(i + 1, body.len()), name, none);
+    return body.slice(0, i).append(ast.StmtIf(ast.StmtIf { ...f, then_body: then_body, else_body: rest }));
   }
-  !stores_before_tail([body[1]], vb_local_name(body))
+  if parser.branch_stmts_diverge(body) { body } else { body.append(ast.StmtBreak(ast.StmtBreak { tag: 0, line: 0, col: 0, label: "" })).append(none) }
+}
+
+function stmt_stores(st: ast.Stmt, name: string): bool {
+  astwalk.fold_stmt_spine(st, false, (part: ast.Stmt, own found: bool): bool => found || stores_value(part, name))
 }
 
 function stores_before_tail(body: ast.Stmt[], name: string): bool {
   for i in 0..body.len() - 1 {
-    if astwalk.fold_stmt_spine(body[i], false, (st: ast.Stmt, own found: bool): bool => found || stores_value(st, name)) {
+    if stmt_stores(body[i], name) {
       return true;
     }
   }
@@ -63866,9 +63896,7 @@ function returning_tail(e: ast.Expr): ast.Expr {
     if !stores_at_tails(body) {
       return e;
     }
-    if let Some(branch) = lu_value_branch(lm) {
-      body = [branch];
-    }
+    body = [lu_returns_stores(chained_stores(body))];
   }
   ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: returning_body(body) }) })
 }
@@ -63942,9 +63970,6 @@ function lit_walkable(body: ast.Stmt[], st: LitInfer): bool {
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     return lit_tail_at(r) != 0 && lit_tail_index(r, st) < 0;
-  }
-  if body.len() > 1 {
-    return false;
   }
   if let ast.StmtIf(f) = last {
     return lit_walkable(f.then_body, st) && lit_walkable(f.else_body, st);
@@ -64543,10 +64568,10 @@ function lit_reads_open_integers(e: ast.Expr, s: Scope): bool {
 }
 
 // lit_note_tail notes a value e of a branch value block: whether it is open,
-// as a value with an open literal local in it or a value that a match binds to
-// an open argument, or else e as a value that can give the type.
+// as a value with an open literal local in it or a value that gives a name
+// that a match binds to an open argument, or else e as a value that can give the type.
 function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if lit_open_arg_read(e, s) || builds_from_open_literal(e, s, st) || lit_integer_call(e, s, st) || lit_integer_read(e, s) {
+  if lit_gives_open_part(e, s) || builds_from_open_literal(e, s, st) || lit_integer_call(e, s, st) || lit_integer_read(e, s) {
     return LitInfer { ...st, sib_open: true };
   }
   // A generic call that struct literals of literals bind is open too.
@@ -74706,14 +74731,14 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let inferred = lit_local_init(v.init, s, st);
         return (bind_stmt(stmt, s), inferred);
       }
+      if let Some(block) = lit_returning_block(v.init) {
+        v = ast.StmtVar { ...v, init: block };
+        stmt = ast.StmtVar(v);
+      }
       if v.type_name.len() > 0 {
         let t = var_declared_type(v, s);
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
-      }
-      if let Some(block) = lit_returning_block(v.init) {
-        v = ast.StmtVar { ...v, init: block };
-        stmt = ast.StmtVar(v);
       }
       if is_nested_match_subject(v.name) && struct_lit_without_base(v.init) {
         let (held, next) = lit_scrutinee(v.init, s, st);
