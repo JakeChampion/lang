@@ -16,6 +16,10 @@ coreutils catalogue: every utility in [`coreutils/`][coreutils], GNU
 coreutils reimplemented in Fern, built into one multicall binary per
 platform with its symlinks laid out beside it.
 
+Each file has a signed attestation, and `fern.spdx.json` is the bill of
+materials of the release. [Verify a download](../reference/verify/) has the
+commands.
+
 If the macOS build fails, the nightly has no macOS binaries, and its notes
 say so.
 
