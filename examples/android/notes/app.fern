@@ -10,6 +10,7 @@ import "std/clock";
 import "std/log";
 import "./hand";
 import "./notes";
+import "./pace";
 import "./send";
 import "./stage";
 
@@ -36,6 +37,13 @@ function app_main(raw: usize): usize {
       let done = media.share(ctx, p.name, p.mime, p.dir, p.bytes);
       log.info(f"notes: shared {p.name} {p.bytes.len()} bytes {done}");
       done
+    },
+    speed: (): pace.Speed => {
+      let t = stage.speed(st);
+      if let pace.Line(l) = t {
+        log.info(f"notes: the line is {l.late.to_string_prec(1)} ms late, {l.left.to_string_prec(1)} with the guess, {l.rate} places in a second, {l.frames} frames");
+      }
+      t
     },
   };
   let first = notes.start(dev);
