@@ -12,7 +12,7 @@ function elf_ph_size(): i32 {
   56
 }
 
-function elf_base_vaddr(): i32 {
+pub function elf_base_vaddr(): i32 {
   4194304
 }
 
