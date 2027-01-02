@@ -88,7 +88,7 @@ struct Named { s: string } struct Plain { n: i32 } trait Tag { function (self: S
 	{name: "dyn-f32-chained-dynamic",
 		src: `trait F { function (self: Self) v(): f32; } struct P { n: f32 } impl F for P { function (self: Self) v(): f32 { return self.n; } } @noinline function n(x: f32): f32 { return x; } function main(): i32 { let p: P = P { n: n(2.5) }; let d: dyn F = p; let r: f32 = d.v() + 0.5; if (r == 3.0) { return 1; } return 0; }`, expected: 1},
 	{name: "dyn-array-len-chained",
-		src: `trait Arr { function (self: Self) make(): i32[]; } struct S { n: i32 } impl Arr for S { function (self: Self) make(): i32[] { return [self.n, self.n, self.n]; } } function main(): i32 { let s: S = S { n: 1 }; let d: dyn Arr = s; return d.make().len(); }`, expected: 3},
+		src: `trait Arr { function (self: Self) make(): i32[]; } struct S { n: i32 } impl Arr for S { function (self: Self) make(): i32[] { return [self.n, self.n, self.n]; } } function main(): i32 { let s: S = S { n: 1 }; let d: dyn Arr = s; return d.make().len(); }`, expected: 3, static: true},
 
 	{name: "dyn-arr-f64-direct-index",
 		src: `trait Arr { function (self: Self) make(): f64[]; } struct S { v: f64 } impl Arr for S { function (self: Self) make(): f64[] { return [self.v, self.v + 1.0]; } } function main(): i32 { let s: S = S { v: 2.5 }; let d: dyn Arr = s; let r: f64 = d.make()[1] + 1.0; if (r == 4.5) { return 1; } return 0; }`, expected: 1},
