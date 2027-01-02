@@ -1,0 +1,26 @@
+// The compiler keeps the fields of `range` in the box of the settings. An
+// update of `range` then has no record to reuse, and it makes a new one.
+
+struct Range { low: i32, high: i32, step: i32 }
+
+struct Settings { range: Range, count: i32 }
+
+@noinline
+function settings(n: i32): Settings {
+  Settings { range: Range { low: n, high: n * 2, step: 1 }, count: n }
+}
+
+@noinline
+function total(s: Settings): i32 {
+  s.range.low + s.range.high * s.range.step + s.count
+}
+
+function main(): i32 {
+  let first = settings(3);
+  let sum = total(first);
+  for narrow in [Range { ...first.range, high: 4 }, Range { ...first.range, step: 5 }] {
+    sum += total(Settings { range: narrow, count: 1 });
+  }
+  print(f"{sum} {first.range.high}");
+  0
+}
