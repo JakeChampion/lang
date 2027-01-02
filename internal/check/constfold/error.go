@@ -11,6 +11,8 @@ type Error struct {
 	Msg     string
 	Path    string
 	ErrCode string
+	// literal marks an error at a literal. Its message does not name the const.
+	literal bool
 }
 
 func (e *Error) Error() string          { return fmt.Sprintf("fold error at %s: %s", e.Pos, e.Msg) }

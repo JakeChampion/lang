@@ -1,0 +1,60 @@
+// spec: FS-09
+// Arithmetic with an f32 operand is at f32. An f64 place widens the result, and
+// a literal beside the f32 operand does not take the type of the place.
+import "std/f64";
+
+struct Point { x: f64 }
+
+const TENTH: f32 = 0.1;
+
+const SCALED: f64 = TENTH * 3.0;
+
+@noinline
+function returned(a: f32): f64 {
+  a * 3.0
+}
+
+@noinline
+function beside_integer(a: f32): f64 {
+  a * 3
+}
+
+@noinline
+function literal_first(a: f32): f64 {
+  let out: f64 = 3.0 * a;
+  out
+}
+
+@noinline
+function assigned(a: f32): f64 {
+  let out: f64 = 0.0;
+  out = -a * 3.0;
+  out
+}
+
+@noinline
+function block(a: f32, high: bool): f64 {
+  (if high { a } else { 3.0 }) * 3.0
+}
+
+@noinline
+function field(a: f32): Point {
+  Point { x: a * 3.0 }
+}
+
+@noinline
+function beside_wide(a: f32, d: f64): f64 {
+  a * 3.0 + d
+}
+
+function main(): i32 {
+  print(SCALED.to_string());
+  print(returned(0.1).to_string());
+  print(beside_integer(0.1).to_string());
+  print(literal_first(0.1).to_string());
+  print(assigned(0.1).to_string());
+  print(block(0.1, true).to_string());
+  print(field(0.1).x.to_string());
+  print(beside_wide(0.1, 0.0).to_string());
+  0
+}

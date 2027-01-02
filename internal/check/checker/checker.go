@@ -9855,7 +9855,7 @@ func (c *checker) assignableWith(dst, src ast.Type, dynBox bool) bool {
 		}
 		return c.assignableWith(d.Result, s.Result, false)
 	}
-	if dynBox && losslessNumericWiden(src, dst) {
+	if dynBox && ast.LosslessWiden(src, dst) {
 		return true
 	}
 	if _, ok := src.(ast.NeverType); ok {
@@ -11863,7 +11863,7 @@ func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
 	}
 	t := typed[0]
 	if len(typed) == 2 {
-		joined, ok := commonIntegerWidth(typed[0], typed[1])
+		joined, ok := ast.CommonInteger(typed[0], typed[1])
 		if !ok {
 			op := ".."
 			if fe.RangeIncl {
@@ -16697,7 +16697,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if !ok || destArgs == nil {
 							continue
 						}
-						if losslessNumericWiden(pinned, destArgs[i]) {
+						if ast.LosslessWiden(pinned, destArgs[i]) {
 							numericConflict = true
 							destArgs = nil
 						}
@@ -17739,7 +17739,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17771,7 +17771,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return ast.NumberType{}
 				}
 			}
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17804,7 +17804,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return ast.EnumType{Name: "Option", Args: []ast.Type{nt}}
 				}
 			}
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17835,7 +17835,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17918,7 +17918,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17950,7 +17950,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.lanesCompare(n, lt, rt)
 				return ast.BoolType{}
 			}
-			if common, common_ok := commonIntegerWidth(lt, rt); common_ok {
+			if common, common_ok := ast.CommonInteger(lt, rt); common_ok {
 				if common.Polymorphic {
 					common = c.polymorphicIntDefault(n.Left, n.Right)
 					if common.Width != 64 {
@@ -18023,7 +18023,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.promoteIntLiterals(n.Right, common)
 				}
 			}
-			if common, ok := commonIntegerWidth(lt, rt); ok && !common.Polymorphic {
+			if common, ok := ast.CommonInteger(lt, rt); ok && !common.Polymorphic {
 				n.IntWidth = common.NormalWidth()
 			}
 			return ast.BoolType{}
@@ -20087,7 +20087,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if isPolymorphicNumeric(from) {
 		from = c.postSettleType(e, from)
 	}
-	if losslessNumericWiden(from, hint) {
+	if ast.LosslessWiden(from, hint) {
 		if c.numericCasts == nil {
 			c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 		}
@@ -23389,51 +23389,6 @@ func (c *checker) widenIntOperand(slot *ast.Expr, srcT, targetT ast.NumberType) 
 	}
 }
 
-// commonIntegerWidth selects the smallest integer type that holds both
-// operand ranges. Literals take the concrete operand's type first.
-// usize joins only with a type that it holds on each target: usize, or an
-// unsigned type of 32 bits or less.
-func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
-	ln, lOk := lt.(ast.NumberType)
-	rn, rOk := rt.(ast.NumberType)
-	if !lOk || !rOk {
-		return ast.NumberType{}, false
-	}
-	if ln.Polymorphic && !rn.Polymorphic {
-		return rn, true
-	}
-	if rn.Polymorphic && !ln.Polymorphic {
-		return ln, true
-	}
-	if ln.IsPointerWidth() || rn.IsPointerWidth() {
-		other := rn
-		pointer := ln
-		if !ln.IsPointerWidth() {
-			other, pointer = ln, rn
-		}
-		if other.IsPointerWidth() || !other.IsSigned() && other.NormalWidth() <= 32 {
-			return pointer, true
-		}
-		return ast.NumberType{}, false
-	}
-	if ln.IsSigned() != rn.IsSigned() {
-		for _, candidate := range []ast.NumberType{{Width: 16, Signed: true}, {Width: 32, Signed: true}, {Width: 64, Signed: true}} {
-			if (ast.Equal(ln, candidate) || losslessNumericWiden(ln, candidate)) && (ast.Equal(rn, candidate) || losslessNumericWiden(rn, candidate)) {
-				return candidate, true
-			}
-		}
-		return ast.NumberType{}, false
-	}
-	if ln.NormalWidth() == rn.NormalWidth() {
-		ln.Integral = ln.Integral || rn.Integral
-		return ln, true
-	}
-	if ln.NormalWidth() > rn.NormalWidth() {
-		return ln, true
-	}
-	return rn, true
-}
-
 // readsFloatLitLocal reports whether e, of type t, is an open float tree that
 // reads a float literal local. An integer literal beside it takes its type.
 func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
@@ -24162,7 +24117,7 @@ func (c *checker) castOperandInt(inner ast.Type, e ast.Expr) ast.NumberType {
 func isBareNumericLiteral(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return true
+		return !x.Computed
 	case *ast.Unary:
 		return x.Op == "-" && isBareNumericLiteral(x.Operand)
 	}

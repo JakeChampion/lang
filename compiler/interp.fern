@@ -7484,6 +7484,9 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
   }
   // Negate the wide magnitude before conversion to the checked result width.
   let (uty, _) = binary_scalar(u.ty, ast.scalar_of(u.ty), env);
+  if u.op == ast.CastOp && ast.exceeds_i64(u.operand) {
+    ov = eval_cast("u64", ov);
+  }
   with_env(coerce_int_width(eval_unary(u.op, u.cast, ov), uty), env)
 }
 

@@ -4954,7 +4954,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 				}
 				return
 			}
-			if !ast.Equal(want, got) && !losslessNumericWiden(got, want) && !c.argAssignable(want, got, false) {
+			if !ast.Equal(want, got) && !ast.LosslessWiden(got, want) && !c.argAssignable(want, got, false) {
 				c.errArgMismatch(n, j, recvIsArg0, want, got)
 			}
 		}
