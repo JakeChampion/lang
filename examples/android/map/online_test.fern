@@ -874,6 +874,29 @@ function test_app_nearby(): test.TestOutcome {
   if bad == "" { test.pass() } else { test.fail(bad) }
 }
 
+// A tap on the name of a place opens its card, and it does not end the plans of a trip.
+function test_tap(): test.TestOutcome {
+  let p = online_phone();
+  let tap = ui.Finger { id: 1, x: 0.5, y: 0.4, tool: ui.Skin, dots: [] };
+  let s = phone.app(p);
+  p.time.set(p.time.get() + 1000000000i64);
+  s = sim.send(sim.send(s, map.Fingers([tap])), map.Fingers([]));
+  let none = sim.shows(s, "Route");
+  p.named.set(Some(look.Named { name: "The Mill", kind: "art_gallery", x: 0.5001, y: 0.4999 }));
+  p.time.set(p.time.get() + 1000000000i64);
+  s = phone.rest(sim.send(sim.send(s, map.Fingers([tap])), map.Fingers([])), p);
+  let one = all(s).contains("The Mill | Art gallery") && sim.shows(s, "Route");
+  s = card(p);
+  p.named.set(Some(look.Named { name: "Other", kind: "cafe", x: 0.5002, y: 0.4999 }));
+  p.time.set(p.time.get() + 1000000000i64);
+  s = phone.rest(sim.send(sim.send(s, map.Fingers([tap])), map.Fingers([])), p);
+  let plans = sim.shows(s, "Start") && !sim.shows(s, "Other");
+  s = sim.back(s);
+  p.time.set(p.time.get() + 1000000000i64);
+  s = phone.rest(sim.send(sim.send(s, map.Fingers([tap])), map.Fingers([])), p);
+  test.assert_eq(f"{none} {one} {plans} {all(s).contains("Other | Café")}", "false true true true")
+}
+
 // The part of a question with the wishes, for each mode.
 function test_wishes(): test.TestOutcome {
   let with = (es: wishes.Edit[]): wishes.Wishes => {
@@ -1081,6 +1104,7 @@ function main(): i32 {
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the places nearby of each kind", (): test.TestOutcome => with_server(test_nearby));
   r = r.it("the places nearby in the app", (): test.TestOutcome => with_server(test_app_nearby));
+  r = r.it("a tap on a name of the map", (): test.TestOutcome => with_server(test_tap));
   r = r.it("the wishes in a question", test_wishes);
   r = r.it("the options of a trip in the app", (): test.TestOutcome => with_server(test_app_wishes));
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));

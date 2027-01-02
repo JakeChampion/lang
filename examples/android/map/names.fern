@@ -10,6 +10,7 @@ import "std/i32";
 import "std/string";
 import "./build";
 import "./camera";
+import "./look";
 import "./paint";
 import "./room";
 import "./style";
@@ -19,7 +20,7 @@ import "./style";
 // letters of the size.
 struct Look { size: f64, weight: i32, light: i32, dark: i32, room: f64 }
 
-function look(role: build.Role, zoom: f64): Look {
+function style_of(role: build.Role, zoom: f64): Look {
   let ink = (size: f64, weight: i32, light: i32, dark: i32): Look => Look { size: size, weight: weight, light: style.hex(light), dark: style.hex(dark), room: 9.0 };
   match role {
     build.Country => ink((8.5 + zoom).min(16.0), 700, 0x5B4B6B, 0xBDB2CC),
@@ -39,6 +40,9 @@ struct Line { word: letters.Word, x: f64, y: f64 }
 
 pub struct Turned { shape: letters.Shape, from: f64, x: f64, y: f64, cos: f64, sin: f64 }
 
+// A place that a person can tap, and the box of its letters.
+struct Target { place: look.Named, box: room.Box }
+
 struct Name { key: string, lines: Line[], along: Turned[], size: f64, ink: letters.Ink }
 
 // A name that wants a place on the window, and its tile. `words` has its lines
@@ -47,11 +51,12 @@ struct Wanted { label: build.Label, tile: camera.Tile, words: letters.Word[] }
 
 // What one frame keeps for the next one. `words` has the word of each text,
 // which takes time to make. `wanted` has the names of the tiles `tiles`, the
-// first rank first. `shown` tells how much of each name shows now.
-pub struct Memory { words: Map[string, letters.Word], tiles: i64[], wanted: Wanted[], shown: Map[string, f64] }
+// first rank first. `shown` tells how much of each name shows now, and `places` has the
+// places that a person can tap.
+pub struct Memory { places: Target[], words: Map[string, letters.Word], tiles: i64[], wanted: Wanted[], shown: Map[string, f64] }
 
 pub function memory(): Memory {
-  Memory { words: map_new(512), tiles: [], wanted: [], shown: map_new(128) }
+  Memory { places: [], words: map_new(512), tiles: [], wanted: [], shown: map_new(128) }
 }
 
 // The count of the names that the last frame showed.
@@ -60,16 +65,16 @@ pub function count(m: Memory): i32 {
 }
 
 // The state while the names of a frame get their places.
-struct Work { letters: letters.Letters, words: Map[string, letters.Word], grid: room.Grid, near: Map[string, room.Box[]], names: Name[], find: (i32, i32) => fonts.Found[] }
+struct Work { letters: letters.Letters, words: Map[string, letters.Word], grid: room.Grid, near: Map[string, room.Box[]], names: Name[], places: Target[], find: (i32, i32) => fonts.Found[] }
 
 function (own w: Work) word(weight: i32, s: string): (Work, letters.Word) {
   let key = f"{weight}|{s}";
   if let Some(found) = w.words.get(key) {
     return (w, found);
   }
-  let Work { letters, words, grid, near, names, find } = w;
+  let Work { letters, words, grid, near, names, places, find } = w;
   let (l, made) = letters.word(weight, s, find);
-  (Work { letters: l, words: words.insert(key, made), grid: grid, near: near, names: names, find: find }, made)
+  (Work { letters: l, words: words.insert(key, made), grid: grid, near: near, names: names, places: places, find: find }, made)
 }
 
 // The text in lines of about `room` letters.
@@ -108,12 +113,12 @@ function (own w: Work) placed(text: string, n: Name, boxes: room.Box[], far: f64
   if w.repeated(text, middle, far) {
     return w;
   }
-  let Work { letters, words, grid, near, names, find } = w;
+  let Work { letters, words, grid, near, names, places, find } = w;
   for b in boxes {
     grid = grid.with_box(b);
   }
   let old = near.get(text).unwrap_or([]);
-  Work { letters: letters, words: words, grid: grid, near: near.insert(text, old.append(middle)), names: names.append(n), find: find }
+  Work { letters: letters, words: words, grid: grid, near: near.insert(text, old.append(middle)), names: names.append(n), places: places, find: find }
 }
 
 // The words of a name.
@@ -319,16 +324,16 @@ const FADE: f64 = 180.0;
 // time since the last frame. The bool is true while a name is not yet fully
 // there, so the map needs one more frame. `find` is that of std/android/letters.
 pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v: camera.View, shown: paint.Shown[], dark: bool, density: f64, ms: f64, find: (i32, i32) => fonts.Found[]): (letters.Letters, Memory, letters.Batch, bool) {
-  let Memory { words: known, tiles: last, wanted: order, shown: before } = m;
+  let Memory { places: _, words: known, tiles: last, wanted: order, shown: before } = m;
   let tiles = keys(shown);
   if tiles != last {
     order = wanted(shown);
   }
-  let w = Work { letters: ls, words: known, grid: room.grid(v.width, v.height), near: map_new(64), names: [], find: find };
+  let w = Work { letters: ls, words: known, grid: room.grid(v.width, v.height), near: map_new(64), names: [], places: [], find: find };
   let lens = cam.lens(v);
   for i in 0..order.len() {
     let n = order[i];
-    let l = look(n.label.role, cam.zoom);
+    let l = style_of(n.label.role, cam.zoom);
     if short(n.label, cam.unit(v, n.tile.z), l.size * density) || !touches(lens, v, n) {
       continue;
     }
@@ -338,9 +343,13 @@ pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v
       n = Wanted { ...n, words: made };
       order = order.with(i, n);
     }
+    let count = w.names.len();
     w = w.with_wanted(n, l, lens, v, dark, density);
+    if w.names.len() > count {
+      w = w.with_place(n, l, lens, density);
+    }
   }
-  let Work { letters: done, words, grid: _g, near: _n, names, find: _f } = w;
+  let Work { letters: done, words, grid: _g, near: _n, names, places, find: _f } = w;
   let batch = letters.batch();
   let now: Map[string, f64] = map_new(128);
   let moving = false;
@@ -350,7 +359,7 @@ pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v
     moving = moving || alpha < 1.0;
     batch = with_name(batch, n, alpha);
   }
-  (done, Memory { words: words, tiles: tiles, wanted: order, shown: now }, batch, moving)
+  (done, Memory { places: places, words: words, tiles: tiles, wanted: order, shown: now }, batch, moving)
 }
 
 // Whether the line of a name is too short for it. `unit` is the units of the
@@ -370,6 +379,42 @@ function (own w: Work) with_wanted(n: Wanted, l: Look, lens: camera.Lens, v: cam
     },
     build.Along(ps) => w.on_line(n.label, n.words[0], l, ink, window_line(lens, n.tile, ps), density),
   }
+}
+
+// Keeps the place of a name that a person can tap.
+function (own w: Work) with_place(n: Wanted, l: Look, lens: camera.Lens, density: f64): Work {
+  let build.At(x, y) = n.label.where_ else {
+    return w;
+  };
+  let build.Spot | build.City | build.Village = n.label.role else {
+    return w;
+  };
+  let Some(p) = on_window(lens, n.tile, x, y) else {
+    return w;
+  };
+  let size = l.size * density;
+  let half = 0.0.max(n.words.fold(0.0, (most: f64, word: letters.Word): f64 => most.max(word.width))) * size / (letters.BASE as f64) / 2.0;
+  let tall = 0.59 * size * (n.words.len() as f64);
+  let across = (1 << n.tile.z) as f64;
+  let place = look.Named { name: n.label.text, kind: n.label.kind, x: (n.tile.x as f64 + x as f64 / camera.EXTENT) / across, y: (n.tile.y as f64 + y as f64 / camera.EXTENT) / across };
+  let target = Target { place: place, box: room.Box { x0: p.0 - half, y0: p.1 - tall, x1: p.0 + half, y1: p.1 + tall } };
+  let Work { letters, words, grid, near, names, places, find } = w;
+  Work { letters: letters, words: words, grid: grid, near: near, names: names, places: places.append(target), find: find }
+}
+
+// The place whose name is nearest to the pixel x, y and at most `slack` pixels from it.
+pub function (m: Memory) under(x: f64, y: f64, slack: f64): Option[look.Named] {
+  let best: Option[look.Named] = None;
+  let least = slack;
+  for p in m.places {
+    let (dx, dy) = ((p.box.x0 - x).max(x - p.box.x1).max(0.0), (p.box.y0 - y).max(y - p.box.y1).max(0.0));
+    let far = dx.hypot(dy);
+    if far < least || far == 0.0 && best.is_none() {
+      least = far;
+      best = Some(p.place);
+    }
+  }
+  best
 }
 
 // The numbers of the tiles of the window, and of the tiles that draw them.

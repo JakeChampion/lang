@@ -91,6 +91,7 @@ These modules of the standard library do the work:
 - Two fingers zoom and turn the map. Two fingers that go up or down together
   lean it.
 - A double tap zooms in, and a tap with two fingers zooms out.
+- A tap on the name of a place opens its card.
 - A long press puts a pin on the map, and shows its latitude and longitude.
 - The compass shows when the map has a turn or a lean. A tap on it puts north
   at the top.

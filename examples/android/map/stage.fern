@@ -100,6 +100,11 @@ pub function busy(st: Stage): bool {
   st.show.get().busy
 }
 
+// The place whose name the last frame showed at the pixel x, y.
+pub function place_at(st: Stage, x: f64, y: f64, slack: f64): Option[look.Named] {
+  st.show.get().memory.under(x, y, slack)
+}
+
 // The count of the names and of the tiles in the last frame.
 pub function counts(st: Stage): (i32, i32) {
   let s = st.show.get();
