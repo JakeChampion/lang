@@ -570,10 +570,10 @@ func (c *checker) settleReadStep(e ast.Expr, want ast.Type) {
 	case *ast.FieldAccess:
 		c.settleReadStep(x.Target, c.typeWithField(c.stepPart(x.Target), x.Field, want))
 	case *ast.Index:
-		if c.stepPart(x.Array) != nil {
-			c.settleReadStep(x.Array, ast.ArrayType{Elem: want})
-		} else if !readsLocal(litStepRoot(x.Array)) {
-			c.settleLitArrayStepCall(x.Array, ast.ArrayType{Elem: want})
+		if source := elementSource(x); c.stepPart(source) != nil {
+			c.settleReadStep(source, ast.ArrayType{Elem: want})
+		} else if !readsLocal(litStepRoot(source)) {
+			c.settleLitArrayStepCall(source, ast.ArrayType{Elem: want})
 		}
 	}
 }
@@ -602,10 +602,11 @@ func (c *checker) stepPart(e ast.Expr) ast.Type {
 			}
 		}
 	case *ast.Index:
-		if call, ok := x.Array.(*ast.Call); ok && litStepRoot(call) != x.Array && len(call.TypeArgs) == 1 {
+		source := elementSource(x)
+		if call, ok := source.(*ast.Call); ok && litStepRoot(call) != source && len(call.TypeArgs) == 1 {
 			return call.TypeArgs[0]
 		}
-		t, _ := c.stepPart(x.Array).(ast.ArrayType)
+		t, _ := c.stepPart(source).(ast.ArrayType)
 		return t.Elem
 	}
 	return nil

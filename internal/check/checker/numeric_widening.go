@@ -186,7 +186,7 @@ func (c *checker) settledElemType(al *ast.ArrayLit) ast.Type {
 
 // settleReadArray gives the array literal that ix reads the element type want.
 func (c *checker) settleReadArray(ix *ast.Index, want ast.Type) {
-	if al, ok := ix.Array.(*ast.ArrayLit); ok && !holdsPolymorphicNumeric(want) {
+	if al, ok := elementSource(ix).(*ast.ArrayLit); ok && !holdsPolymorphicNumeric(want) {
 		c.settleArrayLiteral(al, want)
 	}
 }
@@ -202,7 +202,7 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 	defer func() { c.litDefaulting = false }()
 	ast.Walk(body, func(n ast.Node) bool {
 		if ix, ok := n.(*ast.Index); ok {
-			if al, ok := ix.Array.(*ast.ArrayLit); ok && holdsUntypedFloat(al.ElemType) {
+			if al, ok := elementSource(ix).(*ast.ArrayLit); ok && holdsUntypedFloat(al.ElemType) {
 				c.settleArrayLiteral(al, defaultLiteralParts(c.settledElemType(al)))
 			}
 		}

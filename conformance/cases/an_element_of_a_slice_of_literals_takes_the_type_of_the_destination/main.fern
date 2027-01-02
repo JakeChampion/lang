@@ -1,0 +1,24 @@
+// An element of a slice of literals takes its type from the destination, as an
+// element of the array does.
+function ident[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  let byte: u8 = [5, 250][1:][0];
+  print(byte);
+  print(byte - [5, 6][1:][0]);
+  let wide: u64 = [5000000000][0:1][0];
+  print(wide);
+  let float: f64 = [5, 6][1:][0];
+  print(float / 4.0);
+  let part: u8 = [(5, 6)][0:1][0].1;
+  print(part);
+  let twice: u8 = [5, 6, 7][1:][1:][0];
+  print(twice);
+  let result: u64 = ident([5000000000])[0:1][0];
+  print(result);
+  let chain: u64 = ident([5000000000]).append(1).append(2)[0];
+  print(chain);
+  0
+}
