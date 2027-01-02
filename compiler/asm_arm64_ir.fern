@@ -25,6 +25,8 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssanotes";
 import "./ssaprepare";
+import "./remark";
+import "./ssaremarks";
 import "./passcheck";
 import "./ssabitfield";
 import "./ssacmppair";
@@ -6760,6 +6762,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let imm = picked.imm;
   let call_kinds = picked.call_kinds;
   let alloc = picked.alloc;
+  if let Some(log) = s.remarks {
+    log.add(ssaremarks.spills(label_name, f, alloc, r.source_positions.entry, prepared.source.values, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 }));
+  }
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
@@ -16667,17 +16672,19 @@ pub function emit_module_or_error_sub(mod: ast.Module, darwin: bool, sub: ircore
 
 pub function emit_module_ir_gated_sub(mod: ast.Module, darwin: bool, sub: ircore.Sub, recs: Option[builder.Builder]): string {
   let g = match ircore.gate_program(mod, sub) { Some(g) => g, None => { return ""; } };
-  emit_module_ir_flat(g.im, g.stab, darwin, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches)
+  let cache = ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent);
+  ircore.settle_calls(sub.remarks, cache);
+  emit_module_ir_flat(g.im, g.stab, darwin, cache, g.physical, sub.rt_lower, recs, sub.switches, sub.remarks.sink(remark.Registers))
 }
 
-function emit_module_ir_flat(mod: ast.Module, stab: irtables.StructTab, darwin: bool, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches): string {
+function emit_module_ir_flat(mod: ast.Module, stab: irtables.StructTab, darwin: bool, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches, log: Option[remark.Log]): string {
   if darwin && sw.sandbox {
     eprint("fern: FERN_SANDBOX=1 has no sandbox on arm64-darwin; the seccomp filter is a Linux kernel feature");
     exit(1);
     return "";
   }
   let s = asmcore.new_state();
-  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, kernel: kernel(darwin), struct_decls: stab, rt_lower: rt, recs: recs.unwrap_or(s.recs), recording: recs.is_some(), memo: irverifygate.open_memo("arm64") }, sw), mod), mod.funcs);
+  s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, kernel: kernel(darwin), struct_decls: stab, rt_lower: rt, remarks: log, recs: recs.unwrap_or(s.recs), recording: recs.is_some(), memo: irverifygate.open_memo("arm64") }, sw), mod), mod.funcs);
   s = s.write("    " + arch_line(s) + "\n");
   s = emit_body(mod, s, darwin, cache, physical);
   s = emit_ir_runtime_settled(s, darwin);

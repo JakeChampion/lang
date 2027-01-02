@@ -35,13 +35,17 @@ function main(): i32 {
 
 // The instances that check_module gathers grow in place (#14179).
 func TestSelfHostInstancesGrowInPlace(t *testing.T) {
-	gcc, runner := x86_64Tooling(t)
+	cli := buildSelfHostCLI(t)
 	dir := copySelfHostTree(t)
-	if err := os.WriteFile(filepath.Join(dir, "inst_pending.fern"), []byte(instPendingDriver), 0o644); err != nil {
+	src := filepath.Join(dir, "inst_pending.fern")
+	if err := os.WriteFile(src, []byte(instPendingDriver), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	driver := buildSelfHostBin(t, gcc, dir, "inst_pending.fern", "inst-pending")
-	got, err := runX86_64Bin(runner, driver).CombinedOutput()
+	driver := filepath.Join(dir, "inst-pending")
+	if out, err := cli.compileCmd("x86-64-linux", driver, src).CombinedOutput(); err != nil {
+		t.Fatalf("compile: %v\n%s", err, out)
+	}
+	got, err := runX86_64Bin(cli.runner, driver).CombinedOutput()
 	if err != nil {
 		t.Fatalf("instances driver: %v\n%s", err, got)
 	}

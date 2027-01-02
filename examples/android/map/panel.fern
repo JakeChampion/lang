@@ -68,6 +68,7 @@ pub function trip_part[M](j: journey.Journey, a: Acts[M], keep: ui.El[M]): ui.El
   ui.column(kids.concat(match j.stage {
     journey.Waiting => [note("The app waits for the place of the phone.")],
     journey.Looking => [note("The app looks for the way. With no network, the first time with a map file can take a minute.")],
+    journey.There => [note(if j.from.is_some() { "The start and the end are the same place." } else { "You are at this place." })],
     journey.Failed(why) => [ui.row([note(why), ui.text_button("Try again", a.go)]).aligned(ui.Center).spaced(8.0).wide()],
     journey.Ready(plans, i) => choices(plans, i, j.starts(), a, j.units),
     _ => [],

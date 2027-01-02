@@ -362,6 +362,27 @@ shows the dialog. `location.last(ctx, precise)` gives the last fix that
 the phone knows, at once. Stop the fixes with `location.stop` before
 Destroy.
 
+`std/android/geocoder` gives the place of an address. The service of the
+phone answers, which is that of Google on most phones. It needs no key and
+no permission, but it needs the internet.
+
+```fern
+import "std/android/geocoder";
+
+// The number of the question, or None with no such service.
+let asked = geocoder.find(ctx, "10 Downing Street, London", 5, None);
+
+// For each event of the loop:
+if let Some(answer) = geocoder.event(e) {
+  // answer.id is the number of the question. answer.addresses has the
+  // places, the best one first.
+}
+```
+
+`find` gives None below API level 33. An error is an answer with no
+address. `geocoder.around(latitude, longitude, degrees)` gives the area
+for an address with no town.
+
 ## Speech
 
 `std/android/speech` gives the words that a person speaks, through the

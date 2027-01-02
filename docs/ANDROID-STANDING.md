@@ -155,7 +155,8 @@ The order puts first what stops a release, then what most apps need.
    channels, and posts, changes and cancels notifications.
    `std/android/sensors` reads the sensors through the NDK, with a `Ready`
    event of the loop. `std/android/location` gives fixes through a @jni
-   `LocationListener`. `std/android/camera` gives the frames of a camera
+   `LocationListener`, and `std/android/geocoder` gives the place of an
+   address. `std/android/camera` gives the frames of a camera
    through the NDK, and controls its torch, its zoom and its focus.
    `std/android/speech` gives the words that a person
    speaks, through a `SpeechRecognizer` on the main thread.

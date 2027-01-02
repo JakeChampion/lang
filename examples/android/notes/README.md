@@ -20,6 +20,8 @@ The lines of a page are curves, not pixels. `stage.fern` draws them on tiles of 
 
 Android gives all samples of a pen between two frames, and the app uses each one. So a fast line stays round.
 
+The display shows a frame some milliseconds after the app draws it, and the pen moves in that time. Thus `ahead.fern` guesses the next place of the pen from its last 30 ms, and the frame draws the line to that place. The guess goes 16 ms ahead at most. It is only on the screen. The next frame replaces it, and the note does not get it. When the finger stops, the guess goes away.
+
 While two fingers zoom, the GPU makes the tiles larger or smaller. When the fingers lift, the app draws new tiles for the new size, the middle of the window first.
 
 ## Limits
@@ -27,7 +29,7 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 - The app does not use the angle of the pen.
 - Android 9 and earlier cannot share a note.
 - The PDF file has pictures of the ink at 150 dots for each inch, not curves.
-- The line can be some milliseconds behind the pen. The app does not guess the next place of the pen.
+- The line can be some milliseconds behind the pen. There is no measurement of this time on a phone.
 
 ## The files
 
@@ -36,6 +38,7 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 | `ink.fern` | A line: its curves, its edge, and the pixels that it covers. |
 | `doc.fern` | A page: its lines, undo and redo, and the format of its file. |
 | `hand.fern` | The fingers and the pen: what draws, what erases and what moves the page. |
+| `ahead.fern` | The guess of the next place of the pen. |
 | `paper.fern` | The colours of a page, and the pixels of a part of it. |
 | `stage.fern` | The tiles of the page on the GPU. |
 | `shelf.fern` | The files of the notes. |
@@ -46,7 +49,7 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 
 ## Tests
 
-`ink_test.fern`, `hand_test.fern`, `send_test.fern` and `notes_test.fern` run on a computer:
+`ink_test.fern`, `ahead_test.fern`, `hand_test.fern`, `send_test.fern` and `notes_test.fern` run on a computer:
 
 ```
 fern -run examples/android/notes/notes_test.fern

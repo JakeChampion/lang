@@ -1,0 +1,59 @@
+// A literal argument takes the type that another argument of the same call
+// gives, also when a method of the result gives the type of a local.
+import "std/array";
+import "std/f64";
+import "std/i64";
+import "std/option";
+
+enum Node { Name(string), Empty }
+
+function pick[T](a: T, b: T): T {
+  if true { a } else { b }
+}
+
+function rows(n: i32): Option[Node[]] {
+  if n > 0 { Some([Name("first")]) } else { None }
+}
+
+function wide(x: i64): string {
+  x.to_string()
+}
+
+function main(): i32 {
+  let node = rows(1).unwrap_or([]).get(0);
+  match node {
+    Some(Name(text)) => {
+      print(text);
+    },
+    Some(Empty()) | None => {
+      print("none");
+    }
+  }
+  match rows(0).unwrap_or([]).get(0) {
+    Some(Name(text)) => {
+      print(text);
+    },
+    Some(Empty()) | None => {
+      print("none");
+    }
+  }
+  let big: i64[] = [5000000000, 2];
+  let words: string[] = ["word"];
+  let halves: f64[] = [0.5];
+  let none: Option[i64[]] = None;
+  let a = none.unwrap_or([7]).get(0);
+  let b = pick(words, []).get(0);
+  let c = pick([], words).get(0);
+  let d = pick(halves, []).get(0);
+  let e = Some(big).unwrap_or([]).get(0);
+  print(wide(a.unwrap_or(0)));
+  print(b.unwrap_or("none"));
+  print(c.unwrap_or("none"));
+  print(d.unwrap_or(1.5).to_string());
+  print(wide(e.unwrap_or(0)));
+  // A literal beside an open local stays open.
+  let ys = [1, 2];
+  let y = pick(ys, []).get(0).unwrap_or(0);
+  print(wide(y));
+  0
+}

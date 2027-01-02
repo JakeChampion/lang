@@ -2,6 +2,7 @@ import "./internalerror";
 import "./typeref";
 import "./viewerase";
 import "./sourcepos";
+import "./remark";
 import "core/map";
 import "./builtinenums";
 import "./asmcore";
@@ -516,13 +517,14 @@ pub struct Sub {
   checked: bool,
   switches: asmcore.Switches,
   refused: util.Diag[],
+  remarks: remark.Log,
   // The rows of the types that debug information describes (debugtypes).
   debug_types: string[],
 }
 
 pub function no_sub(): Sub {
   let none = ast.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  Sub { sources: sourcepos.no_sources(), bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [], debug_types: [] }
+  Sub { sources: sourcepos.no_sources(), bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [], debug_types: [], remarks: remark.log([]) }
 }
 
 pub function sub_lifted(sub: Sub, annotated: ast.Module): ast.Module {
@@ -1001,6 +1003,44 @@ pub function inline_tiny_leaves(mod: ast.Module, cache: irtables.LowerResult[], 
     out = out.append(r);
   }
   cull_spliced_leaves(mod, out, names, at)
+}
+
+// Corrects the remarks on calls for the bodies that the program has at the end.
+// The splice of tiny bodies runs after the remarks, and a body that every
+// caller has a copy of is gone.
+pub function settle_calls(log: remark.Log, cache: irtables.LowerResult[]): () {
+  if !log.wants(remark.Inline) {
+    return;
+  }
+  let names: string[] = [];
+  let kept: i32[] = [];
+  for i in 0..cache.len() {
+    if !cache[i].superseded {
+      names = names.append(cache[i].name);
+      kept = kept.append(i);
+    }
+  }
+  let ix = util.name_index(names);
+  let out: remark.Remark[] = [];
+  for r in log.got.get() {
+    let at = ix.find(r.owner);
+    if r.pass != remark.Inline {
+      out = out.append(r);
+    } else if at >= 0 {
+      let callee = r.datum("callee");
+      out = out.append(if r.done || callee == "" || r.reason == "recursive" || calls_name(cache[kept[at]].ops, callee) { r } else { remark.inlined(r.owner, callee, r.at) });
+    }
+  }
+  log.got.set(out);
+}
+
+function calls_name(ops: ir.Op[], name: string): bool {
+  for o in ops {
+    if o.str == name {
+      return true;
+    }
+  }
+  false
 }
 
 function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], names: string[], at: i32[]): irtables.LowerResult[] {

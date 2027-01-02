@@ -378,7 +378,7 @@ function emit(merged: ast.Module, graph: modloader.Graph, target: platforms.Targ
   let typed = astpasses.module_with_builtins_typed(merged);
   let full = viewerase.erase_view_module(typed);
   let sources = if rows == semsource.NoRows { sourcepos.no_sources() } else { sourcepos.Sources { files: util.append_all(["stdin"], files), dir: "." } };
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(if rows == semsource.NoRows && platforms.isa(target) != platforms.Wasm32Isa { semsource.LineRows } else { rows }, false, true, semarrayreport.Off)), sources: sources, switches: asmcore.Switches { ...asmcore.env_switches(), symbols: rows != semsource.NoRows, locs: rows != semsource.NoRows, line_files: if platforms.isa(target) == platforms.Wasm32Isa { [] } else { fern.frame_files("stdin", graph.documents(), []) }, line_maps: graph.maps, target: Some(target) } };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(if rows == semsource.NoRows && platforms.isa(target) != platforms.Wasm32Isa { semsource.LineRows } else { rows }, false, true, semarrayreport.Off)), sources: sources, switches: asmcore.Switches { ...asmcore.env_switches(), symbols: rows != semsource.NoRows, line_rows: rows != semsource.NoRows, line_files: if platforms.isa(target) == platforms.Wasm32Isa { [] } else { fern.frame_files("stdin", graph.documents(), []) }, line_maps: graph.maps, target: Some(target) } };
   if report_diags(sub.refused, files) {
     return 1;
   }

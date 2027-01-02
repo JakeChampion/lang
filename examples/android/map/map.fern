@@ -61,6 +61,7 @@ pub struct Device {
   cloud: Option[cloud.Cloud],
   servers: journey.Servers,
   lookup: lookup.Servers,
+  address: (string, Option[lookup.Area]) => Option[i32],
   languages: string[],
   clock: (i32) => string,
   show: (Option[look.Look]) => (),
@@ -130,6 +131,8 @@ pub enum Msg {
   // The search on the internet, and its places or None for no answer.
   Find,
   Found(i32, Option[places.Place[]]),
+  // The answer of the address service of the phone to the question with the number.
+  Addressed(i32, lookup.Address[]),
   North,
   Closer(f64),
   Locate,
@@ -404,23 +407,63 @@ function (m: Model) searches(dev: Device): bool {
 }
 
 function (own m: Model) searched(dev: Device): own Model {
-  if m.searches(dev) { Model { ...m, search: m.search.asking() } } else { m }
+  if m.searches(dev) { Model { ...m, search: m.search.asking(dev.address(m.query.trim().to_owned(), None)) } } else { m }
 }
 
-// The places of the server. The map goes to a place that is the only one.
+// The distance from the middle of the map to the side of the area near it, in degrees.
+const AROUND: f64 = 0.3;
+
+// The places of the server. The address service of the phone can still have a better
+// answer.
 function (own m: Model) told(dev: Device, turn: i32, a: Option[places.Place[]]): own Model {
   if turn != m.search.turn || m.page != Search {
     return m;
   }
   match a {
     Some(ps) => {
-      let next = Model { ...m, found: ps.take(FOUND), search: lookup.Search { ...m.search, stage: lookup.Came } };
-      return if next.found.len() == 1 { next.picked(dev, 0) } else { next };
+      return Model { ...m, found: ps.take(FOUND), search: lookup.Search { ...m.search, stage: lookup.Came } }.settled(dev);
     },
     None => {
-      return Model { ...m, search: lookup.Search { ...m.search, stage: lookup.Silent } };
+      return Model { ...m, search: lookup.Search { ...m.search, stage: lookup.Silent } }.settled(dev);
     }
   }
+}
+
+// The places after both answers. The map goes to a place that is the only one.
+function (own m: Model) settled(dev: Device): own Model {
+  if m.search.looks() {
+    return m;
+  }
+  if m.search.others.len() > 0 && (m.found.len() == 0 || m.search.stage == lookup.Silent) {
+    return Model { ...m, found: m.search.others.take(FOUND), search: m.search.exact() }.settled(dev);
+  }
+  if m.found.len() == 1 && m.search.stage == lookup.Came { m.picked(dev, 0) } else { m }
+}
+
+// The answer of the address service of the phone. An address with no town gets a
+// second question, for the area of the map.
+function (own m: Model) addressed(dev: Device, id: i32, all: lookup.Address[]): own Model {
+  if m.search.phone != Some(id) || m.page != Search {
+    return m;
+  }
+  let r = lookup.reply(all, m.query);
+  if r.bare && !m.search.near {
+    let (longitude, latitude) = m.middle();
+    let next = dev.address(m.query.trim().to_owned(), Some(lookup.Area { latitude: latitude, longitude: longitude, degrees: AROUND }));
+    if next.is_some() {
+      return Model { ...m, search: lookup.Search { ...m.search, phone: next, near: true, others: r.exact } };
+    }
+  }
+  let exact = if m.search.near { lookup.together(r.exact, m.search.others) } else { r.exact };
+  if exact.len() > 0 {
+    return Model { ...m, found: exact.take(FOUND), search: m.search.exact() }.settled(dev);
+  }
+  Model { ...m, search: lookup.Search { ...m.search, phone: None, others: r.others } }.settled(dev)
+}
+
+// The longitude and the latitude of the middle of the map.
+function (m: Model) middle(): (f64, f64) {
+  camera.degrees_of(m.cam.x - m.cam.x.floor(), m.cam.y)
 }
 
 function (own m: Model) resumed(dev: Device): own Model {
@@ -711,6 +754,7 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     First => m.entered(dev),
     Find => m.searched(dev),
     Found(turn, a) => m.told(dev, turn, a),
+    Addressed(id, all) => m.addressed(dev, id, all),
     North => m.north(dev),
     Closer(levels) => m.closer(dev, levels),
     Locate => m.locate(dev),
@@ -769,7 +813,7 @@ function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
     return [download_job(m, dev)];
   }
   if m.search.ask {
-    let (longitude, latitude) = camera.degrees_of(m.cam.x - m.cam.x.floor(), m.cam.y);
+    let (longitude, latitude) = m.middle();
     let (turn, q) = (m.search.turn, lookup.Question { text: m.query, latitude: latitude, longitude: longitude, servers: dev.lookup });
     return [worker.spawn((): Msg => Found(turn, lookup.find(q)))];
   }
@@ -942,11 +986,14 @@ function search_rows(m: Model, dev: Device): ui.El[Msg][] {
     let why = if dev.lookup.places == "" { "No place has this name." } else { "No place on the phone has this name. To search for an address or a postcode, turn the internet on in Map files." };
     return if none { [note(why)] } else { [] };
   }
+  if m.search.looks() {
+    return [note("The app searches.")];
+  }
   match m.search.stage {
     lookup.Still => [ui.text[Msg]("Search the internet for “" + m.query.trim() + "”").colored(ui.Primary).clamped(1).padding_xy(20.0, 14.0).wide().on_tap(Find).described("Search the internet")],
-    lookup.Looking => [note("The app searches.")],
+    lookup.Looking => [],
     lookup.Silent => [note("The server for places does not answer."), ui.row([ui.text_button("Try again", Find)]).padding_xy(12.0, 0.0)],
-    lookup.Came => [if none { note("No place has this name or address.") } else { ui.text[Msg](lookup.CREDIT).wrapped().sized(11.0).colored(ui.Muted).padding(20.0) }],
+    lookup.Came => [if none { note("No place has this name or address.") } else { ui.text[Msg](m.search.credit).wrapped().sized(11.0).colored(ui.Muted).padding(20.0) }],
   }
 }
 
@@ -972,7 +1019,7 @@ function region_row(r: Region, i: i32): ui.El[Msg] {
 
 // The permission for the internet, and what goes there.
 function online_row(m: Model): ui.El[Msg] {
-  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org, or a UK postcode to postcodes.io.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
+  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
   ui.row([words, ui.toggle(m.online, "Use the internet", Online)]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 12.0).wide()
 }
 

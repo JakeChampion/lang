@@ -549,7 +549,7 @@ function effects(m: Model, dev: Device): Model {
   let Some(w) = m.window else {
     return m;
   };
-  dev.show(stage.Scene { strokes: o.ed.doc.strokes, live: o.ed.live(), cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
+  dev.show(stage.Scene { strokes: o.ed.doc.strokes, live: o.ed.live(), marks: o.ed.marks, cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
   Model { ...m, due: false, open: Some(Open { ...o, ed: hand.Editor { ...o.ed, news: [] } }) }
 }
 

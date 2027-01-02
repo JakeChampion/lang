@@ -1,0 +1,111 @@
+// The guess of the next place of the finger, on lines whose next place is
+// known.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/test";
+import "./ahead";
+import "./ink";
+
+const MS: i64 = 1000000i64;
+
+// A finger that follows `path`, which takes ms, up to the time `to`. Android
+// gives 120 places in a second.
+function trail(path: (f64) => (f64, f64), to: i64): (ink.Stroke, ahead.Mark[]) {
+  let s = ink.begin(ink.Pen, 0);
+  let marks: ahead.Mark[] = [];
+  let ns = 0i64;
+  while ns <= to * MS {
+    let (x, y) = path(ns as f64 / 1000000.0);
+    s = s.to(ink.Dot { x: x, y: y, r: 1.0 });
+    marks = ahead.with_mark(marks, ahead.Mark { x: x, y: y, ns: ns });
+    ns += 8333333i64;
+  }
+  (s, marks)
+}
+
+// The distance from the end of the line on the screen to the finger, 20 ms
+// after the frame at `now`: with no guess, and with the guess.
+function gaps(path: (f64) => (f64, f64), now: i64): (f64, f64) {
+  let (s, marks) = trail(path, now);
+  let (x, y) = path(now as f64 + 20.0);
+  let end = s.dots[s.dots.len() - 1];
+  let to = ahead.guess(s, marks, now * MS, 0.1).map_or(end, (c: ink.Curve): ink.Dot => c.b);
+  ((end.x - x).hypot(end.y - y), (to.x - x).hypot(to.y - y))
+}
+
+// The mean of the two gaps over a second, as a part: 0.5 is half the gap.
+function part(path: (f64) => (f64, f64)): f64 {
+  let (was, now) = (0.0, 0.0);
+  for k in 10..120 {
+    let (a, b) = gaps(path, k as i64 * 8i64);
+    was += a;
+    now += b;
+  }
+  now / was
+}
+
+function straight(t: f64): (f64, f64) {
+  (t * 0.9, t * -0.3)
+}
+
+function circle(t: f64): (f64, f64) {
+  (80.0 * (t / 120.0).cos(), 80.0 * (t / 120.0).sin())
+}
+
+// Small loops to the right, five in a second, as a person writes.
+function writing(t: f64): (f64, f64) {
+  let a = t * 0.0314;
+  (t * 0.04 + 5.0 * (a + 0.6).sin(), 10.0 * a.sin())
+}
+
+function test_gap(): test.TestOutcome {
+  let (a, b, c) = (part(straight), part(circle), part(writing));
+  if a < 0.5 && b < 0.5 && c < 0.6 { test.pass() } else { test.fail(f"the part of the gap that is left: {a} {b} {c}") }
+}
+
+// A finger that starts a fast line: the guess is there, and it is not longer
+// than the way that the finger goes.
+function test_start(): test.TestOutcome {
+  let fast = (t: f64): (f64, f64) => (t * t * 0.06, 0.0);
+  let (was, now) = gaps(fast, 26i64);
+  let (s, marks) = trail(fast, 26i64);
+  let end = ahead.guess(s, marks, 26i64 * MS, 0.1).map_or(0.0, (c: ink.Curve): f64 => c.b.x);
+  let (x, _) = fast(46.0);
+  test.assert_eq(f"{now < was * 0.7} {end <= x}", "true true")
+}
+
+// The guess starts at the end of the line, so the two have no space between
+// them.
+function test_joins(): test.TestOutcome {
+  let (s, marks) = trail(circle, 200i64);
+  let Some(c) = ahead.guess(s, marks, 204i64 * MS, 0.1) else {
+    return test.fail("no guess");
+  };
+  test.assert_eq(f"{c.a == s.dots[s.dots.len() - 1]} {c.b.r == c.a.r}", "true true")
+}
+
+// A finger that stopped, one that just came, one that stays in its place, and
+// marks with the same time.
+function test_none(): test.TestOutcome {
+  let (s, marks) = trail(straight, 200i64);
+  let stopped = ahead.guess(s, marks, 240i64 * MS, 0.1).is_none();
+  let (first, few) = trail(straight, 9i64);
+  let new = ahead.guess(first, few, 10i64 * MS, 0.1).is_none();
+  let (dot, same) = trail((t: f64): (f64, f64) => (5.0, 5.0), 200i64);
+  let still = ahead.guess(dot, same, 201i64 * MS, 0.1).is_none();
+  let once = marks.map((m: ahead.Mark): ahead.Mark => ahead.Mark { ...m, ns: 200i64 * MS });
+  let at_once = ahead.guess(s, once, 201i64 * MS, 0.1).is_none();
+  test.assert_eq(f"{stopped} {new} {still} {at_once}", "true true true true")
+}
+
+function main(): i32 {
+  let r = test.new("ahead");
+  r = r.it("the gap to the finger", test_gap);
+  r = r.it("the start of a fast line", test_start);
+  r = r.it("the guess joins the line", test_joins);
+  r = r.it("no guess", test_none);
+  r.finish()
+}
