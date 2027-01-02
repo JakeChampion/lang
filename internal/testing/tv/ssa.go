@@ -3,6 +3,7 @@ package tv
 import (
 	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 )
@@ -136,6 +137,23 @@ func typed(f SSAFunc) map[int]interval {
 		for _, ins := range b.Insts {
 			if ins.Kind == "phi" || ins.Kind == "copy" {
 				phis[ins.Result] = ins.Args
+			}
+		}
+	}
+	// A value that a test compares with a constant other than 0 is a number of
+	// 32 bits, and not an address.
+	constants := map[int]bool{}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if ins.Kind == "const_int" && ins.Imm != 0 {
+				constants[ins.Result] = true
+			}
+		}
+	}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if (ins.Op == "eq" || ins.Op == "ne") && ins.Imm == 0 && len(ins.Args) == 2 && constants[ins.Args[1]] && outside[ins.Args[0]] {
+				out[ins.Args[0]] = interval{math.MinInt32, math.MaxUint32}
 			}
 		}
 	}

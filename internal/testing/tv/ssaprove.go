@@ -1,6 +1,7 @@
 package tv
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -219,6 +220,14 @@ type ssaProver struct {
 	// params has the value of each parameter, by position.
 	params map[int]int
 	calls  []selfCall
+	// flow is whether the two graphs have different blocks or branches. The
+	// proof then goes along the segments, from one shared block to the next.
+	flow     bool
+	segments []segment
+	met      []bool
+	facts    map[int][]fact
+	// stuck is why the search for the segments stopped, or "".
+	stuck string
 	// first names the first value whose level went down.
 	first, firstOp string
 }
@@ -240,10 +249,19 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 	if why != "" {
 		return Outcome{Outside: why}, nil
 	}
-	if why := sameShape(b, a); why != "" {
+	flow := !sameBlocks(b, a)
+	if flow {
+		after, why := aligned(c.Before, c.After)
+		if why != "" {
+			return Outcome{Outside: why}, nil
+		}
+		if a, why = newGraph(after, "a", c.Typed); why != "" {
+			return Outcome{Outside: why}, nil
+		}
+	} else if why := sameEffects(b, a); why != "" {
 		return Outcome{Outside: why}, nil
 	}
-	p := &ssaProver{z: z, b: b, a: a, level: map[int]int{}, params: map[int]int{}}
+	p := &ssaProver{z: z, b: b, a: a, flow: flow, level: map[int]int{}, params: map[int]int{}}
 	for v, d := range b.def {
 		if d.Kind == "param" {
 			p.params[int(d.Imm)] = v
@@ -251,7 +269,8 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 	}
 	for bi, effects := range b.effects {
 		for k, d := range effects {
-			if p.selfCall(d) {
+			// With different blocks, each call must give all bits of its operands.
+			if !flow && p.selfCall(d) {
 				p.calls = append(p.calls, selfCall{bi, d, a.effects[bi][k]})
 			}
 		}
@@ -259,13 +278,21 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 	var detail string
 	// The small queries find a level that is too low for some values. It is
 	// sufficient for most functions, and the large queries are slow.
-	for _, p.budgets = range [][]int{{2}, {2, 5, 12, 100}} {
+	tries := [][]int{{2}, {2, 5, 12, 100}}
+	if flow {
+		// Only a large query has the branches that exclude a path.
+		tries = tries[1:]
+	}
+	for _, p.budgets = range tries {
 		p.start()
 		if err := p.settle(); err != nil {
 			return Outcome{}, err
 		}
 		p.budgets = []int{2, 5, 12, 100}
-		if detail, err = p.obligations(); err != nil || detail == "" {
+		if detail, err = p.obligations(); p.stuck != "" {
+			return Outcome{Detail: p.stuck, Queries: p.queries}, err
+		}
+		if err != nil || detail == "" {
 			return Outcome{Proved: detail == "", Queries: p.queries}, err
 		}
 	}
@@ -286,27 +313,32 @@ func (p *ssaProver) start() {
 	}
 }
 
-// sameShape says why the two graphs do not have the same blocks and effects,
-// or "".
-func sameShape(b, a *graph) string {
+// sameBlocks is whether the two graphs have the same blocks and branches.
+func sameBlocks(b, a *graph) bool {
 	if b.f.Entry != a.f.Entry || len(b.f.Blocks) != len(a.f.Blocks) {
-		return "control flow"
+		return false
 	}
 	for i := range b.f.Blocks {
 		x, y := b.f.Blocks[i], a.f.Blocks[i]
 		if x.ID != y.ID || !slices.Equal(x.Preds, y.Preds) || x.Term.Kind != y.Term.Kind || !slices.Equal(x.Term.targets(), y.Term.targets()) {
-			return "control flow"
+			return false
 		}
-		if len(b.effects[i]) != len(a.effects[i]) {
+	}
+	return true
+}
+
+// sameEffects is "" when each block has the same effects in the two graphs.
+func sameEffects(b, a *graph) string {
+	for i := range b.f.Blocks {
+		if !sameKeys(b.effects[i], a.effects[i]) {
 			return "effects"
-		}
-		for k, e := range b.effects[i] {
-			if effectKey(e) != effectKey(a.effects[i][k]) {
-				return "effects"
-			}
 		}
 	}
 	return ""
+}
+
+func sameKeys(x, y []*SSAInst) bool {
+	return slices.EqualFunc(x, y, func(d, e *SSAInst) bool { return effectKey(d) == effectKey(e) })
 }
 
 // effectKey is all of an effect but its operands.
@@ -338,6 +370,19 @@ func elementBits(mark string) int {
 func (p *ssaProver) settle() error {
 	for changed := true; changed; {
 		changed = false
+		if p.flow {
+			if err := p.explore(); err != nil || p.stuck != "" {
+				return err
+			}
+			if p.facts == nil {
+				p.suppose()
+			}
+			removed, err := p.keep()
+			if err != nil {
+				return err
+			}
+			changed = changed || removed
+		}
 		for bi, blk := range p.b.f.Blocks {
 			for k := range blk.Insts {
 				v := blk.Insts[k].Result
@@ -353,7 +398,7 @@ func (p *ssaProver) settle() error {
 				}
 				if n < p.level[v] {
 					if p.first == "" {
-						p.firstOp = p.b.def[v].Op
+						p.firstOp = cmp.Or(p.b.def[v].Op, p.a.def[v].Op)
 						p.first = fmt.Sprintf("v%d is equal in %d bits: %s and %s", v, n, p.b.def[v], p.a.def[v])
 					}
 					p.level[v] = n
@@ -370,6 +415,9 @@ func (p *ssaProver) provedLevel(v, bi int) (int, error) {
 	if y == nil {
 		return p.level[v], nil
 	}
+	if p.flow && (x.Kind == "phi" || y.Kind == "phi") {
+		return p.joinLevel(x, y, p.level[v])
+	}
 	if x.Kind == y.Kind && x.Op == y.Op && x.Imm == y.Imm && x.Counted == y.Counted && x.Text == y.Text && len(x.Args) == len(y.Args) {
 		if p.sameArgs(x.Args, y.Args) && (classOf(*x) != load || p.b.at[v] == p.a.at[v]) {
 			return p.level[v], nil
@@ -382,11 +430,12 @@ func (p *ssaProver) provedLevel(v, bi int) (int, error) {
 		// The obligation of the effect says that its operands are equal.
 		return p.level[v], nil
 	}
-	least, err := p.lowHalf(x, y, p.b.at[v].block, p.level[v])
+	at := scope{b: p.b.at[v].block, a: p.a.at[v].block}
+	least, err := p.lowHalf(x, y, at, p.level[v])
 	if err != nil || least == p.level[v] {
 		return least, err
 	}
-	n, err := p.best(p.level[v], p.b.at[v].block, func(q *query) (string, string) {
+	n, err := p.best(p.level[v], at, func(q *query) (string, string) {
 		if indexed(x) {
 			// The index of a read that occurs is in range.
 			n := q.length(x, q.value(p.b, x.Args[0]), p.b.at[v])
@@ -400,7 +449,7 @@ func (p *ssaProver) provedLevel(v, bi int) (int, error) {
 // lowHalf is a level that needs no proof of the operation. The low bits of a
 // sum, a product and a logic operation come from the same low bits of the
 // operands. An operation that the model does not define needs all the bits.
-func (p *ssaProver) lowHalf(x, y *SSAInst, block, most int) (int, error) {
+func (p *ssaProver) lowHalf(x, y *SSAInst, at scope, most int) (int, error) {
 	if x.Kind != y.Kind || x.Op != y.Op || x.Kind != "binary" && x.Kind != "unary" {
 		return 0, nil
 	}
@@ -413,7 +462,7 @@ func (p *ssaProver) lowHalf(x, y *SSAInst, block, most int) (int, error) {
 		n := p.level[u]
 		if u != v {
 			var err error
-			n, err = p.best(most, block, func(q *query) (string, string) { return q.value(p.b, u), q.value(p.a, v) })
+			n, err = p.best(most, at, func(q *query) (string, string) { return q.value(p.b, u), q.value(p.a, v) })
 			if err != nil {
 				return 0, err
 			}
@@ -435,7 +484,7 @@ func (p *ssaProver) paramLevel(v, i int) (int, error) {
 			most = min(most, p.level[c.b.Args[i]])
 			continue
 		}
-		n, err := p.best(most, c.block, func(q *query) (string, string) {
+		n, err := p.best(most, scope{b: c.block, a: c.block}, func(q *query) (string, string) {
 			return q.value(p.b, c.b.Args[i]), q.value(p.a, c.a.Args[i])
 		})
 		if err != nil {
@@ -472,8 +521,8 @@ func (p *ssaProver) phiLevel(x, y *SSAInst, bi, most int) (int, error) {
 			most = min(most, p.level[x.Args[i]])
 			continue
 		}
-		n, err := p.best(most, from, func(q *query) (string, string) {
-			q.edge(p.b.f.Blocks[from], p.b.f.Blocks[bi].ID)
+		n, err := p.best(most, scope{b: from, a: from}, func(q *query) (string, string) {
+			q.edge(p.b, from, p.b.f.Blocks[bi].ID)
 			return q.value(p.b, x.Args[i]), q.value(p.a, y.Args[i])
 		})
 		if err != nil || n == 0 {
@@ -485,12 +534,12 @@ func (p *ssaProver) phiLevel(x, y *SSAInst, bi, most int) (int, error) {
 }
 
 // best is the largest level up to `most` at which the two terms are equal.
-func (p *ssaProver) best(most, block int, terms func(*query) (string, string)) (int, error) {
+func (p *ssaProver) best(most int, at scope, terms func(*query) (string, string)) (int, error) {
 	for _, n := range levels {
 		if n > most {
 			continue
 		}
-		ok, err := p.holds(block, func(q *query) string {
+		ok, err := p.holds(at, func(q *query) string {
 			x, y := terms(q)
 			return equalLow(n, x, y)
 		})
@@ -501,18 +550,35 @@ func (p *ssaProver) best(most, block int, terms func(*query) (string, string)) (
 	return 0, nil
 }
 
-// holds proves the claim at the end of `block`. The first try reads few
+// scope is the place of a claim: a block of each graph, or a segment.
+type scope struct {
+	b, a int
+	path *segment
+}
+
+// holds proves the claim at the end of the scope. The first try reads few
 // definitions, because most claims are about one small expression. The other
 // tries also know the branches that lead to the block.
-func (p *ssaProver) holds(block int, claim func(*query) string) (bool, error) {
-	if !p.b.reached(block) {
+func (p *ssaProver) holds(at scope, claim func(*query) string) (bool, error) {
+	if !p.b.reached(at.b) {
 		return true, nil
 	}
 	for _, budget := range p.budgets {
-		q := &query{p: p, seen: map[string]bool{}, funs: map[string]bool{}}
+		q := &query{p: p, at: at, seen: map[string]bool{}, funs: map[string]bool{}}
 		c := claim(q)
 		if budget > 2 {
-			q.branches(block)
+			q.branches(p.b, at.b)
+			if p.flow {
+				q.branches(p.a, at.a)
+			}
+		}
+		if at.a == at.b {
+			for _, f := range p.facts[at.b] {
+				q.assert(equalLow(64, q.value(p.b, f.b), q.value(p.a, f.a)))
+			}
+		}
+		if at.path != nil {
+			q.follow(at.path)
 		}
 		q.expand(budget)
 		p.queries++
@@ -526,13 +592,25 @@ func (p *ssaProver) holds(block int, claim func(*query) string) (bool, error) {
 
 // obligations names the first effect or terminator that is not proved.
 func (p *ssaProver) obligations() (string, error) {
+	if p.flow {
+		if p.stuck != "" {
+			return "", nil
+		}
+		if detail, err := p.joins(); err != nil || detail != "" || p.stuck != "" {
+			return detail, err
+		}
+	}
 	for bi := range p.b.f.Blocks {
+		at := scope{b: bi, a: bi}
+		if p.flow && !p.met[bi] {
+			continue
+		}
 		for k, x := range p.b.effects[bi] {
 			y := p.a.effects[bi][k]
 			if x.Kind == y.Kind && x.Imm == y.Imm && p.sameArgs(x.Args, y.Args) {
 				continue
 			}
-			ok, err := p.holds(bi, func(q *query) string { return q.sameEffect(x, y, place{bi, k}) })
+			ok, err := p.holds(at, func(q *query) string { return q.sameEffect(x, y, place{bi, k}) })
 			if err != nil {
 				return "", err
 			}
@@ -542,13 +620,16 @@ func (p *ssaProver) obligations() (string, error) {
 		}
 		x, y := p.b.f.Blocks[bi].Term, p.a.f.Blocks[bi].Term
 		u, v := x.operand(), y.operand()
+		if p.flow && (x.Kind != "ret" || y.Kind != "ret") {
+			continue
+		}
 		if u < 0 && v < 0 || u == v && p.level[u] == 64 {
 			continue
 		}
 		if u < 0 || v < 0 {
 			return fmt.Sprintf("the terminator of block %d", p.b.f.Blocks[bi].ID), nil
 		}
-		ok, err := p.holds(bi, func(q *query) string {
+		ok, err := p.holds(at, func(q *query) string {
 			s, t := q.value(p.b, u), q.value(p.a, v)
 			switch x.Kind {
 			case "brif":
@@ -571,6 +652,7 @@ func (p *ssaProver) obligations() (string, error) {
 // query is one claim with all that it reads.
 type query struct {
 	p     *ssaProver
+	at    scope
 	lines []string
 	seen  map[string]bool
 	decls []string
@@ -605,6 +687,8 @@ func (q *query) assert(s string) { q.lines = append(q.lines, "(assert "+s+")") }
 // value is the symbol of the value `v` of `g`, with its definition.
 func (q *query) value(g *graph, v int) string {
 	n, both := q.p.level[v]
+	pair := q.p.b.def[v] != nil && q.p.a.def[v] != nil
+	both = both && (!q.p.flow || q.shared(v))
 	name := g.name + strconv.Itoa(v)
 	if both && n == 64 {
 		name = "c" + strconv.Itoa(v)
@@ -634,8 +718,18 @@ func (q *query) value(g *graph, v int) string {
 	d := g.def[v]
 	switch {
 	case d == nil || d.Kind == "param" || classOf(*d) == effect && d.Kind != "arr_at":
-	case both:
+	case both || q.p.flow && pair:
 		q.later = append(q.later, meaning{g, v, name})
+		if name[0] == 'c' && q.p.flow {
+			// The one symbol has the definition of each graph.
+			other := q.p.a
+			if g == q.p.a {
+				other = q.p.b
+			}
+			if o := other.def[v]; o.Kind == "copy" || o.Kind == "select" || o.Kind == "phi" {
+				q.later = append(q.later, meaning{other, v, name})
+			}
+		}
 	default:
 		q.define(meaning{g, v, name})
 	}
@@ -653,6 +747,10 @@ func (q *query) define(w meaning) {
 	d := w.g.def[w.v]
 	if d.Kind != "phi" {
 		q.assert("(= " + w.name + " " + q.def(w.g, w.v) + ")")
+		return
+	}
+	if u, ok := q.came(w.g, w.v); ok {
+		q.assert("(= " + w.name + " " + u + ")")
 		return
 	}
 	if len(d.Args) > 0 && d.Args[0] != w.v && !slices.ContainsFunc(d.Args, func(a int) bool { return a != d.Args[0] }) {
@@ -715,6 +813,9 @@ func (q *query) def(g *graph, v int) string {
 		}
 		return zero(1, "((_ extract 64 64) (bvadd "+wide(arg(0))+" "+wide(arg(1))+" "+wide(in)+"))")
 	case "binary":
+		if s := q.floatOrder(d, arg); s != "" {
+			return s
+		}
 		if s := q.binary(g, d, arg); s != "" {
 			return s
 		}
@@ -728,6 +829,34 @@ func (q *query) def(g *graph, v int) string {
 		args = append(args, arg(i))
 	}
 	return q.call(fmt.Sprint(d.Kind, " ", d.Op, " ", d.Imm, " ", d.Counted, " ", d.Text), 64, args...)
+}
+
+// floatOrders gives each order of two floats as one of two functions, and
+// whether its operands change places.
+var floatOrders = map[string]struct {
+	less string
+	swap bool
+}{
+	"flt": {"flt", false}, "fgt": {"flt", true}, "fle": {"fle", false}, "fge": {"fle", true},
+	"fs_lt": {"fs_lt", false}, "fs_gt": {"fs_lt", true}, "fs_le": {"fs_le", false}, "fs_ge": {"fs_le", true},
+	"flt_pick": {"flt", false}, "fgt_pick": {"flt", true}, "fs_lt_pick": {"fs_lt", false}, "fs_gt_pick": {"fs_lt", true},
+}
+
+// floatOrder is an order of two floats, or the pick that the order makes.
+func (q *query) floatOrder(d *SSAInst, arg func(int) string) string {
+	o, ok := floatOrders[d.Op]
+	if !ok {
+		return ""
+	}
+	x, y := arg(0), arg(1)
+	less := q.call(o.less, 1, x, y)
+	if o.swap {
+		less = q.call(o.less, 1, y, x)
+	}
+	if strings.HasSuffix(d.Op, "_pick") {
+		return "(ite (= " + less + " #b1) " + x + " " + y + ")"
+	}
+	return zero(1, less)
 }
 
 // constant is the number of an instruction that gives one.
@@ -964,25 +1093,29 @@ func (q *query) length(d *SSAInst, addr string, at place) string {
 }
 
 // branches adds what the branches say on each path to `block`.
-func (q *query) branches(block int) {
-	for b := block; b >= 0; b = q.p.b.idom[b] {
-		if cond, yes, ok := q.p.b.entered(b); ok {
-			q.branch(cond, yes)
+func (q *query) branches(g *graph, block int) {
+	for b := block; b >= 0; b = g.idom[b] {
+		if cond, yes, ok := g.entered(b); ok {
+			q.branch(g, cond, yes)
 		}
 	}
 }
 
 // edge adds what the branch at the end of `from` says when it goes to `to`.
-func (q *query) edge(from SSABlock, to int) {
-	t := from.Term
+func (q *query) edge(g *graph, from, to int) {
+	t := g.f.Blocks[from].Term
+	if t.Kind == "switch" {
+		q.chosen(g, t, to)
+		return
+	}
 	if t.Kind != "brif" || t.T == t.F {
 		return
 	}
-	q.branch(t.Cond, to == t.T)
+	q.branch(g, t.Cond, to == t.T)
 }
 
-func (q *query) branch(cond int, yes bool) {
-	is := "(= " + q.value(q.p.b, cond) + " " + word(0) + ")"
+func (q *query) branch(g *graph, cond int, yes bool) {
+	is := "(= " + q.value(g, cond) + " " + word(0) + ")"
 	if yes {
 		is = "(not " + is + ")"
 	}

@@ -81,8 +81,41 @@ func TestProveSSA(t *testing.T) {
 		{"a_division_of_known_numbers",
 			"const_int invalid 2 18 0 - x; const_int invalid 4 249 0 - x; binary rem_s 5 0 0 2,4 x; binary rem_s 3 0 0 2,5 x" + ret3,
 			"const_int invalid 3 0 0 - x" + ret3, true, ""},
+		{"an_empty_block_goes_away",
+			"term brif 0 0 1 2 0 -; block 1 0; term br 0 3 0 0 0 -; block 2 0; const_int invalid 4 7 0 - x; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 3 0 0 1,4 x" + ret3,
+			"term brif 0 0 3 2 0 -; block 2 0; const_int invalid 4 7 0 - x; term br 0 3 0 0 0 -; block 3 2,0; phi invalid 3 0 0 4,1 x" + ret3, true, ""},
+		{"an_empty_block_goes_away_and_the_phi_keeps_its_order",
+			"term brif 0 0 1 2 0 -; block 1 0; term br 0 3 0 0 0 -; block 2 0; const_int invalid 4 7 0 - x; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 3 0 0 1,4 x" + ret3,
+			"term brif 0 0 3 2 0 -; block 2 0; const_int invalid 4 7 0 - x; term br 0 3 0 0 0 -; block 3 2,0; phi invalid 3 0 0 1,4 x" + ret3, false, ""},
+		{"a_branch_becomes_a_select",
+			"term brif 0 0 1 2 0 -; block 1 0; binary add 4 64 0 1,1 x; term br 0 3 0 0 0 -; block 2 0; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 5 0 0 4,1 x; call invalid 3 0 0 5 x67" + ret3,
+			"binary add 4 64 0 1,1 x; select invalid 5 0 0 0,4,1 x; call invalid 3 0 0 5 x67" + ret3, true, ""},
+		{"a_branch_becomes_the_wrong_select",
+			"term brif 0 0 1 2 0 -; block 1 0; binary add 4 64 0 1,1 x; term br 0 3 0 0 0 -; block 2 0; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 5 0 0 4,1 x; call invalid 3 0 0 5 x67" + ret3,
+			"binary add 4 64 0 1,1 x; select invalid 5 0 0 0,1,4 x; call invalid 3 0 0 5 x67" + ret3, false, ""},
+		{"a_second_test_of_one_value",
+			"term brif 0 0 1 2 0 -; block 1 0; call invalid 4 0 0 1 x67; term brif 0 0 3 2 0 -; block 2 0,1; term ret 0 0 0 0 1 -; block 3 1; term ret 0 0 0 0 0 -",
+			"term brif 0 0 1 2 0 -; block 1 0; call invalid 4 0 0 1 x67; term br 0 3 0 0 0 -; block 2 0; term ret 0 0 0 0 1 -; block 3 1; term ret 0 0 0 0 0 -", true, ""},
+		{"a_second_test_of_one_value_goes_the_wrong_way",
+			"term brif 0 0 1 2 0 -; block 1 0; call invalid 4 0 0 1 x67; term brif 0 0 3 2 0 -; block 2 0,1; term ret 0 0 0 0 1 -; block 3 1; term ret 0 0 0 0 0 -",
+			"term brif 0 0 1 2 0 -; block 1 0; call invalid 4 0 0 1 x67; term br 0 2 0 0 0 -; block 2 0,1; term ret 0 0 0 0 1 -", false, ""},
+		{"a_call_on_one_path_only",
+			"term brif 0 0 1 2 0 -; block 1 0; call invalid 4 0 0 1 x67; term br 0 2 0 0 0 -; block 2 0,1; term ret 0 0 0 0 1 -",
+			"term ret 0 0 0 0 1 -", false, ""},
+		{"a_loop_loses_an_empty_block",
+			"const_int invalid 4 0 0 - x; const_int invalid 6 1 0 - x; term br 0 1 0 0 0 -; block 1 0,2; phi invalid 5 0 0 4,7 x; binary add 7 64 0 5,6 x; call invalid 8 0 0 5 x67; term brif 8 0 2 3 0 -; block 2 1; term br 0 1 0 0 0 -; block 3 1; term ret 0 0 0 0 7 -",
+			"const_int invalid 4 0 0 - x; const_int invalid 6 1 0 - x; term br 0 1 0 0 0 -; block 1 0,1; phi invalid 5 0 0 4,7 x; binary add 7 64 0 5,6 x; call invalid 8 0 0 5 x67; term brif 8 0 1 3 0 -; block 3 1; term ret 0 0 0 0 7 -", true, ""},
+		{"a_loop_takes_the_value_of_the_turn_before",
+			"const_int invalid 4 0 0 - x; const_int invalid 6 1 0 - x; term br 0 1 0 0 0 -; block 1 0,2; phi invalid 5 0 0 4,7 x; binary add 7 64 0 5,6 x; call invalid 8 0 0 5 x67; term brif 8 0 2 3 0 -; block 2 1; term br 0 1 0 0 0 -; block 3 1; term ret 0 0 0 0 7 -",
+			"const_int invalid 4 0 0 - x; const_int invalid 6 1 0 - x; term br 0 1 0 0 0 -; block 1 0,1; phi invalid 5 0 0 4,5 x; binary add 7 64 0 5,6 x; call invalid 8 0 0 5 x67; term brif 8 0 1 3 0 -; block 3 1; term ret 0 0 0 0 7 -", false, ""},
+		{"the_larger_of_two_floats",
+			"binary flt 2 64 0 0,1 x; term brif 2 0 1 2 0 -; block 1 0; term br 0 3 0 0 0 -; block 2 0; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 3 0 0 1,0 x" + ret3,
+			"binary fgt_pick 3 0 0 1,0 x" + ret3, true, ""},
+		{"a_different_float_for_equal_operands",
+			"binary flt 2 64 0 0,1 x; term brif 2 0 1 2 0 -; block 1 0; term br 0 3 0 0 0 -; block 2 0; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 3 0 0 1,0 x" + ret3,
+			"binary flt_pick 3 0 0 1,0 x" + ret3, false, ""},
 		{"another_branch", "term brif 0 0 1 2 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 0; term ret 0 0 0 0 1 -",
-			"term br 0 1 0 0 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 -; term ret 0 0 0 0 1 -", false, "control flow"},
+			"term br 0 1 0 0 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 -; term ret 0 0 0 0 1 -", false, ""},
 		{"a_lost_call", "call invalid 3 0 0 0 x67" + ret3, "copy invalid 3 0 0 0 x" + ret3, false, "effects"},
 		{"a_float", "binary fadd 3 64 0 0,1 x" + ret3, "binary fadd 3 64 0 1,0 x" + ret3, false, "a fadd"},
 	} {
@@ -155,7 +188,7 @@ func TestSSAPassTable(t *testing.T) {
 		for _, m := range named.FindAllStringSubmatch(string(src), -1) {
 			found++
 			want := "not validated"
-			if slices.Contains(SSALocalPasses, m[1]) {
+			if slices.Contains(SSAProvedPasses, m[1]) {
 				want = "validated"
 			}
 			if got := state[m[1]]; got != want {
@@ -166,7 +199,7 @@ func TestSSAPassTable(t *testing.T) {
 	if found < 50 {
 		t.Errorf("found %d passes: the search does not match the sources", found)
 	}
-	for _, p := range SSALocalPasses {
+	for _, p := range SSAProvedPasses {
 		if state[p] == "" {
 			t.Error(fmt.Errorf("no row for %s", p))
 		}

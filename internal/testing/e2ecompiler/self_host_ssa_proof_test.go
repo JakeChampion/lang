@@ -38,20 +38,44 @@ const ssaProofSource = `import "std/process";
   let k = ((a & c) | ((a | c) & (0xffffffffffffffffu64 ^ l))) >> 63u64;
   (b + d + k) ^ l
 }
+function blank(c: i32): bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 12 }
+@noinline function trimmed(xs: i32[]): i32 {
+  let n = xs.len();
+  while n > 0 && blank(xs[n - 1]) { n = n - 1; }
+  n
+}
+@noinline function row(own g: i32[], w: i32, n: i32): i32 {
+  let hits = 0;
+  for i in 1..n {
+    let r = i * w;
+    for j in 0..w {
+      if g[r - w + j] >= g[r + j - 1] { if i * w <= r { hits = hits + 1; } else { print("no"); } g = g.with(i * w + j, i); } else { g = g.with(i * w + j, j); }
+    }
+  }
+  g[w] + hits
+}
+struct P { a: i32, b: i32[] }
+@noinline function field(p: P, k: i32): i32 {
+  let n = p.a;
+  if k > 1 { print("k"); if p.a == n { return 3; } print("z"); }
+  if p.b.len() != p.b.len() { return 8; }
+  n
+}
 function main(): i32 {
   let n = process.arguments().len();
   let m = n as u64;
   let t = wide(m, m) ^ choose(m, 3u64, m) ^ carry(m, m, m, m);
-  (f(n as u32, [1, 2, n]) & 127u32) as i32 + g(n as u32) as i32 + (t & 1u64) as i32
+  (f(n as u32, [1, 2, n]) & 127u32) as i32 + g(n as u32) as i32 + (t & 1u64) as i32 + trimmed([n, 32, 9])
+    + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n)
 }
 `
 
 // ssaProofLimit is the largest graph, in instructions, that the test proves.
 const ssaProofLimit = 2500
 
-// Z3 proves that each local pass of the machine SSA keeps what a function
+// Z3 proves that each validated pass of the machine SSA keeps what a function
 // does, and the prover refuses a fault in the graph after the pass.
-func TestSelfHostLocalSSAPassesProved(t *testing.T) {
+func TestSelfHostSSAPassesProved(t *testing.T) {
 	tv.Z3(t)
 	cli := buildSelfHostCLI(t)
 	cases, err := filepath.Glob(e2eharness.RepoPath("conformance/cases/*/expected.stdout"))
@@ -77,7 +101,7 @@ func TestSelfHostLocalSSAPassesProved(t *testing.T) {
 		}
 	}
 	proved := e2eharness.ProveSSAChanges(t, changes)
-	for _, p := range tv.SSALocalPasses {
+	for _, p := range tv.SSAProvedPasses {
 		if proved[p] == 0 {
 			t.Errorf("no change of %s is proved, so the test shows nothing of it", p)
 		}
@@ -122,7 +146,7 @@ func refuseSSAFaults(t *testing.T, changes []tv.SSAChange) {
 			refused[planted[i].Pass]++
 		}
 	}
-	for _, p := range tv.SSALocalPasses {
+	for _, p := range tv.SSAProvedPasses {
 		if refused[p] == 0 || 2*refused[p] < count[p] {
 			t.Errorf("%s: the prover refused %d of %d faults", p, refused[p], count[p])
 		}

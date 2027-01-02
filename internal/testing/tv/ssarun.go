@@ -11,24 +11,26 @@ import (
 	"sync"
 )
 
-// SSALocalPasses are the passes of the machine SSA that change one instruction
+// SSAProvedPasses are the passes of the machine SSA that change one instruction
 // or one block. The prover validates each change that they make, with the
 // exceptions of docs/TRANSLATION-VALIDATION.md.
-var SSALocalPasses = []string{
-	"bit-fields", "conditional-operands", "constant-phis", "entry-homes", "extended-indices",
-	"extended-reads", "field-loads", "fold-constant-operations", "fold-extensions",
-	"fold-identities", "fold-offsets", "forwarding-phis", "fuse-and-not", "fuse-carries",
-	"fuse-low-bits", "fuse-rotates", "group-wraps", "hoist-constants", "lane-wraps",
-	"low-wraps", "mask-selects", "merge-dominated", "merge-duplicates", "product-operands",
-	"prune-dead", "shifted-products", "signed-conversions", "sum-access", "sum-access-prune",
-	"sum-offsets", "trivial-phis",
+var SSAProvedPasses = []string{
+	"bit-fields", "bool-joins", "conditional-operands", "constant-phis", "decided",
+	"entry-homes", "extended-indices", "extended-reads", "field-loads",
+	"fold-constant-operations", "fold-extensions", "fold-identities", "fold-offsets",
+	"forwarding-phis", "fuse-and-not", "fuse-carries", "fuse-low-bits", "fuse-rotates",
+	"group-wraps", "hoist-constants", "known-tests", "lane-wraps", "low-wraps", "mask-selects",
+	"merge-dominated", "merge-duplicates", "product-operands", "prune-dead", "range-branches",
+	"return-calls", "select-branches", "self-compare-phis", "self-compares", "shifted-products",
+	"signed-conversions", "sum-access", "sum-access-prune", "sum-offsets", "switch-chains",
+	"thread-forwarding", "trivial-phis",
 }
 
 // SSALimitMs is the most time that Z3 gets for one query of a change. The
 // limit on its work usually comes first, and it does not depend on the machine.
 const SSALimitMs = 20000
 
-// SSACorpus has each change of the local passes one time.
+// SSACorpus has each change of the validated passes one time.
 type SSACorpus struct {
 	mu   sync.Mutex
 	seen map[[sha256.Size]byte]SSAChange
@@ -36,7 +38,7 @@ type SSACorpus struct {
 
 func (c *SSACorpus) Add(changes []SSAChange) {
 	for _, x := range changes {
-		if !slices.Contains(SSALocalPasses, x.Pass) {
+		if !slices.Contains(SSAProvedPasses, x.Pass) {
 			continue
 		}
 		key := sha256.Sum256(x.text())
@@ -161,6 +163,16 @@ func (c SSAChange) WithFault(n int) (SSAChange, string, bool) {
 			plant(d)
 			return c, fmt.Sprintf("v%d: %s became %s", d.Result, was, d), true
 		}
+		b := &c.After.Blocks[bi]
+		if b.Term.Kind != "brif" || b.Term.T == b.Term.F {
+			continue
+		}
+		if n > 0 {
+			n--
+			continue
+		}
+		b.Term.T, b.Term.F = b.Term.F, b.Term.T
+		return c, fmt.Sprintf("the branch of block %d goes the other way", b.ID), true
 	}
 	return c, "", false
 }

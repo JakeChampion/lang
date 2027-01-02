@@ -14,7 +14,7 @@ import (
 )
 
 // SSAChanges compiles each source file for the two native targets and gives
-// the changes that the local passes of the machine SSA make.
+// the changes that the passes of the machine SSA make.
 func SSAChanges(t *testing.T, cli string, files []string) []tv.SSAChange {
 	t.Helper()
 	start := time.Now()
