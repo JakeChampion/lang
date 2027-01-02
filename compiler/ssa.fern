@@ -2325,25 +2325,38 @@ pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, ab
   regalloc_linear_fixed(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, ssafixed.none(), [], [])
 }
 
-function plain_store(ins: SInst): bool {
-  ins.kind_tag == StAtIns || ins.kind_tag == ArrStIns || ins.kind_tag == StIdxIns || ins.kind_tag == StByteIns
-}
-
-// A call, a flat word or a store still runs when its result has no reader. Its
-// result needs no register or spill slot, and cannot prevent another value from
-// taking one.
-function unhomed_results(f: SFunc, uses: i32[], own no_home: bool[]): bool[] {
+// The call or flat word still runs when its result has no reader. Its result
+// needs no register or spill slot, and cannot prevent another value from taking one.
+function unhomed_call_results(f: SFunc, uses: i32[], own no_home: bool[]): bool[] {
   while no_home.len() < f.nvals {
     no_home = no_home.append(false);
   }
   for b in f.blocks {
     for ins in b.insts {
-      if (inst_is_call(ins) || flat_word(ins) || plain_store(ins)) && ins.result >= 0 && uses[ins.result] == 0 {
+      if (inst_is_call(ins) || flat_word(ins)) && ins.result >= 0 && uses[ins.result] == 0 {
         no_home = no_home.with(ins.result, true);
       }
     }
   }
   no_home
+}
+
+function plain_store(ins: SInst): bool {
+  ins.kind_tag == StAtIns || ins.kind_tag == ArrStIns || ins.kind_tag == StIdxIns || ins.kind_tag == StByteIns
+}
+
+// No instruction writes the result of a store. Without a reader it gives its
+// register back before the values in memory look for one.
+function unread_stores(f: SFunc, uses: i32[]): i32[] {
+  let out: i32[] = [];
+  for b in f.blocks {
+    for ins in b.insts {
+      if plain_store(ins) && ins.result >= 0 && uses[ins.result] == 0 {
+        out = out.append(ins.result);
+      }
+    }
+  }
+  out
 }
 
 pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: CallCost[], crossing: bool[]): Alloc {
@@ -2404,7 +2417,7 @@ function carry_reads(f: SFunc, uses: i32[], no_home: bool[]): CarryReads {
 
 pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: CallCost[], crossing: bool[], crossing_float: bool[], lens: i32[], costs: SpillCosts): Alloc {
   let uses = use_counts(f);
-  no_home = unhomed_results(f, uses, no_home);
+  no_home = unhomed_call_results(f, uses, no_home);
   let reads = carry_reads(f, uses, no_home);
   f = reads.f;
   no_home = reads.no_home;
@@ -2923,6 +2936,10 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   if nfs > 0 {
     reg_of = lanes_off_saved(f, reg_of, nregs + nsaved + nf, hard);
+  }
+  for v in unread_stores(f, uses) {
+    reg_of = reg_of.with(v, -1);
+    hi = hi.with(v, -1);
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
