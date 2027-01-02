@@ -880,8 +880,9 @@ const enumScalarNestedStructSrc = `struct H { o: Option[i32], n: i32 }
 function main(): i32 {
     let t: i32 = 0;
     let k: i32 = 0;
+    let one: i32 = 1 + __rc_underflow_count();
     while (k < 100) {
-        let h = H { o: Some(k), n: 1 };
+        let h = H { o: Some(k), n: one };
         t = t + h.n;
         k = k + 1;
     }

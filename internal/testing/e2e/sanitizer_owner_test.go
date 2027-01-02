@@ -443,7 +443,7 @@ struct Pt { x: i32, y: i32 }
 @noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
 @noinline function pt(n: i32): Pt { return Pt { x: n, y: n + 1 }; }
 function main(): i32 {
-  let cs: Chain[] = [make(3)];
+  let cs: Chain[] = [make(3 + __rc_underflow_count())];
   let ps: Pt[] = [pt(4), pt(5)];
   unsafe {
     LEAK
