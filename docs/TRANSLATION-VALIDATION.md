@@ -306,6 +306,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `lane-addresses` | not validated | It removes a call or a store, or changes its form. |
 | `lane-counts` | not validated | It removes a call or a store, or changes its form. |
 | `lane-identities` | validated |  |
+| `lane-indexes` | not validated | It removes a call or a store, or changes its form. |
 | `lane-limits` | not validated | It removes a call or a store, or changes its form. |
 | `lane-shuffles` | validated |  |
 | `lane-wraps` | validated |  |
