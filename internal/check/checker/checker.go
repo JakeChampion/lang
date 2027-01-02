@@ -17486,11 +17486,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
-			c.settleFloat(n.Right, lt.(ast.FloatType))
+			c.floatLiteralOperand(n.Right, lt.(ast.FloatType))
 			rt = lt
 		}
 		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
-			c.settleFloat(n.Left, rt.(ast.FloatType))
+			c.floatLiteralOperand(n.Left, rt.(ast.FloatType))
 			lt = rt
 		}
 		if isOpenProj(lt) || isOpenProj(rt) {
@@ -20536,6 +20536,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			// The read takes hf only while the elements of the array are open.
 			c.settleLitRead(x, hf)
 			c.settleReadArray(x, hf)
+			c.settleGenericCallByHint(x, hf)
 			c.settleWholeElement(x, hf)
 		}
 	}
@@ -20643,15 +20644,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			return
 		}
 		// A call that only integer literals bind acts as its literals, so it becomes such a float call.
-		if parts, k := c.literalCallArgs(x); k >= 0 && !isFloat(x.TypeArgs[k]) {
-			for _, p := range parts {
-				c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
-					if len(rest) == 0 {
-						c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
-					}
-				})
-			}
-			x.TypeArgs[k] = ast.FloatType{Width: 64}
+		if c.promoteIntLiteralCall(x) {
 			return
 		}
 		if c.promoteLiteralCallArgs(x) || c.promoteLiteralParts(x, t) {
@@ -20721,6 +20714,8 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			}
 			if slices.ContainsFunc(root.TypeArgs, openComposite) {
 				c.promoteCallArgs(root)
+			} else if isFloat(t) && c.intLiteralCallPart(x) {
+				c.promoteIntLiteralCall(x)
 			}
 		case *ast.ArrayLit:
 			// A read of an array literal has the literals of its elements. An
@@ -20734,6 +20729,24 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			c.promoteReadParts(x, t)
 		}
 	}
+}
+
+// promoteIntLiteralCall makes the generic call that e is, or that e reads a
+// part of, a float call when only integer literals bind its type parameter.
+func (c *checker) promoteIntLiteralCall(e ast.Expr) bool {
+	call, parts, k := c.literalReadArgs(e)
+	if k < 0 || isFloat(call.TypeArgs[k]) {
+		return false
+	}
+	for _, p := range parts {
+		c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
+			if len(rest) == 0 {
+				c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
+			}
+		})
+	}
+	call.TypeArgs[k] = ast.FloatType{Width: 64}
+	return true
 }
 
 // promoteReadParts makes each integer literal that the read e of a composite
@@ -22893,7 +22906,42 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 // that reads no literal local.
 func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
-	return ok && n.Polymorphic && c.intLiteralTree(e)
+	return ok && n.Polymorphic && (c.intLiteralTree(e) || c.intLiteralCallPart(e))
+}
+
+// floatLiteralOperand makes the integer literal operand e a float beside a
+// float literal local. A part of a call keeps its width open, as the local does.
+func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
+	if c.intLiteralTree(e) {
+		c.settleFloat(e, t)
+	} else {
+		c.promoteIntLiterals(e, t)
+	}
+}
+
+// intLiteralCallPart reports whether e reads a part of a generic call whose
+// arguments are all integer literals, such as `mk(2).v`.
+func (c *checker) intLiteralCallPart(e ast.Expr) bool {
+	if u, ok := e.(*ast.Unary); ok {
+		return u.Op == "-" && c.intLiteralCallPart(u.Operand)
+	}
+	call, _, _ := c.genericCallProjection(readRoot(e))
+	return call != nil && len(call.Args) > 0 && !slices.ContainsFunc(call.Args, func(a ast.Expr) bool {
+		return !c.intLiteralLeaves(a)
+	})
+}
+
+// intLiteralLeaves is intLiteralTree that also takes a composite literal and
+// a part of a call, when each of their leaves is an integer literal.
+func (c *checker) intLiteralLeaves(e ast.Expr) bool {
+	other := func(part ast.Expr) bool { return !c.intLiteralLeaves(part) }
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return len(x.Elems) > 0 && !slices.ContainsFunc(x.Elems, other)
+	case *ast.TupleLit:
+		return !slices.ContainsFunc(x.Elems, other)
+	}
+	return c.intLiteralTree(e) || c.intLiteralCallPart(e)
 }
 
 // operandLabel names the type an open integer operand takes by default.
