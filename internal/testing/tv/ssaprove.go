@@ -61,6 +61,40 @@ type graph struct {
 
 func newGraph(f SSAFunc, name string, typed map[int]interval, fixed bool) (*graph, string) {
 	f = f.checksApart()
+	for {
+		g, why := builtGraph(f, name, typed, fixed)
+		if why != "" || !g.dropRepeats() {
+			return g, why
+		}
+		f = g.f
+	}
+}
+
+// dropRepeats removes each check of the semantic graph that comes after an
+// equal one on each path. The length of a value does not change, so the second
+// check has the result of the first.
+func (g *graph) dropRepeats() bool {
+	first := map[string][]int{}
+	dropped := false
+	for _, b := range g.order {
+		blk := &g.f.Blocks[b]
+		blk.Insts = slices.DeleteFunc(blk.Insts, func(d SSAInst) bool {
+			if !semanticCheck(&d) {
+				return false
+			}
+			key := d.String()
+			if slices.ContainsFunc(first[key], func(c int) bool { return g.dominates(c, b) }) {
+				dropped = true
+				return true
+			}
+			first[key] = append(first[key], b)
+			return false
+		})
+	}
+	return dropped
+}
+
+func builtGraph(f SSAFunc, name string, typed map[int]interval, fixed bool) (*graph, string) {
 	g := &graph{f: f, name: name, def: map[int]*SSAInst{}, at: map[int]place{}, index: map[int]int{}, typed: typed, fixed: fixed, middle: map[int][]int{}}
 	for bi := range f.Blocks {
 		b := &f.Blocks[bi]
@@ -105,13 +139,16 @@ func (g *graph) sameValues() {
 		for k := range g.f.Blocks[b].Insts {
 			d := &g.f.Blocks[b].Insts[k]
 			c := classOf(*d)
-			if d.Result < 0 || c == effect || d.Kind == "line" || d.Kind == "phi" || d.Kind == "copy" {
+			if (d.Result < 0 || c == effect || d.Kind == "line" || d.Kind == "phi" || d.Kind == "copy") && !semanticCheck(d) {
 				continue
 			}
 			for i, a := range d.Args {
 				if p := g.def[a]; p != nil && p.Kind == "copy" {
 					d.Args[i] = p.Args[0]
 				}
+			}
+			if c == effect {
+				continue
 			}
 			key := d.String() + strconv.FormatBool(d.Counted)
 			if c == load {
@@ -1091,7 +1128,7 @@ func (q *query) load(g *graph, d *SSAInst, at place, arg func(int) string) strin
 		for i := range d.Args {
 			args = append(args, arg(i))
 		}
-		return q.call(fmt.Sprint(d.Kind, d.Imm, d.Text, d.Counted), 64, args...)
+		return q.call(fmt.Sprint(d.Kind, d.Op, d.Imm, d.Text, d.Counted), 64, args...)
 	}
 	n := elementBits(mark)
 	if n == 64 {

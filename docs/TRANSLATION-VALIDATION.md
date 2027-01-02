@@ -1,11 +1,11 @@
 # Translation validation
 
-Status: [reference] Three parts of the compiler are validated: strength reduction
+Status: [reference] Four parts of the compiler are validated: strength reduction
 (`reduce_strength_ex` in `compiler/ir.fern`, #5543), the removal of bounds
-checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514), and
-the machine SSA passes that keep the effects (#22789). "Removed bounds checks" and
-"Machine SSA" below have the second and the third. The other sections are about
-strength reduction.
+checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514), the
+machine SSA passes that keep the effects (#22789), and five passes of the semantic
+graph (#22575). "Removed bounds checks", "Machine SSA" and "Semantic graph" below
+have the last three. The other sections are about strength reduction.
 
 The e2e corpus, the fixpoint and the differential oracles find a miscompile
 only when some test runs the input that triggers it. Translation validation
@@ -368,3 +368,69 @@ A new pass needs a row. A pass that is not validated has the reason.
 Widen the model only when a pass needs it. `fold_const_binaries` is the
 natural next pass: its constant folding is already inside the fragment, and
 its branch pruning needs `if`, `br` and `brif` modelled across runs.
+
+## Semantic graph
+
+The passes of the semantic graph run before the lowering to the op list, so
+each target gets their result. `FERN_DEBUG_TV_DUMP=sem` makes the compiler write
+the graph of a function before and after each pass that changes it
+(`compiler/semdump.fern`). Use `-jobs 1`. The dump also has the names of what each
+function calls.
+
+`ParseSem` (`internal/testing/tv/sem.go`) gives each change as a change of the
+machine SSA, and the same prover then examines it. A value of the semantic graph
+is whole: no instruction changes an array, a record or a string that is an
+operand. There is one exception. Some builtins write a number into an array that
+is there. So the model has four kinds of instruction:
+
+- The result comes from the operands only. Examples are a field of a record, a
+  length and a new record.
+- The result also comes from the numbers in the arrays. An example is a read of
+  an `i32[]`.
+- An effect that can write a number into an array.
+- Each other effect.
+
+A read with a check becomes the check and a read without one.
+
+The prover finds the functions that can write from the calls in the dump. It has
+a list of the builtins that do not write. A builtin that is not in the list
+counts as a writer, so a new builtin cannot make a proof wrong.
+`compiler/semwrites.fern` has the list that the compiler uses, which is the
+opposite one: it names the builtins that write. The two lists are separate, and
+the prover found the builtins that the list of the compiler did not have (#22948).
+
+The model has these assumptions:
+
+- **A write changes only numbers.** A builtin that writes into an array changes
+  no length and no element that is a reference.
+- **A list of the builtins that do not write is correct.** A person made it from
+  the documentation and the code of each builtin.
+
+The base of a record update is an operand of the update in the model. The
+compiler can use the storage of the base again, so the base must have a
+definition. `FERN_DEBUG_CHECK_PASSES=1` examines this too.
+
+The tests are `TestSelfHostSemPassesProved` (`internal/testing/e2ecompiler`), which
+uses the programs and the faults of the test above, and
+`TestDifferential_TranslationValidationSem` (`internal/testing/e2e`).
+`FERN_TV_SEM_SEEDS` sets the number of fernsmith programs.
+
+On 2027-01-02, Z3 proved each change of the five validated passes to the compiler
+itself: 6527 changes. It also proved each change to all the conformance
+programs for x86-64.
+
+| Pass | State | Reason |
+| --- | --- | --- |
+| `cell-take` | not validated | It changes the calls that read a cell. |
+| `cse` | validated |  |
+| `fold-constants` | not validated | No test of it is there. |
+| `hoist` | not validated | It moves a check across the construction of an array. |
+| `hoist-merged` | not validated | It moves a check across the construction of an array. |
+| `lent-rereads` | validated |  |
+| `option-split` | not validated | It changes the calls. |
+| `own-views` | not validated | It removes a call, or changes its form. |
+| `prune` | validated |  |
+| `sink` | validated |  |
+| `sink-to-uses` | validated |  |
+| `split-threaded` | not validated | It changes the calls. |
+| `thread` | not validated | No test of it is there. |

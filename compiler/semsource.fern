@@ -45,6 +45,7 @@ import "./sourcepos";
 import "./semcallmerge";
 import "./semcell";
 import "./semdead";
+import "./semdump";
 import "./semhoist";
 import "./semsink";
 import "./semcse";
@@ -12368,6 +12369,9 @@ function array_writers(all: Produced[], names: string[]): semwrites.Writers {
 
 // The row p with the graph f that the pass gave, after the check of f.
 function rewritten(ck: passcheck.Passes, pass: string, p: Produced, f: ssasem.Func): Produced {
+  if ck.semantic {
+    semdump.dump(pass, p.func, f);
+  }
   if ck.on {
     if ck.broke == pass {
       f = ssasem.Func { ...f, graph: ssacheck.planted(f.graph) };
@@ -12413,6 +12417,11 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
   let ck = passcheck.passes();
+  if ck.semantic {
+    for i in 0..all.len() {
+      semdump.calls(names[i], all[i].func, all[i].ok && !all[i].template && !all[i].bodyless || all[i].dropped);
+    }
+  }
   let out: Produced[] = [];
   for old in all {
     let p = old;
