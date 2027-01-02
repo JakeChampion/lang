@@ -150,8 +150,7 @@ function private_const_keys(loaded: flatten.LoadedModule[]): string[] {
 // The loader supplies the manifest root or directory fallback it already
 // resolved. A stdlib module belongs to the whole configured library root.
 pub function package_root(ident: string, root: string, owner: string): string {
-  let lib = util.clean_path(root);
-  if ident.starts_with("stdlib://") || root.len() > 0 && (ident.starts_with(lib + "/std/") || ident.starts_with(lib + "/core/")) {
+  if flatten.library_module(ident, root) {
     return "(stdlib)";
   }
   util.clean_path(owner)

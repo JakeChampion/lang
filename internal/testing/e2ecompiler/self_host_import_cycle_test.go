@@ -72,3 +72,39 @@ func TestSelfHostImportCycleX86_64(t *testing.T) {
 		})
 	}
 }
+
+// A module of the library can import a module that imports it, and its
+// pub(package) names are for the whole library. Both hold for each name of the
+// directory of the library. The entry is in that directory.
+func TestSelfHostStdlibInTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(e2eharness.SelfHostStdlibRoot(t))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.fern"), []byte(`import "std/fetch";
+function main(): i32 { return 0; }
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli := e2eharness.SelfHostCLI(t)
+	driver := filepath.Join(t.TempDir(), "checker")
+	project := t.TempDir()
+	copySelfHostDriver(t, project, "drivers/checker_modload_run.fern")
+	if out, err := exec.Command(cli, "-target", e2eharness.HostSelfHostTarget(), "-o", driver, filepath.Join(project, "drivers/checker_modload_run.fern"), e2eharness.SelfHostStdlibRoot(t)).CombinedOutput(); err != nil {
+		t.Fatalf("compile the driver: %v\n%s", err, out)
+	}
+	for _, argv := range [][]string{
+		{cli, "-check", "main.fern", "."},
+		{cli, "-check", "main.fern", "./"},
+		{cli, "-check", "main.fern", dir},
+		{driver, "main.fern"},
+		{driver, "./main.fern"},
+		{driver, filepath.Join(dir, "main.fern")},
+	} {
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s %q: %v\n%s", filepath.Base(argv[0]), argv[1:], err, out)
+		}
+	}
+}
