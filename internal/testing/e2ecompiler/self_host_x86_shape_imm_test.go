@@ -15,12 +15,15 @@ func TestSelfHostVariantTestReadsShapeAsImmediateX86_64(t *testing.T) {
     }
     return 0;
 }
-@noinline function make(k: i32): Shape {
-    if (k == 0) { return Shape.Circle(k + 2); }
-    if (k == 1) { return Shape.Square(k + 2); }
-    return Shape.Dot;
+@noinline function make(shapes: Shape[], k: i32): Shape[] {
+    if (k == 0) { return shapes.append(Shape.Circle(k + 2)); }
+    if (k == 1) { return shapes.append(Shape.Square(k + 2)); }
+    return shapes.append(Shape.Dot);
 }
-function main(): i32 { return area(make(0)) + area(make(1)) + area(make(2)); }`,
+function main(): i32 {
+    let shapes = make(make(make([], 0), 1), 2);
+    return area(shapes[0]) + area(shapes[1]) + area(shapes[2]);
+}`,
 			want: 12 + 9 + 1,
 			has: map[string][]string{
 				"area": {`\n    movl -4\(%r[a-z0-9]+\), %e[a-z0-9]+\n`, `\n    cmpq \$65537, %r[a-z0-9]+\n`},
