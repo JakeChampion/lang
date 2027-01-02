@@ -90,11 +90,11 @@ function main(): i32 {
         Part(bs) => { print(bs[0].to_string() + " " + bs[1].to_string() + " " + bs[2].to_string()); },
         End => { print("end"); open = false; },
         Nothing => { print("nothing"); },
-        Gone(code) => { print("gone " + code.to_string()); return 3; },
+        Gone(end) => { print("gone " + worker.end_status(end).to_string()); return 3; },
       }
     }
   }
-  return s.close();
+  return worker.end_status(s.close());
 }`
 
 func withText(src string, pairs ...string) string { return strings.NewReplacer(pairs...).Replace(src) }
