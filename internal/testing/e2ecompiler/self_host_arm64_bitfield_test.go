@@ -24,9 +24,11 @@ const bitfieldShapes = `@noinline function extract(x: i64): i64 { return x >> 5 
 @noinline function shared(x: i64): i64 { let y = x >> 5; return (y & 1023) * y; }
 @noinline function moved(x: i64): i64 { return (x >> 5 & 1023) << 3; }
 function main(): i32 {
-  let t = extract(99) + extract_i32(99) as i64 + extract_u64(99) as i64 + extract_byte(99) as i64 + extract_signed(99);
-  t += extract_word(99) as i64 + insert(99) + insert_u32(99) as i64 + insert_wrapped(99) as i64 + insert_signed(99) as i64;
-  t += clear_low(99) + shared(99) + moved(99);
+  let n = args().len() * 99;
+  let w = n as i64;
+  let t = extract(w) + extract_i32(n) as i64 + extract_u64(n as u64) as i64 + extract_byte(n as u32) as i64 + extract_signed(w);
+  t += extract_word(w) as i64 + insert(w) + insert_u32(n as u32) as i64 + insert_wrapped(n as u32) as i64 + insert_signed(n) as i64;
+  t += clear_low(w) + shared(w) + moved(w);
   return if t > 0 { 0 } else { 1 };
 }
 `

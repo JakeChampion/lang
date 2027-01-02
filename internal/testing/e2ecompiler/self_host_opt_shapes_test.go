@@ -582,7 +582,7 @@ enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
         Line(l) => { return l; }
     }
 }
-function main(): i32 { return area(Line(7)) + area(Tri(4)); }
+function main(): i32 { let n = args().len(); let c = area(Circle(n)) + area(Square(n)); return area(Line(7 * n)) + area(Tri(4 * n)) + c - 4; }
 `,
 		want: map[string][]string{
 			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$65537, %r\w+`},

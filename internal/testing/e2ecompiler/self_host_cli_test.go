@@ -446,6 +446,8 @@ function main(): i32 {
 	}
 	foldCase := func(t *testing.T, name, src string, wantExit int, unwanted ...string) {
 		t.Helper()
+		// A backtrace adds a runtime helper, which has sums of its own.
+		t.Setenv("FERN_BACKTRACE", "0")
 		srcPath := filepath.Join(dir, name+".fern")
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
 			t.Fatalf("write src: %v", err)

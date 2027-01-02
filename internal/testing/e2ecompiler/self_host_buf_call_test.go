@@ -14,9 +14,10 @@ const bufCallProg = `import "std/builder";
 @noinline function one(h: builder.Builder, c: i32): () { h.push_byte(c); }
 function main(): i32 {
     let h = builder.new(4);
-    let k: i32 = swap(7, h, "ab" + "");
-    four(h, "0123456789" + "", 2, 6);
-    one(h, 90);
+    let n = args().len();
+    let k: i32 = swap(7 * n, h, "ab" + "");
+    four(h, "0123456789" + "", 2 * n, 6 * n);
+    one(h, 90 * n);
     let out: string = h.take();
     if (out != "ab2345Z") { return 1; }
     return 35 + k;
