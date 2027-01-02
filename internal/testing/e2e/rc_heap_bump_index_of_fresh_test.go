@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -52,6 +53,7 @@ func TestArm64IndexOfFreshReclaim(t *testing.T) {
 }
 
 func TestWASMIndexOfFreshReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, indexFreshBumpSrc("5000"))
 	large := heapWorkingSet(t, runWasmOutput, indexFreshBumpSrc("50000"))
 	if small != large {

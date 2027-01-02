@@ -58,6 +58,7 @@ func sanSelfHostBuild(t *testing.T, name, src string, env []string) (string, []s
 }
 
 func TestSelfHostSanitizeCleanRunIsSilentX86_64(t *testing.T) {
+	heapBoxes(t)
 	bin, runner := sanSelfHostBuild(t, "san_clean", sanSelfHostCleanSrc, []string{"FERN_SANITIZE=1"})
 	stderr, code := hevRun(t, runner, bin)
 	if code != 0 {

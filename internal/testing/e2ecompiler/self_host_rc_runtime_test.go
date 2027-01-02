@@ -160,6 +160,7 @@ func TestSelfHostRcReassignX86_64(t *testing.T) {
 }
 
 func TestSelfHostRcExitSweepX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := newStrictCLI(t)
 
 	cases := []struct {

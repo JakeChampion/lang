@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -101,6 +102,7 @@ func TestArm64ReplacedFieldReclaim(t *testing.T) {
 }
 
 func TestWASMReplacedFieldReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, replacedFieldBumpSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, replacedFieldBumpSrc("5000"))
 	if small != large {

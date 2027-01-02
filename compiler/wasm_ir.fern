@@ -1210,19 +1210,33 @@ pub function module_uses_frame_window(cache: irtables.LowerResult[]): bool {
 }
 
 function is_frame_window(o: ir.Op): bool {
-  ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.RawStringKind || o.kind_tag == ir.StrSliceKind) || o.kind_tag == ir.AreaKind || ir.frame_struct(o)
+  ir.frame_box_base(o) >= 0 && (o.kind_tag == ir.RawStringKind || o.kind_tag == ir.StrSliceKind) || o.kind_tag == ir.AreaKind || ir.frame_box(o)
 }
 
 // The words of the shadow-stack frame that a frame op takes: one for a
-// window, the words of an area, and a record with its two header words.
+// window, the words of an area, and a box with its two header words.
 function frame_words(o: ir.Op): i32 {
   if o.kind_tag == ir.AreaKind {
     return o.i32_imm;
   }
-  if ir.frame_struct(o) {
-    return o.i32_imm + 2;
+  if ir.frame_box(o) {
+    return 2 + box_bytes(o) / 8;
   }
   1
+}
+
+// The bytes after the header of the box that a struct_make or an arr_make
+// makes, in whole words.
+function box_bytes(o: ir.Op): i32 {
+  if o.kind_tag == ir.StructMakeKind || o.width == 64 {
+    return o.i32_imm * 8;
+  }
+  (o.i32_imm * narrow_elem(o).size + 7) / 8 * 8
+}
+
+// A box in the frame is below the heap base, so no count sees it.
+function wasm_frame_box(window: i32): string {
+  "    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(window + 8) + "\n    i32.add\n"
 }
 
 pub function module_uses_task(cache: irtables.LowerResult[]): bool {
@@ -5452,7 +5466,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if o.kind_tag == ir.StrSliceKind {
     parts = parts.append(str_slice_wat(cx, o));
   } else if o.kind_tag == ir.ArrMakeKind {
-    parts = emit_wasm_arr_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
+    parts = emit_wasm_arr_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts, cx.window);
   } else if o.kind_tag == ir.ArrGetKind {
     parts = emit_wasm_arr_get(arrtmp, bctmp, o, parts, cx.san);
   } else if o.kind_tag == ir.ArrSetKind {
@@ -5564,6 +5578,8 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = emit_wasm_call_direct(parts);
   } else if o.kind_tag == ir.CallDirectKind && o.str == "__fern_arr_share_dec" {
     parts = parts.append("    call $__fern_arr_dec\n");
+  } else if o.kind_tag == ir.CallDirectKind && ir.is_static_release(o) {
+    parts = parts.append("    drop\n    i32.const 0\n");
   } else if o.kind_tag == ir.CallDirectKind && ircore.is_fern_helper(o.str) {
     parts = parts.append("    call " + wasm_helper_symbol(o.str) + "\n");
   } else if o.kind_tag == ir.CallDirectKind {
@@ -6192,7 +6208,18 @@ function refused_errno(): string {
   "(i32.const -1)"
 }
 
-function build_io_error_func(strs: Placed, san: bool): string {
+// The constant of a variant of IoError with no field.
+function io_error_const(variant: string): string {
+  ir.op_const_struct(io_error_shape(variant), 0, "").str
+}
+
+// The return of the static box of `variant` for the error number `errno`.
+function static_io_error(errno: string, variant: string, caggs: Placed): string {
+  "    (if (i32.eq (local.get $errno) " + errno + ") (then\n      (drop (call $__fern_arr_dec (local.get $path)))\n      (return (i32.const "
+    + util.i32_to_string(caggs.offset_of(io_error_const(variant), "aggregate constant") + 8) + "))))\n"
+}
+
+function build_io_error_func(strs: Placed, caggs: Placed, san: bool): string {
   let o = "";
   o += "  (func $__fern_build_io_error (param $errno i32) (param $path i32) (result i32)\n";
   o += "    (local $r i32) (local $e i32) (local $n i32) (local $t i32) (local $l i32)\n";
@@ -6214,18 +6241,8 @@ function build_io_error_func(strs: Placed, san: bool): string {
   o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("AlreadyExists")) + ")");
   o = o + "      (i32.store (i32.add (local.get $r) (i32.const " + io_err_field_off(0) + ")) (local.get $path))\n";
   o += "      (return (local.get $r))))\n";
-  o += "    (if (i32.eq (local.get $errno) (i32.const 27)) (then\n";
-  o += "      (drop (call $__fern_arr_dec (local.get $path)))\n";
-  o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(0) + ")))\n";
-  o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("Interrupted")) + "))\n";
-  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("Interrupted")) + ")");
-  o += "      (return (local.get $r))))\n";
-  o = o + "    (if (i32.eq (local.get $errno) " + refused_errno() + ") (then\n";
-  o += "      (drop (call $__fern_arr_dec (local.get $path)))\n";
-  o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(0) + ")))\n";
-  o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("Unsupported")) + "))\n";
-  o += san_shape_wat(san, "(local.get $r)", "(global.get " + tid_global(io_error_shape("Unsupported")) + ")");
-  o += "      (return (local.get $r))))\n";
+  o += static_io_error("(i32.const 27)", "Interrupted", caggs);
+  o += static_io_error(refused_errno(), "Unsupported", caggs);
   o += "    (if (i32.eq (local.get $errno) (i32.const 25)) (then\n";
   o = o + "      (local.set $r (call $__fern_str_box (i32.const " + io_err_box_bytes(1) + ")))\n";
   o = o + "      (i32.store (local.get $r) (global.get " + tid_global(io_error_shape("InvalidUtf8")) + "))\n";
@@ -11267,6 +11284,9 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     crc32_table = str_literal_data(strs.offs[crc32_at]);
   }
   let cv = unit_caggs(units);
+  if needs_io_error(needs) {
+    cv = cv.append(io_error_const("Interrupted")).append(io_error_const("Unsupported"));
+  }
   let caggs = placed_caggs(cv, heap_align8(strs.offs[sv.len()]));
   let fl_base = caggs.offs[cv.len()];
   let lfl_base = fl_base + fl_cells() * 4;
@@ -11406,7 +11426,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     parts = parts.append(environ_func());
   }
   if needs_io_error(needs) {
-    parts = parts.append(build_io_error_func(strs, san));
+    parts = parts.append(build_io_error_func(strs, caggs, san));
   }
   parts = path_fs_bodies(parts, needs, framing, san);
   if need(needs, "sleep_ms") {
@@ -14429,7 +14449,7 @@ function emit_wasm_raw_store_ptr(arrtmp: i32, eltmp: i32, parts: string[], san: 
   parts
 }
 
-function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
+function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], window: i32): string[] {
   let n = o.i32_imm;
   let esz = narrow_elem(o).size;
   if o.width == 64 {
@@ -14441,7 +14461,8 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
     cap = 4;
     bytes = 32;
   }
-  parts = parts.append("    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_arr_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
+  let box = if ir.frame_box(o) { wasm_frame_box(window) } else { "    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_arr_box\n" };
+  parts = parts.append(box + "    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(n) + "\n    i32.store\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n    i32.const " + util.i32_to_string(cap) + "\n    i32.store\n");
   let em = n - 1;
@@ -14544,10 +14565,9 @@ function fn_slot_push(cx: WasmOpCtx, name: string): string {
 
 function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, structs: irtables.StructTab, parts: string[], san: bool, window: i32): string[] {
   let nf = o.i32_imm;
-  // A record in the frame is below the heap base, so no count sees it.
-  let frame = ir.frame_struct(o);
+  let frame = ir.frame_box(o);
   let box = if frame {
-    "    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(window + 8) + "\n    i32.add\n"
+    wasm_frame_box(window)
   } else {
     "    i32.const " + util.i32_to_string(8 + nf * 8) + "\n    call $__fern_str_box\n"
   };

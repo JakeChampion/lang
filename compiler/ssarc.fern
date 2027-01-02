@@ -933,6 +933,28 @@ function with_tests_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex
   out
 }
 
+// The helper that drops the elements of an array of `t` in the frame.
+function elements_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+  let r = irtables.LowerState {
+    ...empty(""), ok: true,
+    n_params: 1, n_locals: 1, name: drop_helper_name(t),
+  };
+  r = drop_elements(r, 0, typeinfo.array_elem(t), 1, f);
+  r = emit(r, ir.op_const_i32(0));
+  emit(r, ir.op_return())
+}
+
+function with_elements_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.ArrayNewSem && ssaunits.fits_frame(ins) && has_children(f.values[ins.result], f) && !done.has(drop_helper_name(f.values[ins.result])) {
+        out = with_row(out, elements_helper(f.values[ins.result], f), done);
+      }
+    }
+  }
+  out
+}
+
 // Opens a block that runs when the function value in `slot` has the
 // environment `rec`.
 function env_test(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, rec: semrecords.Record): irtables.LowerState {
@@ -2749,7 +2771,7 @@ function wipe_sole_string(own r: irtables.LowerState, slot: i32): irtables.Lower
 function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, links: i32[], b: ssa.SBlock, to: i32): irtables.LowerState {
   for value in step.drops {
     if ssaunits.frame_box(p, value) {
-      r = helper(r, value, drop_helper_name(f.values[value]));
+      r = frame_drop(r, value, f, p);
     } else if !null_unit(p, value) && (static_unit(p, b, links, value) || to >= 0 && links_none(links, value) && ssaunits.static_on_edge(f, b, to, value)) {
       r = static_drop(r, value, f);
     } else if !null_unit(p, value) {
@@ -2759,6 +2781,27 @@ function drops(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, 
   r
 }
 
+// A box in the frame has an immortal count, so only its parts have a release.
+function frame_drop(own r: irtables.LowerState, value: i32, f: ssasem.Func, p: ssaunits.Plan): irtables.LowerState {
+  let t = f.values[value];
+  let made = p.defs[value];
+  if made.kind_tag == ssa.ClosureNewSem {
+    for rec in env_records(f, t) {
+      if semtypes.env_body(rec.ty) == made.str {
+        r = helper(r, value, drop_helper_name(rec.ty));
+      }
+    }
+  } else if made.kind_tag == ssa.ArrayNewSem {
+    if has_children(t, f) {
+      r = helper(r, value, drop_helper_name(t));
+    }
+  } else if has_children(t, f) {
+    let scratch = r.scratch_start;
+    r = drop_children(r, value, t, scratch, f);
+  }
+  mark_release(helper(r, value, "__fern_rc_dec"), ir.static_release)
+}
+
 function null_unit(p: ssaunits.Plan, value: i32): bool {
   value < p.defs.len() && p.defs[value].kind_tag == ssa.ZeroSem
 }
@@ -2766,7 +2809,7 @@ function null_unit(p: ssaunits.Plan, value: i32): bool {
 function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, links: i32[], taken: i32, took: i32, held: i32): irtables.LowerState {
   for value in step.drops {
     if ssaunits.frame_box(p, value) {
-      r = helper(r, value, drop_helper_name(f.values[value]));
+      r = frame_drop(r, value, f, p);
     } else if ssaunits.shell_box(f, p, value, b.id, step.point) {
       r = shell_release(release(r, value, f.values[value], f));
     } else if value != taken && value != took && value != held && !null_unit(p, value) && static_unit(p, b, links, value) {
@@ -2779,7 +2822,7 @@ function drops_less(own r: irtables.LowerState, step: ssaunits.Step, f: ssasem.F
 }
 
 // A value that a variant test fixes as a static box. Its count is immortal, so
-// its drop is a release that the native emitters write as no code.
+// its drop is a release that the emitters write as no code.
 function static_drop(own r: irtables.LowerState, value: i32, f: ssasem.Func): irtables.LowerState {
   let scratch_start = r.scratch_start;
   mark_release(drop_value(r, value, f.values[value], scratch_start, f), ir.static_release)
@@ -3891,6 +3934,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   out = with_tests_helpers(out, f, done);
+  out = with_elements_helpers(out, f, done);
   for v in boxed_columns(sc.maps) {
     if !outlined_release(v, f) && !done.has(release_helper_name(v)) {
       out = Fresh { ...out, rows: out.rows.append(release_helper(v, f)) };
@@ -6420,6 +6464,9 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   }
   if ssasem.is_function_op(ins.kind_tag) {
     r = function_site(r, f, p.defs, ins);
+    if ssaunits.frame_box(p, ins.result) {
+      r = in_frame(r);
+    }
     r = emit(r, ir.op_store_local(ins.result));
     if ins.kind_tag == ssa.CallValueSem && ins.imm > 0 {
       r = capture_pair_words(r, ins.imm);
@@ -6519,7 +6566,10 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
   } else if p.constants[ins.result] != "" {
     r = static_box(r, f, p, ins);
   } else if container_op(ins.kind_tag) {
-    r = if ssaunits.frame_box(p, ins.result) { emit(r, ir.op_struct_make_frame(record_name(f.values[ins.result]), ins.args.len(), decl_of(f, ins, structs))) } else { container(r, f, ins, structs) };
+    r = container(r, f, ins, structs);
+    if ssaunits.frame_box(p, ins.result) {
+      r = in_frame(r);
+    }
   }
   r = mark_reference_result(r, f, ins, container_op(ins.kind_tag));
   if ins.kind_tag == ssa.CallSem {
@@ -6546,6 +6596,12 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     r = took_payload(r, f, p, ins);
   }
   held(r, p, ins)
+}
+
+// `r` with the box that its last op makes in the frame.
+function in_frame(own r: irtables.LowerState): irtables.LowerState {
+  let at = r.ops.len() - 1;
+  irtables.LowerState { ...r, ops: r.ops.with(at, ir.in_frame(r.ops[at])) }
 }
 
 function scan_set_members(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): irtables.LowerState {

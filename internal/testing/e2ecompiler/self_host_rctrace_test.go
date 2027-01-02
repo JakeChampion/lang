@@ -95,7 +95,7 @@ func loadCompile(t *testing.T, runner []string, driverBin, src string, env []str
 	} else {
 		cmd = exec.Command(runner[0], append(append(append([]string{}, runner[1:]...), driverBin), argv...)...)
 	}
-	cmd.Env = append([]string{"PATH=/usr/bin:/bin"}, env...)
+	cmd.Env = probeEnv(append([]string{"PATH=/usr/bin:/bin"}, env...)...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

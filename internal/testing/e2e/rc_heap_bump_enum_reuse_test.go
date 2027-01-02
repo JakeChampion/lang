@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -80,6 +81,7 @@ func TestArm64EnumReusePayloadReclaim(t *testing.T) {
 }
 
 func TestWASMEnumReusePayloadReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, enumReusePayloadBumpSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, enumReusePayloadBumpSrc("5000"))
 	if small != large {

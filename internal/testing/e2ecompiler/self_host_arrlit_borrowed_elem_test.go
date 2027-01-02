@@ -148,6 +148,7 @@ func writeArrlitBorrowedElemSrc(t *testing.T, name, src string) string {
 }
 
 func TestSelfHostArrlitBorrowedElemX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range arrlitBorrowedElemCases {
@@ -167,6 +168,7 @@ func TestSelfHostArrlitBorrowedElemX86_64(t *testing.T) {
 }
 
 func TestSelfHostArrlitBorrowedElemNative(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	_, runner := x86_64Tooling(t)
 	cli := buildLangBinForInterp(t)

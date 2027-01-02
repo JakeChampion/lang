@@ -26,6 +26,7 @@ function main(): i32 {
 `
 
 func TestSelfHostAllocationProfile(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
@@ -70,6 +71,7 @@ func TestSelfHostAllocationProfile(t *testing.T) {
 }
 
 func TestSelfHostAllocationProfileCapacity(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		var qemu string

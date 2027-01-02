@@ -57,6 +57,7 @@ function main(): i32 {
 }`
 
 func TestSelfHostRepeatAliasStoreX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	cli := buildLangBinForInterp(t)
 	dir := t.TempDir()

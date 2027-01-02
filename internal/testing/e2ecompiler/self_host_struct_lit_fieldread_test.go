@@ -97,6 +97,7 @@ struct P { f: string, n: i32 }` +
 }
 
 func TestSelfHostStructLitFieldReadX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

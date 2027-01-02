@@ -2,6 +2,7 @@ package e2eharness
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,20 +24,34 @@ func strippedEnv(extra ...string) []string {
 
 const BoxedProbe = "FERN_SEM_INLINE="
 
-var boxed bool
+// HeapProbe keeps a box that no other value holds on the heap.
+const HeapProbe = "FERN_NO_FRAME_BOXES=1"
+
+var probes []string
 
 func BoxedProbes(t testing.TB) {
 	t.Helper()
-	t.Setenv("FERN_SEM_INLINE", "")
-	boxed = true
-	t.Cleanup(func() { boxed = false })
+	setProbe(t, BoxedProbe)
+}
+
+// HeapBoxes is for a test of the count or the release of a box that the frame
+// can have.
+func HeapBoxes(t testing.TB) {
+	t.Helper()
+	setProbe(t, HeapProbe)
+}
+
+func setProbe(t testing.TB, probe string) {
+	t.Helper()
+	name, value, _ := strings.Cut(probe, "=")
+	t.Setenv(name, value)
+	before := probes
+	probes = append(slices.Clip(before), probe)
+	t.Cleanup(func() { probes = before })
 }
 
 func ProbeEnv(env ...string) []string {
-	if boxed {
-		return append(env, BoxedProbe)
-	}
-	return env
+	return append(env, probes...)
 }
 
 const SelfHostVerify = "FERN_IR_VERIFY=quiet"
