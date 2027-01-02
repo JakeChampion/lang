@@ -9129,6 +9129,14 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.Em
   emit_rt_clocks(s, darwin)
 }
 
+// A target with no host has no terminals, so the answer there is no.
+function emit_isatty(s: asmcore.EmitState): asmcore.EmitState {
+  if asmcore.process_entry(s) {
+    return emit_runtime("__fern_isatty", s);
+  }
+  s.write("\n__fn___fern_isatty:\n__fn___fern_isatty.r:\n    mov x0, #0\n    ret\n")
+}
+
 // A string write for print or eprint. With a `log` provider it passes the bytes
 // and the length to the provider, and returns the length.
 function emit_log_write(name: string, s: asmcore.EmitState): asmcore.EmitState {
@@ -13951,7 +13959,7 @@ function emit_rt_collections_and_proc_part_8(s: asmcore.EmitState, darwin: bool)
     s = emit_runtime("__fern_cpu_count", s);
   }
   if s.has_need("isatty") {
-    s = emit_runtime("__fern_isatty", s);
+    s = emit_isatty(s);
   }
   if s.has_need("process_alive") {
     s = emit_runtime("__fern_process_alive", s);

@@ -1,6 +1,7 @@
 package constfold
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -178,6 +179,30 @@ func TestPruneDeadArmsDropsAnArmThatOneSideDecides(t *testing.T) {
 		if got := strings.Join(calls, " "); got != tc.calls {
 			t.Errorf("%s: the calls after the prune are %q, want %q", tc.cond, got, tc.calls)
 		}
+	}
+}
+
+func TestPruneDeadArmsReplacesAnIfExpression(t *testing.T) {
+	prog, err := parser.Parse(`function main(): i32 {
+    let n = if target_os() == "none" { 1 } else if target_os() == "linux" { if target_arch() == "arm64" { 2 } else { 3 } } else { 4 };
+    if first() && target_os() == "none" { 6 } else { 5 }
+}`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if err := FoldWith(prog, Inputs{TargetOS: "linux", TargetArch: "x86-64"}); err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	PruneDeadArms(prog)
+	var left []string
+	ast.WalkProgram(prog, func(node ast.Node) bool {
+		if n, ok := node.(*ast.NumberLit); ok {
+			left = append(left, fmt.Sprint(n.Value))
+		}
+		return true
+	})
+	if got := strings.Join(left, " "); got != "3 5" {
+		t.Errorf("the numbers after the prune are %q", got)
 	}
 }
 

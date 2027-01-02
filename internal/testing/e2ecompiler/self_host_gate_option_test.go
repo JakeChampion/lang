@@ -81,7 +81,7 @@ func TestSelfHostGateOptionContracts(t *testing.T) {
 		{"eligible", "0", false, 0, ""},
 		{"unknown-call", "1", false, 0, ""},
 		{"unknown-function-value", "2", false, 0, ""},
-		{"missing-body", "3", false, 3, "error: internal: no typed body for main"},
+		{"missing-body", "3", false, 70, "fern: internal error: no typed body for main"},
 		{"strict-call", "1", true, 3, "FERN_STRICT_IR: main (call to unknown symbol unknown)"},
 		{"strict-function-value", "2", true, 3, "FERN_STRICT_IR: main (function value unknown not defined)"},
 	}
