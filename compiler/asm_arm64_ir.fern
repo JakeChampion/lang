@@ -10868,9 +10868,10 @@ function bt_name_call(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    ldr x0, [sp, #24]\n    sub x0, x0, #1\n");
   s = s.write("    adrp x9, .Lframe_names\n    add x9, x9, :lo12:.Lframe_names\n");
   s = s.write("    adrp x10, .Lframe_first\n    add x10, x10, :lo12:.Lframe_first\n");
-  s = s.write("    add x11, sp, #20\n    str x30, [sp, #328]\n");
+  let link = "[sp, #" + util.i32_to_string(asmcore.frame_line_bytes(s) - 8) + "]\n";
+  s = s.write("    add x11, sp, #20\n    str x30, " + link);
   s = s.write(if s.switches.line_files.len() > 0 { "    adrp x12, .Lframe_lines\n    add x12, x12, :lo12:.Lframe_lines\n" } else { "    mov x12, #0\n" });
-  s.write("    bl __fn___fern_frame_name.r\n    ldr x30, [sp, #328]\n    add x2, x0, #20\n")
+  s.write("    bl __fn___fern_frame_name.r\n    ldr x30, " + link + "    add x2, x0, #20\n")
 }
 
 function emit_san_uaf_abort(s: asmcore.EmitState): asmcore.EmitState {

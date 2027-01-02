@@ -230,7 +230,7 @@ func TestSelfHostSanitizeExitDrawsNoLeakVerdict(t *testing.T) {
 	}
 }
 
-var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?)?\n)+`)
+var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?( \(inlined\))?)?\n)+`)
 
 func TestSelfHostSanitizeReportCarriesBacktrace(t *testing.T) {
 	cli := buildSelfHostCLI(t)

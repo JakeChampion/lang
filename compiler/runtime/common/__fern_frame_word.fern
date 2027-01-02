@@ -1,0 +1,6 @@
+// A word of the table of lines. Its address has no alignment, and a process
+// that traps such a load can be the one that reports.
+@noinline
+function __fern_frame_word(p: usize): i32 {
+  __load_u8(p) as i32 | __load_u8(p + 1) as i32 << 8 | __load_u8(p + 2) as i32 << 16 | __load_u8(p + 3) as i32 << 24
+}

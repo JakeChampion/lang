@@ -1,0 +1,29 @@
+// Writes " name" at `out` for the function of the code address `pc`, and returns
+// the length, which is 0 for an address outside the table.
+function __fern_frame_function(pc: usize, table: usize, base: usize, out: usize): usize {
+  let count = __load_i32(table) as usize;
+  let at: usize = 0;
+  while at < count && base + __load_i32(table + 4 + at * 4) as usize <= pc {
+    at += 1;
+  }
+  let p = table + 4 + count * 4;
+  let len: usize = 0;
+  while at > 0 {
+    let kept = __load_u8(p) as usize;
+    let fresh = __load_u8(p + 1) as usize;
+    p += 2;
+    let i: usize = 0;
+    while i < fresh {
+      __raw_store8(out, (1 + kept + i) as i32, __load_u8(p + i) as i32);
+      i += 1;
+    }
+    p += fresh;
+    len = kept + fresh;
+    at -= 1;
+  }
+  if len == 0 {
+    return 0;
+  }
+  __raw_store8(out, 0, 32);
+  len + 1
+}
