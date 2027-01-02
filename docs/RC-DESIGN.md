@@ -449,7 +449,10 @@ reads (`units_of`):
   of a reference payload out of an enum, or of a buffer, record, map or
   union out of a record field, a tuple element or an owned array element,
   when the box is the frame's unit and the frame reads it no further through
-  that slot. A `with` that stores back at the element read, by the same index
+  that slot. The box can also be an array parameter that the frame borrows,
+  when the same block stores a value back at the element
+  (`lent_array_restored`). That store makes a grow row, so a caller that still
+  reads the array brackets the call. A `with` that stores back at the element read, by the same index
   value or the same literal, is not a read of it. The takes chain: a taken
   element or payload is a unit of the frame's own, so a read of one of its
   slots may take in turn (`taken_root`), which is how an enum held in an
@@ -616,7 +619,8 @@ so does a read of a part of the record. The list then has one holder, and the
 update does not copy it. `field_kept_apart` does not stop this merge: the record
 is a record and not an array. A list of a record that is an element of an array
 does not get this yet, when one arm updates it and the array takes the record
-after the branch.
+after the branch. When no read is above the branch, a record that each arm reads
+out of the same slot gets one there before the merge (`raise_arm_reads`).
 
 Once a plan is final, it decides where a construction builds in a dying
 box, and those decisions are tables of its own (`Plan.reuse`, `Plan.links`,

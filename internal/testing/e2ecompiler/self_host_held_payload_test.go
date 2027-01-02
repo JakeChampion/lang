@@ -269,6 +269,91 @@ var heldArmReadProg = strings.Replace(heldArmUpdateProg, `    to = -1;
     swap = c.e.a.with(i, to);
 `, 1)
 
+// Each arm updates the array of an inner record that it reads again, and the
+// record has a string that the update keeps.
+const heldEachArmUpdateProg = `import "std/process";
+
+import "std/i64";
+struct E { a: i32[], n: i32, s: string }
+struct Walk { e: E, v: i32 }
+
+@noinline function step(w: Walk, i: i32): Walk {
+  let a = if i % 3 == 0 { w.e.a.with(i, w.e.a[i] + 1) } else { w.e.a.with(i, w.v) };
+  Walk { ...w, e: E { ...w.e, a: a } }
+}
+
+function main(): i32 {
+  let k = process.arguments().len();
+  let a: i32[] = [];
+  for i in 0..16 {
+    a = a.append(i * k);
+  }
+  let w = step(Walk { e: E { a: a, n: k, s: k.to_string() }, v: k }, 0);
+  let before: i64 = __heap_alloc_count();
+  for i in 0..1000 {
+    w = step(w, i % 16);
+  }
+  let allocs: i64 = __heap_alloc_count() - before;
+  let total = 0;
+  for x in w.e.a {
+    total += x;
+  }
+  if total != 431 || w.e.s != "1" {
+    print(f"wrong {total}");
+    return 1;
+  }
+  print(allocs.to_string());
+  0
+}
+`
+
+// A function updates one row of a grid that it borrows, and a row that is a
+// record with an array.
+const heldRowUpdateProg = `import "std/process";
+
+import "std/i64";
+struct Row { cells: i32[], n: i32 }
+
+@noinline function put(grid: i32[][], k: i32, i: i32): i32[][] {
+  grid.with(k, grid[k].with(i, i + k))
+}
+
+@noinline function (rows: Row[]) mark(k: i32, i: i32): Row[] {
+  let row = rows[k];
+  rows.with(k, Row { ...row, cells: row.cells.with(i, row.n) })
+}
+
+function main(): i32 {
+  let k = process.arguments().len();
+  let grid: i32[][] = [];
+  let rows: Row[] = [];
+  for i in 0..4 {
+    grid = grid.append([k, i, k, i]);
+    rows = rows.append(Row { cells: [k, i, k, i], n: i });
+  }
+  grid = put(grid, 0, 0);
+  rows = rows.mark(0, 0);
+  let before: i64 = __heap_alloc_count();
+  for i in 0..1000 {
+    grid = put(grid, i % 4, i / 4 % 4);
+    rows = rows.mark(i % 4, i / 4 % 4);
+  }
+  let allocs: i64 = __heap_alloc_count() - before;
+  let total = 0;
+  for i in 0..4 {
+    for j in 0..4 {
+      total = total * 3 + grid[i][j] * 2 + rows[i].cells[j];
+    }
+  }
+  if total != 20178144 {
+    print(f"wrong {total}");
+    return 1;
+  }
+  print(allocs.to_string());
+  0
+}
+`
+
 func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
@@ -288,6 +373,12 @@ func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 		{"arm-read", heldArmReadProg, "x86-64-linux"},
 		{"arm-read", heldArmReadProg, "arm64-linux"},
 		{"arm-read", heldArmReadProg, "wasm32-wasi"},
+		{"each-arm-update", heldEachArmUpdateProg, "x86-64-linux"},
+		{"each-arm-update", heldEachArmUpdateProg, "arm64-linux"},
+		{"each-arm-update", heldEachArmUpdateProg, "wasm32-wasi"},
+		{"row-update", heldRowUpdateProg, "x86-64-linux"},
+		{"row-update", heldRowUpdateProg, "arm64-linux"},
+		{"row-update", heldRowUpdateProg, "wasm32-wasi"},
 		{"field-after-call", heldFieldAfterCallProg, "x86-64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "arm64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "wasm32-wasi"},

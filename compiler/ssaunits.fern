@@ -2673,13 +2673,33 @@ function payload_root(f: ssasem.Func, a: ssasem.Analysis, owned: bool[], spec: b
   if !slot_takeable(f, a, defs, f.values[ins.result], root, field, element, slot) {
     return none;
   }
-  if !owned[root] || projection(defs[root].kind_tag) && !taken_root(defs[root].kind_tag) {
+  if !owned[root] && !lent_array_restored(a, defs, bi, pos, ins) || projection(defs[root].kind_tag) && !taken_root(defs[root].kind_tag) {
     return none;
   }
   if needed_past_slot(f, a, defs, bi, pos, ins, false, false, true) {
     return none;
   }
   root
+}
+
+// Whether `take` reads an element of an array parameter that the frame borrows,
+// and the block stores a value back there. The store makes a grow row, so a
+// caller that still reads the array holds it during the call. The test of the
+// take then finds the array shared and takes nothing.
+function lent_array_restored(a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, pos: i32, take: ssa.SInst): bool {
+  let root = take.args[0];
+  if take.kind_tag != ssa.ArrayGetSem || defs[root].kind_tag != ssa.ParamIns {
+    return false;
+  }
+  for u in ssasem.first_use_in(a.uses, root, bi)..a.uses.start[root + 1] {
+    if a.uses.block[u] != bi {
+      return false;
+    }
+    if a.uses.at[u] > pos && a.uses.slot[u] == 0 && a.uses.kinds[u] == ssa.WithSem {
+      return true;
+    }
+  }
+  false
 }
 
 function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], got: typeinfo.Type, root: i32, field: bool, element: bool, slot: bool): bool {

@@ -1,0 +1,112 @@
+// Each arm of a branch updates a list of an inner record, and the record is
+// built again after the branch. Each other holder of the record keeps its list.
+import "std/i32";
+import "std/array";
+import "std/option";
+
+struct E { a: i32[], n: i32, s: string }
+
+struct W { e: E, k: i32, t: (i32[], i32) }
+
+@noinline
+function both(c: W, i: i32): W {
+  let a = if i % 2 == 0 { c.e.a.with(0, i) } else { c.e.a.with(1, i) };
+  W { ...c, e: E { ...c.e, a: a } }
+}
+
+@noinline
+function one(c: W, i: i32): W {
+  let a = if i % 2 == 0 { c.e.a.with(0, i) } else { c.e.a };
+  W { ...c, e: E { ...c.e, a: a } }
+}
+
+@noinline
+function deep(c: W, i: i32): W {
+  let a = if i % 2 == 0 { if i % 3 == 0 { c.e.a.with(0, i) } else { c.e.a.append(i) } } else { if i % 5 == 0 { c.e.a.with(1, c.e.a[0]) } else { c.e.a.with(1, c.e.n) } };
+  W { ...c, e: E { ...c.e, a: a, n: i } }
+}
+
+@noinline
+function kept(c: W, i: i32): (W, E) {
+  let a = if i % 2 == 0 { c.e.a.with(0, i) } else { c.e.a.with(1, i) };
+  (W { ...c, k: a[0] + a[1] }, c.e)
+}
+
+@noinline
+function early(c: W, i: i32): W {
+  let a: i32[] = [];
+  if i % 2 == 0 {
+    a = c.e.a.with(0, i);
+  } else {
+    a = c.e.a.with(1, i);
+    if i % 7 == 0 {
+      return c;
+    }
+  }
+  W { ...c, e: E { ...c.e, a: a, s: c.e.s + "x" } }
+}
+
+@noinline
+function tup(c: W, i: i32): W {
+  let a = if i % 2 == 0 { c.t.0.with(0, i) } else { c.t.0.with(1, i) };
+  W { ...c, t: (a, c.t.1 + 1) }
+}
+
+@noinline
+function arm3(c: W, i: i32): W {
+  let a = match i % 3 { 0 => c.e.a.with(0, i), 1 => c.e.a.with(1, i), _ => c.e.a.append(i) };
+  W { ...c, e: E { ...c.e, a: a } }
+}
+
+@noinline
+function sum(xs: i32[]): i32 {
+  let s = 7;
+  for x in xs {
+    s = (s * 31 + x) % 1000003;
+  }
+  s
+}
+
+function shared(): i32 {
+  let w = W { e: E { a: [1, 2], n: 3, s: "" }, k: 4, t: ([5, 6], 7) };
+  let out = 0;
+  for i in 0..40 {
+    w = both(w, i);
+    w = one(w, i);
+    w = deep(w, i);
+    let (v, e) = kept(w, i);
+    w = v;
+    w = early(w, i);
+    w = tup(w, i);
+    w = arm3(w, i);
+    let old = w;
+    let other = both(old, i + 100);
+    let third = arm3(old, i + 200);
+    out = (out * 31 + sum(w.e.a) + sum(e.a) + sum(other.e.a) + sum(third.e.a) + sum(old.e.a) + sum(w.t.0) + w.k + w.e.n + w.e.s.len() + w.t.1) % 1000003;
+  }
+  out
+}
+
+function unique(): i32 {
+  let w = W { e: E { a: [1, 2], n: 3, s: "" }, k: 4, t: ([5, 6], 7) };
+  let out = 0;
+  for i in 0..40 {
+    w = both(w, i);
+    w = one(w, i);
+    w = deep(w, i);
+    let (v, e) = kept(w, i);
+    w = v;
+    w = early(w, i);
+    w = tup(w, i);
+    w = arm3(w, i);
+
+    out = (out * 31 + sum(w.e.a) + sum(e.a) + sum(w.t.0) + w.k + w.e.n + w.e.s.len() + w.t.1) % 1000003;
+  }
+  out
+}
+
+function main(): i32 {
+  print(shared().to_string());
+  print(unique().to_string());
+  0
+}

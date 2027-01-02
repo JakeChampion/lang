@@ -293,6 +293,11 @@ function spends_any(ins: ssa.SInst, up: i32[]): bool {
 // callee consumes is counted by then. facts describe the graph of f when
 // they are checked.
 pub function sink_past_lent(f: ssasem.Func, facts: ssadeps.Facts): Sunk {
+  let up = raise_arm_reads(f);
+  if up.reread > 0 {
+    f = up.f;
+    facts = ssadeps.unchecked();
+  }
   let ru = reuse(f, true, facts);
   if ru.reread > 0 {
     facts = ssadeps.unchecked();
@@ -315,7 +320,140 @@ pub function sink_past_lent(f: ssasem.Func, facts: ssadeps.Facts): Sunk {
     facts = ssadeps.unchecked();
   }
   let late = semlatehold.reread_before_spends(above.f, facts);
-  Sunk { f: late.f, reread: ru.reread + moved.reread + sk.reread + above.reread + late.reread }
+  Sunk { f: late.f, reread: up.reread + ru.reread + moved.reread + sk.reread + above.reread + late.reread }
+}
+
+// raise_arm_reads makes one read above a branch of a record that each arm
+// reads out of the same slot, where an arm updates an array of that record
+// and a block after the branch reads the slot again. `reuse` then makes the
+// later read into the raised one, and the array has one holder at the update.
+function raise_arm_reads(f: ssasem.Func): Sunk {
+  let none = Sunk { f: f, reread: 0 };
+  let holders = grown_holders(f);
+  if !holders.contains(true) {
+    return none;
+  }
+  let pos = ssa.block_positions(f.graph);
+  let blocks = f.graph.blocks;
+  let same = semcse.identity(f.values.len());
+  let (at, reads) = placed_reads(f);
+  let raised = 0;
+  for back in 0..blocks.len() {
+    let bi = blocks.len() - 1 - back;
+    let arms = branch_arms(blocks, pos, blocks[bi]);
+    if arms.len() > 1 {
+      for r in blocks[arms[0]].insts {
+        if sinkable(r, f.values) && at[r.result] == arms[0] && holders[same[r.args[0]]] && at[same[r.args[0]]] != arms[0] && !typeinfo.is_array(f.values[r.result]) {
+          let twins = arm_twins(f, reads[same[r.args[0]]], at, arms, bi, r, same);
+          if twins.any((t: i32): bool => holders[t]) {
+            blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: blocks[bi].insts.append(r) });
+            for t in twins {
+              same = same.with(t, r.result);
+              at = at.with(t, -1);
+              if t != r.result {
+                reads = reads.with(r.result, util.append_all(reads[r.result], reads[t]));
+              }
+            }
+            at = at.with(r.result, bi);
+            holders = holders.with(r.result, true);
+            raised += twins.len();
+          }
+        }
+      }
+    }
+  }
+  if raised == 0 {
+    return none;
+  }
+  let kept: ssa.SBlock[] = [];
+  for bi in 0..blocks.len() {
+    kept = kept.append(ssa.SBlock { ...blocks[bi], insts: blocks[bi].insts.filter((ins: ssa.SInst): bool => ins.result < 0 || at[ins.result] == bi) });
+  }
+  Sunk { f: semcse.replaced(ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: kept } }, same), reread: raised }
+}
+
+// For each value, the position of the block that makes it, and the counted
+// field reads out of it.
+function placed_reads(f: ssasem.Func): (i32[], ssa.SInst[][]) {
+  let at = util.minus_ones(f.values.len());
+  let reads: ssa.SInst[][] = [];
+  for _ in 0..f.values.len() {
+    reads = reads.append([]);
+  }
+  for bi in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[bi].insts {
+      if ins.result >= 0 {
+        at = at.with(ins.result, bi);
+      }
+      if sinkable(ins, f.values) {
+        reads = reads.with(ins.args[0], reads[ins.args[0]].append(ins));
+      }
+    }
+  }
+  (at, reads)
+}
+
+// For each value, whether an array that is a part of it is updated.
+function grown_holders(f: ssasem.Func): bool[] {
+  let par = util.minus_ones(f.values.len());
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if sinkable(ins, f.values) {
+        par = par.with(ins.result, ins.args[0]);
+      }
+    }
+  }
+  let out = __alloc_bool(f.values.len());
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if grows(ins.kind_tag) && ins.args.len() > 0 && ins.args[0] >= 0 {
+        let v = par[ins.args[0]];
+        while v >= 0 && !out[v] {
+          out = out.with(v, true);
+          v = par[v];
+        }
+      }
+    }
+  }
+  out
+}
+
+// The positions of the blocks that b branches to, or none when a path that
+// does not come from b gets to one of them.
+function branch_arms(blocks: ssa.SBlock[], pos: i32[], b: ssa.SBlock): i32[] {
+  let out: i32[] = [];
+  for k in 0..ssa.successor_count(b.term) {
+    let at = pos[ssa.nth_successor(b.term, k)];
+    if at < 0 || blocks[at].preds.len() != 1 || util.has_i32(out, at) {
+      return [];
+    }
+    out = out.append(at);
+  }
+  out
+}
+
+// The read of the slot of r in each arm of the branch at from, where near has
+// the reads of the record of r. It is empty when an arm has no such read, and
+// when only the arms read the slot. It is also empty when the block at from
+// reads the slot: `reuse` makes the reads below into that one.
+function arm_twins(f: ssasem.Func, near: ssa.SInst[], at: i32[], arms: i32[], from: i32, r: ssa.SInst, same: i32[]): i32[] {
+  let twins = util.minus_ones(arms.len());
+  let past = false;
+  for q in near {
+    let b = at[q.result];
+    if b >= 0 && semcse.same_slot(q, r, same, f.values) {
+      if b == from {
+        return [];
+      }
+      let k = util.index_of_i32(arms, b);
+      if k < 0 {
+        past = true;
+      } else if twins[k] < 0 {
+        twins = twins.with(k, q.result);
+      }
+    }
+  }
+  if past && !util.has_i32(twins, -1) { twins } else { [] }
 }
 
 // A record that a call consumes in the block at position `block`, where a
@@ -648,6 +786,17 @@ function grown_between(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, i: i3
   }
   spends.grown.set(spends.grown.get().with(of, if one { 1 } else { -1 }));
   one
+}
+
+// Whether a block on a path from the block of v to bi updates an array that is
+// read out of v.
+function child_grown_on_arm(rd: Reads, bi: i32, v: i32): bool {
+  let grown = grown_children(rd, v, [], 0);
+  if grown.len() == 0 {
+    return false;
+  }
+  let before = blocks_before(rd, rd.at[v], [bi]);
+  grown.any((s: i32): bool => s != bi && before[s])
 }
 
 // The blocks from which a path comes to a block of `ends` in the part of the
@@ -1179,7 +1328,7 @@ function read_above(rd: Reads, bi: i32, v: i32): bool {
   if child_grown_in(rd, bi, v, 0) && child_spent_between(rd, bi, v, 0) {
     return false;
   }
-  if child_kept_across(rd, bi, v) || twin_kept_across(rd, bi, v) || updated_elsewhere(rd, bi, v) {
+  if child_kept_across(rd, bi, v) || twin_kept_across(rd, bi, v) || updated_elsewhere(rd, bi, v) || child_grown_on_arm(rd, bi, v) {
     return false;
   }
   !rd.lent || !read_above_for(rd, strict_spends(rd), bi, v, v)
