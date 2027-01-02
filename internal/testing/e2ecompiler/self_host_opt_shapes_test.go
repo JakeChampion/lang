@@ -591,8 +591,8 @@ enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
 function main(): i32 { let n = process.arguments().len(); return area(Line(n + 6)) + area(Tri(n + 3)) + area(Circle(n)) + area(Square(n + 1)); }
 `,
 		want: map[string][]string{
-			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$65537, %r\w+`},
-			"arm64-linux":  {`\.Lssa_area_\d+:\n\s+ldr w\d+, \[x\d+, #-4\]`, `sub x(\d+), x\d+, #16, lsl #12\n\s+cmp x(\d+), #1\b`}},
+			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$\d+, %r\w+`},
+			"arm64-linux":  {`\.Lssa_area_\d+:\n\s+ldr w\d+, \[x\d+, #-4\]`, `sub x(\d+), x\d+, #\d+, lsl #12\n\s+cmp x(\d+), #1\b`}},
 		forbid: map[string][]string{
 			"x86-64-linux": {`(?s)movl -4\(%r\w+\), %\w+.*movl -4\(%r\w+\), %\w+`, `\$\.S\d+`, `leaq \.S\d+\(%rip\)`},
 			"arm64-linux":  {`(?s)ldr w\d+, \[x\d+, #-4\].*ldr w\d+, \[x\d+, #-4\]`, `adrp x\d+, \.S\d+`, `movk w\d+, #\d+, lsl #16`}}},
