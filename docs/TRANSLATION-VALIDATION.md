@@ -1,9 +1,10 @@
 # Translation validation
 
-Status: [reference] Two parts of the compiler are validated: strength reduction
-(`reduce_strength_ex` in `compiler/ir.fern`, #5543), and the removal of bounds
-checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514).
-"Removed bounds checks" below has the second one. The other sections are about
+Status: [reference] Three parts of the compiler are validated: strength reduction
+(`reduce_strength_ex` in `compiler/ir.fern`, #5543), the removal of bounds
+checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514), and
+the local passes of the machine SSA (#22789). "Removed bounds checks" and
+"Machine SSA" below have the second and the third. The other sections are about
 strength reduction.
 
 The e2e corpus, the fixpoint and the differential oracles find a miscompile
@@ -153,11 +154,161 @@ The tests are in `internal/testing/e2ecompiler`:
 `internal/testing/tv` has tests of the clauses on small graphs. They include a
 loop that is out of range only in its second turn.
 
+## Machine SSA
+
+`FERN_DEBUG_TV_DUMP=ssa` makes the compiler write the graph of a function before
+and after each pass that changes it (`compiler/ssadump.fern`). The hook is the
+one that `FERN_DEBUG_CHECK_PASSES` uses (`compiler/passcheck.fern`). Use `-jobs 1`, because parallel processes mix
+their lines.
+
+`internal/testing/tv/ssaprove.go` proves a **local** pass: one that keeps the
+blocks and the branches, and changes only operations. A value keeps its number
+across a pass. The prover finds, for each value of the two graphs, how many low
+bits are equal: 64, 32, 16, 8 or 0. It starts with 64 for each value, and lowers
+a level that Z3 does not prove, until no level changes. Then each loop turn
+gives the levels that the next turn needs.
+
+These parts must then be equal:
+
+- each branch condition and each returned value
+- the order of the effects (calls, stores and checks), and each operand
+- the instructions that do not change, with the same operands
+
+An operand needs only the bits that the code reads. A 32-bit store reads 32
+bits, and a call reads 64. A comparison or a 32-bit index has its own count.
+
+Z3 gets a query with the definition of a value to a small depth, and then with
+larger depths. Each value below that depth is an unknown number with its level
+and its interval (`internal/testing/tv/ssaspan.go`). An operation that the model
+does not define is a function with no known result: equal operands give equal
+results. A load gives the bytes of the memory at its address. Two loads can be
+equal only when no effect is between them.
+
+The model has these assumptions:
+
+- **The types of values from outside.** A parameter, a load and the result of a
+  call are in the range of their type, as the calling convention says. The first
+  graph of a function gives these ranges.
+- **An access is in range.** An access with no check is in range, because
+  "Removed bounds checks" proves it. A length is below 2^31.
+- **The effects stop the program in the same way.** A failed check stops it. The
+  code after a check can use what the check shows.
+
+Z3 has a limit on its work for each query, so a slow machine gives the same
+answer. A change that Z3 does not decide is not proved, and the tests fail.
+
+The tests:
+
+- `TestSelfHostLocalSSAPassesProved` (`internal/testing/e2ecompiler`) proves each
+  change in a sample of the conformance programs, in pigz and in the stdlib code
+  that they reach. Each validated pass must have a proof.
+
+  The test then puts faults in the graphs after each pass. A fault changes one
+  operation or one constant. The prover must refuse at least half of the faults
+  of each pass. A fault can have no effect, and the log shows each of these.
+- `TestDifferential_TranslationValidationSSA` (`internal/testing/e2e`) does the
+  proofs for fernsmith programs. `FERN_TV_SSA_SEEDS` sets the number of programs.
+- `TestSSAPassTable` (`internal/testing/tv`) fails when a pass has no row in the
+  table below.
+
+On 2027-01-02, Z3 proved 2262 of the 2280 changes of the first test. The other
+18 change a store or a float operation, and the model does not have them. In
+2048 fernsmith programs it proved each change that the model has.
+
+### The passes
+
+A new pass needs a row. A pass that is not validated has the reason.
+
+| Pass | State | Reason |
+| --- | --- | --- |
+| `and-identities` | not validated | It is local, but no program of the test has a change from it. |
+| `bit-fields` | validated |  |
+| `bool-joins` | not validated | It changes the blocks or the branches. |
+| `byte-pushes` | not validated | It removes a call or a store, or changes its form. |
+| `byte-stores` | not validated | It removes a call or a store, or changes its form. |
+| `conditional-operands` | validated |  |
+| `constant-phis` | validated |  |
+| `constant-switches` | not validated | It changes the blocks or the branches. |
+| `decided` | not validated | It changes the blocks or the branches. |
+| `entry-homes` | validated |  |
+| `extended-indices` | validated |  |
+| `extended-reads` | validated |  |
+| `f32-round-trips` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `field-loads` | validated |  |
+| `fold-constant-operations` | validated |  |
+| `fold-extensions` | validated |  |
+| `fold-identities` | validated |  |
+| `fold-offsets` | validated |  |
+| `forwarding-phis` | validated |  |
+| `fresh-boxes` | not validated | It removes a call or a store, or changes its form. |
+| `fuse-and-not` | validated |  |
+| `fuse-carries` | validated |  |
+| `fuse-low-bits` | validated |  |
+| `fuse-rotates` | validated |  |
+| `group-checks` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `group-wraps` | validated |  |
+| `guarded-home` | not validated | It runs after register allocation, and depends on the registers. |
+| `hoist-constants` | validated |  |
+| `hoist-invariants` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `hoist-lengths` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `hole-addresses` | not validated | It changes the blocks or the branches. |
+| `hole-cells` | not validated | It changes the blocks or the branches. |
+| `inert-counts` | not validated | It removes a call or a store, or changes its form. |
+| `known-tests` | not validated | It changes the blocks or the branches. |
+| `lane-addresses` | not validated | It removes a call or a store, or changes its form. |
+| `lane-counts` | not validated | It removes a call or a store, or changes its form. |
+| `lane-identities` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `lane-limits` | not validated | It removes a call or a store, or changes its form. |
+| `lane-shuffles` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `lane-wraps` | validated |  |
+| `lift` | not validated | It is the first graph, so it has no graph before it. |
+| `literal-counts` | not validated | It removes a call or a store, or changes its form. |
+| `literal-eqs` | not validated | It removes a call or a store, or changes its form. |
+| `loop-home` | not validated | It runs after register allocation, and depends on the registers. |
+| `loop-index` | not validated | It runs after register allocation, and depends on the registers. |
+| `low-wraps` | validated |  |
+| `mask-selects` | validated |  |
+| `merge-dominated` | validated |  |
+| `merge-duplicates` | validated |  |
+| `product-operands` | validated |  |
+| `prune-dead` | validated |  |
+| `range-branches` | not validated | It changes the blocks or the branches. |
+| `range-selects` | not validated | It is local, but no program of the test has a change from it. |
+| `replaced-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `return-calls` | not validated | It changes the blocks or the branches. |
+| `select-branches` | not validated | It changes the blocks or the branches. |
+| `shape-loads` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `shared-lengths` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `shared-static-boxes` | not validated | It removes a call or a store, or changes its form. |
+| `shifted-products` | validated |  |
+| `signed-conversions` | validated |  |
+| `singles` | not validated | The model has no meaning for its operations on floats or lanes. |
+| `sink-loads` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `slot-calls` | not validated | It removes a call or a store, or changes its form. |
+| `split-spilled` | not validated | It removes a call or a store, or changes its form. |
+| `split-tokens` | not validated | It changes the blocks or the branches. |
+| `static-boxes` | not validated | It removes a call or a store, or changes its form. |
+| `stride-pointers` | not validated | It removes a call or a store, or changes its form. |
+| `sum-access` | validated |  |
+| `sum-access-prune` | validated |  |
+| `sum-offsets` | validated |  |
+| `switch-chains` | not validated | It changes the blocks or the branches. |
+| `thread-forwarding` | not validated | It changes the blocks or the branches. |
+| `token-keeps` | not validated | It changes the blocks or the branches. |
+| `trivial-phis` | validated |  |
+| `without-lines` | not validated | It removes only the line numbers, which have no effect. |
+| `word-pairs` | not validated | It removes a call or a store, or changes its form. |
+| `word-pushes` | not validated | It removes a call or a store, or changes its form. |
+| `zero-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
+
 ## CI
 
-- `test-e2e-selfhost`: the three tests of removed bounds checks.
-- `test-e2e-differential`: 256 seeds per PR, split across that lane's shards.
-- `nightly-fuzz`: the whole 2048-seed window, which moves forward each night.
+- `test-e2e-selfhost`: the three tests of removed bounds checks, and the test of
+  the local passes of the machine SSA.
+- `test-e2e-differential`: 256 seeds per PR for strength reduction and 32 for the
+  machine SSA, split across that lane's shards.
+- `nightly-fuzz`: the whole 2048-seed window for strength reduction and 512 seeds
+  for the machine SSA. The window moves forward each night.
 - `test-units`: `internal/testing/tv`'s own tests. They prove every rewrite in
   the strength table, and refute the rewrites the pass must not make.
 
