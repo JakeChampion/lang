@@ -457,6 +457,20 @@ pub function task_intrinsic(name: string): bool {
   util.has_str(["__task_cancelled", "__task_cur", "__task_enter", "__task_fd_gen", "__task_free", "__task_gen", "__task_inline", "__task_leave", "__task_new", "__task_park", "__task_park_until", "__task_set_cancelled", "__task_set_ready", "__task_timeout", "__task_until", "__task_wait"], name)
 }
 
+// The type and the name of each method of a builtin handle.
+pub function handle_methods(): (string, string)[] {
+  let out: (string, string)[] = [];
+  for handle in ["Dir", "Reader", "Writer"] {
+    let head = "__method_" + handle + "_";
+    for sig in BUILTIN_SIGS {
+      if let Some(method) = sig.name.strip_prefix(head) {
+        out = out.append((handle, method.to_owned()));
+      }
+    }
+  }
+  out
+}
+
 pub function builtin_function_names(): string[] {
   [
     "print", "write", "eprint", "putchar",

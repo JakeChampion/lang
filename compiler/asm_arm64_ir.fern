@@ -6783,6 +6783,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
       } else if !san_redzone_on(s) && !(emitted + 1 < pool_sites.len() && pool_sites[emitted + 1]) && ii + 1 < blk.insts.len() - fu.n && ssa_word_pair(fr, reg_of, blk, ii) {
+        if noting {
+          s = ssa_note_insts(blk, ii + 1, ii + 2, at_homes, s);
+        }
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_word_pair_emit(fr, reg_of, ins, blk.insts[ii + 1], s);
         ii += 1;
@@ -9127,6 +9130,14 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.Em
     s = emit_log_write("__fern_eprint_str", s);
   }
   emit_rt_clocks(s, darwin)
+}
+
+// A target with no host has no terminals, so the answer there is no.
+function emit_isatty(s: asmcore.EmitState): asmcore.EmitState {
+  if asmcore.process_entry(s) {
+    return emit_runtime("__fern_isatty", s);
+  }
+  s.write("\n__fn___fern_isatty:\n__fn___fern_isatty.r:\n    mov x0, #0\n    ret\n")
 }
 
 // A string write for print or eprint. With a `log` provider it passes the bytes
@@ -13951,7 +13962,7 @@ function emit_rt_collections_and_proc_part_8(s: asmcore.EmitState, darwin: bool)
     s = emit_runtime("__fern_cpu_count", s);
   }
   if s.has_need("isatty") {
-    s = emit_runtime("__fern_isatty", s);
+    s = emit_isatty(s);
   }
   if s.has_need("process_alive") {
     s = emit_runtime("__fern_process_alive", s);

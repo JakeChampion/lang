@@ -25,7 +25,7 @@ function fixture(row: i32): ssasem.Func {
     semrecords.Variant { name: "None", fields: [] }];
   let layout = semrecords.BuiltinSum;
   if (row == 8) { layout = semrecords.OwnVariants; }
-  let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() }];
+  let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, names: semrecords.no_names(), bare: false, id: 0, needs: semrecords.unknown_needs() }];
   let constant = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 0, args: [], imm: 7, str: "", counted: false };
   if (row == 6) { constant = ssa.SInst { ...constant, kind_tag: ssa.ConstStrIns, str: "payload" }; }
   let fallback = constant;
@@ -65,7 +65,7 @@ function fixture(row: i32): ssasem.Func {
   }
   let debug: i32[] = [];
   let names: ssasem.DebugName[] = [];
-  if (row == 4) { debug = [1]; names = [ssasem.DebugName { name: "out", source: values[1] }]; }
+  if (row == 4) { debug = [1]; names = [ssasem.DebugName { name: "out", source: values[1], param: false, known: [] }]; }
   let finalizers: ssasem.Finalizer[] = [];
   if (row == 5) { finalizers = [ssasem.Finalizer { receiver: "Option", symbol: "Option.drop", writes: true }]; }
   return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  graph: ssa.SFunc { name: "option", nparams: params.len(), nvals: values.len(), entry: 0, takes_env: false, blocks: blocks },

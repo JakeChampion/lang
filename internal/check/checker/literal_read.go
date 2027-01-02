@@ -389,7 +389,7 @@ func (c *checker) retypeLitStruct(sl *ast.StructLit, field string) {
 func (c *checker) litPartType(v ast.Expr, prior ast.Type) ast.Type {
 	switch x := v.(type) {
 	case *ast.StructLit:
-		return ast.StructType{Name: x.TypeName, Args: slices.Clone(x.TypeArgs)}
+		return writtenLitType(x)
 	case *ast.TupleLit:
 		pt, ok := prior.(ast.TupleType)
 		if !ok || len(pt.Elems) != len(x.Elems) {

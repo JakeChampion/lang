@@ -3574,7 +3574,8 @@ func (p *parser) valuelessBranchTail() (ast.Stmt, bool) {
 	p.strictSemi = true
 	s, err := p.parseStmt()
 	p.strictSemi = strict
-	if err == nil && len(p.errors) == nErr && p.match(lexer.Punct, "}") {
+	// With no value in a branch, the item is complete whatever token comes next.
+	if err == nil && len(p.errors) == nErr {
 		return s, true
 	}
 	p.i = mark
@@ -5687,8 +5688,8 @@ func structLitTypeName(e ast.Expr) (string, ast.Position, bool) {
 	case *ast.Ident:
 		return x.Name, x.P, true
 	case *ast.FieldAccess:
-		if id, ok := x.Target.(*ast.Ident); ok && !isNumericSelector(x.Field) {
-			return id.Name + "." + x.Field, id.P, true
+		if name, pos, ok := structLitTypeName(x.Target); ok && !isNumericSelector(x.Field) {
+			return name + "." + x.Field, pos, true
 		}
 	}
 	return "", ast.Position{}, false

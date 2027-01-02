@@ -347,7 +347,7 @@ func validateProvidedLoweringRefusal(exitCode int, output, want string) error {
 	if exitCode != 1 {
 		return fmt.Errorf("compiler exited %d, want diagnostic status 1", exitCode)
 	}
-	if !providedLoweringDiagnostic.MatchString(output) || strings.Contains(output, "error: internal:") {
+	if !providedLoweringDiagnostic.MatchString(output) || strings.Contains(output, "error: internal:") || strings.Contains(output, "internal error:") {
 		return fmt.Errorf("expected a compiler diagnostic")
 	}
 	if strings.TrimSpace(want) == "" {
@@ -379,7 +379,8 @@ func TestProvidedLoweringRefusalVerdict(t *testing.T) {
 		{"wrong_message", 1, diagnostic, "another refusal", false},
 		{"missing_detail", 1, diagnostic, "expected refusal\nsecond detail", false},
 		{"no_diagnostic", 1, "expected refusal", "expected refusal", false},
-		{"internal_error", 1, diagnostic + "error: internal: missing body\n", diagnostic, false},
+		{"internal_error", 1, diagnostic + "fern: internal error: missing body\n", diagnostic, false},
+		{"checker_internal_error", 1, diagnostic + "error: internal: missing type\n", diagnostic, false},
 		{"empty_expectation", 1, diagnostic, "", false},
 		{"blank_expectation", 1, diagnostic, " \n", false},
 	} {

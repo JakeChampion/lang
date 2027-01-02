@@ -1029,15 +1029,7 @@ pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typ
 
 function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(enums, t);
-  if at < 0 || enums.list[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some() {
-    return false;
-  }
-  for v in enums.list[at].variants {
-    if v.fields.len() > 0 {
-      return false;
-    }
-  }
-  true
+  at >= 0 && enums.list[at].layout == semrecords.OwnVariants && enums.list[at].bare && finalizer_index(finalizers, u.name).is_none()
 }
 
 pub function text_constant(t: typeinfo.Type): bool {
@@ -4480,6 +4472,9 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): bool {
   if util.has_str(known.held, ins.str) {
     return true;
   }
+  if ins.kind_tag == ssa.DynAsSem {
+    return only_dyn_type(f, ins, known.gone);
+  }
   let at = semrecords.find_enum(f.enums, f.values[value]);
   if at < 0 {
     return false;
@@ -4498,6 +4493,21 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): bool {
     }
   }
   true
+}
+
+// Is the result type of the narrowing `ins` the only type that its operand can
+// hold, when the operand has no type of `gone`?
+function only_dyn_type(f: Func, ins: ssa.SInst, gone: string[]): bool {
+  let types = dyn_concretes(f, f.values[ins.args[0]]);
+  let found = false;
+  for c in types {
+    if semtypes.equal(c, f.values[ins.result]) {
+      found = true;
+    } else if !util.has_str(gone, shape_name(f, c)) {
+      return false;
+    }
+  }
+  found
 }
 
 // facts is unchecked when the verifier is off, and then the graph maps are built here.
@@ -5833,9 +5843,14 @@ function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   out
 }
 
-function shape_name(f: Func, c: typeinfo.Type): string {
+// The name that `dyn_is` and `dyn_as` have for the type `c`, or "" when a `dyn`
+// value of it has no tag that they can read.
+pub function shape_name(f: Func, c: typeinfo.Type): string {
   if let typeinfo.TypeStruct(_) = c {
     return type_key(c);
+  }
+  if dyn_scalar(c) {
+    return typeinfo.spelling(c);
   }
   if let typeinfo.TypeUnion(u) = c {
     let at = semrecords.find_enum(f.enums, c);

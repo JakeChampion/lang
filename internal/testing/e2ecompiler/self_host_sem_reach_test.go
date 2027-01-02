@@ -415,7 +415,9 @@ func TestSelfHostSemReachFieldVariant(t *testing.T) {
 	}
 }
 
-const semReachCaptureProg = `@noinline function each(xs: i32[], f: (i32) => i32): i32 {
+const semReachCaptureProg = `import "std/process";
+
+@noinline function each(xs: i32[], f: (i32) => i32): i32 {
   let t: i32 = 0;
   for x in xs {
     t = t + f(x);
