@@ -17,6 +17,11 @@ func TestSelfHostArm64EnvpSaveIR(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_arm64")
 
+	stdlibRoot, err := filepath.Abs("../../stdlib")
+	if err != nil {
+		t.Fatalf("abs stdlib root: %v", err)
+	}
+
 	prog := "import \"std/process\";\nfunction main(): i32 {\n" +
 		"    match (process.variable(\"PATH\")) {\n" +
 		"        Some(v) => { return v.len(); },\n" +
@@ -24,16 +29,12 @@ func TestSelfHostArm64EnvpSaveIR(t *testing.T) {
 		"    }\n" +
 		"    return 0;\n" +
 		"}\n"
-	stdlib, err := filepath.Abs("../../stdlib")
-	if err != nil {
-		t.Fatal(err)
-	}
 	srcFile := filepath.Join(t.TempDir(), "env_ir.fern")
 	if err := os.WriteFile(srcFile, []byte(prog), 0o644); err != nil {
 		t.Fatalf("write probe: %v", err)
 	}
 
-	out, err := exec.Command(mmc, srcFile, stdlib, "-target", "arm64-linux").Output()
+	out, err := exec.Command(mmc, srcFile, stdlibRoot, "-target", "arm64-linux").Output()
 	if err != nil {
 		t.Fatalf("self-host arm64 emit failed: %v", err)
 	}

@@ -1374,6 +1374,11 @@ miscompile; `internal/testing/e2ecompiler` is primary on a lowering change.
 - The certifier reads each parameter of a byte-view helper that only reads
   its views (`ssabytes.reading_helpers`) as a borrow in the helper's own body
   (`rccertify.own_abi`).
+- The helpers that copy a sent value have a contract too
+  (`rccertify.send_abi`). They borrow the source and the table of copied
+  boxes, and they return a fresh copy. `__sem_seen_new` returns the table as a
+  fresh unit, and `__sem_seen_free` takes it. The table keeps the addresses of
+  the boxes as words, so the certifier does not know that a copy in it lives.
 - The certifier checks the body of a suspending function, not the frame that
   `suspend.transform_state` adds to it. The transform's tests are the only
   check that a resumed frame restores each word that it saved.

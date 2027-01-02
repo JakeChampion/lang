@@ -36,12 +36,11 @@ pub function written_type_vars_module(mod: ast.Module): ast.Module {
 }
 
 function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
-  let mvals = util.name_index(module_value_names(mod));
   let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let fvars = fn_type_vars(fd, mod, types, written);
-    funcs = funcs.append(rename_fn_type_vars(fd, fvars, tvar_respellings(fvars, written), mvals));
+    funcs = funcs.append(rename_fn_type_vars(fd, fvars, tvar_respellings(fvars, written)));
   }
   let structs: ast.StructDecl[] = [];
   for sd in mod.structs {
@@ -67,7 +66,7 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
     let methods: ast.FuncDecl[] = [];
     for m in td.methods {
       let mvars = add_tvars(fn_type_vars(m, mod, types, written), tvars);
-      methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written), mvals));
+      methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written)));
     }
     traits = traits.append(ast.TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
   }
@@ -197,11 +196,10 @@ pub function receiver_names_over_values(receiver_type: string, values: util.Name
 // an imported type, because it does not see the type. This gives each such
 // name its written spelling. `decls` holds the types of every module.
 pub function restore_receiver_consts(mod: ast.Module, decls: ast.Module, types: TypeNames): ast.Module {
-  let none = util.name_index([]);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let respelled = receiver_const_names(fd.receiver_type, decls, types).filter((name: string): bool => typeref.looks_type_var(name));
-    funcs = funcs.append(rename_fn_type_vars(fd, respelled, tvar_respellings(respelled, true), none));
+    funcs = funcs.append(rename_fn_type_vars(fd, respelled, tvar_respellings(respelled, true)));
   }
   let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
@@ -287,16 +285,11 @@ function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]
   ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), sig: typeref.subst_sig(pd.sig, vars, cts), default_value: dv }
 }
 
-function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: util.NameIndex): ast.FuncDecl {
+function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[]): ast.FuncDecl {
   if vars.len() == 0 {
     return fd;
   }
   let values: string[] = [];
-  for v in vars {
-    if mvals.has(v) {
-      values = values.append(v);
-    }
-  }
   if fd.receiver_name.len() > 0 {
     values = values.append(fd.receiver_name);
   }

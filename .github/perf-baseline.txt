@@ -53,9 +53,9 @@ x86_64/array_with.text	1880
 x86_64/ascii_scan.text	2770
 x86_64/ascii_scan.ir	42393343
 x86_64/byte_copy_append.text	2151
-x86_64/byte_copy_append.ir	7094580
+x86_64/byte_copy_append.ir	50126581
 x86_64/byte_copy_with.text	2153
-x86_64/byte_copy_with.ir	6586762
+x86_64/byte_copy_with.ir	49606767
 x86_64/call_overhead.text	1050
 x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1824
@@ -91,7 +91,7 @@ x86_64/sort_ints.ir	16104574
 x86_64/sort_strings.text	4664
 x86_64/sort_strings.ir	83376515
 x86_64/string_build.text	2890
-x86_64/string_build.ir	38936928
+x86_64/string_build.ir	43616029
 x86_64/string_count_byte.text	2231
 x86_64/string_count_byte.ir	41173368
 x86_64/string_find_byte.text	2635
@@ -107,9 +107,9 @@ x86_64/struct_drop.ir	172700244
 x86_64/tokenize.text	1912
 x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	10121
-x86_64/utf8_ingest_unchecked.ir	1446537
+x86_64/utf8_ingest_unchecked.ir	2181253
 x86_64/utf8_ingest_validated.text	10776
-x86_64/utf8_ingest_validated.ir	2838975
+x86_64/utf8_ingest_validated.ir	3582313
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
 # the dev container — paste its block in verbatim. The `.text` half needs no
@@ -123,7 +123,7 @@ x86_64/utf8_ingest_validated.ir	2838975
 
 aarch64/array_append.text	1622
 aarch64/array_append.ir	12005935
-aarch64/array_index.text	1535
+aarch64/array_index.text	1627
 aarch64/array_index.ir	12321113
 aarch64/array_scale_f64.text	1762
 aarch64/array_scale_f64.ir	25339496
@@ -131,23 +131,23 @@ aarch64/array_with.text	1509
 aarch64/array_with.ir	21309961
 aarch64/ascii_scan.text	2467
 aarch64/ascii_scan.ir	39925138
-aarch64/byte_copy_append.text	1694
+aarch64/byte_copy_append.text	1785
 aarch64/byte_copy_append.ir	8636141
-aarch64/byte_copy_with.text	1708
+aarch64/byte_copy_with.text	1805
 aarch64/byte_copy_with.ir	8158863
-aarch64/call_overhead.text	457
+aarch64/call_overhead.text	539
 aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1461
 aarch64/closure_call.ir	36426191
 aarch64/deflate_decode.ir	21157844
 aarch64/deflate_decode.text	14216
-aarch64/deflate_encode.ir	35811384
+aarch64/deflate_encode.ir	35363607
 aarch64/deflate_encode.text	7409
-aarch64/enum_match.text	1332
+aarch64/enum_match.text	1415
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	18775
 aarch64/http_hello.ir	21172517
-aarch64/int_loop.text	385
+aarch64/int_loop.text	464
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	5349
 aarch64/map_int.ir	18200057
@@ -171,7 +171,7 @@ aarch64/sort_strings.text	4333
 aarch64/sort_strings.ir	84578198
 aarch64/string_build.text	2605
 aarch64/string_build.ir	40387780
-aarch64/string_count_byte.text	1717
+aarch64/string_count_byte.text	1809
 aarch64/string_count_byte.ir	75235258
 aarch64/string_find_byte.text	2222
 aarch64/string_find_byte.ir	55735315
@@ -209,9 +209,9 @@ aarch64/perceus_rbtree.text	2893
 aarch64/perceus_rbtree.ir	21011309
 aarch64/perceus_rbtree_ck.text	3188
 aarch64/perceus_rbtree_ck.ir	27295893
-x86_64/video_qtrle.text 5152
+x86_64/video_qtrle.text 6116
 x86_64/video_qtrle.ir 1237450828
-aarch64/video_qtrle.text 5578
+aarch64/video_qtrle.text 5828
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	2403
 x86_64/hex_encode.ir	34304821
@@ -236,7 +236,7 @@ aarch64/hex_decode.ir	81269930
 aarch64/utf8_validate.text	2882
 aarch64/utf8_validate.ir	197031027
 x86_64/utf8_validate.text	3092
-x86_64/utf8_validate.ir	139496873
+x86_64/utf8_validate.ir	169041434
 aarch64/array_append.dr	1601015
 aarch64/array_index.dr	2040138
 aarch64/array_scale_f64.dr	8332522
@@ -290,8 +290,8 @@ x86_64/array_with.dr	1246
 x86_64/ascii_scan.dr	4474360
 x86_64/base64_decode.dr	48376947
 x86_64/base64_encode.dr	13649716
-x86_64/byte_copy_append.dr	1708438
-x86_64/byte_copy_with.dr	1588467
+x86_64/byte_copy_append.dr	49324437
+x86_64/byte_copy_with.dr	49204466
 x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4878023
 x86_64/deflate_decode.dr	4084838
@@ -315,7 +315,7 @@ x86_64/pmap_insert.dr	11278716 2
 x86_64/pvec_with.dr	10176286
 x86_64/record_update.dr	1246
 x86_64/sort_inplace.dr	5259951
-x86_64/sort_ints.dr	3182894
+x86_64/sort_ints.dr	3360596
 x86_64/sort_strings.dr	20966333
 x86_64/string_build.dr	9258323
 x86_64/string_count_byte.dr	13913900
@@ -325,9 +325,9 @@ x86_64/string_scan.dr	16463525
 x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	4960008
-x86_64/utf8_ingest_unchecked.dr	388840
-x86_64/utf8_ingest_validated.dr	542840
-x86_64/utf8_validate.dr	16254703
+x86_64/utf8_ingest_unchecked.dr	1193866
+x86_64/utf8_ingest_validated.dr	1347866
+x86_64/utf8_validate.dr	48808203
 x86_64/video_qtrle.dr	197003000
 aarch64/draw_blend.text	1964
 aarch64/draw_blend.ir	71775030
