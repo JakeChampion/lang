@@ -32,6 +32,7 @@ const heapAdoptProg = `function main(): i32 {
 `
 
 func TestSelfHostHeapAdoptIR(t *testing.T) {
+	heapBoxes(t)
 	cli := buildRuntimeCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
