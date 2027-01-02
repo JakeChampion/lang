@@ -1,0 +1,66 @@
+// A value of an enum whose variants hold no field is the index of its variant,
+// and a dyn value holds that index in a box. The call of a method and the
+// downcast read it from the box, with one type in the dyn value or with more.
+trait Named {
+  function (self: Self) name(): string;
+}
+
+trait Coded {
+  function (self: Self) code(): i32;
+}
+
+enum Fault { Lost, Late, Gone }
+
+enum Step { First, Second }
+
+struct Other { n: i32 }
+
+impl Named for Fault {
+  function (self: Fault) name(): string {
+    match self { Lost => "lost", Late => "late", Gone => "gone" }
+  }
+}
+
+impl Named for Other {
+  function (self: Other) name(): string {
+    f"other {self.n}"
+  }
+}
+
+impl Coded for Step {
+  function (self: Step) code(): i32 {
+    match self { First => 1, Second => 2 }
+  }
+}
+
+@noinline
+function named(d: dyn Named): string {
+  d.name()
+}
+
+@noinline
+function coded(d: dyn Coded): i32 {
+  d.code()
+}
+
+@noinline
+function fault(d: dyn Named): string {
+  match d as? Fault {
+    Some(f) => match f { Lost => "a lost", Late => "a late", Gone => "a gone" },
+    None => "no fault",
+  }
+}
+
+@noinline
+function step(n: i32): Step {
+  if n > 0 { Second } else { First }
+}
+
+function main(): i32 {
+  let all: dyn Named[] = [Lost, Late, Gone, Other { n: 7 }];
+  for d in all {
+    print(f"{named(d)}, {fault(d)}");
+  }
+  print(f"{coded(First)} {coded(Second)} {coded(step(0))} {coded(step(1))}");
+  0
+}
