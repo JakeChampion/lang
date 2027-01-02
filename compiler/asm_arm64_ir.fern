@@ -22,6 +22,7 @@ import "./ssafixed";
 import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
+import "./ssanotes";
 import "./ssaprepare";
 import "./passcheck";
 import "./ssabitfield";
@@ -6245,6 +6246,11 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
     if ssa_rotates(f, fr, ssa.block_index(fr.blk_pos, blk.id), head) {
       let h = f.blocks[ssa.block_index(fr.blk_pos, head)];
       let hfu = ssa_sign_fuse(f, fr, reg_of, ssa.block_index(fr.blk_pos, blk.id), h, ssa_fuse(ssa_fuse_view(fr), h));
+      if s.ssa_notes && !s.records() {
+        let at_homes = ssa_note_homes(reg_of, s);
+        s = ssa_note(s, ssanotes.block("block", h, at_homes, fr.imm));
+        s = ssa_note(ssa_note_insts(h, 0, h.insts.len(), at_homes, s), ssanotes.end(h.term));
+      }
       s = ssa_latch_constants(fr, h, reg_of, s);
       return ssa_brif(f, fr, h, ssa.block_index(fr.blk_pos, blk.id), reg_of, lp, next, hfu, ssa_fused_test(fr, reg_of, hfu, asmcore.ssa_join(lp, blk.id), s));
     }
@@ -6656,6 +6662,16 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     s = fr_str(s, "x17", -canary);
   }
   s = asmcore.EmitState { ...s, ssa_frame: if fr.compact > 0 { frame + 16 } else { frame }, ssa_save: fp_save, ssa_lane_slots: asmcore.ssa_lane_slot_table(reg_of, lanes), ssa_konst: imm.konst, ssa_konst_value: imm.value };
+  let note_homes: string[] = [];
+  let early_note_homes: string[] = [];
+  if s.ssa_notes && !s.records() {
+    note_homes = ssa_note_homes(reg_of, s);
+    if split.early.len() > 0 {
+      early_note_homes = ssa_note_homes(early_homes.homes, s);
+    }
+    s = ssa_note(s, "func" + ssa_note_params(f, fr));
+  }
+  let noting = note_homes.len() > 0;
   s = ssa_load_params(f, if split.early.len() > 0 { early_homes.entry } else { reg_of }, fr, s);
   let frame_homes = reg_of;
   let starts: i32[] = [];
@@ -6680,6 +6696,10 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     s = asmcore.ssa_x0_forget(s);
     s = s.lab_def(ssa_blab(fr, lp, blk.id));
     let early = split.early.len() > 0 && split.early[bi];
+    let at_homes = if early { early_note_homes } else { note_homes };
+    if noting {
+      s = ssa_note(s, ssanotes.block("block", blk, at_homes, imm));
+    }
     let reg_of = if early { early_homes.homes } else { frame_homes };
     if split.early.len() > 0 && split.sites[bi] {
       if cfi_framed {
@@ -6697,6 +6717,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     let ii = 0;
     let tailed = false;
     while ii < blk.insts.len() - fu.n {
+      if noting {
+        s = ssa_note_insts(blk, ii, ii + 1, at_homes, s);
+      }
       // The pool goes before an instruction, so the branch over it never lands on a jump.
       if emitted < pool_sites.len() && pool_sites[emitted] {
         let after_pool = asmcore.lab_new(s, lp + "pool_" + util.i32_to_string(pos + ii));
@@ -6718,6 +6741,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     }
     s = asmcore.dbg_labels(s, dbg, fn_label, pos + ii, pos + blk.insts.len());
     s = asmcore.ssa_fused_loc(prepared.source, blk, ii, tailed, s);
+    if noting && !tailed {
+      s = ssa_note(ssa_note_insts(blk, ii, blk.insts.len(), at_homes, s), ssanotes.end(blk.term));
+    }
     if fu.eq >= 0 {
       let around = cold.by_pos[pos + fu.eq];
       s = ssa_cold_save(s, around, fr.cold_base, false);
@@ -6749,6 +6775,40 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   s = asmcore.EmitState { ...s, ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
   s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg).write("    .ltorg\n");
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, fusions)
+}
+
+function ssa_note(s: asmcore.EmitState, text: string): asmcore.EmitState {
+  s.write("//@ " + text + "\n")
+}
+
+// A vector lane slot has its value at the low address of its two words.
+function ssa_note_homes(reg_of: i32[], s: asmcore.EmitState): string[] {
+  let out: string[] = [];
+  for h in reg_of {
+    out = out.append(if h == -1 { "-" } else if h >= 0 { ssa_reg(h) } else {
+      let off = ssa_slot_off(ssa.spill_slot(h));
+      "[x29,#" + util.i32_to_string((if ssa_lane_off(off, s) { off - 8 } else { off }) - s.ssa_save) + "]"
+    });
+  }
+  out
+}
+
+function ssa_note_params(f: ssa.SFunc, fr: SsaFrame): string {
+  let out = "";
+  for p in 0..f.nparams {
+    let place = if p < ssa_reg_params(f) { ssa_reg(ssa_arg_loc(fr.fmask, p)) } else { "[sp,#" + util.i32_to_string(p * 16) + "]" };
+    out = out + " " + util.i32_to_string(p) + "@" + place;
+  }
+  out
+}
+
+function ssa_note_insts(blk: ssa.SBlock, from: i32, to: i32, homes: string[], s: asmcore.EmitState): asmcore.EmitState {
+  for k in from..to {
+    if blk.insts[k].kind_tag != ssa.PhiIns && blk.insts[k].kind_tag != ssa.ParamIns {
+      s = ssa_note(s, ssanotes.at(blk.insts[k], ircore.is_runtime_helper_call(blk.insts[k].str, s), homes));
+    }
+  }
+  s
 }
 
 // The order in which the blocks of f go to the text. A block that emits no
