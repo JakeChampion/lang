@@ -127,9 +127,8 @@ func TestArm64MatchScrutineeReclaim(t *testing.T) {
 }
 
 func TestWASMMatchScrutineeReclaim(t *testing.T) {
-	e2eharness.BoxedProbes(t)
-	// The calls return boxed variants with inlining off. A match on a
-	// literal constructor reads its payload directly and needs no box.
+	// The calls return boxed variants with inlining off. With each pass on, a
+	// match on a literal constructor reads its payload directly and needs no box.
 	for _, tc := range []struct {
 		name    string
 		makeSrc func(string) string
@@ -139,19 +138,27 @@ func TestWASMMatchScrutineeReclaim(t *testing.T) {
 		{"statement-call", matchScrutineeStmtBumpSrc, true},
 		{"literal", matchScrutineeLiteralBumpSrc, false},
 	} {
-		small := heapWorkingSet(t, runWasmOutput, tc.makeSrc("50"))
-		large := heapWorkingSet(t, runWasmOutput, tc.makeSrc("5000"))
-		if tc.boxed && small <= 0 {
-			t.Errorf("%s: heap growth = %d, want positive", tc.name, small)
-		}
-		if !tc.boxed && small != 0 {
-			t.Errorf("%s: heap growth = %d, want zero", tc.name, small)
-		}
-		if small != large {
-			t.Errorf("match-scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.boxed {
+				e2eharness.BoxedProbes(t)
+			}
+			small := heapWorkingSet(t, runWasmOutput, tc.makeSrc("50"))
+			large := heapWorkingSet(t, runWasmOutput, tc.makeSrc("5000"))
+			if tc.boxed && small <= 0 {
+				t.Errorf("%s: heap growth = %d, want positive", tc.name, small)
+			}
+			if !tc.boxed && small != 0 {
+				t.Errorf("%s: heap growth = %d, want zero", tc.name, small)
+			}
+			if small != large {
+				t.Errorf("match-scrutinee bump should be bounded: N=50 -> %d, N=5000 -> %d", small, large)
+			}
+		})
 	}
-	checkMatchScrutineeSafe(t, func(t *testing.T, src string) (string, int) {
-		return "", runWasm(t, src)
+	t.Run("safety", func(t *testing.T) {
+		e2eharness.BoxedProbes(t)
+		checkMatchScrutineeSafe(t, func(t *testing.T, src string) (string, int) {
+			return "", runWasm(t, src)
+		})
 	})
 }
