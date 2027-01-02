@@ -98,6 +98,14 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		{"integer literals beside a float local", 1000, func(n int) string {
 			return inMain("let f = 1.5; let x = f" + strings.Repeat(" + 1", n) + ";")
 		}},
+		{"integer literals beside a generic call", 1000, func(n int) string {
+			return "function same[T](v: T): T { v }\n" +
+				inMain("let f = 1.5; let x = same(f)"+strings.Repeat(" + 1", n)+";")
+		}},
+		{"generic calls that a lambda settles", 100, func(n int) string {
+			return "enum Opt[T] { Yes(T), No }\nfunction or[T](a: Opt[T], f: () => T): T { match a { Yes(v) => v, No => f() } }\n" +
+				inMain("let x: f32 = or(No, () => 4)"+strings.Repeat(" + or(No, () => 4)", n)+";")
+		}},
 		{"terms of two literals", 1000, func(n int) string {
 			return inMain("let x: i32 = (1 ^ 1)" + strings.Repeat(" + (1 ^ 1)", n) + ";")
 		}},

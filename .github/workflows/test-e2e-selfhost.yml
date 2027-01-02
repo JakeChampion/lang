@@ -1283,7 +1283,7 @@ jobs:
         with:
           # TestSelfHostHardenShared builds a C host that loads an arm64 shared object.
           cross-libc: "true"
-          # TestSelfHostX86OperandsMatchAssemblers compares with llvm-mc.
+          # TestSelfHost{X86,Arm64}OperandsMatchAssemblers compare with llvm-mc.
           llvm-mc: "true"
       - uses: ./.github/actions/build-e2e-binaries
         with:

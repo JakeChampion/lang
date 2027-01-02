@@ -59,6 +59,7 @@ import "./dexer";
 import "./ircore";
 import "./emitforms";
 import "./semarrayreport";
+import "./sizereport";
 import "./stackuse";
 import "./phasereport";
 import "./semlower";
@@ -811,7 +812,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
 
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
 // the loader enters at _start.
-function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
+function arm64_kernel_image(asm: string, words: u8[], base: i64): elfimage.Image {
   let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_off_kernel());
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "assembler", p.unknown);
@@ -825,7 +826,7 @@ function arm64_kernel_image(asm: string, words: u8[], base: i64): u8[] {
     return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "linker", p.unknown);
   }
   let eoff = arm64_native.arm64_asm_label_off(p.asm, "_start");
-  elf.elf_image_kernel(p.asm.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, base)
+  elfimage.arm64_image(elf.elf_image_kernel(p.asm.text, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, p.relro_pad, base), p, tv, dv, gap)
 }
 
 function arm64_linux_image(image: u8[], base: i64, size: i64): u8[] {
@@ -838,7 +839,7 @@ function arm64_linux_image(image: u8[], base: i64, size: i64): u8[] {
 
 // A PVH kernel image: the fixed layout at `base`, which a VMM enters at the
 // 32-bit _start.
-function x86_kernel_image(asm: string, words: u8[], base: i64): u8[] {
+function x86_kernel_image(asm: string, words: u8[], base: i64): elfimage.Image {
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   let tv = base + elf.elf_text_off_pvh() as i64;
   let dv = base + elf.elf_data_vaddr_pvh(a.text.len()) as i64;
@@ -847,10 +848,10 @@ function x86_kernel_image(asm: string, words: u8[], base: i64): u8[] {
   a = x86_native.x86_link(a, tv as i32, dv as i32);
   if a.unknown.len() > 0 {
     eprint("fern: -target x86-64-kernel: in-process assembler could not encode: " + a.unknown[0]);
-    return [];
+    return elfimage.plain_image([]);
   }
   let eoff = x86_native.x86_label_off(a, "_start");
-  elf.elf_image_kernel_pvh(a.text, a.rodata, eoff, a.bss_size, a.relro_pad, base)
+  elfimage.x86_image(elf.elf_image_kernel_pvh(a.text, a.rodata, eoff, a.bss_size, a.relro_pad, base), a, tv, dv, gap)
 }
 
 // The -export names and the JNI symbols. With neither, a shared object
@@ -2467,7 +2468,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
   (vals, sizes)
 }
 
-function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): u8[] {
+function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): elfimage.Image {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(target, "assembler", p.unknown);
@@ -2505,10 +2506,10 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
   }
   let init_at = arm64_native.arm64_symbol_addr(p, "__fern_init_array", tv as i64, dv as i64) as i32;
   let so = elf.elf_shared(elf.elf_em_aarch64(), elf.elf_cat_u8([], pa.text), hdr, eh, p.data, dv, p.bss_size, rel_offs, rel_adds, names, vals, sizes, soname, imp, note, init_at);
-  util.to_u8(so)
+  elfimage.arm64_image(util.to_u8(so), p, tv as i64, dv as i64, 0)
 }
 
-function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): u8[] {
+function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): elfimage.Image {
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   let tv = elf.elf_text_off_so(note);
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);
@@ -2523,7 +2524,7 @@ function x86_elf_shared(asm: string, words: u8[], names: string[], soname: strin
   }
   if a.unknown.len() > 0 {
     eprint("fern: -target x86-64-linux: in-process assembler could not encode: " + a.unknown[0]);
-    return [];
+    return elfimage.plain_image([]);
   }
   let rel_offs: i32[] = [];
   let rel_adds: i64[] = [];
@@ -2550,7 +2551,7 @@ function x86_elf_shared(asm: string, words: u8[], names: string[], soname: strin
     init_at = data_at + init_at - base;
   }
   let so = elf.elf_shared(elf.elf_em_x86_64(), elf.elf_cat_u8([], a.text), hdr, eh, a.rodata, data_at, a.bss_size, rel_offs, rel_adds, names, vals, sizes, soname, imp, note, init_at);
-  util.to_u8(so)
+  elfimage.x86_image(util.to_u8(so), a, tv as i64, data_at as i64, 0)
 }
 
 function le64_at(b: i32[], off: i32): i64 {
@@ -2884,6 +2885,21 @@ function ram_number(text: string): i64 {
 
 // -stack-report: the report for the assembly `text`, and the exit code. The
 // failures of the check go to stderr.
+// The core module or the component of a WebAssembly target.
+function wasm_image(full: ast.Module, sub: ircore.Sub, target: platforms.Target, emit: emitforms.Form, world: emitforms.World): wit_compose.Composed {
+  let http = target == platforms.Wasm32WasiHttpTarget;
+  if emit != emitforms.CoreModuleForm {
+    return if http { emitforms.wasm_http_component(full, sub) } else { emitforms.wasm_component(full, sub, world) };
+  }
+  let wat = if http { emitforms.wasm_http_core(full, sub) } else { wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub) };
+  wit_compose.Composed { bytes: if wat.len() == 0 { [] } else { emitforms.core_binary(wat, sub) }, refused: "" }
+}
+
+function write_size_report(built: elfimage.Image, names: string[][], funcs: ast.FuncDecl[], target: platforms.Target, form: string): () {
+  let rows = sizereport.rows(built, names, funcs);
+  write(if form == "json" { sizereport.as_json(rows, platforms.name(target)) } else { sizereport.as_text(rows, platforms.name(target)) });
+}
+
 function run_stack_report(text: string, target: platforms.Target, limit_text: string, bounds_path: string): i32 {
   let isa = platforms.isa(target);
   if isa == platforms.Wasm32Isa {
@@ -3163,6 +3179,7 @@ function flag_groups(): FlagGroup[] {
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
       cli_flag("-jobs", "N", "the largest number of processes that check the program, lower it, and emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
+      CliFlag { ...cli_flag("-size-report", "FORM", "the bytes of each function, literal and format part of the image, on stdout; FORM is text or json, and -o also writes the image"), not_with: ["-run"] },
       sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
       sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
       mode_flag("-cover-report", "", "summarise a saved -cover run's stderr (FILE, or - for stdin)"),
@@ -8863,6 +8880,7 @@ struct CliFlags {
   cover_on: bool,
   array_report: semarrayreport.Sink,
   stack_report: bool,
+  size_report: string,
   stack_limit: string,
   stack_bounds: string,
   phase_report: bool,
@@ -8879,7 +8897,7 @@ struct CliFlags {
 
 const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds"];
+const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
 
 const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
@@ -8959,6 +8977,9 @@ function cli_flags_2(o: CliFlags, f: CliArg): CliFlags {
   }
   if f.name == "-stack-bounds" {
     return CliFlags { ...o, stack_bounds: f.value };
+  }
+  if f.name == "-size-report" {
+    return CliFlags { ...o, size_report: f.value };
   }
   o
 }
@@ -9078,6 +9099,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
     stack_report: false,
+    size_report: "",
     stack_limit: "",
     stack_bounds: "",
     phase_report: false,
@@ -9471,7 +9493,15 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if command == FmtCommand {
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
-  let (form, refused) = output_form(target, emit, out_path.len() > 0);
+  let (form, refused) = output_form(target, emit, out_path.len() > 0 || o.size_report.len() > 0);
+  if o.size_report.len() > 0 && (form == emitforms.AsmForm || form == emitforms.ImageForm) {
+    eprint("fern: -size-report reads an executable, a shared object or a WebAssembly binary; -emit " + emitforms.form_name(form) + " writes none");
+    return 2;
+  }
+  if o.size_report.len() > 0 && o.size_report != "text" && o.size_report != "json" {
+    eprint("fern: -size-report takes text or json (got \"" + o.size_report + "\")");
+    return 2;
+  }
   if refused.len() > 0 && !(command == CheckCommand || command == InterpCommand || command == CapabilitiesCommand || command == EffectsCommand || array_report == semarrayreport.Stdout) {
     eprint("fern: " + refused);
     return 2;
@@ -9593,7 +9623,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     return 1;
   }
   let out_asm = "";
-  let image: u8[] = [];
+  let built = elfimage.plain_image([]);
   let emit_text = emit == emitforms.AsmForm;
   if target == platforms.Arm64LinuxTarget {
     let recs = word_buf(emit_text);
@@ -9613,14 +9643,14 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
     out_asm += branch_protection_text(emit_text && harden);
     if !emit_text && shared {
-      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
-      if image.len() == 0 {
+      built = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
+      if built.bytes.len() == 0 {
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
+      built = elfimage.arm64_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden, pie);
       util.arr_push_cliff_report("arm64:image", 0);
-      if image.len() == 0 {
+      if built.bytes.len() == 0 {
         return 2;
       }
     }
@@ -9632,13 +9662,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if !emit_text {
-      image = arm64_kernel_image(out_asm, words_of(recs), ram_base);
-      if image.len() == 0 {
+      built = arm64_kernel_image(out_asm, words_of(recs), ram_base);
+      if built.bytes.len() == 0 {
         return 2;
       }
       if emit == emitforms.ImageForm {
-        image = arm64_linux_image(image, ram_base, ram_size);
-        if image.len() == 0 {
+        built = elfimage.Image { ...built, bytes: arm64_linux_image(built.bytes, ram_base, ram_size) };
+        if built.bytes.len() == 0 {
           return 2;
         }
       }
@@ -9651,8 +9681,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       return 2;
     }
     if !emit_text {
-      image = x86_kernel_image(out_asm, words_of(recs), ram_base);
-      if image.len() == 0 {
+      built = x86_kernel_image(out_asm, words_of(recs), ram_base);
+      if built.bytes.len() == 0 {
         return 2;
       }
     }
@@ -9680,13 +9710,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
     out_asm += branch_protection_text(emit_text && harden);
     if !emit_text && shared {
-      image = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
-      if image.len() == 0 {
+      built = arm64_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
+      if built.bytes.len() == 0 {
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.arm64_android_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
-      if image.len() == 0 {
+      built = elfimage.arm64_android_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), harden);
+      if built.bytes.len() == 0 {
         return 2;
       }
     }
@@ -9744,46 +9774,25 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
         dsym_offs = pa2.lab_offs;
         dwarf = darwin_dwarf(prog, tv, dv, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()));
       }
-      image = util.to_u8(arm64_native.macho_executable_binds(pa2.text, arm64_native.arm64_code_len(prog), deh, prog.data, "fern", deoff, prog.bss_size, dreb, prog.bind_offs, prog.bind_syms, dimp, dsym_names, dsym_offs, dwarf));
+      built = elfimage.arm64_image(util.to_u8(arm64_native.macho_executable_binds(pa2.text, arm64_native.arm64_code_len(prog), deh, prog.data, "fern", deoff, prog.bss_size, dreb, prog.bind_offs, prog.bind_syms, dimp, dsym_names, dsym_offs, dwarf)), prog, tv, dv, 0);
       util.arr_push_cliff_report("darwin:image", 0);
     }
   } else if target == platforms.Wasm32WasiTarget && emit_text {
     out_asm = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
     pc = phasereport.mark(pc, "emit");
-  } else if target == platforms.Wasm32WasiTarget && emit == emitforms.CoreModuleForm {
-    let wat = wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub);
-    pc = phasereport.mark(pc, "emit");
-    image = util.to_u8(emitforms.core_binary(wat, sub));
-  } else if target == platforms.Wasm32WasiTarget {
-    let comp = emitforms.wasm_component(full, sub, world);
-    pc = phasereport.mark(pc, "emit");
-    if comp.bytes.len() == 0 {
-      if comp.refused.len() > 0 {
-        eprint(comp.refused);
-      }
-      return 2;
-    }
-    image = util.to_u8(comp.bytes);
   } else if target == platforms.Wasm32WasiHttpTarget && emit_text {
     out_asm = emitforms.wasm_http_core(full, sub);
     pc = phasereport.mark(pc, "emit");
-  } else if target == platforms.Wasm32WasiHttpTarget && emit == emitforms.CoreModuleForm {
-    let hwat = emitforms.wasm_http_core(full, sub);
+  } else if platforms.isa(target) == platforms.Wasm32Isa {
+    let made = wasm_image(full, sub, target, emit, world);
     pc = phasereport.mark(pc, "emit");
-    if hwat.len() == 0 {
-      return 2;
-    }
-    image = util.to_u8(emitforms.core_binary(hwat, sub));
-  } else if target == platforms.Wasm32WasiHttpTarget {
-    let hc = emitforms.wasm_http_component(full, sub);
-    pc = phasereport.mark(pc, "emit");
-    if hc.bytes.len() == 0 {
-      if hc.refused.len() > 0 {
-        eprint(emitforms.http_refused(hc.refused));
+    if made.bytes.len() == 0 {
+      if made.refused.len() > 0 {
+        eprint(if target == platforms.Wasm32WasiHttpTarget { emitforms.http_refused(made.refused) } else { made.refused });
       }
       return 2;
     }
-    image = util.to_u8(hc.bytes);
+    built = elfimage.plain_image(util.to_u8(made.bytes));
   } else if target == platforms.X86FreestandingTarget {
     out_asm = asm_ir.emit_module_or_error_sub(full, sub, None);
     pc = phasereport.mark(pc, "emit");
@@ -9804,13 +9813,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
       out_asm = executable_entries(merged, false, harden, false) + callback_entries(merged, false) + out_asm;
     }
     if !emit_text && shared {
-      image = x86_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
-      if image.len() == 0 {
+      built = x86_elf_shared(out_asm, words_of(recs), shared_roots, util.path_base(out_path), target, merged, harden);
+      if built.bytes.len() == 0 {
         return 2;
       }
     } else if !emit_text {
-      image = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, target == platforms.X86AndroidTarget);
-      if image.len() == 0 {
+      built = elfimage.x86_elf_binary(out_asm, words_of(recs), emit_syms, sections, remap_path(remaps, entry_path), remap_path(remaps, comp_dir()), pie, target == platforms.X86AndroidTarget);
+      if built.bytes.len() == 0 {
         return 2;
       }
     }
@@ -9820,20 +9829,28 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     return run_stack_report(out_asm, target, o.stack_limit, o.stack_bounds);
   }
   if out_path.len() > 0 {
-    match write_output(out_path, out_asm, image, target, emit) {
+    match write_output(out_path, out_asm, built.bytes, target, emit) {
       Err(e) => {
         eprint("fern: cannot write output " + out_path + ": " + e.message());
         return 1;
       },
       Ok(_) => {}
     }
-  } else if image.len() > 0 {
-    if let Err(e) = io.stdout().write_bytes(image[:]) {
+  } else if o.size_report.len() == 0 && built.bytes.len() > 0 {
+    if let Err(e) = io.stdout().write_bytes(built.bytes[:]) {
       eprint("fern: cannot write output: " + e.message());
       return 1;
     }
-  } else {
+  } else if o.size_report.len() == 0 {
     write(out_asm);
+  }
+  if o.size_report.len() > 0 {
+    let named = if platforms.isa(target) == platforms.Wasm32Isa && !debug_lines {
+      util.to_u8(wasm_image(full, ircore.Sub { ...sub, sources: debug_sources(entry_path, b.files, remaps) }, target, emit, world).bytes)
+    } else {
+      built.bytes
+    };
+    write_size_report(built, sizereport.wasm_names(named), merged.funcs, target, o.size_report);
   }
   let java_bad = write_jni_java(apk_opts.jni_java, out_path, jni) + write_jni_dex(apk_opts.jni_dex, out_path, jni);
   if java_bad.len() > 0 {

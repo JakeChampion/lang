@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-const arm64FrameSlotsProgram = `enum List { Nil, Cons(i64, List) }
+const arm64FrameSlotsProgram = `import "std/process";
+
+enum List { Nil, Cons(i64, List) }
 
 @noinline function noise(n: i64): i64 {
     return n * 3i64;
@@ -50,7 +52,8 @@ const arm64FrameSlotsProgram = `enum List { Nil, Cons(i64, List) }
 
 function main(): i32 {
     if (pressure(-9i64, -8i64, -7i64, -6i64, -5i64, -4i64, -3i64, -2i64, -1i64, 0i64, 1i64, 2i64, 3i64, 4i64, 5i64, 6i64, 7i64, 8i64, 9i64, 10i64, 11i64, 12i64) != 1247i64) { return 2; }
-    if (weighted(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) != 185) { return 1; }
+    let k: i32 = process.arguments().len() as i32;
+    if (weighted(k, k + 1, k + 2, k + 3, k + 4, k + 5, k + 6, k + 7, k + 8, k + 9) != 185) { return 1; }
     return (total(count_up(1i64, 40i64)) % 200i64) as i32;
 }
 `

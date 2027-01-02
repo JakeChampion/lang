@@ -157,6 +157,21 @@ func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling
 	}
 }
 
+func genForms(b *strings.Builder) {
+	b.WriteString("// arm64_gas_forms returns the operand shapes of a mnemonic, with a | between\n" +
+		"// them, or \"\" for an unknown mnemonic. internal/tables/arm64tbl gives the notation.\n")
+	allowLongTable(b, len(arm64tbl.Forms), "Each group of mnemonics has one match arm.")
+	b.WriteString("function arm64_gas_forms(mnem: string): str {\n    match mnem {\n")
+	for _, g := range arm64tbl.Forms {
+		quoted := strings.Fields(g.Mnemonics)
+		for i, m := range quoted {
+			quoted[i] = fmt.Sprintf("%q", m)
+		}
+		fmt.Fprintf(b, "        %s => %q,\n", strings.Join(quoted, " | "), strings.Join(g.Forms, "|"))
+	}
+	b.WriteString("        _ => \"\",\n    }\n}\n")
+}
+
 func genScalar() string {
 	var b strings.Builder
 	for i, f := range arm64tbl.Scalar {
@@ -182,14 +197,7 @@ func genScalar() string {
 		}
 		lookup(&b, f.Base, "i64", rows)
 	}
-	b.WriteString(`
-function arm64_gas_known(mnem: string): bool {
-    if arm64_gas_family(mnem) >= 0 { return true; }
-    if arm64_across_entry(mnem) >= 0 { return true; }
-    if arm64_gas_vecgen_handles(mnem) { return true; }
-    arm64_gas_is_bcond(mnem)
-}
-`)
+	genForms(&b)
 	return b.String()
 }
 

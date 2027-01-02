@@ -50,9 +50,9 @@ function main(): i32 {
     for kind in ["static", "pie", "g"] {
       let image: u8[] = [];
       if x86 {
-        image = elfimage.x86_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", kind == "pie", false);
+        image = elfimage.x86_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", kind == "pie", false).bytes;
       } else {
-        image = elfimage.arm64_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", false, kind == "pie");
+        image = elfimage.arm64_elf_binary(src, words, kind == "g", false, "input.s", "/fuzz", false, kind == "pie").bytes;
       }
       if image.len() > 0 {
         match filesystem.write_bytes(av[2] + "." + kind, image) {

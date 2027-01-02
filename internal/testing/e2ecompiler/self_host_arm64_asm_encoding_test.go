@@ -91,7 +91,7 @@ _start:
     cset x0, ge
     // #6060: four forms that encoded a DIFFERENT instruction than the source
     // says, plus movn, which had no dispatch branch at all and emitted nothing
-    // while arm64_gas_known claimed it was handled.
+    // while the vocabulary claimed it was handled.
     movz x5, #0x400, lsl #16
     movz x2, #1, lsl #16
     movk x2, #0xffff, lsl #32
@@ -121,7 +121,7 @@ _start:
     // uses in six fixtures), so -target arm64-linux refused 60 corpus fixtures --
     // most of them, like fizzbuzz and map_keys, with no float in their source,
     // because the runtime helpers carry one. fneg/fabs/fsqrt/frint* had
-    // encoders AND a dispatch branch but were missing from arm64_gas_known, so
+    // encoders AND a dispatch branch but were missing from the vocabulary, so
     // the program loop refused what the assembler could already encode. The
     // fmov S/W pair fell through to the 64-bit fp->gpr arm: the wrong register
     // file at the wrong width, 121 times in one fixture.
@@ -678,8 +678,8 @@ func TestSelfHostArm64AsmVectorMovLaneRefused(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildAsmBenchDriver(t, gcc)
 	got := refusalsFor(t, bin, runner, ".text\n_start:\n    mov v0.s[1], w0\n    ret\n")
-	if len(got) != 1 || got[0] != "mov:vec" {
-		t.Errorf("refusals = %v, want exactly [mov:vec]", got)
+	if len(got) != 1 || got[0] != "mov: no form takes the operands v0.s[1], w0" {
+		t.Errorf("refusals = %v, want one for the operands", got)
 	}
 }
 

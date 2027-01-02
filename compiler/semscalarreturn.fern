@@ -537,8 +537,8 @@ pub function area_tuple_parts(f: ssasem.Func, ty: typeinfo.Type): Parts {
 }
 
 // A tuple result where an area takes apart a record that the four lanes
-// leave as a box, or an enum element (`enum_element`).
-pub function area_split(f: ssasem.Func): bool {
+// leave as a box, or the enum element `j` (`enum_element`).
+pub function area_split(f: ssasem.Func, j: i32): bool {
   let wide = area_tuple_parts(f, f.result);
   if wide.types.len() == 0 || wide.types.len() > 64 || ssasem.has_finalizer(f, f.result) || ssasem.holds_view(f, f.result) {
     return false;
@@ -546,14 +546,14 @@ pub function area_split(f: ssasem.Func): bool {
   if wide.split > parts_of(f, f.result).split {
     return true;
   }
-  let j = enum_element(f);
   j >= 0 && wide.types.len() + area_enum_words(f, tuple_element(f.result, j)) <= 65
 }
 
 // The enum element of a tuple result that an area takes apart: the tag and
 // the parts of its payload go to the area in place of its box. Each return
-// builds the element, so the callee builds no box. -1 when there is none.
-pub function enum_element(f: ssasem.Func): i32 {
+// builds the element, or takes it from a call that gives the words of a variant
+// (`in_words`), so the callee builds no box. -1 when there is none.
+pub function enum_element(f: ssasem.Func, in_words: (ssa.SInst) => bool): i32 {
   if let typeinfo.TypeTuple(tup) = f.result {
     let found = -1;
     for j in 0..tup.elements.len() {
@@ -561,7 +561,7 @@ pub function enum_element(f: ssasem.Func): i32 {
       if area_fields(f, t).len() == 0 && !ssasem.is_scalar(t) && !lane_reference(f, t) {
         return -1;
       }
-      if found < 0 && enum_element_type(f, t) && element_constructed(f, j) {
+      if found < 0 && enum_element_type(f, t) && element_constructed(f, j, in_words) {
         found = j;
       }
     }
@@ -596,8 +596,8 @@ pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): bool {
 }
 
 // Each return of `f` builds a tuple, and element `j` of each such tuple is a
-// construction of a variant.
-function element_constructed(f: ssasem.Func, j: i32): bool {
+// construction of a variant, or a call that gives the words of one.
+function element_constructed(f: ssasem.Func, j: i32, in_words: (ssa.SInst) => bool): bool {
   let defs = ssa.inst_defs(f.graph);
   let values = returned_values(f);
   if values.len() == 0 {
@@ -618,7 +618,8 @@ function element_constructed(f: ssasem.Func, j: i32): bool {
         return false;
       }
       for y in variants {
-        if ssa.copy_source(defs, y).kind_tag != ssa.VariantNewSem {
+        let e = ssa.copy_source(defs, y);
+        if e.kind_tag != ssa.VariantNewSem && !in_words(e) {
           return false;
         }
       }

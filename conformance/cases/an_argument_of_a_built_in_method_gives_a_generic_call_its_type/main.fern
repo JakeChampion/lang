@@ -1,0 +1,83 @@
+// A method of Cell, Map or an array gives each argument the type of its
+// parameter. A generic call that only its place settles takes that type, also
+// when the receiver is a local of literals that a later use settles.
+
+import "core/map";
+import "std/option";
+import "std/i32";
+
+struct Box[T] { v: T }
+
+function none[T](): Option[T] {
+  None
+}
+
+function list[T](): T[] {
+  []
+}
+
+function same[T](a: T): T {
+  a
+}
+
+// It gives no value, so no caller reaches it.
+function never[T](): T {
+  never()
+}
+
+function cells(wide: u8): () {
+  let c = cell_new([3]);
+  c.set(list());
+  print(c.get().len());
+  let o = cell_new(Some(wide));
+  print(o.replace(none()).unwrap_or(9));
+  print(o.get().is_none());
+  let b = cell_new(wide);
+  b.set(same(5));
+  print(b.get());
+}
+
+function maps(reach: bool): () {
+  let m = Map { "a": [1, 2] };
+  let n = m.insert("b", list());
+  print(n.get_or("b", [7]).len());
+  print(n.get_or("c", list()).len());
+  let keyed = Map { "a": 1 };
+  if reach {
+    print(keyed.contains(never()));
+    print(keyed.get(never()).is_some());
+    print(keyed.remove(never()).len());
+    print(keyed.insert(never(), 2).len());
+    print(keyed.insert("b", never()).len());
+    print(keyed.get_or("b", never()));
+  }
+  print(keyed.get_or("a", 4));
+}
+
+function arrays(reach: bool, wide: u8): () {
+  let rows = [[1]];
+  print(rows.append(list()).len());
+  let tries = [Some(1)];
+  print(tries.append(none())[1].is_none());
+  let boxes = [Box { v: Some(1) }];
+  print(boxes.with(0, Box { v: none() })[0].v.is_none());
+  let pairs = [(Some(1), 2)];
+  let more = pairs.append((none(), wide));
+  let typed: u8 = pairs[0].1;
+  print(typed + more[1].1);
+  let xs = [1, 2];
+  let four = 4;
+  let ys = xs.append(if reach { never() } else { four });
+  print(ys[2]);
+  let zs = [1, 2];
+  let small: u8[] = zs;
+  let ws = if reach { zs.append(never()) } else { zs };
+  print(ws.len() + small.len());
+}
+
+function main(): i32 {
+  cells(200);
+  maps(false);
+  arrays(false, 250);
+  0
+}

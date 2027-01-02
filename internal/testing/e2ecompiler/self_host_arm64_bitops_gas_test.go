@@ -41,7 +41,7 @@ func TestSelfHostArm64DarwinMachOBitOpsRuns(t *testing.T) {
 const arm64BitOpsGasSelfTestMain = `
 function badvec(mnem: string, text: string): string {
     let ops: string[] = arm64_gas_operands(text);
-    return arm64_gas_bad_vec_token(mnem, ops, arm64_gas_line_mem(ops));
+    return arm64_gas_line_fault(mnem, ops);
 }
 function main(): i32 {
     // neg x0, x0 (sub x0, xzr, x0) -> 0xCB0003E0 -> E0 03 00 CB

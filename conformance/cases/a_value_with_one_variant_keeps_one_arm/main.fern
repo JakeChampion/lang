@@ -1,0 +1,135 @@
+import "std/process";
+import "std/string";
+
+enum Mode { Fast, Slow(i32), Off }
+
+struct Sock { fd: i32 }
+
+struct Link { sock: Option[Sock], mode: Mode, hits: i32 }
+
+@noinline
+function open_link(n: i32): Link {
+  if n > 90 {
+    return Link { sock: None, mode: Mode.Slow(n), hits: 2 };
+  }
+  Link { sock: None, mode: Mode.Slow(n + 1), hits: 1 }
+}
+
+// No Link has a socket, so this gives `hits`.
+@noinline
+function owner(l: Link): i32 {
+  match l.sock {
+    Some(s) => s.fd * 1000,
+    None => l.hits,
+  }
+}
+
+// Each Link has the mode Slow.
+@noinline
+function speed(l: Link): i32 {
+  match l.mode {
+    Mode.Fast => 1,
+    Mode.Slow(k) => k * 2,
+    Mode.Off => 0,
+  }
+}
+
+// Other values of the two types have each variant.
+@noinline
+function pick(n: i32): Option[Sock] {
+  if n % 2 == 0 { None } else { Some(Sock { fd: n }) }
+}
+
+@noinline
+function mode_of(n: i32): Mode {
+  if n == 1 { Mode.Fast } else if n == 2 { Mode.Off } else { Mode.Slow(n) }
+}
+
+@noinline
+function shown(m: Mode): string {
+  match m {
+    Mode.Fast => "fast",
+    Mode.Slow(k) => "slow " + k.to_string(),
+    Mode.Off => "off",
+  }
+}
+
+// One variant at each call, so the result is known.
+@noinline
+function only_some(o: Option[i32], d: i32): i32 {
+  match o {
+    Some(v) => v + d,
+    None => d,
+  }
+}
+
+// Two different variants.
+@noinline
+function either(o: Option[i32], d: i32): i32 {
+  match o {
+    Some(v) => v * d,
+    None => 0 - d,
+  }
+}
+
+// The variant changes in a loop.
+@noinline
+function last_odd(n: i32): Option[i32] {
+  let found: Option[i32] = None;
+  for i in 0..n {
+    if i % 2 == 1 {
+      found = Some(i);
+    }
+  }
+  found
+}
+
+struct Row { value: Option[string], next: Option[i32] }
+
+// An update gives the field a second variant.
+@noinline
+function filled(c: Row, s: string): Row {
+  Row { ...c, value: Some(s + "!") }
+}
+
+@noinline
+function text(c: Row): string {
+  match c.value {
+    Some(s) => s,
+    None => "empty",
+  }
+}
+
+@noinline
+function parsed(s: string): Result[i32, string] {
+  if s.len() == 0 { Err("no digits") } else { Ok(s.len()) }
+}
+
+@noinline
+function depth(n: i32, seen: Option[i32]): i32 {
+  if n == 0 {
+    return match seen { Some(v) => v, None => -1 };
+  }
+  depth(n - 1, if n == 3 { Some(n * 10) } else { seen })
+}
+
+function main(): i32 {
+  let n = process.arguments().len();
+  let l = open_link(n);
+  print(owner(l).to_string() + " " + speed(l).to_string());
+  print(match pick(n) { Some(s) => s.fd.to_string(), None => "none" });
+  print(match pick(n + 1) { Some(s) => s.fd.to_string(), None => "none" });
+  for k in 1..4 {
+    print(shown(mode_of(k)));
+  }
+  print(only_some(Some(n), 4).to_string() + " " + only_some(Some(n + 7), 1).to_string());
+  print(either(Some(n + 1), 5).to_string() + " " + either(None, n).to_string());
+  print(match last_odd(n + 5) { Some(v) => v.to_string(), None => "none" });
+  print(match last_odd(n) { Some(v) => v.to_string(), None => "none" });
+  let c = Row { value: None, next: None };
+  print(text(c) + " " + text(filled(c, "a" + n.to_string())));
+  print(match parsed("") { Ok(v) => v.to_string(), Err(e) => e });
+  print(match parsed("abc") { Ok(v) => v.to_string(), Err(e) => e });
+  print(depth(n + 4, None).to_string() + " " + depth(n, None).to_string());
+  0
+}
