@@ -64729,6 +64729,10 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     // other parts still join.
     let (pt, next, found) = lit_call_part_open(e, s, st);
     let k = lit_id(pt);
+    if !found && type_eq(pt, want) {
+      // The part has the type want and no open literal, and next has the walk of e.
+      return next;
+    }
     if found && k >= 0 && !lit_width_given(pt, next) {
       // An integer local that the call takes does not become a float.
       if is_float(want) && lit_local_beside_typed_float(next, lit_find(next, k)) {
@@ -65107,10 +65111,10 @@ function lit_call_field_local(fa: ast.ExprFieldAccess, s: Scope, st: LitInfer): 
     return (none, st, false);
   }
   let ft = lit_marked_field(ot, fa.field, s);
-  if is_unknown(ft) && lit_id(ft) < 0 || lit_free(ft) {
+  if is_unknown(ft) && lit_id(ft) < 0 {
     return (none, st, false);
   }
-  (ft, ost, true)
+  (ft, ost, !lit_free(ft))
 }
 
 function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -71829,6 +71833,9 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   if lit_local_in_float_block(e, s, st) {
     return (check_expr(e, lit_typed_scope(e, s, st)), st, false);
   }
+  if let ast.ExprTuple(t) = e {
+    return lit_composite_tuple(t, s, st);
+  }
   let (seed, ids, at) = lit_part_at(e, s, st);
   if seed || number_literal_side(e, s) {
     st = at;
@@ -71873,9 +71880,6 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
     }
     return (lit_marker(k), lit_operands_beside(e, s, lit_call_literals(e, s, st, k), k), true);
-  }
-  if let ast.ExprTuple(t) = e {
-    return lit_composite_tuple(t, s, st);
   }
   if let ast.ExprArray(a) = e {
     if a.elements.len() > 0 && !mixed_literal_parts(a.elements, s) {
@@ -71980,7 +71984,7 @@ function lit_composite_tuple(t: ast.ExprTuple, s: Scope, st: LitInfer): (typeinf
   }
   // Each walk goes before the trials of the parts, which copy the state.
   for el in t.elements {
-    st = lit_seed_number_blocks(el, s, st);
+    st = lit_seed_number_blocks(el, s, lit_free_lambda_args(el, s, st));
   }
   let elems: typeinfo.Type[] = [];
   let others: ast.Expr[] = [];
