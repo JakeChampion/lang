@@ -23098,7 +23098,7 @@ function display_rewrite(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr
   }
   let ln = expr_line(c.args[0]);
   let cl = expr_col(c.args[0]);
-  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: "" });
+  let callee: ast.Expr = ast.ExprFieldAccess(ast.ExprFieldAccess { obj: nargs[0], field: "to_string", line: ln, col: cl, ty: "", const_read: false, display: true, obj_ty: checked_spelling(at) });
   [ast.ExprCall(ast.ExprCall { callee: callee, args: [], line: ln, col: cl, type_args: [], ty: "string" })]
 }
 
@@ -54024,7 +54024,8 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
     ct = joined;
   }
   let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(s.impl_selected_call(c), ct, s));
-  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
+  let targs = stamped_type_args(c, s);
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: constructor_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
   if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
     call = stamped_at_dest(call, ct, s);
   }
@@ -54035,6 +54036,38 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
     call = settle_at(call, ct, s);
   }
   Typed { e: call, ty: ct, known: true }
+}
+
+// constructor_args_at is args, the annotated arguments of c, where the literal
+// payload of a constructor takes the type that the type arguments targs of c
+// give to its parameter.
+function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
+  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => constructor_arg(arg, s)) {
+    return args;
+  }
+  let Some(sig) = free_generic_sig(c, s) else {
+    return args;
+  };
+  if targs.len() != sig.all_type_params.len() || args.len() != sig.param_type_names.len() {
+    return args;
+  }
+  let types = targs.map((t: string): typeinfo.Type => s.resolve_type(t));
+  let out: ast.Expr[] = [];
+  for i in 0..args.len() {
+    out = out.append(if constructor_arg(args[i], s) {
+      stamped_at_dest(args[i], type_from_ref_subst(sig_param_ref(sig, i), sig.all_type_params, types, s.type_names()), s)
+    } else {
+      args[i]
+    });
+  }
+  out
+}
+
+function constructor_arg(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(c) = e {
+    return variant_ctor_call(c, s);
+  }
+  false
 }
 
 // settle_float_block gives the float type t to the integer literals that the
@@ -54270,7 +54303,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
   }
   if let ast.ExprStructLit(sl) = e {
-    let written = if open_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
+    let written = if open_struct_lit(sl, s) || generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   if let ast.ExprUnary(u) = e {
@@ -55170,34 +55203,6 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
   annotate_typed(settle_wide_beside_float(v.init, s), s)
 }
 
-// The value e of a local of the type t, where each literal of a generic struct
-// that is e, or an element of e, has its type arguments. An argument of a call
-// takes them from the call.
-function literal_instances(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
-  if let ast.ExprStructLit(sl) = e {
-    if generic_struct_lit(sl, s) {
-      return ast.ExprStructLit(ast.ExprStructLit { ...sl, written: struct_lit_instance(sl, t, s) });
-    }
-  }
-  if let ast.ExprArray(a) = e {
-    if let typeinfo.TypeArray(at) = t {
-      return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => literal_instances(el, at.elem, s)) });
-    }
-  }
-  if let ast.ExprTuple(et) = e {
-    if let typeinfo.TypeTuple(tt) = t {
-      if et.elements.len() == tt.elements.len() {
-        let parts: ast.Expr[] = [];
-        for i in 0..et.elements.len() {
-          parts = parts.append(literal_instances(et.elements[i], tt.elements[i], s));
-        }
-        return ast.ExprTuple(ast.ExprTuple { ...et, elements: parts });
-      }
-    }
-  }
-  e
-}
-
 // A literal of a generic struct with no written type arguments.
 function generic_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
   if sl.written.len() > 0 {
@@ -55214,7 +55219,7 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
   if v.type_name.len() > 0 {
     init = settle_int_parts(settle_at(init, t, s), t, s);
   }
-  init = literal_instances(init, settled_literal_parts(t), s);
+  init = stamped_at_dest(init, settled_literal_parts(t), s);
   let callable = decltypes.fn_param_from_type(v.name, t);
   if callable.type_name == "fn" {
     return ast.StmtVar(ast.StmtVar {

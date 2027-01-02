@@ -8,7 +8,6 @@ import "std/f64";
 import "std/i32";
 import "std/option";
 import "./graph";
-import "./roads";
 import "./trip";
 
 // A fix in the units of the world, with its usual error in metres. `heading` is
@@ -53,16 +52,17 @@ const ASKEW: f64 = 0.4;
 
 // The score of a place from its distance to the fix, and from the directions of
 // the road and the car.
-function at_fix(g: graph.Graph, s: trip.Spot, f: Fix): f64 {
+function at_fix(w: trip.Ways, s: trip.Spot, f: Fix): f64 {
+  let g = w.graph;
   let k = s.far / f.metres.max(5.0);
   let along = match f.heading {
     None => 1.0,
     Some(h) => {
       let c = (h - trip.heading(g, s)).cos();
       let ways = g.kinds[s.edge];
-      if (ways & roads.CAR) == 0 {
+      if (ways & w.who.ahead) == 0 {
         -c
-      } else if (ways & roads.CAR_BACK) == 0 {
+      } else if (ways & w.who.back) == 0 {
         c
       } else {
         c.abs()
@@ -97,7 +97,7 @@ function way(w: trip.Ways, a: trip.Spot, b: trip.Spot): Option[f64] {
 // The nearest places to a fix, each one on a road of its own.
 function places(w: trip.Ways, f: Fix): trip.Spot[] {
   let out: trip.Spot[] = [];
-  for s in trip.spots(w.graph, f.x, f.y, trip.MAIN, (4.0 * f.metres).max(30.0).min(120.0)) {
+  for s in trip.spots(w.graph, f.x, f.y, w.who.main, (4.0 * f.metres).max(30.0).min(120.0)) {
     if out.len() < MOST {
       out = out.append(s);
     } else {
@@ -135,11 +135,11 @@ pub function (t: Track) moved(w: trip.Ways, f: Fix): Track {
       }
     }
     if let Some(b) = best {
-      out = out.append(Guess { spot: s, score: b + at_fix(w.graph, s, f) });
+      out = out.append(Guess { spot: s, score: b + at_fix(w, s, f) });
     }
   }
   if best_of(out) < LOST {
-    out = spots.map((s: trip.Spot): Guess => Guess { spot: s, score: at_fix(w.graph, s, f) });
+    out = spots.map((s: trip.Spot): Guess => Guess { spot: s, score: at_fix(w, s, f) });
   }
   let top = best_of(out);
   Track { guesses: out.map((g: Guess): Guess => Guess { spot: g.spot, score: g.score - top }), last: Some(f) }

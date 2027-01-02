@@ -1,0 +1,270 @@
+// The ways that a server on the internet finds: Valhalla for a car, a bicycle
+// and a person on foot.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/json";
+import "std/option";
+import "std/string";
+import "std/url";
+import "./camera";
+import "./graph";
+import "./guide";
+import "./modes";
+import "./server";
+
+// The start and the end of a way, in the units of the world. `heading` is the
+// direction of a person who moves, as an angle from the east to the right.
+pub struct Ends { x0: f64, y0: f64, heading: Option[f64], x1: f64, y1: f64 }
+
+// Why a server gives no way: it does not answer, or it knows none.
+@derive(cmp.Eq)
+pub enum Fault { Silent, NoWay }
+
+const SOURCE: string = "Route: Valhalla at FOSSGIS. Report an error of the map at openstreetmap.org/fixthemap";
+
+// The most ways of one answer, without the first.
+const OTHERS: i32 = 2;
+
+// The latitude and the longitude of a place in the units of the world.
+pub function degrees(x: f64, y: f64): (f64, f64) {
+  let (longitude, latitude) = camera.degrees_of(x / graph.WORLD, y / graph.WORLD);
+  (latitude, longitude)
+}
+
+function costing(m: modes.Mode): string {
+  match m {
+    modes.Walk => "pedestrian",
+    modes.Cycle => "bicycle",
+    modes.Drive | modes.Transit => "auto",
+  }
+}
+
+function location(x: f64, y: f64, heading: Option[f64]): string {
+  let (latitude, longitude) = degrees(x, y);
+  let way = match heading {
+    Some(h) => f",\"heading\":{(h * 180.0 / 3.14159265 + 450.0).round() as i32 % 360}",
+    None => "",
+  };
+  "{\"lat\":" + latitude.to_string_prec(6) + ",\"lon\":" + longitude.to_string_prec(6) + way + "}"
+}
+
+// The address of the question for a way. `base` is that of the server.
+pub function address(base: string, m: modes.Mode, e: Ends): string {
+  let places = location(e.x0, e.y0, e.heading) + "," + location(e.x1, e.y1, None);
+  base + "?" + url.query_encode([("json", "{\"locations\":[" + places + f"],\"costing\":\"{costing(m)}\",\"alternates\":{OTHERS},\"units\":\"kilometers\"" + "}")])
+}
+
+// A line and, for each point of its text, the index of that point in the line.
+// The line has no point two times in a row.
+pub struct Path { points: i32[], metres: f64[], at: i32[] }
+
+pub function no_path(): Path {
+  Path { points: [], metres: [], at: [] }
+}
+
+// The path with one more point.
+pub function (own p: Path) to(latitude: f64, longitude: f64): Path {
+  let (wx, wy) = camera.place_of(longitude, latitude);
+  let (x, y) = ((wx * graph.WORLD).round() as i32, (wy * graph.WORLD).round() as i32);
+  let Path { points, metres, at } = p;
+  let n = points.len();
+  if n == 0 {
+    return Path { points: [x, y], metres: [0.0], at: [0] };
+  }
+  let (dx, dy) = ((x - points[n - 2]) as f64, (y - points[n - 1]) as f64);
+  if dx != 0.0 || dy != 0.0 {
+    metres = metres.append(metres[n / 2 - 1] + dx.hypot(dy) * graph.metres(y));
+    points = points.append(x).append(y);
+  }
+  Path { points: points, metres: metres, at: at.append(points.len() / 2 - 1) }
+}
+
+// The path with the points of an encoded line, which has `digits` digits after
+// the point of a number.
+pub function (own p: Path) with_line(text: string, digits: i32): Path {
+  let out = p;
+  let unit = 10.0.pow(-(digits as f64));
+  let (latitude, longitude) = (0, 0);
+  let i = 0;
+  while i < text.len() {
+    let (dy, j) = number(text, i);
+    let (dx, k) = number(text, j);
+    latitude += dy;
+    longitude += dx;
+    i = k;
+    out = out.to(latitude as f64 * unit, longitude as f64 * unit);
+  }
+  out
+}
+
+// The number at `from`, and the index after it.
+function number(text: string, from: i32): (i32, i32) {
+  let (v, shift, i) = (0, 0, from);
+  while i < text.len() {
+    let c = text[i] as i32 - 63;
+    i += 1;
+    v |= (c & 31) << shift;
+    shift += 5;
+    if c < 32 || shift > 30 {
+      break;
+    }
+  }
+  (if (v & 1) != 0 { -(v >> 1) - 1 } else { v >> 1 }, i)
+}
+
+// The turn for a kind of Valhalla, or None for a place where the person only
+// goes on.
+// fern-lint: allow cyclomatic-complexity
+function turn_of(kind: i32, exit: i32): Option[guide.Turn] {
+  match kind {
+    1 | 2 | 3 => Some(guide.Leave),
+    4 | 5 | 6 => Some(guide.Arrive),
+    7 | 8 | 17 | 22 => Some(guide.Straight),
+    9 => Some(guide.SlightRight),
+    10 => Some(guide.Right),
+    11 => Some(guide.SharpRight),
+    12 | 13 => Some(guide.Back),
+    14 => Some(guide.SharpLeft),
+    15 => Some(guide.Left),
+    16 => Some(guide.SlightLeft),
+    18 | 20 => Some(guide.ExitRight),
+    19 | 21 => Some(guide.ExitLeft),
+    23 => Some(guide.KeepRight),
+    24 => Some(guide.KeepLeft),
+    25 | 37 | 38 => Some(guide.Join),
+    26 => Some(guide.Round(exit.max(1))),
+    28 => Some(guide.Ferry),
+    _ => None,
+  }
+}
+
+// A reader of one object of an answer.
+pub struct Item { doc: json.Document, node: i32 }
+
+pub function (o: Item) get(key: string): Option[Item] {
+  Some(Item { doc: o.doc, node: o.doc.get(o.node, key)? })
+}
+
+pub function (o: Item) text(key: string): string {
+  o.get(key).and_then((v: Item): Option[string] => v.doc.as_string(v.node)).unwrap_or("")
+}
+
+pub function (o: Item) number(key: string): Option[f64] {
+  let v = o.get(key)?;
+  v.doc.as_f64(v.node)
+}
+
+pub function (o: Item) yes(key: string): bool {
+  o.get(key).and_then((v: Item): Option[bool] => v.doc.as_bool(v.node)).unwrap_or(false)
+}
+
+// The items of an array, or none for a key that is not there.
+pub function (o: Item) all(key: string): Item[] {
+  let out: Item[] = [];
+  let Some(list) = o.get(key) else {
+    return out;
+  };
+  let at = list.doc.first(list.node);
+  loop {
+    let Some(n) = at else {
+      return out;
+    };
+    out = out.append(Item { doc: list.doc, node: n });
+    at = list.doc.next(list.node, n);
+  }
+}
+
+pub function item(text: string): Option[Item] {
+  let d = json.parse_document(text).ok()?;
+  Some(Item { node: d.root(), doc: d })
+}
+
+// The name of the road after a place: that of the road, or that on the sign.
+function name_of(o: Item): string {
+  if let Some(names) = o.get("street_names") {
+    if let Some(n) = names.doc.at(names.node, 0) {
+      return names.doc.as_string(n).unwrap_or("");
+    }
+  }
+  if let Some(sign) = o.get("sign") {
+    for key in ["exit_branch_elements", "exit_toward_elements"] {
+      for e in sign.all(key) {
+        return e.text("text");
+      }
+    }
+  }
+  ""
+}
+
+// The steps of a leg with the line `p`, or None when they do not fit it.
+function steps_in(leg: Item, p: Path): Option[guide.Step[]] {
+  let steps: guide.Step[] = [];
+  for s in leg.all("maneuvers") {
+    let point = p.at.get(s.number("begin_shape_index")? as i32)?;
+    if let Some(turn) = turn_of(s.number("type")? as i32, s.number("roundabout_exit_count").unwrap_or(1.0) as i32) {
+      steps = steps.append(guide.Step { turn: turn, name: if turn == guide.Arrive { "" } else { name_of(s) }, number: "", point: point });
+    }
+  }
+  if steps.len() < 2 || steps[steps.len() - 1].turn != guide.Arrive { None } else { Some(steps) }
+}
+
+// The note of a trip: its largest road, and what costs money or time.
+function note_of(t: guide.Trip, sum: Item): string {
+  let out: string[] = [];
+  for (on, word) in [(true, guide.via(t)), (sum.yes("has_toll"), "toll"), (sum.yes("has_ferry"), "ferry")] {
+    if on && word != "" {
+      out = out.append(word);
+    }
+  }
+  out.join(" · ")
+}
+
+// The trip of an answer. Its first leg is the whole of it.
+function trip_in(t: Item): Option[guide.Plan] {
+  let sum = t.get("summary")?;
+  let leg = t.all("legs").first()?;
+  let p = no_path().with_line(leg.text("shape"), 6);
+  if p.points.len() < 4 {
+    return None;
+  }
+  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps_in(leg, p)?, seconds: sum.number("time")?.round() as i32 };
+  Some(guide.Plan { trip: trip, note: note_of(trip, sum), source: SOURCE })
+}
+
+// The ways of an answer, the best one first.
+pub function plans(text: string): guide.Plan[] {
+  let out: guide.Plan[] = [];
+  let Some(top) = item(text) else {
+    return out;
+  };
+  let trips: Item[] = match top.get("trip") {
+    Some(t) => [t],
+    None => [],
+  };
+  for other in top.all("alternates") {
+    if let Some(t) = other.get("trip") {
+      trips = trips.append(t);
+    }
+  }
+  for t in trips {
+    if let Some(p) = trip_in(t) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+// Asks the server at `base` for the ways.
+pub function ask(base: string, m: modes.Mode, e: Ends): Result[guide.Plan[], Fault] {
+  let Some((status, text)) = server.answer(address(base, m, e)) else {
+    return Err(Silent);
+  };
+  // The server gives 400 when no road goes there.
+  if status != 200 {
+    return Err(if status == 400 { NoWay } else { Silent });
+  }
+  let all = plans(text);
+  if all.len() == 0 { Err(NoWay) } else { Ok(all) }
+}
