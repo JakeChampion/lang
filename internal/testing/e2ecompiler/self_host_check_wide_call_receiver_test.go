@@ -38,3 +38,46 @@ func TestSelfHostCheckWideCallReceiverAgreesWithGo(t *testing.T) {
 		"let n: i32 = [1, ident[i64](5)].len();",
 	})
 }
+
+// An append or a with call on a generic call of literals leaves the literals
+// open. The stored value, a later call or the destination gives their type. A
+// float in an array of open calls gives each call a float (#22379).
+func TestSelfHostCheckStepOnOpenCallAgreesWithGo(t *testing.T) {
+	before := "import \"std/array\";\nfunction ident[T](x: T): T { x }\n" +
+		"function main(): i32 {\n  let b: i64 = 3;\n  let a: i32[] = [1];\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let n = ident([1]).append(5000000000); let q: i64[] = n;",
+		"let n = ident([1]).append(5000000000); let q: i32[] = n;",
+		"let n = ident([1]).with(0, 5000000000); let q: i64[] = n;",
+		"let n = ident([1]).append(2).append(5000000000); let q: i64[] = n;",
+		"let n: i32 = ident([1]).append(2).append(5000000000).len();",
+		"let n = ident([1]).append(ident(5000000000)); let q: i64[] = n;",
+		"let n = ident([1]).append(b); let q: i64[] = n;",
+		"let n: i64[] = ident([1]).append(5000000000).reverse();",
+		"let n: i64 = ident([1]).append(5000000000)[0];",
+		"let n = ident([(1, 2)]).append((5000000000, 3)); let q: i64 = n[0].0;",
+		"let n = ident([[1]])[0].append(5000000000); let q: i64[] = n;",
+		"let n = ident(([1], 2)).0.append(5000000000); let q: i64[] = n;",
+		"let n: u8[] = ident([1]).append(2);",
+		"let n: u8[] = ident([1]).append(2).reverse();",
+		"let n: u8[] = ident([1]).append(300);",
+		"let n: u8[] = ident([300]).append(2).reverse();",
+		"let n: f64[] = ident([1]).append(2);",
+		"let n: f64[] = ident([1]).append(2).append(3);",
+		"let n: f64[] = ident([1]).append(2).reverse();",
+		"let n: f32[] = ident([1]).with(0, 2);",
+		"let n = ident([1]).append(2.5);",
+		"let n = ident(a).append(5000000000);",
+		"let n: i64[] = ident(a).append(2);",
+		"let n: f64[] = ident(a).append(2);",
+		"let n = ident[i32[]]([1]).append(5000000000);",
+		"let n = [1, ident(5000000000)].append(2); let q: i64[] = n;",
+		"let n: u64[] = [1, ident(5000000000)].append(2);",
+		"let n: i32 = [1, ident(5000000000)][0:1].len();",
+		"let n: i32 = [1.5, ident(5000000000)].len();",
+		"let n: i32 = [ident(5000000000), 1.5].len();",
+		"let n: i32 = [1.5, ident(5000000000)][0:1].len();",
+		"let n: i32 = [(1.5, 1), (ident(5000000000), 2)].len();",
+		"let n: i32 = [(1, 1.5), (ident(5000000000), 2.5)].len();",
+	})
+}

@@ -54980,7 +54980,7 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
     return e;
   };
   let (recv, arg, step) = array_step(c);
-  if !step || !lit_array_rooted(e) && !empty_array_rooted(recv) {
+  if !step {
     return e;
   }
   let settle_part = (part: ast.Expr): ast.Expr => lit_settle_part_arg(part, t);
@@ -66015,9 +66015,9 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
       // The array keeps its floats, and the destination refuses it.
       return lit_expr(e, s, st);
     }
-    if step && (lit_array_rooted(e) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
+    if step && ((lit_array_rooted(e) || lit_call_rooted(e, s)) && (is_integer(wa.elem) || is_float(wa.elem) || settled_type(wa.elem)) || empty_array_rooted(recv)) {
       let indexed = lit_step_index(c, s, st);
-      let held = if block_operand(recv) { lit_read_block_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else if lit_array_read(recv) { lit_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else { lit_array_demand(recv, wa, s, indexed) };
+      let held = if block_operand(recv) { lit_read_block_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else if lit_array_read(recv) || lit_open_call_root(recv, s) { lit_demand(recv, typeinfo.TypeArray(wa), s, indexed) } else { lit_array_demand(recv, wa, s, indexed) };
       let out = lit_demand(arg, wa.elem, s, held);
       return LitInfer { ...out, pargs: out.pargs.append(lit_call_part(c, StepReceiverPart)), ptypes: out.ptypes.append(typeinfo.TypeArray(wa)) };
     }
@@ -71437,6 +71437,17 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (marked, st, true);
     }
   }
+  if lit_call_rooted(e, s) {
+    if let ast.ExprCall(c) = e {
+      let (recv, arg, _) = array_step(c);
+      let (whole, next, any) = lit_composite_part(recv, s, lit_step_index(c, s, st));
+      if let typeinfo.TypeArray(ra) = whole {
+        if any {
+          return lit_composite_step(c, whole, ra.elem, arg, s, next, any);
+        }
+      }
+    }
+  }
   if lit_open_call_value(e, s) || lit_call_place(e, s) || lit_whole_call_value(e, s) || lit_literal_read(e) {
     let (ct, cst, found) = lit_call_or_field_local(e, s, st);
     if found {
@@ -73259,6 +73270,19 @@ function lit_array_rooted(e: ast.Expr): bool {
   false
 }
 
+// lit_open_call_root is true for a generic call that takes its type from its
+// literals, and for a read of one.
+function lit_open_call_root(e: ast.Expr, s: Scope): bool {
+  lit_open_call_value(e, s) || lit_call_place(e, s)
+}
+
+// lit_call_rooted is true for an append or a with call on a generic call that
+// takes its type from its literals, such as `ident([1]).append(2)`, or on a
+// read of one.
+function lit_call_rooted(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(c) = e { is_array_step(c) && lit_open_call_root(array_step_root(e), s) } else { false }
+}
+
 // lit_step_index gives the index of a with call the type i32.
 function lit_step_index(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   if c.args.len() == 2 {
@@ -73666,7 +73690,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return if u.op == ast.TryOp { lit_walk_read(u.operand, s, st) } else { lit_arg(u.operand, s, st) };
     },
     ast.ExprCall(c) => {
-      if lit_array_rooted(e) {
+      if lit_array_rooted(e) || lit_call_rooted(e, s) {
         let (whole, linked, found) = lit_composite_local(e, s, st);
         return linked;
       }

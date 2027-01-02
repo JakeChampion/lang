@@ -13736,7 +13736,7 @@ func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 		return true
 	}
 	if fn == nil {
-		return false
+		return expected == nil
 	}
 	params := map[string]bool{}
 	for _, tp := range fn.TypeParams {
@@ -13761,6 +13761,9 @@ func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 // `first([(5000000000, 6)])`. It gives the new type of e, or nil when nothing
 // widened.
 func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
+	if isFloat(t) {
+		return nil
+	}
 	switch x := e.(type) {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x)
@@ -13774,7 +13777,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 		return c.declaredFieldType(whole, x.Field)
 	case *ast.Index:
-		whole := c.widenGenericValue(x.Array, nil)
+		whole := c.widenGenericValue(x.Array, openArrayOf(x.ElemType))
 		if whole == nil {
 			return nil
 		}
@@ -13789,7 +13792,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 		return x.ElemType
 	case *ast.SliceExpr:
-		switch whole := c.widenGenericValue(x.Source, nil).(type) {
+		switch whole := c.widenGenericValue(x.Source, openArrayOf(x.ElemType)).(type) {
 		case ast.ArrayType:
 			x.ElemType = whole.Elem
 		case ast.SliceType:
@@ -13817,6 +13820,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		if !ok {
 			return nil
 		}
+		c.promoteIntLiterals(x, at)
 		for _, el := range x.Elems {
 			if w := c.widenGenericValue(el, at.Elem); w != nil {
 				wide := ast.ArrayType{Elem: w}
@@ -13841,6 +13845,15 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 	}
 	return nil
+}
+
+// openArrayOf is the type of an array literal with the element type elem, or
+// nil when a read does not have an element type.
+func openArrayOf(elem ast.Type) ast.Type {
+	if elem == nil {
+		return nil
+	}
+	return ast.ArrayType{Elem: elem}
 }
 
 func (c *checker) settlePolymorphicScrutinee(tag ast.Expr, tagT ast.Type, pats []ast.Expr) ast.Type {
@@ -21184,6 +21197,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			}
 			return ll.width
 		}
+		if step, _ := c.builtinStep(x); step != nil && holdsPolymorphicNumeric(prior) {
+			return ast.ArrayType{Elem: step.TypeArgs[0]}
+		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {
 				if vr, isVar, _ := c.resolveVariant(id.Name, id.EnumName); isVar {
@@ -21671,7 +21687,8 @@ func (c *checker) builtinStep(e ast.Expr) (*ast.Call, *ast.FuncType) {
 }
 
 // widenBuiltinStep widens the receiver of the built-in array step call, and
-// its element arguments.
+// its element arguments. A wide literal in the receiver or in an element
+// argument gives the type.
 func (c *checker) widenBuiltinStep(call *ast.Call) ast.Type {
 	_, sig := c.builtinStep(call)
 	if sig == nil || !holdsPolymorphicNumeric(call.TypeArgs[0]) {
@@ -21679,7 +21696,17 @@ func (c *checker) widenBuiltinStep(call *ast.Call) ast.Type {
 	}
 	at, ok := c.widenGenericValue(call.Args[0], nil).(ast.ArrayType)
 	if !ok {
-		return nil
+		whole := ast.ArrayType{Elem: ast.ParamType{Name: "T"}}
+		parts, open := c.paramBoundParts(whole, call, "T")
+		if !open {
+			return nil
+		}
+		wide := c.widenCompositeByLiterals(call.TypeArgs[0], parts...)
+		if wide == nil {
+			return nil
+		}
+		at = ast.ArrayType{Elem: wide}
+		c.settleNumeric(call.Args[0], at)
 	}
 	call.TypeArgs[0] = at.Elem
 	for i, p := range sig.Params[1:] {

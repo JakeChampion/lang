@@ -1,0 +1,26 @@
+// A generic call of literals leaves them open. A value that `append` or `with`
+// stores, or the destination, gives the array its type.
+import "std/array";
+
+function ident[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  print(ident([1]).append(5000000000)[1]);
+  print(ident([1, 2]).with(0, 5000000000).append(4)[0]);
+  let chained = ident([1]).append(2).append(5000000000);
+  print(chained[0] + chained[1] + chained[2]);
+  print(ident([1]).append(5000000000).reverse()[0]);
+  print(ident([[1]])[0].append(5000000000)[1]);
+  let bytes: u8[] = ident([1]).append(2).reverse();
+  print(bytes[0]);
+  let floats: f64[] = ident([1]).append(2);
+  print(floats[1] / 4.0);
+  print([1, ident(5000000000)].append(2)[1]);
+  print([1.5, ident(5000000000)].len());
+  for x in ident([1]).append(5000000000) {
+    print(x);
+  }
+  0
+}
