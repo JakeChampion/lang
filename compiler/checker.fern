@@ -64525,6 +64525,12 @@ function may_hold_number(t: typeinfo.Type): bool {
   is_unknown(t) || is_integer(t) || is_float(t) || lit_id(t) >= 0 || lit_open_id(t) >= 0 || typeinfo.any_child(t, may_hold_number)
 }
 
+// may_hold_float is true for a type with a float, or with a part that can
+// settle to one.
+function may_hold_float(t: typeinfo.Type): bool {
+  is_unknown(t) || is_float(t) || lit_id(t) >= 0 || lit_open_id(t) >= 0 || typeinfo.any_child(t, may_hold_float)
+}
+
 function lit_call_place_root(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
@@ -70181,8 +70187,8 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
-      // A type with no float reads no value as a float, so the walk would do nothing.
-      if !lit_type_has_float(want) {
+      // A type that cannot hold a float reads no value as one, so the walk would do nothing.
+      if !may_hold_float(want) {
         return st;
       }
       return lit_float_body(ast.vb_body(c), want, s, st);
