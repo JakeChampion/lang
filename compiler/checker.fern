@@ -35198,7 +35198,7 @@ function lu_sel_at(f: LuFacts, line: i32, col: i32): string {
 function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
   if let ast.ExprTuple(tuple) = v.init {
     if v.destr.at.len() == 0 && !ast.record_destr(v.destr) && v.destr.binds.len() == tuple.elements.len() {
-      return lu_tuple_destr_vars(v.destr, tuple, vars);
+      return lu_tuple_destr_vars(v.destr, tuple, lu_held_idents(v.init), vars);
     }
   }
   lu_part_vars(v.destr, v.init, vars)
@@ -35248,18 +35248,50 @@ function lu_destr_unpacked(v: ast.StmtVar, own acc: LuVar[]): LuVar[] {
   acc
 }
 
+// The names whose values the value of e holds as they are: e itself, or the
+// parts of a literal or of a variant.
+function lu_held_idents(e: ast.Expr): ast.ExprIdent[] {
+  if let ast.ExprIdent(id) = e {
+    return [id];
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.flat_map(lu_held_idents);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.flat_map(lu_held_idents);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.flat_map(lu_held_idents);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(id) = c.callee {
+      return if variant_shaped(id.name) { c.args.flat_map(lu_held_idents) } else { [] };
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return if variant_shaped(fa.field) { c.args.flat_map(lu_held_idents) } else { [] };
+    }
+  }
+  []
+}
+
 // A tuple pattern over a tuple literal binds each name to its own element.
-function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: LuVar[]): LuVar[] {
+// An element has no owned value when an earlier one in `held`, the names that
+// the full literal holds, has the same value.
+function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, held: ast.ExprIdent[], own vars: LuVar[]): LuVar[] {
   for i in 0..group.binds.len() {
     let b = group.binds[i];
     if b.nested.len() == 0 {
-      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i], part: "" });
+      let init = tuple.elements[i];
+      if lu_held_idents(init).any((id: ast.ExprIdent) => held.any((h: ast.ExprIdent) => h.name == id.name && lu_place(h.line, h.col) < lu_place(id.line, id.col))) {
+        init = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+      }
+      vars = vars.append(LuVar { name: b.name, init: init, part: "" });
       continue;
     }
     let inner = b.nested[0];
     if let ast.ExprTuple(sub) = tuple.elements[i] {
       if inner.at.len() == 0 && !ast.record_destr(inner) && inner.binds.len() == sub.elements.len() {
-        vars = lu_tuple_destr_vars(inner, sub, vars);
+        vars = lu_tuple_destr_vars(inner, sub, held, vars);
         continue;
       }
     }
