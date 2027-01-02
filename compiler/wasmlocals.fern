@@ -9,13 +9,65 @@ struct Scopes { scope_of: i32[], parent: i32[], depth: i32[], loop_start: i32[],
 struct Slots { first: i32[], last: i32[], share: bool[], pinned: bool[] }
 
 pub function coalesce(ops: ir.Op[], n_params: i32, n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[], f32_slots: i32[]): Frame {
+  ops = without_passing_slots(ops, n_locals);
   let sc = scopes(ops);
   let sl = slots(ops, n_params, n_locals, sc);
   let last = extend_over_loops(sl, sc);
   let types = slot_types(n_locals, i64_slots, f64_slots, v128_slots, f32_slots);
   let map = assign(ops, n_params, Slots { ...sl, last: last }, types);
   let new_types = remapped_types(map, types);
-  Frame { ops: rewrite(ops, map), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane), f32_slots: slots_of_type(new_types, valueclass.Single) }
+  Frame { ops: fused(rewrite(ops, map)), n_locals: new_types.len(), i64_slots: slots_of_type(new_types, valueclass.Wide), f64_slots: slots_of_type(new_types, valueclass.Float), v128_slots: slots_of_type(new_types, valueclass.Lane), f32_slots: slots_of_type(new_types, valueclass.Single) }
+}
+
+// The operations without each slot that only the load after its store reads.
+// The value stays on the stack.
+function without_passing_slots(ops: ir.Op[], n_locals: i32): ir.Op[] {
+  let uses = util.filled(n_locals, 0);
+  for o in ops {
+    if touches_slot(o) {
+      uses = uses.with(o.i32_imm, uses[o.i32_imm] + 1);
+    }
+  }
+  let pinned = dyn_dispatch_slots(ops, n_locals);
+  let out: ir.Op[] = [];
+  for o in ops {
+    let n = out.len();
+    if n > 0 && loads_stored(out[n - 1], o) && uses[o.i32_imm] == 2 && !pinned[o.i32_imm] {
+      out = out.truncate(n - 1);
+    } else {
+      out = out.append(o);
+    }
+  }
+  out
+}
+
+function touches_slot(o: ir.Op): bool {
+  o.kind_tag == ir.LoadLocalKind || o.kind_tag == ir.StoreLocalKind || o.kind_tag == ir.TeeLocalKind
+}
+
+function loads_stored(a: ir.Op, b: ir.Op): bool {
+  a.kind_tag == ir.StoreLocalKind && b.kind_tag == ir.LoadLocalKind && a.i32_imm == b.i32_imm
+}
+
+// The operations with a tee for a store and its load, and with no load that
+// stores to the local that it read.
+function fused(ops: ir.Op[]): ir.Op[] {
+  let out: ir.Op[] = [];
+  for o in ops {
+    let n = out.len();
+    if n > 0 && loads_stored(out[n - 1], o) {
+      out = out.with(n - 1, ir.Op { ...out[n - 1], kind_tag: ir.TeeLocalKind });
+    } else if n > 0 && o.kind_tag == ir.StoreLocalKind && touches_slot(out[n - 1]) && out[n - 1].i32_imm == o.i32_imm && out[n - 1].kind_tag != ir.StoreLocalKind {
+      let tee = out[n - 1].kind_tag == ir.TeeLocalKind;
+      out = out.truncate(n - 1);
+      if tee {
+        out = out.append(o);
+      }
+    } else {
+      out = out.append(o);
+    }
+  }
+  out
 }
 
 function scopes(ops: ir.Op[]): Scopes {
@@ -176,6 +228,12 @@ function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: valueclass.Class[
     let t = starts[i];
     if t >= 0 {
       let k = reusable_or_next_local(kind, until, types[t], i);
+      if i > 0 && ops[i - 1].kind_tag == ir.LoadLocalKind {
+        let source = map[ops[i - 1].i32_imm] - next;
+        if source >= 0 && kind[source] == types[t] && until[source] < i {
+          k = source;
+        }
+      }
       if k == kind.len() {
         kind = kind.append(types[t]);
         until = until.append(sl.last[t]);
