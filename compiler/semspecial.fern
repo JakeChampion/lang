@@ -159,12 +159,12 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
   if r.st.funcs.len() - r.base >= max_clones() || size(g.graph) > max_clone_insts() {
     return refused(r);
   }
-  let made = ssasem.Func { ...g, graph: ssa.SFunc { ...g.graph, name: name } };
-  let i = js.len() - 1;
-  while i >= 0 {
-    made = bound(ssasem.Func { ...made, calls: made.calls.with_contract(known.list[known.find(targets[i])]) }, js[i], made_in_body(ssa.ClosureNewSem, 0, targets[i]));
-    i -= 1;
+  let calls = g.calls;
+  for k in 0..targets.len() {
+    calls = calls.with_contract(known.list[known.find(targets[targets.len() - 1 - k])]);
   }
+  let named = ssasem.Func { ...g, graph: ssa.SFunc { ...g.graph, name: name }, calls: calls };
+  let made = bound(named, js, targets.map((target: string): ssa.SInst => made_in_body(ssa.ClosureNewSem, 0, target)));
   let st = Specialized {
     funcs: r.st.funcs.append(made),
     names: r.st.names.append(name),
@@ -182,38 +182,49 @@ function made_in_body(kind: ssa.InstKind, imm: i32, str: string): ssa.SInst {
   ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: -1, args: [], imm: imm, str: str, counted: false }
 }
 
-// g without parameter j: `made` gives the value it named, after the
-// parameters. A parameter's value is its index, so the later parameters move
-// down one and `made` takes the last parameter's value. A loop carries the
-// parameter in a phi of itself, and the uses of that phi read `made`.
-function bound(g: ssasem.Func, j: i32, made: ssa.SInst): ssasem.Func {
-  let last = g.graph.nparams - 1;
+// g without the parameters js, which ascend: made[k] gives the value that
+// js[k] named, after the parameters. A parameter's value is its index, so the
+// parameters that stay move down and the made values come after them. A loop
+// carries a parameter in a phi of itself, and the uses of that phi read the
+// made value.
+function bound(g: ssasem.Func, js: i32[], made: ssa.SInst[]): ssasem.Func {
+  let kept = g.graph.nparams - js.len();
+  // The position in js of each value that is a parameter of js, or -1.
+  let gone = util.minus_ones(g.graph.nvals);
+  for k in 0..js.len() {
+    gone = gone.with(js[k], k);
+  }
   let map: i32[] = [];
+  let before = 0;
   for v in 0..g.graph.nvals {
-    if v == j {
-      map = map.append(last);
-    } else if v > j && v <= last {
-      map = map.append(v - 1);
+    if gone[v] >= 0 {
+      map = map.append(kept + gone[v]);
+    } else if v < g.graph.nparams {
+      map = map.append(v - before);
     } else {
       map = map.append(v);
     }
+    before += util.bool_i32(gone[v] >= 0);
   }
   let blocks: ssa.SBlock[] = [];
   for b in g.graph.blocks {
     let params: ssa.SInst[] = [];
+    let values_made: ssa.SInst[] = [];
     let rest: ssa.SInst[] = [];
     for ins in b.insts {
+      if ins.kind_tag == ssa.ParamIns && gone[ins.imm] >= 0 {
+        values_made = values_made.append(ssa.SInst { ...made[gone[ins.imm]], result: kept + gone[ins.imm] });
+        continue;
+      }
       let moved = ssasem.mapped_inst(map, ssa.SInst { ...ins, result: ssasem.mapped(map, ins.result) });
-      if ins.kind_tag == ssa.ParamIns && ins.imm == j {
-        rest = [ssa.SInst { ...made, result: last }].concat(rest);
-      } else if ins.kind_tag == ssa.ParamIns {
+      if ins.kind_tag == ssa.ParamIns {
         params = params.append(ssa.SInst { ...moved, imm: moved.result });
       } else {
         rest = rest.append(moved);
       }
     }
     let t = ssa.STerm { ...b.term, cond: ssasem.mapped(map, b.term.cond), value: ssasem.mapped(map, b.term.value) };
-    blocks = blocks.append(ssa.SBlock { ...b, insts: params.concat(rest), term: t });
+    blocks = blocks.append(ssa.SBlock { ...b, insts: params.concat(values_made).concat(rest), term: t });
   }
   let values = g.values;
   for v in 0..map.len() {
@@ -223,30 +234,45 @@ function bound(g: ssasem.Func, j: i32, made: ssa.SInst): ssasem.Func {
   }
   let names: ssasem.DebugName[] = [];
   for i in 0..g.dbg_vals.len() {
-    names = names.append(ssasem.DebugName { ...g.dbg_names[i], param: g.dbg_names[i].param || g.dbg_vals[i] == j });
+    names = names.append(ssasem.DebugName { ...g.dbg_names[i], param: g.dbg_names[i].param || is_gone(gone, g.dbg_vals[i]) });
   }
-  let pieces = g.dbg_pieces.map((row: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...row, binding: ssasem.DebugName { ...row.binding, param: row.binding.param || util.has_i32(row.values, j) } });
+  let pieces = g.dbg_pieces.map((row: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...row, binding: ssasem.DebugName { ...row.binding, param: row.binding.param || row.values.any((v: i32): bool => is_gone(gone, v)) } });
   let f = ssasem.Func {
     ...g,
-    graph: ssa.SFunc { ...g.graph, blocks: blocks, nparams: last },
+    graph: ssa.SFunc { ...g.graph, blocks: blocks, nparams: kept },
     values: values,
-    params: without(g.params, [j]),
+    params: without(g.params, js),
     dbg_vals: ssasem.mapped_list(map, g.dbg_vals),
     dbg_names: names,
     dbg_pieces: ssasem.repieced(pieces, ssasem.mapped_list(map, ssasem.piece_values(pieces))),
     source_positions: sourcepos.renamed(g.source_positions, map),
   };
-  without_phis_of(f, last)
+  without_phis_of(f, kept, kept + js.len())
 }
 
-// `f` with `v` in place of each phi that only `v` can reach. The other trivial
-// phis stay: one of them can be how a loop holds a part of a box that dies.
-function without_phis_of(f: ssasem.Func, v: i32): ssasem.Func {
-  let only = __alloc_bool(f.graph.nvals).with(v, true);
+function is_gone(gone: i32[], v: i32): bool {
+  v >= 0 && v < gone.len() && gone[v] >= 0
+}
+
+// A phi that no value reached yet.
+const UNREACHED: i32 = -1;
+
+// A phi that two values can reach, or one value that is not in the range.
+const SHARED: i32 = -2;
+
+// `f` with v in place of each phi that only v can reach, for each value v from
+// `from` to `to`. The other trivial phis stay: one of them can be how a loop
+// holds a part of a box that dies.
+function without_phis_of(f: ssasem.Func, from: i32, to: i32): ssasem.Func {
+  // The one value that reaches each value.
+  let only: i32[] = [];
+  for v in 0..f.graph.nvals {
+    only = only.append(if v >= from && v < to { v } else { SHARED });
+  }
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.kind_tag == ssa.PhiIns {
-        only = only.with(ins.result, true);
+        only = only.with(ins.result, UNREACHED);
       }
     }
   }
@@ -255,9 +281,12 @@ function without_phis_of(f: ssasem.Func, v: i32): ssasem.Func {
     settled = true;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag == ssa.PhiIns && only[ins.result] && !ins.args.all((a: i32): bool => only[a]) {
-          only = only.with(ins.result, false);
-          settled = false;
+        if ins.kind_tag == ssa.PhiIns && only[ins.result] != SHARED {
+          let one = ins.args.fold(only[ins.result], (so_far: i32, a: i32): i32 => joined_value(so_far, only[a]));
+          if one != only[ins.result] {
+            only = only.with(ins.result, one);
+            settled = false;
+          }
         }
       }
     }
@@ -268,8 +297,8 @@ function without_phis_of(f: ssasem.Func, v: i32): ssasem.Func {
   for b in f.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if ins.kind_tag == ssa.PhiIns && only[ins.result] {
-        swap = swap.with(ins.result, v);
+      if ins.kind_tag == ssa.PhiIns && only[ins.result] >= 0 {
+        swap = swap.with(ins.result, only[ins.result]);
         any = true;
       } else {
         insts = insts.append(ins);
@@ -281,6 +310,11 @@ function without_phis_of(f: ssasem.Func, v: i32): ssasem.Func {
     return f;
   }
   ssasem.renamed_values(ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, swap)
+}
+
+// The value that reaches a phi from both of two edges.
+function joined_value(a: i32, b: i32): i32 {
+  if a == UNREACHED || a == b { b } else if b == UNREACHED { a } else { SHARED }
 }
 
 pub struct Bound { funcs: ssasem.Func[], modes: passing.Mode[][], changed: bool[] }
@@ -310,11 +344,13 @@ pub function bind_constants(funcs: ssasem.Func[], names: string[], modes: passin
     }
     let (f, moved) = with_shorter_calls(funcs[i], gone);
     let given = arguments[i];
-    let k = given.len() - 1;
-    while k >= 0 {
-      let kind = if ssasem.is_bool(f.params[given[k].param]) { ssa.ConstBoolIns } else { ssa.ConstIntIns };
-      f = bound(f, given[k].param, made_in_body(kind, given[k].value, ""));
-      k -= 1;
+    if given.len() > 0 {
+      let made: ssa.SInst[] = [];
+      for a in given {
+        let kind = if ssasem.is_bool(f.params[a.param]) { ssa.ConstBoolIns } else { ssa.ConstIntIns };
+        made = made.append(made_in_body(kind, a.value, ""));
+      }
+      f = bound(f, given.map((a: semreach.Argument): i32 => a.param), made);
     }
     out = out.append(f);
     out_modes = out_modes.append(if given.len() > 0 { without(modes[i], gone.params[gone.ix.find(names[i])]) } else { modes[i] });

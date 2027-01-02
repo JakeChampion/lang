@@ -1228,6 +1228,7 @@ jobs:
           - { leg: wasm-core-component-http, test: "TestFernFixturesSelfHostWasm|TestFernFixturesSelfHostWasmComponent|TestFernFixturesSelfHostWasiHttp", wasmtime: "true", qemu: "false" }
           - { leg: wasm-sanitize, test: "TestFernFixturesSelfHostWasmSanitize", wasmtime: "true", qemu: "false" }
           - { leg: wasm-harden-v8, test: "TestFernFixturesSelfHostWasmHarden|TestFernFixturesSelfHostWasmV8", wasmtime: "true", qemu: "false" }
+          - { leg: ssa-text, test: "TestFernFixturesSelfHostSSAText", wasmtime: "false", qemu: "false" }
           - { leg: front-end, test: "TestFernFixturesSelfHostInterp|TestFernFixturesSelfHostCheck|TestGrammarDerivesSelfHostParsedSources", wasmtime: "false", qemu: "false" }
           - { leg: cpu-baseline, test: "TestCPUBaselineOfTheCompiler|TestCPUBaselineRefusesAnInstructionAboveIt|TestCPUBaselineRefusesTheMemoryTaggingOfAHardenedProgram|TestFernFixturesSelfHostArm64DarwinBaseline|TestSectionsFlagNamesTheCodeAndKeepsTheSegments", wasmtime: "false", qemu: "true" }
     steps:

@@ -1696,8 +1696,12 @@ function index_key(w: Walk, v: i32): i32 {
 // every value.
 function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: i32[], nvals: i32): i32[] {
   let keys = __alloc_i32(nvals);
-  // Each base heads a list of the offsets met on it and the first value with each.
-  let heads = util.minus_ones(nvals);
+  let ends = __alloc_i32(nvals);
+  let sums = __alloc_i32(nvals);
+  // A hash table of the pairs of a base and an offset, with the first value of each.
+  let mask = util.bucket_count(nvals) - 1;
+  let heads = util.minus_ones(mask + 1);
+  let bases: i32[] = [];
   let offsets: i32[] = [];
   let firsts: i32[] = [];
   let next: i32[] = [];
@@ -1709,9 +1713,16 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
       if step.base < 0 || step.base == base {
         break;
       }
-      base = step.base;
       off += step.offset;
+      if step.base < v {
+        off += sums[step.base];
+        base = ends[step.base];
+        break;
+      }
+      base = step.base;
     }
+    ends = ends.with(v, base);
+    sums = sums.with(v, off);
     base = root[base];
     let key = base;
     if kind_at(insts, base) == ssa.ConstIntIns {
@@ -1723,13 +1734,15 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
         key = nvals - 1 - c;
       }
     } else if off != 0 {
-      let e = heads[base];
-      while e >= 0 && offsets[e] != off {
+      let bucket = (base * 31 ^ off) & mask;
+      let e = heads[bucket];
+      while e >= 0 && (bases[e] != base || offsets[e] != off) {
         e = next[e];
       }
       if e < 0 {
-        next = next.append(heads[base]);
-        heads = heads.with(base, offsets.len());
+        next = next.append(heads[bucket]);
+        heads = heads.with(bucket, offsets.len());
+        bases = bases.append(base);
         offsets = offsets.append(off);
         firsts = firsts.append(v);
         key = v;

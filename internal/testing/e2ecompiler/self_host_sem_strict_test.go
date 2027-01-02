@@ -284,9 +284,9 @@ func TestSelfHostSemIRRuntimeHelperRefusal(t *testing.T) {
 	}
 
 	stderr, code := emit()
-	if code != 3 || !strings.Contains(stderr, "FERN_SEM_IR: runtime __fern_str_concat: does not type-check") ||
+	if code != 70 || !strings.Contains(stderr, "FERN_SEM_IR: runtime __fern_str_concat: does not type-check") ||
 		!strings.Contains(stderr, "FERN_SEM_IR: the typed lowering refused runtime helper __fern_str_concat") ||
 		!strings.Contains(stderr, "compiler/runtime/common/__fern_str_concat.fern:4:") {
-		t.Fatalf("exit %d, want 3 naming the refused helper\n%s", code, stderr)
+		t.Fatalf("exit %d, want 70 naming the refused helper\n%s", code, stderr)
 	}
 }

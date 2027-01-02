@@ -225,32 +225,25 @@ pub function frame(message: u8[]): u8[] {
   head.concat(message)
 }
 
-pub function next_message(buffered: u8[]): Result[Option[(u8[], u8[])], string] {
-  if buffered.len() < 5 {
+// The message at the index `from` of `buffered`, and the index after it.
+// None when the message is not complete.
+pub function next_message(buffered: [u8], from: i32): Result[Option[(u8[], i32)], string] {
+  let have = buffered.len() - from - 5;
+  if from < 0 || have < 0 {
     return Ok(None);
   }
-  if buffered[0] != 0 as u8 {
+  if buffered[from] != 0 as u8 {
     return Err("compressed message");
   }
-  if buffered[1] as i32 >= 128 {
+  if buffered[from + 1] as i32 >= 128 {
     return Err("message length past 2 GiB");
   }
-  let n = buffered[1] as i32 << 24 | buffered[2] as i32 << 16 | buffered[3] as i32 << 8 | buffered[4] as i32;
-  if buffered.len() < 5 + n {
+  let n = buffered[from + 1] as i32 << 24 | buffered[from + 2] as i32 << 16 | buffered[from + 3] as i32 << 8 | buffered[from + 4] as i32;
+  if have < n {
     return Ok(None);
   }
-  let message: u8[] = [];
-  let i = 5;
-  while i < 5 + n {
-    message = message.append(buffered[i]);
-    i += 1;
-  }
-  let rest: u8[] = [];
-  while i < buffered.len() {
-    rest = rest.append(buffered[i]);
-    i += 1;
-  }
-  Ok(Some((message, rest)))
+  let start = from + 5;
+  Ok(Some((__bytes_owned(buffered[start:start + n]), start + n)))
 }
 
 pub function headers(): HeaderMap {
