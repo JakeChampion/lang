@@ -86,11 +86,11 @@ func (c *checker) mayStayOpen(call *ast.Call) bool {
 // expected type of the call, or a use of the local it initialises, can give
 // them (#14410). An open local receiver binds nothing, so openRecv leaves
 // the receiver out (#20475).
-func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *ast.FuncDecl, sub map[string]ast.Type, openRecv bool) map[string]ast.Type {
+func (c *checker) unbindOpenVariantParams(call *ast.Call, ft *ast.FuncType, fn *ast.FuncDecl, sub map[string]ast.Type, written map[string]bool, openRecv bool) map[string]ast.Type {
 	var opened map[string]ast.Type
 	for _, tp := range fn.TypeParams {
 		et, ok := sub[tp].(ast.EnumType)
-		if !ok || len(et.Args) > 0 {
+		if !ok || len(et.Args) > 0 || written[tp] {
 			continue
 		}
 		open := false
@@ -646,6 +646,9 @@ func (c *checker) chainStart(e ast.Expr, s *scope) string {
 		name, _, _ := nominalParts(t)
 		return name
 	case *ast.StructLit:
+		if x.EnumName != "" {
+			return x.EnumName
+		}
 		return x.TypeName
 	case *ast.Call:
 		id, ok := x.Callee.(*ast.Ident)

@@ -106,6 +106,14 @@ Unsupported constructs refuse the whole function with a reason.
     and the splices can take the callee. The verifier accepts a narrowing with
     no test when the `dyn` type has no other type. `optbisect` names the
     decision `settle-dyn`.
+  - A function value calls one function when each closure of its type names
+    that function and has no captures. `semcallee.named` puts that closure at
+    the call, so the call is direct. It runs after the splices. Before them, it
+    made the TLS client 15% larger: the splices put its functions into one
+    caller, and each early return there has its own copy of the releases. The
+    runtime calls a root and can give any function to it. Thus the type of each
+    function parameter of a root stays open. `optbisect` names the decision
+    `settle-function`.
   - A parameter starts with no value, and each reached call joins its
     argument into it. A root has any value in each parameter. So has a
     function that something other than a direct call names: a function

@@ -1,0 +1,247 @@
+// The search on the internet: Transitous for the addresses, the streets and the
+// stops of the world, and postcodes.io for the postcodes of the United Kingdom.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/u8";
+import "std/url";
+import "std/utf8";
+import "./online";
+import "./places";
+import "./server";
+
+// The addresses of the two servers. An empty one is for no server.
+pub struct Servers { places: string, postcodes: string }
+
+pub const OFFLINE: Servers = Servers { places: "", postcodes: "" };
+
+// The makers of the data of an answer.
+pub const CREDIT: string = "Places: transitous.org/sources, with data from OpenStreetMap. UK postcodes: postcodes.io. Contains OS, Royal Mail and National Statistics data © Crown copyright and database right";
+
+// The state of the search on the internet. `Came` has its places on the screen.
+@derive(cmp.Eq)
+pub enum Stage { Still, Looking, Came, Silent }
+
+// `turn` is the number of the last question to a worker. `ask` is true in the
+// step that must start that worker.
+@derive(cmp.Eq)
+pub struct Search { stage: Stage, turn: i32, ask: bool }
+
+pub function none(): Search {
+  Search { stage: Still, turn: 0, ask: false }
+}
+
+// The search after a new text. An answer that comes later has no effect.
+pub function (s: Search) ended(): Search {
+  Search { stage: Still, turn: s.turn + 1, ask: false }
+}
+
+pub function (s: Search) asking(): Search {
+  Search { stage: Looking, turn: s.turn + 1, ask: true }
+}
+
+pub function (s: Search) asked(): Search {
+  Search { ...s, ask: false }
+}
+
+// The text, and the middle of the map: a place near it comes first.
+pub struct Question { text: string, latitude: f64, longitude: f64, servers: Servers }
+
+// The zoom for an address.
+const NEAR: f64 = 16.0;
+
+function letter(b: u8): bool {
+  b >= b'A' && b <= b'Z'
+}
+
+// A postcode of the United Kingdom with its space, from a text in which the space
+// and the case can be different.
+pub function postcode(text: string): Option[string] {
+  let s = text.replace(" ", "").to_ascii_upper();
+  let b = s.bytes();
+  let n = b.len();
+  if n < 5 || n > 7 || !s.is_ascii_alphanumeric() {
+    return None;
+  }
+  let inward = b[n - 3].is_ascii_digit() && letter(b[n - 2]) && letter(b[n - 1]);
+  let outward = letter(b[0]) && (b[1].is_ascii_digit() || b[2].is_ascii_digit());
+  if inward && outward { Some(s.take(n - 3).to_owned() + " " + s.drop(n - 3)) } else { None }
+}
+
+// The address of the question for a postcode.
+pub function postcode_address(base: string, code: string): string {
+  base + "/" + code.replace(" ", "")
+}
+
+// The address of the question for a text. The middle of the map has two digits
+// after the point, which is about one kilometre.
+pub function address(q: Question): string {
+  let middle = q.latitude.to_string_prec(2) + "," + q.longitude.to_string_prec(2);
+  q.servers.places + "?" + url.query_encode([("text", q.text.trim().to_owned()), ("language", "en"), ("place", middle), ("placeBias", "5")])
+}
+
+// The texts that are not empty, with a comma between them.
+function joined(parts: string[]): string {
+  parts.filter((s: string): bool => s != "").join(", ")
+}
+
+function place(name: string, note: string, latitude: f64, longitude: f64): places.Place {
+  places.Place { name: name, country: note, latitude: latitude, longitude: longitude, zoom: NEAR, keys: "" }
+}
+
+// The place of a postcode in an answer.
+pub function code_in(text: string): Option[places.Place] {
+  let r = online.item(text)?.get("result")?;
+  let region = joined([r.text("admin_district"), r.text("country")]);
+  Some(place(r.text("postcode"), region + ". This is the middle of the postcode. For the exact place, search with the house number and the street too.", r.number("latitude")?, r.number("longitude")?))
+}
+
+// The words of a text, without case, accents and marks.
+function words(text: string): string[] {
+  let out: u8[] = [];
+  for b in places.folded(text.replace("'", "").replace("’", "")).bytes() {
+    out = out.append(if b < 128 && !b.is_ascii_alphanumeric() { b' ' } else { b });
+  }
+  utf8.from_bytes_lossy(out).fields()
+}
+
+// The house number at the start of the words of an address, or "".
+function number_in(asked: string[]): string {
+  if asked.len() > 1 && asked[0].bytes()[0].is_ascii_digit() { asked[0] } else { "" }
+}
+
+// The town and the country of a place. The town is the one in the words of the
+// person when the place is in it.
+function region(o: online.Item, asked: string[]): string {
+  let (town, named, country) = ("", "", o.text("country"));
+  for a in o.all("areas") {
+    let name = a.text("name");
+    if a.yes("default") {
+      town = name;
+    }
+    if a.number("adminLevel") == Some(2.0) {
+      country = name;
+    } else if words(name).all((w: string): bool => asked.contains(w)) {
+      named = name;
+    }
+  }
+  joined([if named == "" { town } else { named }, country])
+}
+
+// A place of an answer, and its points: two for each word of the person that it has,
+// and one for the house number. The right street is thus before the right number.
+struct Hit { place: places.Place, points: i32 }
+
+function hit(o: online.Item, asked: string[]): Option[Hit] {
+  let (latitude, longitude, name) = (o.number("lat")?, o.number("lon")?, o.text("name"));
+  if name == "" {
+    return None;
+  }
+  let stop = if o.text("type") == "STOP" { "Stop" } else { "" };
+  let text = name;
+  for a in o.all("areas") {
+    text = text + " " + a.text("name");
+  }
+  let has = words(text);
+  let house = number_in(asked);
+  let there = house != "" && words(name).contains(house);
+  let n = 2 * asked.filter((w: string): bool => w != house && has.contains(w)).len() + (if there { 1 } else { 0 });
+  let note = if house == "" || there || o.text("type") != "ADDRESS" { "" } else { f"The map has no number {house} here. Hold a finger on the house to put a pin there. " };
+  Some(Hit { place: place(name, note + joined([stop, region(o, asked)]), latitude, longitude), points: n })
+}
+
+// About 100 metres, in degrees.
+const SAME: f64 = 0.001;
+
+// True for two entries of one place.
+function same(a: places.Place, b: places.Place): bool {
+  a.name == b.name && a.country == b.country && (a.latitude - b.latitude).abs() < SAME && (a.longitude - b.longitude).abs() < SAME
+}
+
+// An address and its postcode are at most this far apart, in degrees of the
+// latitude. It is about one kilometre.
+const AREA: f64 = 0.01;
+
+function near(p: places.Place, code: Option[places.Place]): bool {
+  match code {
+    Some(c) => (p.latitude - c.latitude).abs() < AREA && (p.longitude - c.longitude).abs() < 2.0 * AREA,
+    None => true,
+  }
+}
+
+// The places of an answer that have the most points for the words `asked`, in the order of the
+// server. With a postcode, they are the ones near it.
+pub function places_in(text: string, asked: string, code: Option[places.Place]): places.Place[] {
+  let out: places.Place[] = [];
+  let most = 0;
+  let Some(top) = online.item("{\"all\":" + text + "}") else {
+    return out;
+  };
+  for o in top.all("all") {
+    if let Some(h) = hit(o, words(asked)) {
+      if h.points >= most && near(h.place, code) {
+        if h.points > most {
+          out = [];
+          most = h.points;
+        }
+        if !out.any((old: places.Place): bool => same(old, h.place)) {
+          out = out.append(h.place);
+        }
+      }
+    }
+  }
+  out
+}
+
+// The text without a postcode at its end, and that postcode.
+pub function parts(text: string): (string, Option[string]) {
+  let words = text.replace(",", " ").fields();
+  for n in [2, 1] {
+    if words.len() >= n {
+      let code = postcode(words.take_last(n).join(" "));
+      if code.is_some() {
+        return (words.take(words.len() - n).join(" "), code);
+      }
+    }
+  }
+  (text.trim().to_owned(), None)
+}
+
+// The places of the server for the text `asked`. `text` is what the server gets.
+function at_server(q: Question, text: string, asked: string, code: Option[places.Place]): Option[places.Place[]] {
+  match server.answer(address(Question { ...q, text: text })) {
+    Some((200, answer)) => Some(places_in(answer, asked, code)),
+    _ => None,
+  }
+}
+
+// The places with the address `text` near the postcode `c`. The data does not have
+// each house. The postcode comes first when the house is not there.
+function at_code(q: Question, text: string, c: places.Place): places.Place[] {
+  let here = Question { ...q, latitude: c.latitude, longitude: c.longitude };
+  let house = number_in(words(text));
+  let found = at_server(here, text, text, Some(c)).unwrap_or([]);
+  if found.len() == 0 && house != "" {
+    found = at_server(here, text.fields().drop(1).join(" "), text, Some(c)).unwrap_or([]);
+  }
+  let exact = house != "" && found.any((p: places.Place): bool => words(p.name).contains(house));
+  if exact { found } else { [c].concat(found) }
+}
+
+// Looks for the text, or gives None when no server answers. It is the work of a
+// worker.
+pub function find(q: Question): Option[places.Place[]] {
+  let (rest, code) = parts(q.text);
+  if let Some(c) = code {
+    if let Some((200, text)) = server.answer(postcode_address(q.servers.postcodes, c)) {
+      if let Some(p) = code_in(text) {
+        return Some(if rest == "" { [p] } else { at_code(q, rest, p) });
+      }
+    }
+  }
+  at_server(q, q.text, q.text, None)
+}

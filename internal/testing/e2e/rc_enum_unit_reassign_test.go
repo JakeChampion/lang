@@ -8,6 +8,7 @@ import (
 
 func TestEnumLocalReassignedFromAUnitVariant(t *testing.T) {
 	e2eharness.BoxedProbes(t)
+	e2eharness.HeapBoxes(t)
 	const loop = `
 @noinline function ids(s: string): string { return s; }
 function main(): i32 {

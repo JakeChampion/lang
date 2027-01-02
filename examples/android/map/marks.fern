@@ -116,9 +116,34 @@ function spot(c: camera.Camera, v: camera.View, x: f64, y: f64): camera.Spot {
   c.spot(v, x - (across + 0.5).floor(), y)
 }
 
+// The dp from one dot of a gap to the next, and the most dots.
+const DOTS: f64 = 11.0;
+
+const MANY: f64 = 200.0;
+
+// Draws a line of dots between two places. A short gap has none.
+function dots(p: mesh.Painter, s: Shapes, a: (f64, f64), b: (f64, f64), cam: camera.Camera, v: camera.View, d: f64): () {
+  let (from, to) = (spot(cam, v, a.0, a.1), spot(cam, v, b.0, b.1));
+  let long = (b.0 - a.0).hypot(b.1 - a.1) * cam.size(v);
+  let n = (long / (DOTS * d)).min(MANY) as i32;
+  if n < 2 || from.far <= 0.05 || to.far <= 0.05 {
+    return;
+  }
+  for i in 0..n + 1 {
+    let k = i as f64 / (n as f64);
+    let o = spot(cam, v, a.0 + k * (b.0 - a.0), a.1 + k * (b.1 - a.1));
+    let r = 2.5 * d;
+    p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, r, r), all(), draw.rgb(74, 144, 255), 1.0);
+    p.line(s.ring, s.ring.all(), at(v, o.x, o.y, r, r), all(), edge(1.5 * d, r), draw.rgb(20, 74, 160), 1.0);
+  }
+}
+
 // Draws the marks. `d` is the pixels of one dp.
 pub function draw_all(c: gl.Canvas, p: mesh.Painter, s: Shapes, m: look.Marks, cam: camera.Camera, v: camera.View, d: f64): () {
   p.begin(c);
+  for (a, b) in m.gaps {
+    dots(p, s, a, b, cam, v, d);
+  }
   if let Some(me) = m.me {
     let o = spot(cam, v, me.x, me.y);
     if o.far > 0.05 {

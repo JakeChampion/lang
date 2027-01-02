@@ -7,15 +7,19 @@ import "std/option";
 import "./graph";
 import "./guide";
 import "./modes";
+import "./track";
 
 // `metres` is how far the person is on the trip, and `step` the index of the next
 // step. `said` is how many times the app spoke of that step. `away` counts the
 // fixes that are not on the trip. `x` and `y` are the place on the trip, and
-// `speed` is in metres each second.
-pub struct Drive { trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
+// `speed` is in metres each second. `joined` is false until the person is on the
+// trip for the first time, and `gap` is then the smallest distance to it so far.
+pub struct Drive { joined: bool, gap: f64, trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64 }
 
-pub function start(t: guide.Trip, m: modes.Mode): Drive {
-  Drive { trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }
+// The start of a drive for a person at the fix `f`, who can be in a building that
+// is not on a road.
+pub function start(t: guide.Trip, m: modes.Mode, f: track.Fix): Drive {
+  Drive { joined: false, gap: 1.0e9, trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0 }.moved(f, 0.0)
 }
 
 // The distance from the trip that a fix with the error `error` can have.
@@ -110,10 +114,30 @@ const BEHIND: f64 = 40.0;
 
 const AHEAD: f64 = 900.0;
 
-// The drive after a fix at x, y of the world with an error of `error` metres,
-// `seconds` after the last one.
-pub function (d: Drive) moved(x: f64, y: f64, error: f64, seconds: f64): Drive {
-  let (at, px, py, far) = nearest(d.trip, x, y, d.metres - BEHIND, d.metres + AHEAD);
+// A person at this distance from the trip is on it. One who moves with the speed of
+// a vehicle can be as far away as the error of the fix permits.
+const ON: f64 = 12.0;
+
+// How far along the trip a person can go next to it before a new trip is better.
+const BESIDE: f64 = 100.0;
+
+// The drive of a person who did not come to the trip yet. Its place stays at the
+// start of the trip. The person needs a new trip after a way in a wrong direction.
+function (d: Drive) waiting(at: f64, far: f64, error: f64, moves: bool): Drive {
+  let wrong = far > d.gap + wide(error) || moves && at > BESIDE;
+  Drive { ...d, gap: d.gap.min(far), away: if wrong { d.away + 1 } else { 0 } }
+}
+
+// The drive after the fix `f`, `seconds` after the last one.
+pub function (d: Drive) moved(f: track.Fix, seconds: f64): Drive {
+  let (error, moves) = (f.metres, f.heading.is_some());
+  let (at, px, py, far) = nearest(d.trip, f.x, f.y, d.metres - BEHIND, d.metres + AHEAD);
+  if !d.joined {
+    if far > ON && !(moves && far <= wide(error)) {
+      return d.waiting(at, far, error, moves);
+    }
+    return Drive { ...d, joined: true, said: 0, metres: at }.moved(f, seconds);
+  }
   if far > wide(error) {
     return Drive { ...d, away: d.away + 1 };
   }
@@ -143,6 +167,9 @@ function (d: Drive) last_call(): f64 {
 // The drive after what the app says now, and the text for the voice, or None
 // when it says nothing.
 pub function (d: Drive) spoken(): (Drive, Option[string]) {
+  if !d.joined {
+    return (Drive { ...d, said: 1 }, if d.said == 0 { Some(capital(d.approach())) } else { None });
+  }
   let (s, far) = d.next();
   if d.said < 2 && far <= d.last_call() {
     return (Drive { ...d, said: 2 }, Some(capital(action(s))));
@@ -151,6 +178,12 @@ pub function (d: Drive) spoken(): (Drive, Option[string]) {
     return (Drive { ...d, said: 1 }, Some(f"In {distance(far, true)}, {action(s)}."));
   }
   (d, None)
+}
+
+// What a person does who is not on the trip yet.
+pub function (d: Drive) approach(): string {
+  let name = road(d.trip.steps[0]);
+  "go to " + (if name == "" { "the road" } else { name })
 }
 
 function capital(s: string): string {

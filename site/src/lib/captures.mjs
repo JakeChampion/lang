@@ -19,8 +19,14 @@ export const LSP_FEATURES = [
   ["textDocumentSync", "Diagnostics as you type", "read"],
   ["hoverProvider", "Hover: types and docs", "read"],
   ["definitionProvider", "Go to definition", "read"],
+  ["typeDefinitionProvider", "Go to type definition", "read"],
+  ["implementationProvider", "Go to implementation", "read"],
   ["referencesProvider", "Find references", "read"],
+  ["documentHighlightProvider", "Document highlights", "read"],
+  ["callHierarchyProvider", "Call hierarchy", "read"],
   ["documentSymbolProvider", "Document symbols", "read"],
+  ["workspaceSymbolProvider", "Workspace symbols", "read"],
+  ["foldingRangeProvider", "Folding", "read"],
   ["semanticTokensProvider", "Semantic highlighting", "read"],
   ["inlayHintProvider", "Inlay type hints", "read"],
   ["completionProvider", "Completion", "write"],
@@ -28,6 +34,7 @@ export const LSP_FEATURES = [
   ["renameProvider", "Rename", "write"],
   ["codeActionProvider", "Code actions", "write"],
   ["documentFormattingProvider", "Formatting", "write"],
+  ["documentRangeFormattingProvider", "Range formatting", "write"],
 ];
 
 // The features for the capabilities in `caps`. A capability with no name in

@@ -4,9 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 const dwarfEntrySrc = `import "std/process";
@@ -60,11 +61,8 @@ func TestSelfHostDWARFFunctionEntry(t *testing.T) {
 		})
 	}
 
-	gdb, err := exec.LookPath("gdb")
-	if err != nil || runtime.GOARCH != "amd64" || bins["x86-64-linux"] == "" {
-		t.Skip("gdb on an amd64 host runs the x86-64 binary; none here")
-	}
-	o, err := exec.Command(gdb, "-batch", "-ex", "break sum", "-ex", "break total", "-ex", "run", "-ex", "continue", bins["x86-64-linux"]).CombinedOutput()
+	gdb, target := e2eharness.GDB(t)
+	o, err := exec.Command(gdb, "-batch", "-ex", "break sum", "-ex", "break total", "-ex", "run", "-ex", "continue", bins[target]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
 	}

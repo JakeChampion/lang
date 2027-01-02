@@ -1,6 +1,8 @@
 import "./ast";
 import "./astwalk";
 import "./checker";
+import "./decltypes";
+import "./dyntraits";
 import "./ferndoc";
 import "./flatten";
 import "./lexer";
@@ -9,12 +11,15 @@ import "./parser";
 import "./typeinfo";
 import "./util";
 import "core/cmp";
+import "std/array";
 import "std/string";
 import "std/option";
 
 pub struct Program { merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[], view: Option[View] }
 
-pub struct View { types: checker.QueryView, quals: flatten.Qualifiers[] }
+// What the requests read of a program. `entry_toks` has the tokens of the module
+// with the index 0.
+pub struct View { types: checker.QueryView, quals: flatten.Qualifiers[], entry_toks: Tok[] }
 
 pub function program(merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[]): Program {
   Program { merged: merged, entry: entry, loaded: loaded, srcs: srcs, view: None }
@@ -31,7 +36,7 @@ pub function view_of(p: Program): View {
   if let Some(v) = p.view {
     return v;
   }
-  View { types: checker.query_view(p.merged), quals: flatten.bundle_qualifiers(p.entry, p.loaded) }
+  View { types: checker.query_view(p.merged), quals: flatten.bundle_qualifiers(p.entry, p.loaded), entry_toks: lexed(p, 0) }
 }
 
 pub struct Hover { text: string, line: i32, col: i32, len: i32 }
@@ -40,7 +45,7 @@ pub struct SourceSpan { line: i32, col: i32, len: i32 }
 
 pub function hover(p: Program, line: i32, col: i32): Option[Hover] {
   let q: Query = match query(p, line, col) { Some(value) => value, None => { return None; } };
-  let text: string = match q.f { Some(f) => { let fd: ast.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_ref_text(checker.module_scope(q.v), type_candidates(q)) };
+  let text: string = match q.f { Some(f) => { let fd: ast.FuncDecl = q.v.mod.funcs[f.fd]; node_text(scope_at(q.v, fd, q.site), fd, f, q.site) }, None => type_site_text(p, q) };
   if text.len() == 0 {
     return None;
   }
@@ -75,9 +80,104 @@ function names_a_parameter(p: Program, line: i32, col: i32): bool {
 
 pub function definition(p: Program, line: i32, col: i32): Option[SourceSpan] {
   let q: Query = match query(p, line, col) { Some(value) => value, None => { return None; } };
-  let f: Found = match q.f { Some(value) => value, None => { return type_def(p, q.v, checker.module_scope(q.v), type_candidates(q)); } };
+  let f: Found = match q.f { Some(value) => value, None => { return type_site_def(p, q); } };
   let fd = q.v.mod.funcs[f.fd];
   node_def(p, q.v, scope_at(q.v, fd, q.site), fd, f, q.site)
+}
+
+function type_site_def(p: Program, q: Query): Option[SourceSpan] {
+  let at = type_def(p, q.v, checker.module_scope(q.v), type_candidates(q));
+  if at.is_some() {
+    return at;
+  }
+  trait_def(p, trait_decl(p, trait_candidate(q))?)
+}
+
+function type_site_text(p: Program, q: Query): string {
+  let text = type_ref_text(checker.module_scope(q.v), type_candidates(q));
+  if text.len() > 0 {
+    return text;
+  }
+  match trait_decl(p, trait_candidate(q)) { Some(td) => trait_text(td), None => "" }
+}
+
+// The name of a trait in the form of `dyntraits.impl_trait_key`.
+pub function trait_key(p: Program, td: ast.TraitDecl): string {
+  own_trait(quals_of(view_of(p), util.pos_file_index(td.line)), td.name)
+}
+
+function own_trait(q: flatten.Qualifiers, name: string): string {
+  if q.own.len() > 0 { q.own + "." + name } else { name }
+}
+
+pub function trait_decl(p: Program, key: string): Option[ast.TraitDecl] {
+  for td in p.merged.trait_decls {
+    if key.ends_with(td.name) && trait_key(p, td) == key {
+      return Some(td);
+    }
+  }
+  None
+}
+
+pub function trait_def(p: Program, td: ast.TraitDecl): Option[SourceSpan] {
+  decl_def(p, td.line, td.col, td.name)
+}
+
+// The key of the trait that `alias.name` names, or `name` with no alias.
+pub function trait_named(q: flatten.Qualifiers, alias: string, name: string): string {
+  if alias.len() == 0 {
+    return own_trait(q, name);
+  }
+  let i = util.index_of_str(q.aliases, alias);
+  if i < 0 {
+    return "";
+  }
+  decltypes.canonical_imported_trait(q.prefixes[i], name, q.reexport_keys, q.reexport_targets)
+}
+
+pub function trait_candidate(q: Query): string {
+  if util.has_str(DECLARATION_WORDS, q.site.prev) || q.site.qual.len() == 0 && q.site.dot_col > 0 {
+    return "";
+  }
+  trait_named(q.quals, q.site.qual, q.site.name)
+}
+
+// The trait of the method that is declared at a position: its own, or the one
+// of the `impl` around it.
+pub function trait_of_method(p: Program, line: i32, col: i32): Option[string] {
+  for td in p.merged.trait_decls {
+    if td.methods.any((fd: ast.FuncDecl): bool => fd.line == line && fd.col == col) {
+      return Some(trait_key(p, td));
+    }
+  }
+  if !p.merged.funcs.any((fd: ast.FuncDecl): bool => fd.line == line && fd.col == col && fd.impl_trait.len() > 0) {
+    return None;
+  }
+  let best: Option[ast.ImplInfo] = None;
+  for im in p.merged.impls {
+    if declared_in(im.line, util.pos_file_index(line)) && before(im.line, im.col, line, col) && match best { Some(b) => before(b.line, b.col, im.line, im.col), None => true } {
+      best = Some(im);
+    }
+  }
+  Some(dyntraits.impl_trait_key(best?))
+}
+
+function trait_text(td: ast.TraitDecl): string {
+  let out = "trait " + td.name + ferndoc.join_type_params(td.type_params) + " {";
+  for i in 0..td.methods.len() {
+    if i > 0 {
+      out += ";";
+    }
+    out = out + " " + signature(td.methods[i].name, td.methods[i]);
+  }
+  closed(out, td.methods.len())
+}
+
+// The signature of a method as a call sees it, with no receiver.
+pub function signature(name: string, fd: ast.FuncDecl): string {
+  let params = fd.params.filter((pd: ast.ParamDecl): bool => !pd.recv).map((pd: ast.ParamDecl): string => pd.type_name);
+  let ret = ast.result_spelling(fd);
+  parts_text(name, Parts { params: params, ret: if ret.len() > 0 { ret } else { "()" } })
 }
 
 pub struct Query { v: checker.QueryView, site: Site, quals: flatten.Qualifiers, f: Option[Found] }
@@ -147,6 +247,10 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
 pub struct Tok { text: string, ident: bool, line: i32, col: i32 }
 
 pub function module_toks(p: Program, m: i32): Tok[] {
+  match p.view { Some(v) => if m == 0 { v.entry_toks } else { lexed(p, m) }, None => lexed(p, m) }
+}
+
+function lexed(p: Program, m: i32): Tok[] {
   let out: Tok[] = [];
   if m < 0 || m >= p.srcs.len() {
     return out;
@@ -234,14 +338,20 @@ pub function site_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): O
   Some(Site { ...site, qual: qt.text, target: target, col: qt.col, len: t.col + t.text.len() - qt.col, prev: text_at(toks, i - 3) })
 }
 
+// The name at a position, or the one that ends there. The cursor of an editor is
+// at the end of a name when the user wrote it.
 function ident_at(toks: Tok[], q: flatten.Qualifiers, line: i32, col: i32): Option[i32] {
-  for i in 0..toks.len() {
+  let out: Option[i32] = None;
+  for i in after(toks, line, 0)..toks.len() {
     let t = toks[i];
-    if names_something(t, q) && t.line == line && col >= t.col && col < t.col + t.text.len() {
-      return Some(i);
+    if t.line != line || t.col > col {
+      break;
+    }
+    if names_something(t, q) && col <= t.col + t.text.len() {
+      out = Some(i);
     }
   }
-  None
+  out
 }
 
 pub function names_something(t: Tok, q: flatten.Qualifiers): bool {
@@ -662,6 +772,8 @@ function method_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
   let owner = checker.receiver_key(t);
   if let typeinfo.TypeArray(_) = t {
     owner = "Array";
+  } else if owner.len() == 0 {
+    owner = checker.type_label(t);
   }
   let parts: Parts = match member_parts(s, t, fa.field) { Some(value) => value, None => { return ""; } };
   "(method on " + owner + ") " + parts_text(fa.field, parts)
@@ -685,20 +797,19 @@ function member_parts(s: checker.Scope, t: typeinfo.Type, field: string): Option
   if let typeinfo.TypeArray(a) = t {
     return array_parts(s, a, field);
   }
-  let recv = checker.receiver_key(t);
-  if recv.len() == 0 {
-    return None;
-  }
-  if let Some(ms) = checker.method_sig(s, field, recv) {
+  if let Some(ms) = checker.reached_method(field, t, s) {
     if ms.name.len() == 0 {
       return None;
     }
     return Some(method_parts(ms));
   }
-  builtin_parts(recv, field)
+  builtin_parts(checker.receiver_key(t), field)
 }
 
 pub function builtin_parts(recv: string, name: string): Option[Parts] {
+  if recv.len() == 0 {
+    return None;
+  }
   if let typeinfo.TypeFunc(f) = checker.builtin_method_sig(recv, name) {
     return Some(Parts { params: label_list(f.param_types, [], 0), ret: checker.type_label(f.ret_type) });
   }
@@ -825,11 +936,11 @@ function word_byte(b: u8): bool {
   b == b'_' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b >= b'0' && b <= b'9'
 }
 
-const TYPE_CANDIDATES_SET: string[] = ["struct", "enum", "type", "trait", "function", "resource"];
+const DECLARATION_WORDS: string[] = ["struct", "enum", "type", "trait", "function", "resource"];
 
 pub function type_candidates(q: Query): string[] {
   let p = q.site.prev;
-  if util.has_str(TYPE_CANDIDATES_SET, p) {
+  if util.has_str(DECLARATION_WORDS, p) {
     return [];
   }
   if q.site.qual.len() > 0 {
@@ -957,22 +1068,13 @@ pub function field_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: a
   None
 }
 
-function method_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess): Option[SourceSpan] {
-  let t = checker.expr_type(fa.obj, s);
-  if let typeinfo.TypeArray(a) = t {
-    return method_decl_def(p, checker.array_method_sig(s, fa.field, a.view), fa.field);
-  }
-  method_decl_def(p, checker.method_sig(s, fa.field, checker.receiver_key(t)), fa.field)
+pub function method_of(s: checker.Scope, fa: ast.ExprFieldAccess): Option[checker.MethodSig] {
+  checker.reached_method(fa.field, checker.expr_type(fa.obj, s), s)
 }
 
-function method_decl_def(p: Program, found: Option[checker.MethodSig], name: string): Option[SourceSpan] {
-  if let Some(ms) = found {
-    if ms.line == 0 {
-      return None;
-    }
-    return decl_def(p, ms.line, ms.col, name);
-  }
-  None
+function method_def(p: Program, v: checker.QueryView, s: checker.Scope, fa: ast.ExprFieldAccess): Option[SourceSpan] {
+  let ms = method_of(s, fa)?;
+  decl_def(p, ms.line, ms.col, fa.field)
 }
 
 function type_def(p: Program, v: checker.QueryView, s: checker.Scope, candidates: string[]): Option[SourceSpan] {

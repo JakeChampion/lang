@@ -1,0 +1,422 @@
+// The language server's requests that go from a name to other places: the type
+// of a value, the implementations of a trait, and the callers and callees of a
+// function. The folds of a document are here too.
+import "./ast";
+import "./astwalk";
+import "./checker";
+import "./dyntraits";
+import "./lexer";
+import "./lexical";
+import "./lsp";
+import "./lspassist";
+import "./lspquery";
+import "./lsprefs";
+import "./printer";
+import "./typeinfo";
+import "./util";
+import "std/array";
+import "std/option";
+import "std/string";
+
+// The declarations of the types in the type of the value at a position.
+pub function type_definition(p: lspquery.Program, line: i32, col: i32): lspquery.SourceSpan[] {
+  let Some(q) = lspquery.query(p, line, col) else {
+    return [];
+  };
+  let found: Option[typeinfo.Type] = match q.f { Some(f) => node_type(q, f), None => bound_type(p, q) };
+  let Some(t) = found else {
+    return match lspquery.definition(p, line, col) { Some(at) => [at], None => [] };
+  };
+  let out: lspquery.SourceSpan[] = [];
+  for name in type_names(t, []) {
+    if let Some(at) = named_def(p, q.v, name) {
+      out = out.append(at);
+    }
+  }
+  out
+}
+
+// The declaration of a type, or of the trait after `dyn `.
+function named_def(p: lspquery.Program, v: checker.QueryView, name: string): Option[lspquery.SourceSpan] {
+  if name.starts_with(DYN) {
+    return lspquery.trait_def(p, lspquery.trait_decl(p, slice_unchecked(name, DYN.len(), name.len()).to_owned())?);
+  }
+  lspquery.type_decl_def(p, v, name)
+}
+
+const DYN: string = "dyn ";
+
+function node_type(q: lspquery.Query, f: lspquery.Found): Option[typeinfo.Type] {
+  let fd = q.v.mod.funcs[f.fd];
+  let s = lspquery.scope_at(q.v, fd, q.site);
+  if let ast.ExprIdent(id) = f.expr {
+    if f.kind != lspquery.IdentSite || lspquery.binding_of(fd, q.site).is_none() {
+      if let Some(sig) = checker.func_sig(s, id.name) {
+        return Some(sig.ret_type);
+      }
+    }
+  }
+  Some(checker.expr_type(f.expr, s))
+}
+
+// The type of the local that is declared at the site.
+function bound_type(p: lspquery.Program, q: lspquery.Query): Option[typeinfo.Type] {
+  let m = util.pos_file_index(q.site.line);
+  let toks = lspquery.module_toks(p, m);
+  let fi = lspquery.enclosing(q.v.mod, toks, m, q.site.line, q.site.col)?;
+  let out: Option[typeinfo.Type] = None;
+  for b in lspassist.bound_in_func(q.v, q.v.mod.funcs[fi]) {
+    if b.name != q.site.name {
+      continue;
+    }
+    if b.let_line > 0 {
+      let at = lspquery.first_ident(toks, lspquery.after(toks, b.let_line, b.let_col), b.name);
+      if match at { Some(i) => toks[i].line == q.site.line && toks[i].col == q.site.name_col, None => false } {
+        return Some(b.t);
+      }
+    }
+    if out.is_none() {
+      out = Some(b.t);
+    }
+  }
+  out
+}
+
+function type_names(t: typeinfo.Type, own acc: string[]): string[] {
+  match t {
+    typeinfo.TypeStruct(st) => args_names(st.args, with_name(acc, st.name)),
+    typeinfo.TypeUnion(u) => args_names(u.args, with_name(acc, u.name)),
+    typeinfo.TypeDescriptor(d) => with_name(acc, d.name),
+    typeinfo.TypeArray(a) => type_names(a.elem, acc),
+    typeinfo.TypeTuple(tu) => args_names(tu.elements, acc),
+    typeinfo.TypeMap(mt) => type_names(mt.value, type_names(mt.key, acc)),
+    typeinfo.TypeFunc(f) => type_names(f.ret_type, acc),
+    typeinfo.TypeDyn(d) => dyn_names(d, acc),
+    typeinfo.TypeI32(_) | typeinfo.TypeBool(_) | typeinfo.TypeString(_) | typeinfo.TypeFloat(_) | typeinfo.TypeLanes(_) | typeinfo.TypeEnv(_) | typeinfo.TypeHandle(_) | typeinfo.TypeVoid(_) | typeinfo.TypeUnknown(_) | typeinfo.TypeVar(_) | typeinfo.TypeUnbound(_) | typeinfo.TypePending(_) | typeinfo.TypeErased(_) | typeinfo.TypeNever(_) | typeinfo.TypeConst(_) => acc,
+  }
+}
+
+function dyn_names(d: typeinfo.TypeDyn, own acc: string[]): string[] {
+  for name in dyntraits.dyn_trait_set(DYN + d.traits) {
+    acc = with_name(acc, DYN + util.base_type_name(name));
+  }
+  acc
+}
+
+function args_names(ts: typeinfo.Type[], own acc: string[]): string[] {
+  for t in ts {
+    acc = type_names(t, acc);
+  }
+  acc
+}
+
+function with_name(own acc: string[], name: string): string[] {
+  if util.has_str(acc, name) { acc } else { acc.append(name) }
+}
+
+// The impls of a trait or of a type, or the methods that implement a method of
+// a trait.
+pub function implementations(p: lspquery.Program, line: i32, col: i32): lspquery.SourceSpan[] {
+  let Some(t) = lsprefs.target_at(p, line, col) else {
+    return [];
+  };
+  if t.kind == lsprefs.MethodName {
+    let out: lspquery.SourceSpan[] = [];
+    for i in 0..t.places.len() {
+      if !in_trait(p, t.places[i].line, t.places[i].col) {
+        out = out.append(t.decls[i]);
+      }
+    }
+    return out;
+  }
+  if t.kind != lsprefs.TraitName && t.kind != lsprefs.TypeName {
+    return [];
+  }
+  let out: lspquery.SourceSpan[] = [];
+  let impls = dyntraits.impls_with_derives(p.merged);
+  for i in 0..impls.len() {
+    let im = impls[i];
+    let wanted = if t.kind == lsprefs.TraitName { dyntraits.impl_trait_key(im) == t.name } else { util.base_type_name(im.impl_type) == t.name && i < p.merged.impls.len() };
+    if wanted && i < p.merged.impls.len() {
+      out = out.append(lspquery.SourceSpan { line: im.line, col: im.col, len: "impl".len() });
+    } else if wanted {
+      if let Some(at) = lspquery.type_decl_def(p, lspquery.view_of(p).types, im.impl_type) {
+        out = out.append(at);
+      }
+    }
+  }
+  out
+}
+
+function in_trait(p: lspquery.Program, line: i32, col: i32): bool {
+  p.merged.trait_decls.any((td: ast.TraitDecl): bool => td.methods.any((fd: ast.FuncDecl): bool => fd.line == line && fd.col == col))
+}
+
+// A caller or a callee, with the places of its calls.
+pub struct Call { item: lspassist.Symbol, sites: lspquery.SourceSpan[] }
+
+// The function or the method that the name at a position stands for.
+pub function call_item(p: lspquery.Program, line: i32, col: i32): Option[lspassist.Symbol] {
+  let fd = target_function(p, lsprefs.target_at(p, line, col)?)?;
+  Some(item_of(p, lspquery.module_toks(p, util.pos_file_index(fd.line)), fd))
+}
+
+function target_function(p: lspquery.Program, t: lsprefs.Target): Option[ast.FuncDecl] {
+  let funcs = lspquery.view_of(p).types.mod.funcs;
+  if t.kind == lsprefs.GlobalName {
+    return funcs.find((fd: ast.FuncDecl): bool => fd.name == t.name && !fd.is_const && fd.line > 0);
+  }
+  if t.kind != lsprefs.MethodName || t.places.len() == 0 {
+    return None;
+  }
+  declared_at(p, funcs, t.places[0].line, t.places[0].col)
+}
+
+function declared_at(p: lspquery.Program, funcs: ast.FuncDecl[], line: i32, col: i32): Option[ast.FuncDecl] {
+  for fd in funcs {
+    if fd.line == line && fd.col == col {
+      return Some(fd);
+    }
+  }
+  for td in p.merged.trait_decls {
+    for fd in td.methods {
+      if fd.line == line && fd.col == col {
+        return Some(fd);
+      }
+    }
+  }
+  None
+}
+
+function shown_name(p: lspquery.Program, fd: ast.FuncDecl): string {
+  util.unqualified(fd.name, lspquery.quals_of(lspquery.view_of(p), util.pos_file_index(fd.line)).own)
+}
+
+function item_of(p: lspquery.Program, toks: lspquery.Tok[], fd: ast.FuncDecl): lspassist.Symbol {
+  let quals = lspquery.quals_of(lspquery.view_of(p), util.pos_file_index(fd.line));
+  let name = shown_name(p, fd);
+  let detail = lspquery.written(quals, util.show_type_vars(lspquery.signature(name, fd)));
+  let kind = if fd.receiver_type.len() > 0 || fd.params.len() > 0 && fd.params[0].recv { lsp.MethodSymbol } else { lsp.FunctionSymbol };
+  lspassist.decl_symbol(toks, fd.line, fd.col, name, detail, kind, false)
+}
+
+// The functions that call the function at a position.
+pub function incoming(p: lspquery.Program, line: i32, col: i32): Call[] {
+  let mod = lspquery.view_of(p).types.mod;
+  let out: Call[] = [];
+  let heads: i32[] = [];
+  let m: i32 = -1;
+  let toks: lspquery.Tok[] = [];
+  for r in lsprefs.references(p, line, col) {
+    if m != util.pos_file_index(r.line) {
+      m = util.pos_file_index(r.line);
+      toks = lspquery.module_toks(p, m);
+    }
+    if r.decl || !calls(toks, lspquery.after(toks, r.line, r.col)) {
+      continue;
+    }
+    let Some(fi) = lspquery.enclosing(mod, toks, m, r.line, r.col) else {
+      continue;
+    };
+    let site = lspquery.SourceSpan { line: r.line, col: r.col, len: r.len };
+    let k = util.index_of_i32(heads, fi);
+    if k < 0 {
+      heads = heads.append(fi);
+      out = out.append(Call { item: item_of(p, toks, mod.funcs[fi]), sites: [site] });
+    } else {
+      out = out.with(k, Call { ...out[k], sites: out[k].sites.append(site) });
+    }
+  }
+  out
+}
+
+function calls(toks: lspquery.Tok[], i: i32): bool {
+  let next = lspquery.text_at(toks, i + 1);
+  next == "(" || next == "["
+}
+
+struct Callee { line: i32, col: i32, name: string, fa: Option[ast.ExprFieldAccess] }
+
+// The functions that the function at a position calls.
+pub function outgoing(p: lspquery.Program, line: i32, col: i32): Call[] {
+  let Some(t) = lsprefs.target_at(p, line, col) else {
+    return [];
+  };
+  let Some(fd) = target_function(p, t) else {
+    return [];
+  };
+  let v = lspquery.view_of(p).types;
+  let toks = lspquery.module_toks(p, util.pos_file_index(fd.line));
+  let out: Call[] = [];
+  let heads: lsprefs.Place[] = [];
+  let modules: i32[] = [];
+  let lexed: lspquery.Tok[][] = [];
+  for c in callees(fd) {
+    let Some(to) = callee_decl(p, v, fd, c) else {
+      continue;
+    };
+    let Some(site) = lsprefs.spelled_at(toks, c.line, c.col, shown_name(p, to)) else {
+      continue;
+    };
+    if let Some(k) = heads.position((h: lsprefs.Place): bool => h.line == to.line && h.col == to.col) {
+      out = out.with(k, Call { ...out[k], sites: out[k].sites.append(site) });
+    } else {
+      heads = heads.append(lsprefs.Place { line: to.line, col: to.col });
+      let m = util.pos_file_index(to.line);
+      if util.index_of_i32(modules, m) < 0 {
+        modules = modules.append(m);
+        lexed = lexed.append(lspquery.module_toks(p, m));
+      }
+      out = out.append(Call { item: item_of(p, lexed[util.index_of_i32(modules, m)], to), sites: [site] });
+    }
+  }
+  out
+}
+
+// The calls in the body of a function, in the order of the source. Only the
+// resolved body tells a function from a local with its name, and only the body
+// as it is has the scope of a receiver.
+function callees(fd: ast.FuncDecl): Callee[] {
+  let out: Callee[] = [];
+  for st in lexical.resolve_func(fd).func.body {
+    out = astwalk.fold_stmt_nodes(st, out, no_callee, named_callee, astwalk.descend_all);
+  }
+  for st in fd.body {
+    out = astwalk.fold_stmt_nodes(st, out, no_callee, method_callee, astwalk.descend_all);
+  }
+  util.sorted_by(out, (a: Callee, b: Callee): bool => lspquery.before(b.line, b.col, a.line, a.col))
+}
+
+function no_callee(st: ast.Stmt, own acc: Callee[]): Callee[] {
+  acc
+}
+
+function named_callee(e: ast.Expr, own acc: Callee[]): Callee[] {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(id) = c.callee {
+      return acc.append(Callee { line: id.line, col: id.col, name: id.name, fa: None });
+    }
+  }
+  acc
+}
+
+function method_callee(e: ast.Expr, own acc: Callee[]): Callee[] {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return acc.append(Callee { line: fa.line, col: fa.col, name: fa.field, fa: Some(fa) });
+    }
+  }
+  acc
+}
+
+function callee_decl(p: lspquery.Program, v: checker.QueryView, fd: ast.FuncDecl, c: Callee): Option[ast.FuncDecl] {
+  let Some(fa) = c.fa else {
+    return v.mod.funcs.find((f: ast.FuncDecl): bool => f.name == c.name && f.receiver_type.len() == 0 && !f.is_const && f.line > 0);
+  };
+  let s = lspquery.scope_at(v, fd, lspquery.access_site(fa));
+  if lspquery.enum_qualifier(s, fa).len() > 0 {
+    return None;
+  }
+  let ms = lspquery.method_of(s, fa)?;
+  if ms.line == 0 { None } else { declared_at(p, v.mod.funcs, ms.line, ms.col) }
+}
+
+// The text with each run of imports in the order of their paths, the ones of the
+// package last, and with no import twice.
+pub function organized(text: string): string {
+  let out: string[] = [];
+  let run: string[] = [];
+  for line in printer.diff_split_lines(text) {
+    if import_path(line).len() > 0 && line.ends_with("\n") {
+      run = run.append(line);
+      continue;
+    }
+    out = util.append_all(out, in_order(run)).append(line);
+    run = [];
+  }
+  util.append_all(out, in_order(run)).join("")
+}
+
+function import_path(line: string): string {
+  let head = "import \"";
+  if !line.starts_with(head) {
+    return "";
+  }
+  let close = __memchr(line, 34, head.len());
+  if close < 0 { "" } else { slice_unchecked(line, head.len(), close).to_owned() }
+}
+
+function in_order(run: string[]): string[] {
+  let out: string[] = [];
+  let order = util.sorted_by(run, (a: string, b: string): bool => {
+    let (pa, pb) = (import_path(a), import_path(b));
+    if pa.starts_with(".") != pb.starts_with(".") { pa.starts_with(".") } else { util.str_less(pb, pa) || pa == pb && util.str_less(b, a) }
+  });
+  for line in order {
+    if out.len() == 0 || out[out.len() - 1] != line {
+      out = out.append(line);
+    }
+  }
+  out
+}
+
+// The lines from `first` to `last` that an editor can hide. `first` stays. The
+// bracket that closes the code is on the line after `last`.
+pub struct Fold { first: i32, last: i32, kind: lsp.FoldKind }
+
+// The folds of a module: the brackets, the imports and the comments that have
+// more than one line.
+pub function folds(p: lspquery.Program, m: i32): Fold[] {
+  let out: Fold[] = [];
+  let open: i32[] = [];
+  for t in lspquery.module_toks(p, m) {
+    if t.ident {
+      continue;
+    }
+    if t.text == "{" || t.text == "(" || t.text == "[" {
+      open = open.append(t.line);
+    } else if open.len() > 0 && (t.text == "}" || t.text == ")" || t.text == "]") {
+      out = with_fold(out, open[open.len() - 1], t.line - 1, lsp.CodeFold);
+      open = open.drop_last(1);
+    }
+  }
+  let lines: i32[] = [];
+  for im in lspquery.parsed_module(p, m).imports {
+    lines = lines.append(im.line);
+  }
+  out = runs(out, lines, lsp.ImportsFold);
+  lines = [];
+  let base = util.line_base(m - 1);
+  for c in lexer.tokenize_full(p.srcs[m]).comments {
+    if !c.trailing {
+      lines = lines.append(base + c.line);
+    }
+  }
+  largest(runs(out, lines, lsp.CommentFold))
+}
+
+// An editor has one fold for a line, so the largest one stays.
+function largest(folds: Fold[]): Fold[] {
+  let out: Fold[] = [];
+  for f in util.sorted_by(folds, (a: Fold, b: Fold): bool => b.first < a.first || b.first == a.first && b.last > a.last) {
+    if out.len() == 0 || out[out.len() - 1].first != f.first {
+      out = out.append(f);
+    }
+  }
+  out
+}
+
+function with_fold(own out: Fold[], first: i32, last: i32, kind: lsp.FoldKind): Fold[] {
+  if last <= first { out } else { out.append(Fold { first: first, last: last, kind: kind }) }
+}
+
+function runs(own out: Fold[], lines: i32[], kind: lsp.FoldKind): Fold[] {
+  let from = 0;
+  for i in 0..lines.len() {
+    if i + 1 == lines.len() || lines[i + 1] != lines[i] + 1 {
+      out = with_fold(out, lines[from], lines[i], kind);
+      from = i + 1;
+    }
+  }
+  out
+}

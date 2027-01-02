@@ -1,0 +1,92 @@
+// A block, an `if let` and a let-else give an owned value when each path gives
+// one or leaves. A value with a consuming method shows the loans.
+struct Sock { fd: i32[] }
+
+function (own self: Sock) shut(): i32 {
+  self.fd[0]
+}
+
+struct Conn { sock: Option[Sock], port: i32 }
+
+struct Server { conn: Conn, turns: i32 }
+
+function adopt(n: i32): Sock {
+  Sock { fd: [n] }
+}
+
+function open(n: i32): Result[Sock, i32] {
+  if n > 0 { Ok(adopt(n)) } else { Err(n) }
+}
+
+function none(): Conn {
+  Conn { sock: None, port: 0 }
+}
+
+// The result of this call goes to an own parameter, far from the let-else.
+function connect(given: bool, port: i32): Conn {
+  let sock = match given {
+    true => adopt(1),
+    false => {
+      let Ok(s) = open(port) else {
+        return none();
+      };
+      s
+    },
+  };
+  Conn { ...none(), sock: Some(sock), port: port }
+}
+
+function close(own c: Conn): i32 {
+  match c.sock { Some(s) => s.shut() + c.port, None => -1 }
+}
+
+function serve(given: bool, port: i32): i32 {
+  let server = Server { conn: none(), turns: 0 };
+  server = Server { ...server, conn: connect(given, port) };
+  let total = 0;
+  while server.turns < 2 {
+    total = total * 100 + close(server.conn);
+    server = Server { conn: connect(true, 5), turns: server.turns + 1 };
+  }
+  total
+}
+
+function in_an_if(given: bool, n: i32): i32 {
+  let s = if given {
+    adopt(1)
+  } else {
+    let Ok(s) = open(n) else {
+      return -2;
+    };
+    let size = s.fd.len();
+    s
+  };
+  s.shut()
+}
+
+function if_let(n: i32): i32 {
+  let s = if let Ok(s) = open(n) { s } else if let Ok(t) = open(n + 10) { t } else { adopt(3) };
+  s.shut()
+}
+
+function block(n: i32): i32 {
+  let s = {
+    let t = adopt(n);
+    t
+  };
+  let u = {
+    let Ok(t) = open(n) else {
+      return -3;
+    };
+    adopt(t.fd[0] + 1)
+  };
+  s.shut() * 10 + u.shut()
+}
+
+function main(): i32 {
+  print(f"{serve(true, 7)} {serve(false, 7)} {serve(false, 0)}");
+  print(f"{in_an_if(true, 4)} {in_an_if(false, 4)} {in_an_if(false, 0)}");
+  print(f"{if_let(4)} {if_let(-4)} {if_let(-40)}");
+  print(f"{block(4)} {block(0)}");
+  0
+}

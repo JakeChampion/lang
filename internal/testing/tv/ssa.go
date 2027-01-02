@@ -3,6 +3,7 @@ package tv
 import (
 	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 )
@@ -139,11 +140,48 @@ func typed(f SSAFunc) map[int]interval {
 			}
 		}
 	}
+	// A value that a test compares with a constant other than 0 is a number of
+	// 32 bits, and not an address.
+	constants := map[int]bool{}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if ins.Kind == "const_int" && ins.Imm != 0 {
+				constants[ins.Result] = true
+			}
+		}
+	}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if (ins.Op == "eq" || ins.Op == "ne") && ins.Imm == 0 && len(ins.Args) == 2 && constants[ins.Args[1]] && outside[ins.Args[0]] {
+				out[ins.Args[0]] = interval{math.MinInt32, math.MaxUint32}
+			}
+		}
+	}
 	for _, b := range f.Blocks {
 		for _, ins := range b.Insts {
 			span, args := operandSpan(ins)
 			for _, a := range ins.Args[:args] {
 				see(a, span)
+			}
+		}
+	}
+	// The base of an access with an index is an array, with its length at the
+	// offset 0, or a string, with its length at the offset 8.
+	lengths := map[[2]int64]bool{}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			switch ins.Kind {
+			case "arr_at", "arr_st":
+				lengths[[2]int64{int64(ins.Args[0]), 0}] = true
+			case "str_at":
+				lengths[[2]int64{int64(ins.Args[0]), 8}] = true
+			}
+		}
+	}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if ins.Kind == "ld_at" && ins.Text == "" && !ins.Counted && len(ins.Args) == 1 && lengths[[2]int64{int64(ins.Args[0]), ins.Imm}] {
+				out[ins.Result] = interval{0, math.MaxInt32}
 			}
 		}
 	}
@@ -297,7 +335,7 @@ func classOf(ins SSAInst) class {
 		}
 	case "ld_at", "ld_sum", "ld_scaled", "ld_idx":
 		return load
-	case "arr_at":
+	case "arr_at", "str_at":
 		if ins.Imm == 1 {
 			return load
 		}

@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -85,5 +86,35 @@ func TestSelfHostCheckPassesAcceptsEachPass(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A check of the source makes no graph for an emitter, so no pass runs on a
+// body that has no copies of its views yet.
+func TestSelfHostCheckPassesAcceptsACheckOfViewsInALoop(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(`@noinline
+function stop(): bool { false }
+
+function last_head(n: i32): string {
+  let o: Option[str] = None;
+  let i: i32 = 0;
+  while i < n {
+    let s: string = "ab" + i.to_string();
+    if stop() { break; }
+    o = Some(slice_unchecked(s, 0, 2));
+    i = i + 1;
+  }
+  match o { Some(v) => { return "" + v; }, None => { return "-"; } }
+}
+
+function main(): i32 { print(last_head(3)); 0 }
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-check", src)
+	cmd.Env = e2eharness.SelfHostChildEnv("FERN_DEBUG_CHECK_PASSES=1")
+	if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("%v\n%s", err, out)
 	}
 }

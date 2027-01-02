@@ -7,6 +7,8 @@ import "./lspquery";
 import "./typeinfo";
 import "./util";
 import "core/cmp";
+import "std/array";
+import "std/option";
 import "std/string";
 
 pub struct Ref { line: i32, col: i32, len: i32, decl: bool }
@@ -17,22 +19,72 @@ pub function references(p: lspquery.Program, line: i32, col: i32): Ref[] {
 }
 
 @derive(cmp.Eq)
-enum Role { LocalName, GlobalName, TypeName, VariantName, FieldName, MethodName }
+pub enum Role { LocalName, GlobalName, TypeName, TraitName, VariantName, FieldName, MethodName }
 
-struct Target { kind: Role, name: string, owner: string, fd: i32, at_line: i32, at_col: i32, spelled: string, decl: Option[lspquery.SourceSpan] }
+// What a name stands for. `decls` has the name of each declaration. A method
+// of a trait has the declaration in the trait and the one of each `impl`, and
+// `places` has the position of each of them. The first is the one that the
+// request reached.
+pub struct Target { kind: Role, name: string, owner: string, fd: i32, places: Place[], spelled: string, decls: lspquery.SourceSpan[] }
+
+pub struct Place { line: i32, col: i32 }
 
 function named_target(kind: Role, name: string, decl: Option[lspquery.SourceSpan]): Target {
-  Target { kind: kind, name: name, owner: "", fd: -1, at_line: 0, at_col: 0, spelled: "", decl: decl }
+  let decls: lspquery.SourceSpan[] = match decl { Some(span) => [span], None => [] };
+  Target { kind: kind, name: name, owner: "", fd: -1, places: [], spelled: "", decls: decls }
 }
 
-function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
+// The method that is declared at `line` and `col`, with the other methods of
+// its trait.
+function method_target(p: lspquery.Program, name: string, line: i32, col: i32): Target {
+  let places = [Place { line: line, col: col }];
+  if let Some(key) = lspquery.trait_of_method(p, line, col) {
+    places = trait_places(p, key, name, places);
+  }
+  let t = Target { ...named_target(MethodName, name, None), places: [] };
+  for at in places {
+    if let Some(span) = lspquery.decl_def(p, at.line, at.col, name) {
+      t = Target { ...t, places: t.places.append(at), decls: t.decls.append(span) };
+    }
+  }
+  t
+}
+
+// Each declaration of the method `name` of a trait, after the ones of `out`.
+function trait_places(p: lspquery.Program, key: string, name: string, own out: Place[]): Place[] {
+  if let Some(td) = lspquery.trait_decl(p, key) {
+    for fd in td.methods {
+      if fd.name == name {
+        out = with_place(out, fd);
+      }
+    }
+  }
+  for fd in p.merged.funcs {
+    if fd.impl_trait.len() > 0 && fd.line > 0 && util.unqualified(fd.name, fd.module) == name && match lspquery.trait_of_method(p, fd.line, fd.col) { Some(k) => k == key, None => false } {
+      out = with_place(out, fd);
+    }
+  }
+  out
+}
+
+function with_place(own out: Place[], fd: ast.FuncDecl): Place[] {
+  if out.any((at: Place): bool => at.line == fd.line && at.col == fd.col) {
+    return out;
+  }
+  out.append(Place { line: fd.line, col: fd.col })
+}
+
+pub function target_at(p: lspquery.Program, line: i32, col: i32): Option[Target] {
   let q: lspquery.Query = match lspquery.query(p, line, col) { Some(value) => value, None => { return None; } };
   let t: Option[Target] = None;
   if let Some(f) = q.f {
     t = node_target(p, q, f);
   } else {
     t = type_target(p, q.v, lspquery.type_candidates(q));
-    if let None = t {
+    if t.is_none() {
+      t = trait_target(p, lspquery.trait_candidate(q));
+    }
+    if t.is_none() {
       t = declared_target(p, q);
     }
   }
@@ -101,13 +153,8 @@ function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sco
     return Some(variant_target(p, v, s, owner, fa.field));
   }
   if called {
-    if let Some(ms) = method_of(s, fa) {
-      if ms.line == 0 {
-        return None;
-      }
-      return Some(Target { ...named_target(MethodName, fa.field, lspquery.decl_def(p, ms.line, ms.col, fa.field)), at_line: ms.line, at_col: ms.col });
-    }
-    return None;
+    let ms = lspquery.method_of(s, fa)?;
+    return if ms.line == 0 { None } else { Some(method_target(p, fa.field, ms.line, ms.col)) };
   }
   let decl = lspquery.field_def(p, v, s, fa);
   if let typeinfo.TypeStruct(st) = checker.expr_type(fa.obj, s) {
@@ -116,14 +163,6 @@ function member_target(p: lspquery.Program, v: checker.QueryView, s: checker.Sco
     }
   }
   None
-}
-
-function method_of(s: checker.Scope, fa: ast.ExprFieldAccess): Option[checker.MethodSig] {
-  let t = checker.expr_type(fa.obj, s);
-  if let typeinfo.TypeArray(a) = t {
-    return checker.array_method_sig(s, fa.field, a.view);
-  }
-  checker.method_sig(s, fa.field, checker.receiver_key(t))
 }
 
 function type_target(p: lspquery.Program, v: checker.QueryView, candidates: string[]): Option[Target] {
@@ -138,13 +177,21 @@ function type_target(p: lspquery.Program, v: checker.QueryView, candidates: stri
   None
 }
 
+function trait_target(p: lspquery.Program, key: string): Option[Target] {
+  let td = lspquery.trait_decl(p, key)?;
+  Some(named_target(TraitName, key, lspquery.trait_def(p, td)))
+}
+
 function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target] {
   if q.site.dot_col > 0 {
     return None;
   }
   let m = util.pos_file_index(q.site.line);
   let toks = lspquery.module_toks(p, m);
-  if let Some(t) = func_declared(q, toks, m) {
+  if let Some(t) = trait_declared(p, q, toks, m) {
+    return Some(t);
+  }
+  if let Some(t) = func_declared(p, q, toks, m) {
     return Some(t);
   }
   if let Some(t) = type_declared(p, q, toks, m) {
@@ -153,12 +200,29 @@ function declared_target(p: lspquery.Program, q: lspquery.Query): Option[Target]
   local_declared(q, toks, m)
 }
 
-function func_declared(q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
+function trait_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
+  for td in p.merged.trait_decls {
+    if !lspquery.declared_in(td.line, m) {
+      continue;
+    }
+    if td.name == q.site.name && at_site(named_after(toks, td.line, td.col, td.name), q.site) {
+      return trait_target(p, lspquery.trait_key(p, td));
+    }
+    for fd in td.methods {
+      if fd.name == q.site.name && at_site(named_after(toks, fd.line, fd.col, fd.name), q.site) {
+        return Some(method_target(p, fd.name, fd.line, fd.col));
+      }
+    }
+  }
+  None
+}
+
+function func_declared(p: lspquery.Program, q: lspquery.Query, toks: lspquery.Tok[], m: i32): Option[Target] {
   for fd in q.v.mod.funcs {
     if lspquery.declared_in(fd.line, m) && util.unqualified(fd.name, q.quals.own) == q.site.name {
       let a = named_after(toks, fd.line, fd.col, q.site.name);
       if at_site(a, q.site) && fd.receiver_type.len() > 0 {
-        return Some(Target { ...named_target(MethodName, q.site.name, a), at_line: fd.line, at_col: fd.col });
+        return Some(method_target(p, q.site.name, fd.line, fd.col));
       }
       if at_site(a, q.site) {
         return Some(named_target(GlobalName, fd.name, a));
@@ -425,10 +489,7 @@ function member_is(v: checker.QueryView, fd: ast.FuncDecl, site: MemberSite, t: 
   let at = lspquery.access_site(site.fa);
   let s = lspquery.scope_at(v, fd, at);
   if site.called {
-    if let Some(ms) = method_of(s, site.fa) {
-      return ms.line == t.at_line && ms.col == t.at_col;
-    }
-    return false;
+    return match lspquery.method_of(s, site.fa) { Some(ms) => t.places.any((at: Place): bool => at.line == ms.line && at.col == ms.col), None => false };
   }
   if let typeinfo.TypeStruct(st) = checker.expr_type(site.fa.obj, s) {
     return st.name == t.owner;
@@ -446,12 +507,16 @@ function placed(p: lspquery.Program, t: Target, anchors: Anchor[]): Ref[] {
       }
     }
     let quals = type_quals(p, t, m);
-    let declared: bool = match t.decl { Some(span) => util.pos_file_index(span.line) == m, None => false };
+    let declared = declared_here(t, m);
     if mine.len() > 0 || quals.len() > 0 || declared {
       out = module_refs(p, t, m, mine, quals, out);
     }
   }
   out
+}
+
+function declared_here(t: Target, m: i32): bool {
+  t.decls.any((span: lspquery.SourceSpan): bool => util.pos_file_index(span.line) == m)
 }
 
 function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], quals: string[], own out: Ref[]): Ref[] {
@@ -472,7 +537,7 @@ function module_refs(p: lspquery.Program, t: Target, m: i32, anchors: Anchor[], 
   if quals.len() > 0 {
     marks = type_marks(p, t, m, toks, quals, marks);
   }
-  if let Some(decl) = t.decl {
+  for decl in t.decls {
     if util.pos_file_index(decl.line) == m {
       if let Some(i) = decl_tok(toks, decl) {
         marks = marked(marks, i, 2);
@@ -511,6 +576,12 @@ function spelling_at(toks: lspquery.Tok[], a: Anchor, name: string): Option[i32]
   None
 }
 
+// The name `name` that the node at `line` and `col` writes, after an alias or a
+// `.` if it has one.
+pub function spelled_at(toks: lspquery.Tok[], line: i32, col: i32, name: string): Option[lspquery.SourceSpan] {
+  tok_answer(toks, spelling_at(toks, Anchor { line: line, col: col, pattern: false }, name))
+}
+
 function pattern_marks(toks: lspquery.Tok[], a: Anchor, name: string, own marks: i32[]): i32[] {
   let i: i32 = match lspquery.tok_at(toks, a.line, a.col) { Some(found) => found, None => { return marks; } };
   let end = lspquery.pattern_end(toks, i);
@@ -535,15 +606,16 @@ function named_from(toks: lspquery.Tok[], i: i32, name: string): i32 {
 
 function type_quals(p: lspquery.Program, t: Target, m: i32): string[] {
   let out: string[] = [];
-  if t.kind != TypeName {
+  if t.kind != TypeName && t.kind != TraitName {
     return out;
   }
-  if match t.decl { Some(span) => util.pos_file_index(span.line) == m, None => false } {
+  if declared_here(t, m) {
     out = out.append("");
   }
   let q = lspquery.quals_of(lspquery.view_of(p), m);
   for alias in q.aliases {
-    if flatten.qualified_name(q, alias, t.spelled) == t.name {
+    let name = if t.kind == TraitName { lspquery.trait_named(q, alias, t.spelled) } else { flatten.qualified_name(q, alias, t.spelled) };
+    if name == t.name {
       out = out.append(alias);
     }
   }

@@ -165,14 +165,42 @@ pub function (j: Journey) answered(turn: i32, a: Answer): Journey {
     return j;
   }
   match a {
-    Ways(plans) => if j.again { Journey { ...j, stage: Driving(drive.start(plans[0].trip, j.mode)) } } else { Journey { ...j, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } },
+    Ways(plans) => if j.again { Journey { ...j, stage: Driving(drive.start(plans[0].trip, j.mode, j.last())) } } else { Journey { ...j, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } },
     Nothing(why) => Journey { ...j, stage: Failed(why), again: false },
   }
 }
 
+// The last fix. A drive begins at the phone, so there is one.
+function (j: Journey) last(): track.Fix {
+  j.recent[j.recent.len() - 1]
+}
+
+// The parts of the way that are on no road, each with its two ends in parts of the
+// world: from the phone to the start of the trip, and from its end to the place.
+pub function (j: Journey) gaps(): ((f64, f64), (f64, f64))[] {
+  let Some(t) = j.line() else {
+    return [];
+  };
+  let n = t.points.len();
+  let end = (t.points[n - 2] as f64 / graph.WORLD, t.points[n - 1] as f64 / graph.WORLD);
+  let out = [(end, j.to)];
+  let on = match j.stage {
+    Driving(d) => d.joined,
+    _ => false,
+  };
+  let from = match j.from {
+    Some(p) => Some((p.x, p.y)),
+    None => if on || j.recent.len() == 0 { None } else { Some((j.last().x / graph.WORLD, j.last().y / graph.WORLD)) },
+  };
+  if let Some(p) = from {
+    out = out.append((p, (t.points[0] as f64 / graph.WORLD, t.points[1] as f64 / graph.WORLD)));
+  }
+  out
+}
+
 pub function (j: Journey) started(): Journey {
   match j.stage {
-    Ready(plans, i) => Journey { ...j, stage: Driving(drive.start(plans[i].trip, j.mode)), kept: [] },
+    Ready(plans, i) => Journey { ...j, stage: Driving(drive.start(plans[i].trip, j.mode, j.last())), kept: [] },
     _ => j,
   }
 }
@@ -184,7 +212,7 @@ pub function (j: Journey) moved(f: Fix): (Journey, Option[string]) {
   let next = Journey { ...j, recent: old.append(here), ms: f.ms };
   match next.stage {
     Waiting => (next.looking(false), None),
-    Driving(d) => next.driven(d.moved(here.x, here.y, f.metres, (f.ms - j.ms) as f64 / 1000.0)),
+    Driving(d) => next.driven(d.moved(here, (f.ms - j.ms) as f64 / 1000.0)),
     _ => (next, None),
   }
 }

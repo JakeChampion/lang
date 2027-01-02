@@ -4,17 +4,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
+var fixHelpLine = regexp.MustCompile("(?m)^    help: .*\n")
+
 // TestSelfHostCheckOutputAgreesWithGo compares the full output of the two
 // command-line checkers, with positions, messages and the count of each
 // diagnostic. The codes driver cannot load an imported module and reports
 // each code one time. want is the code that the Go checker must give. An
-// empty want means no diagnostic.
+// empty want means no diagnostic. The Go checker offers no fix, so the help
+// line of a fix takes no part. TestSelfHostCodeFixes has the fixes.
 func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	root := e2eharness.SelfHostStdlibRoot(t)
@@ -179,6 +183,7 @@ func TestSelfHostCheckOutputAgreesWithGo(t *testing.T) {
 			if tc.want != "" && !strings.Contains(string(goOut), "error["+tc.want+"]") {
 				t.Fatalf("the Go checker drew no %s\n%s", tc.want, goOut)
 			}
+			shOut = fixHelpLine.ReplaceAll(shOut, nil)
 			if string(shOut) != string(goOut) {
 				t.Errorf("the two checkers report differently\n--- Go ---\n%s--- self-host ---\n%s", goOut, shOut)
 			}

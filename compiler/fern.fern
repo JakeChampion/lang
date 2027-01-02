@@ -72,8 +72,10 @@ import "./fmtcheck";
 import "./lspassist";
 import "./lspedit";
 import "./lspquery";
+import "./lspnav";
 import "./lsprefs";
 import "./lsptokens";
+import "./lspworkspace";
 import "std/envflag";
 import "std/hex";
 import "std/json";
@@ -858,7 +860,7 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
 // the loader enters at _start.
 function arm64_kernel_image(asm: string, words: u8[], base: i64): elfimage.Image {
-  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_off_kernel());
+  let p = arm64_native.arm64_gas_program_words(asm, words, elf.elf_text_off_kernel(), false);
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(platforms.Arm64KernelTarget, "assembler", p.unknown);
   }
@@ -885,7 +887,7 @@ function arm64_linux_image(image: u8[], base: i64, size: i64): u8[] {
 // A PVH kernel image: the fixed layout at `base`, which a VMM enters at the
 // 32-bit _start.
 function x86_kernel_image(asm: string, words: u8[], base: i64): elfimage.Image {
-  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
+  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words, false);
   let tv = base + elf.elf_text_off_pvh() as i64;
   let dv = base + elf.elf_data_vaddr_pvh(a.text.len()) as i64;
   let gap = elf.elf_executable_relro_gap(a.relro_pad, elf.elf_x86_page_align());
@@ -2514,7 +2516,7 @@ function shared_symbol_ranges(names: string[], sym_names: string[], sym_offs: i3
 }
 
 function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): elfimage.Image {
-  let p = arm64_native.arm64_gas_program_words(asm, words, -1);
+  let p = arm64_native.arm64_gas_program_words(asm, words, -1, false);
   if p.unknown.len() > 0 {
     return elfimage.arm64_refusals(target, "assembler", p.unknown);
   }
@@ -2555,7 +2557,7 @@ function arm64_elf_shared(asm: string, words: u8[], names: string[], soname: str
 }
 
 function x86_elf_shared(asm: string, words: u8[], names: string[], soname: string, target: platforms.Target, merged: ast.Module, note: bool): elfimage.Image {
-  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
+  let a = x86_native.x86_gas_assemble_words_unlinked(asm, words, false);
   let tv = elf.elf_text_off_so(note);
   let hdr_len = x86_native.x86_eh_frame_hdr_len(a);
   let hv = elf.elf_eh_hdr_off_so(a.text.len(), note);
@@ -5708,6 +5710,7 @@ struct Texts {
 
 struct Server {
   open: Texts,
+  folders: string[],
   published: string[],
   // What the requests read, and None until one asks for it.
   docs: Option[Doc][],
@@ -5769,7 +5772,7 @@ pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target
 }
 
 function run_lsp(open: Texts): i32 {
-  match lsp_session(Server { open: open, published: [], docs: [], unchecked: [], live: None, found: None, shutdown: false }) {
+  match lsp_session(Server { open: open, folders: [], published: [], docs: [], unchecked: [], live: None, found: None, shutdown: false }) {
     Ok(status) => status,
     Err(e) => {
       eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
@@ -6244,14 +6247,19 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
     return lsp_notification(s, m);
   }
   if m.method == "initialize" {
+    s = Server { ...s, folders: lsp.folders(m.params) };
     lsp.send(lsp.response(m.id, lsp.initialize_result()))?;
   } else if m.method == "shutdown" {
     s = Server { ...s, shutdown: true };
     lsp.send(lsp.response(m.id, "null"))?;
   } else if m.method == "textDocument/formatting" {
     lsp.send(lsp.response(m.id, lsp_formatting(s.open, lsp.document_uri(m.params))))?;
+  } else if m.method == "textDocument/rangeFormatting" {
+    lsp.send(lsp.response(m.id, lsp_range_formatting(s.open, m)))?;
   } else if m.method == "textDocument/codeAction" {
-    lsp.send(lsp.response(m.id, lsp.code_actions(m.params)))?;
+    lsp.send(lsp.response(m.id, lsp.code_actions(m.params, lsp_organized(s.open, lsp.document_uri(m.params)))))?;
+  } else if m.method == "workspace/symbol" {
+    lsp.send(lsp.response(m.id, lsp_workspace_symbols(s, lsp.get_string(m.params, "query"))))?;
   } else if lsp_answers(m.method) {
     let (next, result) = lsp_query(s, m);
     s = next;
@@ -6382,8 +6390,15 @@ function lsp_loaded(s: Server, i: i32): Doc {
   Doc { loaded: loaded, prog: if loaded { lspquery.viewed(prog) } else { prog }, files: b.files, maps: b.maps }
 }
 
+// The requests for the callers and the callees have no document. Their item
+// names the one that made it.
+function lsp_asks_calls(method: string): bool {
+  method == "callHierarchy/incomingCalls" || method == "callHierarchy/outgoingCalls"
+}
+
 function lsp_query(s: Server, m: lsp.Message): (Server, string) {
-  let uri = lsp.document_uri(m.params);
+  let (root, item_line, item_col) = lsp.asked_item(m.params);
+  let uri = if lsp_asks_calls(m.method) { root } else { lsp.document_uri(m.params) };
   let i = util.index_of_str(s.open.uris, uri);
   if i < 0 {
     return (s, lsp_no_answer(m.method));
@@ -6403,6 +6418,15 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
   if m.method == "textDocument/semanticTokens/full" {
     return (s, lsp_semantic_tokens(q));
   }
+  if m.method == "textDocument/foldingRange" {
+    return (s, lsp_folds(q));
+  }
+  if m.method == "callHierarchy/incomingCalls" {
+    return (s, lsp_calls(s.open, q, lspnav.incoming(q.d.prog, item_line, item_col), true));
+  }
+  if m.method == "callHierarchy/outgoingCalls" {
+    return (s, lsp_calls(s.open, q, lspnav.outgoing(q.d.prog, item_line, item_col), false));
+  }
   let (line, col) = lsp_request_position(q, m);
   if line <= 0 {
     return (s, lsp_no_answer(m.method));
@@ -6412,10 +6436,30 @@ function lsp_query(s: Server, m: lsp.Message): (Server, string) {
 
 struct Asked { uri: string, path: string, text: lsp.Text, d: Doc }
 
+// The requests that the program of a document answers, with the answer when it
+// does not load.
+const LSP_QUERIES: (string, string)[] = [
+  ("textDocument/hover", "null"),
+  ("textDocument/definition", "null"),
+  ("textDocument/typeDefinition", "[]"),
+  ("textDocument/implementation", "[]"),
+  ("textDocument/completion", ""),
+  ("textDocument/signatureHelp", "null"),
+  ("textDocument/documentSymbol", "null"),
+  ("textDocument/documentHighlight", "[]"),
+  ("textDocument/inlayHint", "[]"),
+  ("textDocument/foldingRange", "[]"),
+  ("textDocument/references", "[]"),
+  ("textDocument/prepareRename", "null"),
+  ("textDocument/rename", "null"),
+  ("textDocument/prepareCallHierarchy", "null"),
+  ("callHierarchy/incomingCalls", "[]"),
+  ("callHierarchy/outgoingCalls", "[]"),
+  ("textDocument/semanticTokens/full", ""),
+];
+
 function lsp_answers(method: string): bool {
-  method == "textDocument/hover" || method == "textDocument/definition" || method == "textDocument/completion"
-    || method == "textDocument/signatureHelp" || method == "textDocument/documentSymbol" || method == "textDocument/inlayHint"
-    || method == "textDocument/references" || method == "textDocument/rename" || method == "textDocument/semanticTokens/full"
+  LSP_QUERIES.any((q: (string, string)): bool => q.0 == method)
 }
 
 function lsp_no_answer(method: string): string {
@@ -6425,8 +6469,10 @@ function lsp_no_answer(method: string): string {
   if method == "textDocument/semanticTokens/full" {
     return lsp.semantic_tokens([]);
   }
-  if method == "textDocument/inlayHint" || method == "textDocument/references" {
-    return "[]";
+  for (name, answer) in LSP_QUERIES {
+    if name == method {
+      return answer;
+    }
   }
   "null"
 }
@@ -6446,6 +6492,21 @@ function lsp_answer_at(s: Texts, q: Asked, m: lsp.Message, line: i32, col: i32):
   }
   if method == "textDocument/rename" {
     return lsp_rename(s, q, lsprefs.references(q.d.prog, line, col), lsp.get_string(m.params, "newName"));
+  }
+  if method == "textDocument/prepareRename" {
+    return lsp_rename_range(s, q, lsprefs.references(q.d.prog, line, col), line, col);
+  }
+  if method == "textDocument/documentHighlight" {
+    return lsp_highlights(s, q, lsprefs.references(q.d.prog, line, col));
+  }
+  if method == "textDocument/typeDefinition" {
+    return lsp_places(s, q, lspnav.type_definition(q.d.prog, line, col));
+  }
+  if method == "textDocument/implementation" {
+    return lsp_places(s, q, lspnav.implementations(q.d.prog, line, col));
+  }
+  if method == "textDocument/prepareCallHierarchy" {
+    return match lspnav.call_item(q.d.prog, line, col) { Some(item) => "[" + lsp_call_item(s, q, item) + "]", None => "null" };
   }
   if method == "textDocument/completion" {
     return lsp_completion(lspassist.completion(q.d.prog, line, col));
@@ -6468,6 +6529,107 @@ function lsp_definition(s: Texts, q: Asked, line: i32, col: i32): string {
     return lsp.location(q.uri, lsp_answer_range(q.d, q.text, a.line, a.col, a.len));
   }
   lsp.location(lsp.file_uri(target), lsp_answer_range(q.d, lsp.text_of(lsp_doc_text(s, target)), a.line, a.col, a.len))
+}
+
+function lsp_places(s: Texts, q: Asked, spans: lspquery.SourceSpan[]): string {
+  let out: string[] = [];
+  let at = ref_doc_none();
+  for span in spans {
+    at = lsp_ref_doc(s, q, at, util.pos_file_index(span.line));
+    let range = lsp_span(q, at, span.line, span.col, span.len);
+    if range.len() > 0 {
+      out = out.append(lsp.location(at.uri, range));
+    }
+  }
+  lsp.json_array(out)
+}
+
+function lsp_highlights(s: Texts, q: Asked, refs: lsprefs.Ref[]): string {
+  let out: string[] = [];
+  let at = ref_doc_none();
+  for r in refs {
+    at = lsp_ref_doc(s, q, at, util.pos_file_index(r.line));
+    let range = lsp_ref_range(q, at, r);
+    if at.uri == q.uri && range.len() > 0 {
+      out = out.append(lsp.highlight(range, r.decl));
+    }
+  }
+  lsp.json_array(out)
+}
+
+// The name at a position, if a rename can change it.
+function lsp_rename_range(s: Texts, q: Asked, refs: lsprefs.Ref[], line: i32, col: i32): string {
+  let at = ref_doc_none();
+  let out = "null";
+  let declared = false;
+  for r in refs {
+    at = lsp_ref_doc(s, q, at, util.pos_file_index(r.line));
+    if at.stdlib {
+      return "null";
+    }
+    declared = declared || r.decl;
+    if r.line == line && col >= r.col && col <= r.col + r.len {
+      let (doc_line, doc_col) = util.doc_pos(q.d.maps, r.line, r.col);
+      let text = lsp.line_text(at.text, util.pos_line(doc_line));
+      out = lsp.rename_range(lsp_ref_range(q, at, r), slice_unchecked(text, doc_col - 1, doc_col - 1 + r.len).to_owned());
+    }
+  }
+  if declared { out } else { "null" }
+}
+
+function lsp_call_item(s: Texts, q: Asked, item: lspassist.Symbol): string {
+  let at = lsp_ref_doc(s, q, ref_doc_none(), util.pos_file_index(item.line));
+  let range = lsp_text_span(q, at.text, item.line, item.col, item.end_line, item.end_col);
+  let selection = lsp_span(q, at, item.name_line, item.name_col, item.name.len());
+  lsp.call_item(item.name, item.detail, item.kind, at.uri, range, selection, q.uri, item.name_line, item.name_col)
+}
+
+// The sites of a call are in the caller: in each item for the callers, and in
+// the function of the request for the callees.
+function lsp_calls(s: Texts, q: Asked, calls: lspnav.Call[], incoming: bool): string {
+  let out: string[] = [];
+  for c in calls {
+    let at = lsp_ref_doc(s, q, ref_doc_none(), util.pos_file_index(c.sites[0].line));
+    let ranges: string[] = [];
+    for site in c.sites {
+      ranges = ranges.append(lsp_span(q, at, site.line, site.col, site.len));
+    }
+    out = out.append(lsp.call(if incoming { "from" } else { "to" }, lsp_call_item(s, q, c.item), ranges));
+  }
+  lsp.json_array(out)
+}
+
+// If a chunk of a literate document ends between two lines.
+function lsp_has_fence(q: Asked, from: i32, to: i32): bool {
+  if !is_literate(q.path) {
+    return false;
+  }
+  for n in from..to {
+    if lsp.line_text(q.text, n).starts_with("```") {
+      return true;
+    }
+  }
+  false
+}
+
+// A column that is on each line after the map of a literate document.
+const MAX_COLUMN: i32 = 1 << 20;
+
+function lsp_folds(q: Asked): string {
+  let out: string[] = [];
+  for m in lsp_doc_modules(q.d, q.path) {
+    for f in lspnav.folds(q.d.prog, m) {
+      let past = if f.kind == lsp.CodeFold { 1 } else { 0 };
+      let (first, _) = util.doc_pos(q.d.maps, f.first, MAX_COLUMN);
+      let (end, _) = util.doc_pos(q.d.maps, f.last + past, MAX_COLUMN);
+      let (from, to) = (util.pos_line(first), util.pos_line(end));
+      // The lines of a module can come from more than one chunk of a document.
+      if first > 0 && end > 0 && to - past > from && !lsp_has_fence(q, from, to) {
+        out = out.append(lsp.folding_range(from - 1, to - past - 1, f.kind));
+      }
+    }
+  }
+  lsp.json_array(out)
 }
 
 function lsp_references(s: Texts, q: Asked, refs: lsprefs.Ref[], with_decl: bool): string {
@@ -6534,11 +6696,15 @@ function lsp_ref_doc(s: Texts, q: Asked, at: RefDoc, m: i32): RefDoc {
 }
 
 function lsp_ref_range(q: Asked, at: RefDoc, r: lsprefs.Ref): string {
-  let (line, col) = util.doc_pos(q.d.maps, r.line, r.col);
+  lsp_span(q, at, r.line, r.col, r.len)
+}
+
+function lsp_span(q: Asked, at: RefDoc, l: i32, c: i32, len: i32): string {
+  let (line, col) = util.doc_pos(q.d.maps, l, c);
   if line == 0 {
     return "";
   }
-  lsp.span_range(at.text, util.pos_line(line), col, r.len)
+  lsp.span_range(at.text, util.pos_line(line), col, len)
 }
 
 function lsp_completion(items: lspassist.Item[]): string {
@@ -6586,13 +6752,17 @@ function lsp_symbol(q: Asked, sym: lspassist.Symbol): string {
 }
 
 function lsp_doc_span(q: Asked, l0: i32, c0: i32, l1: i32, c1: i32): string {
+  lsp_text_span(q, q.text, l0, c0, l1, c1)
+}
+
+function lsp_text_span(q: Asked, text: lsp.Text, l0: i32, c0: i32, l1: i32, c1: i32): string {
   let (al, ac) = util.doc_pos(q.d.maps, l0, c0);
   let (bl, bc) = util.doc_pos(q.d.maps, l1, c1);
   if bl == 0 {
     bl = al;
     bc = ac;
   }
-  lsp.span_between(q.text, util.pos_line(al), ac, util.pos_line(bl), bc)
+  lsp.span_between(text, util.pos_line(al), ac, util.pos_line(bl), bc)
 }
 
 function lsp_inlay_hints(q: Asked, m: lsp.Message): string {
@@ -6776,17 +6946,102 @@ function lsp_message(msg: string): string {
   msg
 }
 
-function lsp_formatting(s: Texts, uri: string): string {
+// A document that changes when the server formats it, and its new text.
+function lsp_formatted(s: Texts, uri: string): Option[(string, string)] {
   let i = util.index_of_str(s.uris, uri);
   if i < 0 {
-    return "[]";
+    return None;
   }
   let src = s.srcs[i];
   let (formatted, errs) = format_text(uri, src);
   if errs.len() > 0 || formatted == src || fmt_difference(uri, src, formatted).found() {
-    return "[]";
+    return None;
   }
-  "[" + lsp.whole_document_edit(src, formatted) + "]"
+  Some((src, formatted))
+}
+
+function lsp_formatting(s: Texts, uri: string): string {
+  match lsp_formatted(s, uri) { Some((src, formatted)) => "[" + lsp.whole_document_edit(src, formatted) + "]", None => "[]" }
+}
+
+// The changes of `lsp_formatting` that touch the lines of the range.
+function lsp_range_formatting(s: Texts, m: lsp.Message): string {
+  let (l0, _, l1, c1) = lsp.request_range(m.params);
+  let Some((src, formatted)) = lsp_formatted(s, lsp.document_uri(m.params)) else {
+    return "[]";
+  };
+  // A selection of whole lines ends at the start of the next line.
+  let end = if c1 == 0 && l1 > l0 { l1 } else { l1 + 1 };
+  let text = lsp.text_of(src);
+  let out: string[] = [];
+  for c in printer.line_changes(src, formatted) {
+    if c.first < end && (c.last > l0 || c.first == l0) {
+      out = out.append(lsp.line_edit(text, c.first, c.last, c.text));
+    }
+  }
+  lsp.json_array(out)
+}
+
+function lsp_organized(s: Texts, uri: string): string[] {
+  let i = util.index_of_str(s.uris, uri);
+  if i < 0 {
+    return [];
+  }
+  let text = lsp.text_of(s.srcs[i]);
+  let out: string[] = [];
+  for c in printer.line_changes(s.srcs[i], lspnav.organized(s.srcs[i])) {
+    out = out.append(lsp.line_edit(text, c.first, c.last, c.text));
+  }
+  out
+}
+
+// A found declaration, and the file that has it.
+struct Declared { path: string, e: lspworkspace.Entry }
+
+// A client filters the symbols again on each key, so the best ones are enough.
+const LSP_SYMBOL_LIMIT: i32 = 256;
+
+// The declarations of the open documents and of the files in the folders of the
+// workspace.
+function lsp_workspace_symbols(s: Server, query: string): string {
+  let found: Declared[] = [];
+  let paths: string[] = [];
+  for i in 0..s.open.uris.len() {
+    let path = lsp_doc_path(s.open.uris[i]);
+    paths = paths.append(path);
+    for e in lspworkspace.declared(s.open.srcs[i], query) {
+      found = found.append(Declared { path: path, e: e });
+    }
+  }
+  for folder in s.folders {
+    for path in dir_sources(folder, false) {
+      if query.len() == 0 && found.len() >= LSP_SYMBOL_LIMIT {
+        break;
+      }
+      if util.has_str(paths, path) {
+        continue;
+      }
+      if let Ok(text) = filesystem.read(path) {
+        for e in lspworkspace.declared(text, query) {
+          found = found.append(Declared { path: path, e: e });
+        }
+      }
+    }
+  }
+  let out: string[] = [];
+  for d in util.sorted_by(found, lsp_after) {
+    if out.len() == LSP_SYMBOL_LIMIT {
+      break;
+    }
+    let range = lsp.name_range(d.e.line, d.e.col, d.e.name.len());
+    out = out.append(lsp.symbol_information(d.e.name, d.e.kind, lsp.location(lsp.file_uri(d.path), range), if d.e.owner.len() > 0 { d.e.owner } else { util.path_base(d.path) }));
+  }
+  lsp.json_array(out)
+}
+
+// The better rank comes first, and then the shorter name.
+function lsp_after(a: Declared, b: Declared): bool {
+  a.e.rank < b.e.rank || a.e.rank == b.e.rank && a.e.name.len() > b.e.name.len()
 }
 
 function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
@@ -7320,7 +7575,7 @@ function source_files(paths: string[]): (string[], bool[], string) {
   let walked: bool[] = [];
   for p in paths {
     if util.is_dir(p) {
-      for f in dir_sources(p) {
+      for f in dir_sources(p, true) {
         if !util.has_str(out, f) {
           out = out.append(f);
           walked = walked.append(true);
@@ -7344,7 +7599,12 @@ function source_files(paths: string[]): (string[], bool[], string) {
   (out, walked, "")
 }
 
-function dir_sources(dir: string): string[] {
+// The kind of a `DirEntry` that is a regular file.
+const REGULAR_FILE: u32 = 0x8000u32;
+
+// The sources in a directory, in the order of their paths. With no `hidden`,
+// the directories that start with a `.` and `node_modules` are left out.
+function dir_sources(dir: string, hidden: bool): string[] {
   let base = dir;
   while base.len() > 1 && base[base.len() - 1] == b'/' {
     base = slice_unchecked(base, 0, base.len() - 1).to_owned();
@@ -7355,29 +7615,18 @@ function dir_sources(dir: string): string[] {
   while ti < todo.len() {
     let d = todo[ti];
     ti += 1;
-    if let Ok(names) = filesystem.entries(d) {
-      for n in names {
-        let child = d + "/" + n;
-        if util.is_dir(child) {
+    for e in filesystem.entries_ino(d).unwrap_or([]) {
+      let child = d + "/" + e.name;
+      if if e.kind == REGULAR_FILE { false } else { util.is_dir(child) } {
+        if hidden || e.name[0] != b'.' && e.name != "node_modules" {
           todo = todo.append(child);
-        } else if n.ends_with(".fern") || is_literate(n) {
-          out = out.append(child);
         }
+      } else if e.name.ends_with(".fern") || is_literate(e.name) {
+        out = out.append(child);
       }
     }
   }
-  let i = 1;
-  while i < out.len() {
-    let f = out[i];
-    let j = i - 1;
-    while j >= 0 && util.str_less(f, out[j]) {
-      out = out.with(j + 1, out[j]);
-      j -= 1;
-    }
-    out = out.with(j + 1, f);
-    i += 1;
-  }
-  out
+  util.sorted_by(out, (a: string, b: string): bool => util.str_less(b, a))
 }
 
 function lint_config(first: string, sets: string[], opts: string[]): (lint.Config, string) {

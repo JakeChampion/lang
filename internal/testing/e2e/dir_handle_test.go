@@ -260,6 +260,7 @@ func TestDirHandleGatedOnFsdir(t *testing.T) {
 			switch {
 			case v.Builtin == "open_dir":
 				sawDir = true
+			case strings.HasPrefix(v.Builtin, "Dir.") && v.Capability == "fsdir":
 			case target == "wasm32-wasi-http" && v.Capability == "fs":
 				// The proxy target provides no filesystem at all, so the
 				// swap's rename and create_dir are refused with it.

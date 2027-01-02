@@ -8,6 +8,8 @@ import "./lspassist";
 import "./lspquery";
 import "./builtinsigs";
 import "./util";
+import "std/array";
+import "std/option";
 import "std/string";
 
 pub struct SemTok { line: i32, col: i32, len: i32, kind: lsp.TokenKind }
@@ -20,7 +22,7 @@ pub function semantic_tokens(p: lspquery.Program, m: i32): SemTok[] {
   let present = __alloc_u8(x.toks.len());
   let body = body_classes(v.types, m, x);
   let (decl_kinds, decl_present) = applied(kinds, present, decl_classes(p, m, x, body));
-  let types = type_classes(v, type_params(lspquery.parsed_module(p, m)), m, x, decl_present);
+  let types = type_classes(p, v, type_params(lspquery.parsed_module(p, m)), m, x, decl_present);
   let (all_kinds, all_present) = applied(decl_kinds, decl_present, types);
   let out: SemTok[] = [];
   for i in 0..x.toks.len() {
@@ -275,26 +277,32 @@ function symbol_kind(kind: lsp.SymbolKind): lsp.TokenKind {
     lsp.EnumSymbol => lsp.EnumToken,
     lsp.EnumMemberSymbol => lsp.EnumMemberToken,
     lsp.ConstantSymbol => lsp.VariableToken,
+    lsp.TraitSymbol => lsp.TraitToken,
   }
 }
 
-function type_classes(v: lspquery.View, tparams: string[], m: i32, x: Ctx, present: u8[]): Mark[] {
+function type_classes(p: lspquery.Program, v: lspquery.View, tparams: string[], m: i32, x: Ctx, present: u8[]): Mark[] {
   let s = checker.module_scope(v.types);
   let q = lspquery.quals_of(v, m);
+  let traits = util.name_index(p.merged.trait_decls.map((td: ast.TraitDecl): string => lspquery.trait_key(p, td)));
   let out: Mark[] = [];
   for i in 0..x.toks.len() {
     if present[i] == 0u8 && !lspquery.punct_before(x.toks, i, ".") {
-      out = type_class(s, q, tparams, x, i, out);
+      out = type_class(s, q, tparams, traits, x, i, out);
     }
   }
   out
 }
 
-function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], x: Ctx, i: i32, own acc: Mark[]): Mark[] {
+function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], traits: util.NameIndex, x: Ctx, i: i32, own acc: Mark[]): Mark[] {
   let t = x.toks[i];
   if qualifies(x, i) {
     let name = flatten.qualified_name(q, t.text, x.toks[i + 2].text);
-    return mark_known(x, i + 2, global_kind(s, name), marked(x, i, lsp.NamespaceToken, acc));
+    let kind = global_kind(s, name);
+    if kind.is_none() && traits.has(lspquery.trait_named(q, t.text, x.toks[i + 2].text)) {
+      kind = Some(lsp.TraitToken);
+    }
+    return mark_known(x, i + 2, kind, marked(x, i, lsp.NamespaceToken, acc));
   }
   if !t.ident {
     return acc;
@@ -308,6 +316,9 @@ function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], 
   }
   if kind.is_none() && util.has_str(tparams, "0_" + t.text) {
     kind = Some(lsp.TypeToken);
+  }
+  if kind.is_none() && traits.has(lspquery.trait_named(q, "", t.text)) {
+    kind = Some(lsp.TraitToken);
   }
   mark_known(x, i, kind, acc)
 }
