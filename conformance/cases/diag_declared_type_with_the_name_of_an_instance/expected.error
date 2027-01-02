@@ -1,0 +1,5 @@
+main.fern:12:3: error[E003]: variable "a": expected S__i64, got i32
+main.fern:13:3: error[E003]: variable "b": expected S[i64], got S__i64
+main.fern:14:3: error[E003]: variable "c": expected shapes.E__i64, got i32
+main.fern:15:39: error[E034]: array element: expected shapes.E__i64, got shapes.E[i32]
+main.fern:16:25: error[E043]: struct S__i64 has no field or method "b"

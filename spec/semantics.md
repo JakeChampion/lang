@@ -112,6 +112,7 @@ apart from an oversight.
 | `IS-17` | `docs/INTEGER-SEMANTICS.md` | Widening integer casts extend by the source signedness, then interpret the destination bits | `integer_conversion_boundaries` |
 | `IS-18` | `docs/INTEGER-SEMANTICS.md` | Narrowing integer casts retain the low destination-width bits | `integer_conversion_boundaries` |
 | `IS-19` | `docs/INTEGER-SEMANTICS.md` | Checked integer casts return `None` outside the destination range and `Some` at representable boundaries | `integer_conversion_boundaries` |
+| `IS-20` | `docs/INTEGER-SEMANTICS.md` | A number cast in a `const` initializer gives the value that the same cast gives in code | `a_const_casts_each_number_type` |
 | `FS-01` | `docs/FLOAT-SEMANTICS.md` | Float-to-int conversion of `NaN` yields `0` | `float_to_int_saturating` |
 | `FS-02` | `docs/FLOAT-SEMANTICS.md` | Out-of-range float-to-int saturates to the destination's min / max | `float_to_int_saturating` |
 | `FS-03` | `docs/FLOAT-SEMANTICS.md` | In-range float-to-int truncates toward zero | `float_to_int_saturating` |
@@ -120,6 +121,7 @@ apart from an oversight.
 | `FS-06` | `docs/FLOAT-SEMANTICS.md` | A zero result has the sign that IEEE 754 gives | `float_zero_sign_and_subnormals` |
 | `FS-07` | `docs/FLOAT-SEMANTICS.md` | Ordinary `+ - * /` and comparisons are portable across backends | `float_pythagoras` |
 | `FS-08` | `docs/FLOAT-SEMANTICS.md` | A float `/` by zero in a `const` initializer folds to the same ±Inf or NaN it gives as code | `const_float_div_by_zero_ieee` |
+| `FS-09` | `docs/FLOAT-SEMANTICS.md` | Arithmetic with an `f32` operand and no `f64` operand is at `f32`, and an `f64` place widens the result | `an_f32_step_at_an_f64_place` |
 | `CC-01` | `docs/CLOSURE-CAPTURE.md` | A mutation of a captured scalar inside a closure is visible outside | `closure_capture_shared_cell` |
 | `CC-02` | `docs/CLOSURE-CAPTURE.md` | A write to the outer variable is visible inside the closure | `closure_capture_shared_cell` |
 | `CC-03` | `docs/CLOSURE-CAPTURE.md` | Assigning a reference-typed capture is rejected, inside the closure and from the enclosing scope when the stored value can reach a closure (`E049`) | `diag_e049` |

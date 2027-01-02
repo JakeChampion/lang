@@ -6,11 +6,15 @@ import (
 	"strings"
 )
 
+// instSep is in no identifier of a program, so a program cannot declare the
+// name of an instance.
+const instSep = "$$"
+
 func MangleInst(base string, args []Type) string {
 	var b strings.Builder
 	b.WriteString(base)
 	for _, a := range args {
-		b.WriteString("__")
+		b.WriteString(instSep)
 		b.WriteString(MangleArg(a))
 	}
 	return b.String()
@@ -65,7 +69,7 @@ func SanitizeName(s string) string {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		isAlnum := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-			(c >= '0' && c <= '9') || c == '_'
+			(c >= '0' && c <= '9') || c == '_' || c == '$'
 		if !isAlnum {
 			out = append(out, '_')
 			continue

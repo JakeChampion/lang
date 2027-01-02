@@ -765,12 +765,13 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   let unspliced = inst.unspliced;
   util.arr_push_cliff_report("sem:substituted", 0);
   let refused_n = mod.funcs.len() - n + built.instances.len() - instances.len() - unspliced;
-  if refused_n > 0 {
-    // A view that escapes its source is an error of the program, so it has
-    // its diagnostic and not the rows of the refusal.
-    let views = semsource.body_diags(mod, built);
-    if views.len() > 0 {
-      return ircore.Sub { ...ircore.no_sub(), refused: views };
+  if refused_n > 0 || built.norc_boxed.len() > 0 {
+    // A view that escapes its source and a heap box in a `@norc` function are
+    // errors of the program, so they have their diagnostics and not the rows of
+    // the refusal.
+    let errors = semsource.body_diags(mod, built);
+    if errors.len() > 0 {
+      return ircore.Sub { ...ircore.no_sub(), refused: errors };
     }
   }
   report_rows(r, "");

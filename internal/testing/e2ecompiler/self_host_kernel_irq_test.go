@@ -117,7 +117,9 @@ function main(): i32 {
 // middle of reference-count operations. A tick that lands while the task runs
 // joins the pending bit, so the top half counts at least as many interrupts as
 // the task counts wakes.
-const tickBoardSrc = `// The board is qemu-virt with a GICv3: a PL011 UART, the distributor and the
+const tickBoardSrc = `import "std/atomic";
+
+// The board is qemu-virt with a GICv3: a PL011 UART, the distributor and the
 // first redistributor at their fixed addresses, and the EL1 physical timer on
 // PPI 14, which is IRQ line 30.
 const UART: usize = 0x09000000;
@@ -189,7 +191,7 @@ function on_irq(): () {
     let id = __sysreg_read("icc_iar1_el1") as i32;
     if (id < 1020) {
       let word = __irq_pending() + (id / 32 * 4) as usize;
-      __mmio_store32(word, __mmio_load32(word) | (1 << (id % 32)));
+      atomic.at_i32(word).or_release(1 << (id % 32));
       if (id == TIMER_IRQ) {
         __sysreg_write("tpidr_el1", __sysreg_read("tpidr_el1") + 1i64);
         __sysreg_write("cntp_tval_el0", timer_period());
@@ -286,7 +288,9 @@ function main(): i32 {
 `
 
 // The board is qemu microvm with the local APIC timer on vector 32.
-const tickX86BoardSrc = `// The board is qemu microvm: COM1 at port 0x3f8, the isa-debug-exit device
+const tickX86BoardSrc = `import "std/atomic";
+
+// The board is qemu microvm: COM1 at port 0x3f8, the isa-debug-exit device
 // that the test adds at port 0xf4, and the local APIC timer on vector 32,
 // through the xAPIC registers at their fixed address.
 const COM1: i32 = 0x3f8;
@@ -332,7 +336,7 @@ pub function apic_init(): () {
 function on_timer(): () {
   unsafe {
     let word = __irq_pending() + (TIMER_IRQ / 32 * 4) as usize;
-    __mmio_store32(word, __mmio_load32(word) | (1 << (TIMER_IRQ % 32)));
+    atomic.at_i32(word).or_release(1 << (TIMER_IRQ % 32));
     __sysreg_write("kernel_gs_base", __sysreg_read("kernel_gs_base") + 1i64);
     __mmio_store32(LAPIC + 0xb0, 0);
   }

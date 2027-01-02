@@ -235,6 +235,18 @@ On the same computer, three separate compiles at the same time take as long as o
 
 `perf record -e cpu-clock` gives the time of each function, where callgrind gives its instructions. They are not the same in `plan`, because its functions wait for memory: `NameIndex.find` is 1.9% of the instructions and 3.2% of the time.
 
+The time is almost flat: no function has more than 4% of it. So a large gain needs fewer walks of the module, not one faster function.
+Two methods decrease the walks:
+
+- A fixpoint reads each graph one time and keeps a list of what its next rounds need, with the names already resolved.
+- The passes that read one function at a time run one after the other on that function, while its instructions are in the cache.
+
+At main `2f767788fa`, these methods decrease `plan` from 25,955 ms to 24,805 ms.
+The full time goes from 42,807 ms to 41,913 ms.
+The values are medians of five interleaved pairs with `-jobs 4`, and one pair was slower. The output is the same.
+
+A trial gave `semsink` a test that skips the liveness analysis when no call borrows a field read. It did not help.
+
 ## Quick builds
 
 `-quick` makes a compile faster and the program slower.

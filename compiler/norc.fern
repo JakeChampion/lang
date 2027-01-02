@@ -1,4 +1,5 @@
 import "./ast";
+import "./atomics";
 import "./platforms";
 import "./derive";
 import "./parser";
@@ -24,9 +25,10 @@ import "std/option";
 // `layouts` has the key of each function of `@derive(ffi.CLayout)` that takes
 // and returns scalars only.
 // `tables` has the name of each constant array of scalars.
+// `words` has the name of each struct that is one integer (`word_structs`).
 // `in_value` is true in the body of an `if` that gives a value, whose returns
 // give that value.
-struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[], tuples: string[], layouts: string[], tables: string[], in_value: bool }
+struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[], tuples: string[], layouts: string[], tables: string[], words: string[], in_value: bool }
 
 // The breaches that the walk of a body finds, and the key of each function
 // that the body calls.
@@ -255,7 +257,7 @@ pub function intrinsics(): string[] {
     "__load_u8", "__load_i32", "__load_i64", "__load_ptr", "__store_u8", "__store_i32", "__store_i64", "__store_ptr",
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64", "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64", "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64",
-    "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64", "__mulhi_u64",
+    "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load", "__atomic_store", "__atomic_swap", "__atomic_add", "__atomic_and", "__atomic_or", "__atomic_cas", "__atomic_fence", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64", "__mulhi_u64",
     "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits", "__abs_f64", "__sqrt_f64", "__floor_f64", "__ceil_f64", "__round_f64", "__trunc_f64", "__fma_f64", "__fma_f32",
   ]
 }
@@ -293,7 +295,8 @@ pub function diags(mod: ast.Module): util.Diag[] {
       callable = callable.append(m.func_name);
     }
   }
-  let methods = scalar_methods(mod, rule);
+  let words = word_structs(mod);
+  let methods = scalar_methods(mod, rule, words);
   let tuples = tuple_functions(mod, rule);
   let layouts = mod.funcs.filter(derive.clayout_scalar_function).map((fd: ast.FuncDecl): string => method_key(fd.receiver_type, fd.name));
   let tables = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.is_const && fd.ret_type.ends_with("[]") && typeinfo.is_scalar_type_name(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
@@ -301,7 +304,7 @@ pub function diags(mod: ast.Module): util.Diag[] {
   for m in rule {
     for fd in mod.funcs {
       if marks_function(fd, m) {
-        let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods, tuples: tuples, layouts: layouts, tables: tables, in_value: false }, m, Found { diags: out, calls: [] });
+        let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods, tuples: tuples, layouts: layouts, tables: tables, words: words, in_value: false }, m, Found { diags: out, calls: [] });
         out = found.diags;
         bodies = bodies.append(Body { mark: m, key: function_key(fd), calls: found.calls });
       }
@@ -386,15 +389,36 @@ function receiver_type(e: ast.Expr): string {
   ast.expr_ty(e)
 }
 
+// The name of each struct that is one integer: it has one field, and a value
+// of it is the value of that field (`semnewtype`). Such a struct has no heap
+// box, so the rule reads it as a scalar.
+pub function word_structs(mod: ast.Module): string[] {
+  let out: string[] = [];
+  for sd in mod.structs {
+    if sd.fields.len() != 1 || sd.secret || sd.type_params.len() > 0 || sd.const_params.len() > 0 || sd.enum_owner.len() > 0 {
+      continue;
+    }
+    let dropped = mod.funcs.any((fd: ast.FuncDecl): bool => fd.receiver_type == sd.name && derive.drop_provider(fd));
+    if !dropped && util.has_str(["i32", "u32", "i64", "u64", "usize"], sd.fields[0].type_name) {
+      out = out.append(sd.name);
+    }
+  }
+  out
+}
+
+function one_word(words: string[], ty: string): bool {
+  typeinfo.is_scalar_type_name(ty) || util.has_str(words, ty)
+}
+
 // The key of each method of a scalar that has a mark of the rule. Two
 // modules can give one scalar a method with one name, and the rule does not
 // know which of them a call reaches. Thus a key with a declaration that has
 // no mark is not in the result.
-function scalar_methods(mod: ast.Module, rule: ast.FuncMark[]): string[] {
+function scalar_methods(mod: ast.Module, rule: ast.FuncMark[], words: string[]): string[] {
   let with_mark: string[] = [];
   let no_mark: string[] = [];
   for fd in mod.funcs {
-    if fd.receiver_name.len() > 0 && typeinfo.is_scalar_type_name(fd.receiver_type) {
+    if fd.receiver_name.len() > 0 && one_word(words, fd.receiver_type) {
       let key = method_key(fd.receiver_type, util.mangled_name(fd.name));
       if marked_by(rule, fd) {
         with_mark = with_mark.append(key);
@@ -432,15 +456,15 @@ function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Fo
 function check_function(fd: ast.FuncDecl, cx: Ctx, m: ast.FuncMark, own out: Found): own Found {
   // The parser erases a type parameter that binds nothing, so the written
   // list tells that the function is generic.
-  if fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !typeinfo.is_scalar_type_name(fd.receiver_type) {
+  if fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !one_word(cx.words, fd.receiver_type) {
     return bad(cx, "must be a plain function or a method of a scalar, and not generic", m.line, m.col, out);
   }
   for p in fd.params {
-    if !typeinfo.is_scalar_type_name(p.type_name) {
+    if !one_word(cx.words, p.type_name) {
       out = bad(cx, "takes \"" + p.name + "\" of type " + p.type_name + ", which is not a scalar", p.line, p.col, out);
     }
   }
-  if fd.ret_type != "()" && !typeinfo.is_scalar_type_name(fd.ret_type) && !scalar_tuple(fd.ret_type) {
+  if fd.ret_type != "()" && !one_word(cx.words, fd.ret_type) && !scalar_tuple(fd.ret_type) {
     out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
   check_block(fd.body, cx, out)
@@ -459,7 +483,7 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
       if ast.destructures(v) && v.destr.at.len() == 0 {
         return check_results(v.init, cx, out);
       }
-      if !ast.destructures(v) && v.type_name.len() > 0 && !typeinfo.is_scalar_type_name(v.type_name) {
+      if !ast.destructures(v) && v.type_name.len() > 0 && !one_word(cx.words, v.type_name) {
         out = bad(cx, "declares \"" + v.name + "\" of type " + v.type_name + ", which is not a scalar", v.line, v.col, out);
       }
       return check_expr(v.init, cx, out);
@@ -572,7 +596,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return out;
     },
     ast.ExprIdent(id) => {
-      if !typeinfo.is_scalar_type_name(id.ty) {
+      if !one_word(cx.words, id.ty) {
         return bad(cx, "uses \"" + id.name + "\" of type " + util.demangle(id.ty) + ", which is not a scalar", id.line, id.col, out);
       }
       return out;
@@ -582,7 +606,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return check_expr(b.right, cx, out);
     },
     ast.ExprUnary(u) => {
-      if (u.op == ast.CastOp || u.op == ast.CheckedCastOp) && !typeinfo.is_scalar_type_name(u.ty) {
+      if (u.op == ast.CastOp || u.op == ast.CheckedCastOp) && !one_word(cx.words, u.ty) {
         out = bad(cx, "casts to " + util.demangle(u.ty) + ", which is not a scalar", u.line, u.col, out);
       }
       return check_expr(u.operand, cx, out);
@@ -598,6 +622,20 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
         return bad(cx, "may use an index only on a constant array of scalars", ix.line, ix.col, out);
       }
       return check_expr(ix.index, cx, out);
+    },
+    ast.ExprStructLit(lit) => {
+      if lit.base.is_some() || !util.has_str(cx.words, lit.type_name) {
+        return bad(cx, "may not use a struct literal", lit.line, lit.col, out);
+      }
+      return check_expr(lit.field_values[0], cx, out);
+    },
+    ast.ExprFieldAccess(fa) => {
+      if let ast.ExprIdent(id) = fa.obj {
+        if util.has_str(cx.words, id.ty) {
+          return out;
+        }
+      }
+      return bad(cx, "may not use a field access", fa.line, fa.col, out);
     },
     _ => {
       return bad(cx, "may not use " + form(e), ast.expr_line(e), ast.expr_col(e), out);
@@ -694,11 +732,11 @@ function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): bool {
   false
 }
 
-// The register of a system-register intrinsic is a literal that the
-// instruction encodes, so it is no heap value.
+// The register of a system-register intrinsic and the form of an atomic one
+// are literals that the instruction encodes, so neither is a heap value.
 function register_args(c: ast.ExprCall): i32 {
   if let ast.ExprIdent(id) = c.callee {
-    if sysreg.intrinsic(id.name) {
+    if sysreg.intrinsic(id.name) || atomics.intrinsic(id.name) {
       return 1;
     }
   }
@@ -722,17 +760,11 @@ function form(e: ast.Expr): string {
     ast.ExprMapLit(_) => {
       return "a map literal";
     },
-    ast.ExprStructLit(_) => {
-      return "a struct literal";
-    },
     ast.ExprTuple(_) => {
       return "a tuple";
     },
     ast.ExprLambda(_) => {
       return "a closure";
-    },
-    ast.ExprFieldAccess(_) => {
-      return "a field access";
     },
     ast.ExprSlice(_) => {
       return "a slice";

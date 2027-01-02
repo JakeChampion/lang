@@ -192,8 +192,8 @@ func TestSelfHostKernelSchedulerOnQemu(t *testing.T) {
 // reactor reads it.
 var smpBoardSrc = strings.Replace(strings.Replace(processBoardSrc,
 	"pub function timer_start(): () {", "@norc\npub function timer_start(): () {", 1),
-	"      let word = __irq_pending() + (id / 32 * 4) as usize;\n      __mmio_store32(word, __mmio_load32(word) | (1 << (id % 32)));\n",
-	"      if ((__sysreg_read(\"mpidr_el1\") & 7i64) == 0i64) {\n        let word = __irq_pending() + (id / 32 * 4) as usize;\n        __mmio_store32(word, __mmio_load32(word) | (1 << (id % 32)));\n      }\n", 1) + `
+	"      let word = __irq_pending() + (id / 32 * 4) as usize;\n      atomic.at_i32(word).or_release(1 << (id % 32));\n",
+	"      if ((__sysreg_read(\"mpidr_el1\") & 7i64) == 0i64) {\n        let word = __irq_pending() + (id / 32 * 4) as usize;\n        atomic.at_i32(word).or_release(1 << (id % 32));\n      }\n", 1) + `
 // Wakes the redistributor of core n, enables the timer line there at priority
 // 0x80, and opens the CPU interface of the core that calls it.
 @norc

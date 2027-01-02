@@ -1,0 +1,12 @@
+X86_64 SB-and-seqcst
+{
+int64_t x=1;
+int64_t y=1;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+}
+ P0                | P1                ;
+ movq $0,%rbx      | movq $0,%rbx      ;
+ xchgq %rbx,(%rsi) | xchgq %rbx,(%rdi) ;
+ movq (%rdi),%rcx  | movq (%rsi),%rcx  ;
+exists (0:rcx=1 /\ 1:rcx=1)

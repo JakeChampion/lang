@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
+	"github.com/jakechampion/lang/internal/syntax/atomics"
 )
 
 // rawMemory is the byte arena behind __alloc. A value's own memory is not
@@ -346,20 +347,60 @@ func rawStore(name string, width int64, encode func([]byte, int64)) func(*Interp
 	}
 }
 
-// rawUpdate reads the 64-bit word at the address, writes next of it and the
-// other arguments, and gives the old word.
-func rawUpdate(name string, operands int, next func(old int64, a []int64) int64) func(*Interp, []Value) (Value, error) {
+// atomicNext gives the word that each intrinsic writes, from the old word and
+// the values. The interpreter runs one thread, so an atomic access is an
+// ordinary one.
+var atomicNext = map[string]func(old, mask int64, v []int64) int64{
+	"__atomic_load":  func(old, _ int64, _ []int64) int64 { return old },
+	"__atomic_store": func(_, _ int64, v []int64) int64 { return v[0] },
+	"__atomic_swap":  func(_, _ int64, v []int64) int64 { return v[0] },
+	"__atomic_add":   func(old, _ int64, v []int64) int64 { return old + v[0] },
+	"__atomic_and":   func(old, _ int64, v []int64) int64 { return old & v[0] },
+	"__atomic_or":    func(old, _ int64, v []int64) int64 { return old | v[0] },
+	"__atomic_cas": func(old, mask int64, v []int64) int64 {
+		if old == v[0]&mask {
+			return v[1]
+		}
+		return old
+	},
+}
+
+// atomicAccess reads the word at the address, writes the next word, and gives
+// the old word with zeros above its width.
+func atomicAccess(name string) func(*Interp, []Value) (Value, error) {
+	values := map[string]int{"__atomic_load": 0, "__atomic_cas": 2}
+	want, ok := values[name]
+	if !ok {
+		want = 1
+	}
 	return func(ip *Interp, args []Value) (Value, error) {
-		a, err := rawArgs(name, args, 1+operands)
+		if len(args) == 0 {
+			return nil, fmt.Errorf("%s: %s", name, atomics.Wanted(name))
+		}
+		form, _ := args[0].(String)
+		bits, ok := atomics.Permitted(name, string(form))
+		if !ok {
+			return nil, fmt.Errorf("%s: %s", name, atomics.Wanted(name))
+		}
+		a, err := rawArgs(name, args[1:], 1+want)
 		if err != nil {
 			return nil, err
 		}
-		b, err := ip.raw.span(name, a[0], 8)
+		b, err := ip.raw.span(name, a[0], int64(bits/8))
 		if err != nil {
 			return nil, err
 		}
-		old := int64(binary.LittleEndian.Uint64(b))
-		binary.LittleEndian.PutUint64(b, uint64(next(old, a[1:])))
+		word := make([]byte, 8)
+		copy(word, b)
+		old := int64(binary.LittleEndian.Uint64(word))
+		mask := int64(^uint64(0) >> (64 - bits))
+		if name != "__atomic_load" {
+			binary.LittleEndian.PutUint64(word, uint64(atomicNext[name](old, mask, a[1:])))
+			copy(b, word)
+		}
+		if name == "__atomic_store" {
+			return Void{}, nil
+		}
 		return Number(old), nil
 	}
 }
@@ -407,16 +448,10 @@ func registerRawMemory(i *Interp) {
 	i.Builtins["__mem_store16"] = &Builtin{Fn: rawStore("__mem_store16", 2, func(b []byte, v int64) { le.PutUint16(b, uint16(v)) })}
 	i.Builtins["__mem_store32"] = &Builtin{Fn: rawStore("__mem_store32", 4, func(b []byte, v int64) { le.PutUint32(b, uint32(v)) })}
 	i.Builtins["__mem_store64"] = &Builtin{Fn: rawStore("__mem_store64", 8, func(b []byte, v int64) { le.PutUint64(b, uint64(v)) })}
-	// The interpreter runs one thread, so an atomic access is an ordinary one.
-	i.Builtins["__atomic_load_acquire"] = &Builtin{Fn: rawLoad("__atomic_load_acquire", 8, func(b []byte) int64 { return int64(le.Uint64(b)) })}
-	i.Builtins["__atomic_store_release"] = &Builtin{Fn: rawStore("__atomic_store_release", 8, func(b []byte, v int64) { le.PutUint64(b, uint64(v)) })}
-	i.Builtins["__atomic_fetch_add"] = &Builtin{Fn: rawUpdate("__atomic_fetch_add", 1, func(old int64, a []int64) int64 { return old + a[0] })}
-	i.Builtins["__atomic_cas"] = &Builtin{Fn: rawUpdate("__atomic_cas", 2, func(old int64, a []int64) int64 {
-		if old == a[0] {
-			return a[1]
-		}
-		return old
-	})}
+	for name := range atomicNext {
+		i.Builtins[name] = &Builtin{Fn: atomicAccess(name)}
+	}
+	i.Builtins[atomics.Fence] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Void{}, nil }}
 	i.Builtins["__fence"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
 		if _, err := rawArgs("__fence", args, 0); err != nil {
 			return nil, err

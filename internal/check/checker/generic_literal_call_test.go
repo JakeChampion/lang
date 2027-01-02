@@ -450,6 +450,7 @@ func TestIntegerLiteralCallPartBesideAFloatLocal(t *testing.T) {
 	const fns = "struct Box[T] { v: T }\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
 		"function id[T](v: T): T { return v; }\n" +
+		"function same[T](a: T, b: T): T { return a; }\n" +
 		"function main(): i32 { let f = 1.5; let k = 2; "
 	for _, test := range []struct {
 		name, src, codes string
@@ -470,6 +471,13 @@ func TestIntegerLiteralCallPartBesideAFloatLocal(t *testing.T) {
 		{"stored wide element", "let x = 1; x = id([5000000000])[0];", "E003"},
 		{"stored wide tuple part", "let x = 1; x = mk((5000000000, 1)).v.0;", "E003"},
 		{"stored sum with a wide literal", "let x = 1; x = mk(1).v + mk(5000000000).v;", "E003"},
+		{"printed sum leaves the local open", "print(f + id(2)); let z: f32 = f;", ""},
+		{"arithmetic leaves the local open", "let n = f * (id(2) + 1); let z: f32 = f;", ""},
+		{"stored local shares the width", "let x = 1; x = k; let z: u8 = x; let y: i64 = k;", ""},
+		{"integer local beside a literal at a float", "let n: f32 = mk(k).v + 1;", "E003"},
+		{"integer local after a typed float", "let g: f64 = 1.5; let n = same(g, k);", "E038"},
+		{"part after a float literal", "let n = same(1.5, mk(k).v);", "E038"},
+		{"call after a float literal", "let n = same(1.5, id(k));", "E038"},
 		{"stored wide literal at an i64 local", "let x = 1; x = mk(5000000000).v; let z: i64 = x;", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {

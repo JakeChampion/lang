@@ -47,6 +47,13 @@ what separates them: a `wasi:cli/run` component reports ok or err and nothing
 wider, so `return 42` reaches the host as 1. A `main` that returns nothing
 exits 0 (#9233, `internal/testing/e2e/void_main_exit_test.go`).
 
+`-shared-memory` makes the memory of a core module shared, so that the host can
+give it to more threads. It needs `-emit core-module` or `-emit command-module`,
+because a component has no shared memory. A shared memory has a maximum, which
+is the `-heap-limit`, or 4 GiB. The atomics of `std/atomic` are atomic
+instructions of wasm in each module. The heap and the reference counts of the
+module are for one thread.
+
 The core module's value is still bounded: WASI's `proc_exit` takes a status in
 0..125, and wasmtime turns 126 or more into its own error and exit 1. So a
 core module exits with main's value only when that value is below 126. A trap,

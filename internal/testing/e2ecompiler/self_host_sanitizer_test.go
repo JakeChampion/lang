@@ -230,7 +230,7 @@ func TestSelfHostSanitizeExitDrawsNoLeakVerdict(t *testing.T) {
 	}
 }
 
-var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?)?\n)+`)
+var sanBacktraceRe = regexp.MustCompile(`backtrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?( \(inlined\))?)?\n)+`)
 
 func TestSelfHostSanitizeReportCarriesBacktrace(t *testing.T) {
 	cli := buildSelfHostCLI(t)
@@ -296,7 +296,7 @@ func TestSelfHostSanitizeReportNamesTheLine(t *testing.T) {
 		{"read-after-free", "__free(p, 64); a = __load_u8(p + 40)", "use-after-free"},
 		{"write-after-free", "__free(p, 64); __store_u8(p + 40, 1)", "write-after-free"},
 		{"copy-after-free", "__free(p, 64); __memcpy(q, p, 64)", "use-after-free"},
-		{"misaligned-atomic", "__atomic_store_release(p + 3, 1i64)", "misaligned atomic"},
+		{"misaligned-atomic", "__atomic_store(\"64.release\", p + 3, 1i64)", "misaligned atomic"},
 		{"overflow-at-release", "__store_u8(p + 64, 1); __free(p, 64)", "heap-buffer-overflow"},
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {

@@ -23,8 +23,9 @@ A pointer and an i32 have one class, because wasm32 has one type for the two.
 The class of a local comes from the slot lists of the lowered body, which the wasm backend also reads to declare its locals.
 Raw memory access is four kinds, `raw_load8`, `raw_store8`, `raw_load_ptr`, and `raw_store_ptr`, each with a width.
 A call is `call_direct` with a callee name and an argument count, `call_indirect`, or `call_closure_direct`.
-The atomic ops are `atomic_load_acquire`, `atomic_store_release`, `atomic_fetch_add` and `atomic_cas`, each on one 64-bit word at an address.
-There is no fence.
+The atomic ops are `atomic_load`, `atomic_store`, `atomic_swap`, `atomic_add`, `atomic_and`, `atomic_or` and `atomic_cas`, each on one word at an address.
+The text of the op has the width and the order (`compiler/atomics.fern`).
+`atomic_fence` has an order and no word.
 The runtime itself uses no atomic op, because it has one context per heap (`docs/RC-DESIGN.md`, section 2.1).
 A trap is not an op of its own. It is a part of the op that makes the check, or a call to a runtime helper.
 An array or string access traps unless its immediate holds the mark of a proof (`ir.in_bounds`).

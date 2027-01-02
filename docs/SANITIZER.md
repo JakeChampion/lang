@@ -25,9 +25,9 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
 | raw read after free | a raw load, a vector load, an atomic load or a read of an array element reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
-| raw write after free | a raw store, a vector store, a write of an array element or an atomic store, add or compare-and-swap writes a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
+| raw write after free | a raw store, a vector store, a write of an array element or an atomic operation that writes accesses a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
 | uninitialized read | a raw load, a vector load, an atomic load or a read of an array element reads a word of a block from `__alloc` or `__alloc_u8_uninit` that no write reached, or a copy of such a word | `fern-sanitizer: uninitialized read (a raw block was read before it was written)` + backtrace, exit 124 |
-| misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
+| misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of its width | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of its size)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
 
@@ -181,9 +181,8 @@ Real, and the reason this is opt-in:
   check of the element. The index of a string has no check. A `__memcpy` or a
   `__memset` first checks each word of its destination in the same way, and a
   `__memcpy` checks each word of its source with the read check (the
-  `bulk-after-free` case). Each `__atomic_*` builtin checks its word on
-  x86-64 and arm64: the acquire load with the read check, and the other three
-  with the write check (the `atomic-after-free` case). A write by the
+  `bulk-after-free` case). Each `__atomic_*` builtin checks its word: the load with the read check, and each other
+  access with the write check (the `atomic-after-free` case). A write by the
   kernel is found at the eviction or at exit. A read
   or a write of a block that the quarantine evicted is not found.
 - **A fresh raw block holds the poison pattern, and a read of it reports.**

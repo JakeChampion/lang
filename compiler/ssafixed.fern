@@ -18,6 +18,15 @@ pub function denied(t: Table, reg: i32): bool {
   t.deny != 0i64 && reg < 63 && (t.deny >> reg as i64 & 1i64) != 0i64
 }
 
+// The bit of each register below 31 that the table can refuse.
+pub function limited(t: Table): i32 {
+  row_bits(t.first, t.before.len()) | row_bits(t.clobber_first, t.clobbers.len()) | (t.deny & 0x7fffffffi64) as i32
+}
+
+function row_bits(first: i32, count: i32): i32 {
+  ((1i64 << count as i64) - 1i64 << first as i64 & 0x7fffffffi64) as i32
+}
+
 pub function table(first: i32, count: i32, masks: i32[]): Table {
   Table { ...none(), first: first, before: rows(first, count, masks) }
 }

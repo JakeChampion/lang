@@ -23,11 +23,7 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
   let u = universe(funcs, usable);
   let op = util.name_index([]);
   let zeros: typeinfo.Type[] = [];
-  let callers = util.empty_i32_lists(funcs.len());
-  let freaders = util.empty_i32_lists(u.field_owner.len());
-  let vtesters = util.empty_i32_lists(u.variant_owner.len());
-  let counters = util.empty_i32_lists(u.recs.len());
-  let task_readers: i32[] = [];
+  let sites = Sites { callers: util.empty_i32_lists(funcs.len()), freaders: util.empty_i32_lists(u.field_owner.len()), vtesters: util.empty_i32_lists(u.variant_owner.len()), counters: util.empty_i32_lists(u.recs.len()), task_readers: [] };
   let keys: i32[][] = [];
   let records: i32[][] = [];
   let users: Users[] = [];
@@ -43,19 +39,17 @@ pub function reach(funcs: ssasem.Func[], names: string[], usable: bool[], blocke
       called = called.append(no_function_names());
       continue;
     }
-    op = opaque_types(f, ix, usable, roots[i], u, op);
+    let names_here = function_names(f, ix);
+    let keys_here = keys_of(f, names_here, usable, u);
+    op = opaque_types(f, names_here, usable, roots[i], u, op);
     zeros = zeroed(f, zeros);
-    callers = callers_in(f, i, ix, callers);
-    freaders = readers_in(f, i, u, freaders);
-    vtesters = testers_in(f, i, u, vtesters);
-    counters = counters_in(f, i, u, counters);
-    keys = keys.append(keys_of(f, ix, usable, u));
-    task_readers = task_readers_in(f, i, keys[i], task_readers);
+    sites = sites_in(f, i, names_here, keys_here, sites);
+    keys = keys.append(keys_here);
     records = records.append(records_of(f, u));
     users = users.append(readers(f.graph));
-    called = called.append(function_names(f, ix));
+    called = called.append(names_here);
   }
-  let ctx = Ctx { funcs: funcs, ix: ix, usable: usable, u: u, callers: callers, freaders: freaders, vtesters: vtesters, keys: keys, records: records, users: users, names: called, counters: counters, task_readers: task_readers };
+  let ctx = Ctx { funcs: funcs, usable: usable, u: u, sites: sites, keys: keys, records: records, users: users, names: called };
   let w = start(ctx, roots, op, zeros, open);
   let walks: Walk[] = [];
   while walks.len() < funcs.len() {
@@ -163,10 +157,15 @@ function is_union(t: typeinfo.Type): bool {
 
 // A variant key's siblings are the keys from variant_first to variant_last,
 // its own included.
-struct Universe { fields: util.NameIndex, field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, rec_seen: semtypes.TypeIndex, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enum_seen: semtypes.TypeIndex, enums: semrecords.Enum[] }
+struct Universe { field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, rec_seen: semtypes.TypeIndex, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enum_seen: semtypes.TypeIndex, enums: semrecords.Enum[] }
 
-function field_key(t: typeinfo.Type, k: i32): string {
-  ssasem.type_key(t) + "#" + util.i32_to_string(k)
+// The place of field `k` of the record type `t`, or -1.
+function field_of(u: Universe, t: typeinfo.Type, k: i32): i32 {
+  let r = own_record(u, t);
+  if r < 0 || k < 0 || k >= u.rec_fields[r].len() {
+    return -1;
+  }
+  u.rec_fields[r][k]
 }
 
 function variant_key(t: typeinfo.Type, name: string): string {
@@ -174,7 +173,7 @@ function variant_key(t: typeinfo.Type, name: string): string {
 }
 
 function universe(funcs: ssasem.Func[], usable: bool[]): Universe {
-  let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
+  let u = Universe { field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
   let read: i32[] = [];
   let met_records: i32[] = [];
   let met_enums: i32[] = [];
@@ -213,7 +212,7 @@ function with_record(own u: Universe, r: semrecords.Record): Universe {
   for k in 0..r.fields.len() {
     if tracked(r.fields[k].ty) {
       at = at.append(u.field_owner.len());
-      u = Universe { ...u, fields: u.fields.added(field_key(r.ty, k)), field_owner: u.field_owner.append(owner) };
+      u = Universe { ...u, field_owner: u.field_owner.append(owner) };
     } else {
       at = at.append(-1);
     }
@@ -241,10 +240,10 @@ function with_enum(own u: Universe, e: semrecords.Enum): Universe {
   u
 }
 
-function opaque_types(f: ssasem.Func, ix: util.NameIndex, usable: bool[], root: bool, u: Universe, own op: util.NameIndex): util.NameIndex {
+function opaque_types(f: ssasem.Func, names: Names, usable: bool[], root: bool, u: Universe, own op: util.NameIndex): util.NameIndex {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], ix, usable, u) {
+      if ins.result >= 0 && ins.result < f.values.len() && arrives(ins, f.values[ins.result], names, usable, u) {
         op = opaque_add(f.values[ins.result], op, u);
       }
     }
@@ -257,10 +256,10 @@ function opaque_types(f: ssasem.Func, ix: util.NameIndex, usable: bool[], root: 
   op
 }
 
-function arrives(ins: ssa.SInst, result: typeinfo.Type, ix: util.NameIndex, usable: bool[], u: Universe): bool {
+function arrives(ins: ssa.SInst, result: typeinfo.Type, names: Names, usable: bool[], u: Universe): bool {
   let k = ins.kind_tag;
   if k == ssa.CallSem || k == ssa.ClosureNewSem || k == ssa.FuncaddrIns {
-    return call_arrives(ins, ix, usable);
+    return call_arrives(ins, names, usable);
   }
   if !moves_option(k) && is_option_enum(result, u) {
     return true;
@@ -277,11 +276,11 @@ function moves_option(k: ssa.InstKind): bool {
   k == ssa.VariantNewSem || k == ssa.CallValueSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.ArrayGetSem || k == ssa.VariantGetSem || k == ssa.CellGetSem || k == ssa.ParamIns || k == ssa.CopyIns || k == ssa.PhiIns || k == ssa.SelectIns
 }
 
-function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: bool[]): bool {
+function call_arrives(ins: ssa.SInst, names: Names, usable: bool[]): bool {
   if ssasem.is_dyn_call(ins.str) || ins.str.starts_with(sempair.word_as_prefix()) {
     return false;
   }
-  let g = ix.find(ins.str);
+  let g = names.named(ins);
   g < 0 || !usable[g]
 }
 
@@ -395,7 +394,12 @@ function zeroed(f: ssasem.Func, own out: typeinfo.Type[]): typeinfo.Type[] {
   out
 }
 
-struct Ctx { funcs: ssasem.Func[], ix: util.NameIndex, usable: bool[], u: Universe, callers: i32[][], freaders: i32[][], vtesters: i32[][], keys: i32[][], records: i32[][], users: Users[], names: Names[], counters: i32[][], task_readers: i32[] }
+struct Ctx { funcs: ssasem.Func[], usable: bool[], u: Universe, sites: Sites, keys: i32[][], records: i32[][], users: Users[], names: Names[] }
+
+// The sites that call each function, read each field, test for each variant and
+// take the length of an array of each record, and the sites that read the
+// current task.
+struct Sites { callers: i32[][], freaders: i32[][], vtesters: i32[][], counters: i32[][], task_readers: i32[] }
 
 // A list of sites holds a function and the place of a block in it for each
 // site.
@@ -410,56 +414,24 @@ function with_site(sites: i32[], i: i32, pos: i32): i32[] {
   sites.append(i).append(pos)
 }
 
-function callers_in(f: ssasem.Func, i: i32, ix: util.NameIndex, own out: i32[][]): i32[][] {
+function sites_in(f: ssasem.Func, i: i32, names: Names, keys: i32[], own out: Sites): Sites {
   for pos in 0..f.graph.blocks.len() {
     for ins in f.graph.blocks[pos].insts {
-      if ins.kind_tag == ssa.CallSem {
-        let g = ix.find(ins.str);
+      let k = ins.kind_tag;
+      if k == ssa.CallSem {
+        let g = names.named(ins);
         if g >= 0 {
-          out = noted(out, g, i, pos);
+          out = Sites { ...out, callers: noted(out.callers, g, i, pos) };
         }
-      }
-    }
-  }
-  out
-}
-
-function readers_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
-  for pos in 0..f.graph.blocks.len() {
-    for ins in f.graph.blocks[pos].insts {
-      if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 {
-        let k = u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
-        if k >= 0 {
-          out = noted(out, k, i, pos);
+        if keys[ins.result] == CURRENT_TASK {
+          out = Sites { ...out, task_readers: with_site(out.task_readers, i, pos) };
         }
-      }
-    }
-  }
-  out
-}
-
-function testers_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
-  for pos in 0..f.graph.blocks.len() {
-    for ins in f.graph.blocks[pos].insts {
-      if ins.kind_tag == ssa.VariantIsSem && ins.args.len() == 1 {
-        let v = u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
-        if v >= 0 {
-          out = noted(out, v, i, pos);
-        }
-      }
-    }
-  }
-  out
-}
-
-function counters_in(f: ssasem.Func, i: i32, u: Universe, own out: i32[][]): i32[][] {
-  for pos in 0..f.graph.blocks.len() {
-    for ins in f.graph.blocks[pos].insts {
-      if ins.kind_tag == ssa.LengthSem {
-        let r = element_record(u, f.values[ins.args[0]]);
-        if r >= 0 {
-          out = noted(out, r, i, pos);
-        }
+      } else if k == ssa.RecordGetSem && keys[ins.result] >= 0 {
+        out = Sites { ...out, freaders: noted(out.freaders, keys[ins.result], i, pos) };
+      } else if k == ssa.VariantIsSem && keys[ins.result] >= 0 {
+        out = Sites { ...out, vtesters: noted(out.vtesters, keys[ins.result], i, pos) };
+      } else if k == ssa.LengthSem && keys[ins.result] >= 0 {
+        out = Sites { ...out, counters: noted(out.counters, keys[ins.result], i, pos) };
       }
     }
   }
@@ -482,12 +454,12 @@ function element_record(u: Universe, t: typeinfo.Type): i32 {
   -1
 }
 
-function keys_of(f: ssasem.Func, ix: util.NameIndex, usable: bool[], u: Universe): i32[] {
+function keys_of(f: ssasem.Func, names: Names, usable: bool[], u: Universe): i32[] {
   let keys = util.minus_ones(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.result >= 0 && ins.result < keys.len() {
-        keys = keys.with(ins.result, key_of(ix, usable, u, f, ins));
+        keys = keys.with(ins.result, key_of(names, usable, u, f, ins));
       }
     }
   }
@@ -563,6 +535,15 @@ function records_of(f: ssasem.Func, u: Universe): i32[] {
 // map key types of the function.
 struct Names { first: i32[], count: i32[], targets: i32[], map_fns: i32[] }
 
+// The function that `ins` names, or -1. A dyn call names its arms, and no one
+// function.
+function (nm: Names) named(ins: ssa.SInst): i32 {
+  if nm.count[ins.result] == 0 || ssasem.is_dyn_call(ins.str) {
+    return -1;
+  }
+  nm.targets[nm.first[ins.result]]
+}
+
 function no_function_names(): Names {
   Names { first: [], count: [], targets: [], map_fns: [] }
 }
@@ -624,31 +605,20 @@ function task_key(name: string): i32 {
   if name == "__task_new" { NEW_TASK } else { -1 }
 }
 
-function task_readers_in(f: ssasem.Func, i: i32, keys: i32[], own out: i32[]): i32[] {
-  for pos in 0..f.graph.blocks.len() {
-    for ins in f.graph.blocks[pos].insts {
-      if ins.kind_tag == ssa.CallSem && keys[ins.result] == CURRENT_TASK {
-        out = with_site(out, i, pos);
-      }
-    }
-  }
-  out
-}
-
-function key_of(ix: util.NameIndex, usable: bool[], u: Universe, f: ssasem.Func, ins: ssa.SInst): i32 {
+function key_of(names: Names, usable: bool[], u: Universe, f: ssasem.Func, ins: ssa.SInst): i32 {
   let k = ins.kind_tag;
   if k == ssa.CallSem {
     if ssasem.is_dyn_call(ins.str) || ins.imm != 0 {
       return -1;
     }
-    let g = ix.find(ins.str);
+    let g = names.named(ins);
     if g < 0 {
       return task_key(ins.str);
     }
     return if usable[g] { g } else { -1 };
   }
   if k == ssa.RecordGetSem {
-    return u.fields.find(field_key(f.values[ins.args[0]], ins.imm));
+    return field_of(u, f.values[ins.args[0]], ins.imm);
   }
   if k == ssa.VariantIsSem {
     return u.variants.find(variant_key(f.values[ins.args[0]], ins.str));
@@ -752,7 +722,7 @@ function zero_fields(u: Universe, own fields: i64[], zeros: typeinfo.Type[]): i6
     let r = u.rec_ix.find(ssasem.type_key(t));
     let k = 0;
     while r >= 0 && k < u.recs[r].fields.len() {
-      let at = u.fields.find(field_key(t, k));
+      let at = u.rec_fields[r][k];
       if at >= 0 {
         fields = fields.with(at, join(fields[at], if is_union(u.recs[r].fields[k].ty) { any() } else { konst(0) }));
       }
@@ -1208,7 +1178,7 @@ function sealed(ctx: Ctx, w: World): World {
   w = World { ...w, sealed: true };
   for vk in 0..w.built.len() {
     if w.kinds[ctx.u.variant_first[vk]] == 0 {
-      w = reread(w, ctx.vtesters[vk]);
+      w = reread(w, ctx.sites.vtesters[vk]);
     }
   }
   w
@@ -1360,7 +1330,7 @@ function returned(ctx: Ctx, w: World, i: i32, wk: Walk, value: i32): World {
   }
   let first = w.rets[i] == top();
   w = World { ...w, rets: w.rets.with(i, next) };
-  if first { woken(w, ctx.callers[i]) } else { reread(w, ctx.callers[i]) }
+  if first { woken(w, ctx.sites.callers[i]) } else { reread(w, ctx.sites.callers[i]) }
 }
 
 function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SInst): World {
@@ -1374,7 +1344,7 @@ function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, pos: i32, ins: ssa.SI
     }
   }
   if ins.kind_tag == ssa.CallSem && !w.tasks && wk.keys[ins.result] == NEW_TASK {
-    return reread(World { ...w, tasks: true }, ctx.task_readers);
+    return reread(World { ...w, tasks: true }, ctx.sites.task_readers);
   }
   if ins.kind_tag == ssa.RecordGetSem {
     return read_field(w, i, wk, pos, ins);
@@ -1413,11 +1383,11 @@ function built_variant(ctx: Ctx, w: World, vk: i32): World {
   if w.kinds[first] <= 1 {
     for j in first..ctx.u.variant_last[vk] + 1 {
       if j != vk && (w.kinds[first] == 0 || w.built[j]) {
-        w = reread(w, ctx.vtesters[j]);
+        w = reread(w, ctx.sites.vtesters[j]);
       }
     }
   }
-  reread(World { ...w, built: w.built.with(vk, true), kinds: w.kinds.with(first, w.kinds[first] + 1) }, ctx.vtesters[vk])
+  reread(World { ...w, built: w.built.with(vk, true), kinds: w.kinds.with(first, w.kinds[first] + 1) }, ctx.sites.vtesters[vk])
 }
 
 // Block `pos` of function `i` read a field. The walk read it before this absorb began, so a
@@ -1439,7 +1409,7 @@ function built_record(ctx: Ctx, w: World, r: i32, wk: Walk, args: i32[], first: 
     return w;
   }
   if !w.inhabited[r] {
-    w = woken(reread(World { ...w, inhabited: w.inhabited.with(r, true) }, ctx.counters[r]), w.waiters[r]);
+    w = woken(reread(World { ...w, inhabited: w.inhabited.with(r, true) }, ctx.sites.counters[r]), w.waiters[r]);
   }
   let at = ctx.u.rec_fields[r];
   let k = 0;
@@ -1450,7 +1420,7 @@ function built_record(ctx: Ctx, w: World, r: i32, wk: Walk, args: i32[], first: 
       if next != w.fields[fk] {
         w = World { ...w, fields: w.fields.with(fk, next) };
         if w.read[fk] {
-          w = reread(w, ctx.freaders[fk]);
+          w = reread(w, ctx.sites.freaders[fk]);
         }
       }
     }

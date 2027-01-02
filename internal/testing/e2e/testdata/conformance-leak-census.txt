@@ -22,6 +22,7 @@ a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_block_gives_the_result_of_a_generic_call_of_literals 0
+a_block_in_a_branch_gives_an_open_part_its_type 0
 a_block_or_a_let_else_gives_an_owned_value           0
 a_block_reads_a_part_of_a_composite_literal 0
 a_block_that_holds_only_a_value_is_that_value 0
@@ -68,6 +69,7 @@ a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
 a_cast_operand_keeps_its_type_in_a_float_block       0
+a_generic_call_takes_the_type_of_its_destination_or_a_later_use 0
 a_comparison_gives_its_type_to_an_open_operand       0
 a_composite_argument_follows_its_literal_local       0
 a_composite_argument_of_a_composite_call_follows_the_local 0
@@ -76,12 +78,14 @@ a_composite_field_takes_the_type_beside_it          0
 a_composite_in_a_struct_or_payload_follows_its_local 0
 a_composite_lambda_result_settles_its_parts          0
 a_composite_local_takes_the_type_of_a_typed_branch 0
+a_declared_type_can_have_the_name_of_an_instance    0
 a_literal_joins_its_own_part_of_a_receiver           0
 a_composite_part_follows_the_float_local_it_reads    0
 a_composite_part_that_a_step_adds_follows_the_use 0
 a_composite_payload_binding_follows_its_enum_local   0
 a_concrete_receiver_fits_its_own_instance            0
 a_const_can_hold_enum_variants                       0
+a_const_casts_each_number_type                       0
 a_const_in_a_body                                    0
 a_const_in_a_tuple_or_payload_pattern_matches_its_value 0
 a_const_of_an_opaque_type_is_readable_in_each_module 0
@@ -103,6 +107,7 @@ a_value_block_holds_each_statement                   0
 a_value_block_takes_an_assert_a_todo_and_a_loop 0
 a_let_else_block_in_a_let_else_block_keeps_its_type  0
 a_variant_literal_in_a_variant_literal_is_a_receiver 0
+an_f32_step_at_an_f64_place                          0
 a_let_else_branch_joins_its_literals_with_the_other_branch 0
 an_inherited_default_calls_the_method_of_its_own_trait 0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
@@ -570,6 +575,7 @@ an_associated_function_through_a_bare_generic_type   0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
+an_element_of_a_slice_of_literals_takes_the_type_of_the_destination 0
 an_element_of_a_whole_bound_call_follows_its_use     0
 an_empty_branch_beside_a_generic_call_binds_nothing 0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
@@ -1448,9 +1454,9 @@ oob_lane_load_past_length                            0
 # The program stops through exit(134), which does not unwind. The copy that `with_u8x16` makes before its bounds check is live.
 oob_lane_store_past_length                           1
 oob_loop_guard_past_length                           0
-# The program stops through exit(134), which does not unwind. The two arrays of the loop are live.
+# The program stops through exit(134), which does not unwind. The two arrays that `append` makes on the heap are live.
 oob_loop_vector                                      2
-# The program stops through exit(134), which does not unwind. The two arrays of the loop are live.
+# The program stops through exit(134), which does not unwind. The two arrays that `append` makes on the heap are live.
 oob_loop_vector_branch                               2
 oob_slice_negative_start                             0
 oob_slice_range                                      0

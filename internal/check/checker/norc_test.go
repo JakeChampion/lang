@@ -44,7 +44,7 @@ function sum(n: i32): i32 {
 function run_user(frame: usize): i64 {
   unsafe {
     let kind = __user_run(frame);
-    __atomic_store_release(frame, kind);
+    __atomic_store("64.release", frame, kind);
     return kind;
   }
 }
@@ -174,7 +174,7 @@ function k(n: i32): i32 {
 function first[T](x: i32): i32 {
   return x;
 }
-struct Box { v: i32 }
+struct Box { v: i32, w: i32 }
 @norc
 function (b: Box) get(): i32 {
   return 1;
@@ -213,7 +213,7 @@ function main(): i32 { return f("a", 1) + g(1); }
 }
 
 func TestNoRCRefusesAMethod(t *testing.T) {
-	src := `struct Box { v: i32 }
+	src := `struct Box { v: i32, w: i32 }
 @norc
 function (b: Box) get(): i32 {
   return 1;
@@ -331,6 +331,34 @@ func TestInterruptRecursion(t *testing.T) {
 		errs := checkErrors(t, c.src)
 		if len(errs) != 1 || !strings.Contains(fmt.Sprint(errs), c.want) {
 			t.Errorf("%s: errors %v, want one with %q", name, errs, c.want)
+		}
+	}
+}
+
+func TestNoRCStructOfOneInteger(t *testing.T) {
+	const main = "\nfunction main(): i32 { return 0; }\n"
+	ok := `struct Reg { at: usize }
+@norc
+function (r: Reg) next(): Reg { return Reg { at: r.at + 4 }; }
+@norc
+function f(r: Reg): usize { let s: Reg = r.next(); return s.at; }` + main
+	if errs := checkErrors(t, ok); len(errs) != 0 {
+		t.Fatalf("a struct of one integer refused: %v", errs)
+	}
+	for name, decl := range map[string]string{
+		"a float":     "struct Reg { at: f64 }",
+		"two fields":  "struct Reg { at: usize, n: i32 }",
+		"a narrow":    "struct Reg { at: u8 }",
+		"a secret":    "@secret struct Reg { at: usize }",
+		"a finalizer": "trait Drop { function (self: Self) drop(): (); }\nstruct Reg { at: usize }\nimpl Drop for Reg { function (self: Self) drop(): () {} }",
+	} {
+		errs := checkErrors(t, decl+"\n@norc\nfunction f(r: Reg): i32 { return 1; }"+main)
+		found := false
+		for _, e := range errs {
+			found = found || e.ErrCode == "E102" && strings.HasSuffix(e.Msg, `takes "r" of type Reg, which is not a scalar`)
+		}
+		if !found {
+			t.Errorf("%s: want E102, got %v", name, errs)
 		}
 	}
 }

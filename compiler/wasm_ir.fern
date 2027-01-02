@@ -1,6 +1,7 @@
 import "core/map";
 import "./internalerror";
 import "./ast";
+import "./atomics";
 import "./platforms";
 import "./typeref";
 import "./typeinfo";
@@ -479,6 +480,23 @@ function san_wr_top(san: bool): string {
   if san { "    call $__fern_san_wr\n" } else { "" }
 }
 
+// Under -sanitize an atomic access first checks its address, which is under its
+// values. The expected value of a compare-and-swap waits in the f64 local.
+function san_atomic(san: bool, kind: ir.OpKind, value: i32, second: i32): string {
+  if !san || !ir.is_atomic_kind(kind) || kind == ir.AtomicFenceKind {
+    return "";
+  }
+  if kind == ir.AtomicLoadKind {
+    return san_rd(san);
+  }
+  if kind != ir.AtomicCasKind {
+    return san_wr(san, value);
+  }
+  let v = util.i32_to_string(value);
+  let w = util.i32_to_string(second);
+  "    local.set " + v + "\n    f64.reinterpret_i64\n    local.set " + w + "\n" + san_wr_top(san) + "    local.get " + w + "\n    i64.reinterpret_f64\n    local.get " + v + "\n"
+}
+
 // Under -sanitize a __memcpy or a __memset first checks each word of its
 // destination, and a __memcpy each word of its source. The three operands wait
 // in locals `d`, `v` and `n` during the checks.
@@ -715,8 +733,12 @@ function memory_min_pages(heap_base: i32): i32 {
 }
 
 // The limits of the linear memory. A -heap-limit sets its maximum in whole
-// 64 KiB pages, so memory.grow fails at the quota.
-function memory_limits(min_pages: i32, heap_limit: i64): string {
+// 64 KiB pages, so memory.grow fails at the quota. A memory that threads share
+// always has a maximum: with no -heap-limit it is the whole address space.
+function memory_limits(min_pages: i32, heap_limit: i64, shared: bool): string {
+  if shared {
+    return memory_limits(min_pages, if heap_limit <= 0i64 { 4294967296i64 } else { heap_limit }, false) + " shared";
+  }
   if heap_limit <= 0i64 {
     return util.i32_to_string(min_pages);
   }
@@ -5064,6 +5086,9 @@ function wasm_text_const(o: ir.Op): string {
 // linear memory, and a fence has nothing to order. A store and a fence leave the
 // void placeholder. No wasm environment grants a privileged op.
 function mmio_wat(o: ir.Op): string {
+  if ir.is_atomic_kind(o.kind_tag) {
+    return atomic_wat(o);
+  }
   if o.kind_tag == ir.FenceKind {
     return "    i32.const 0\n";
   }
@@ -5083,6 +5108,26 @@ function mmio_wat(o: ir.Op): string {
     16 => "    i32.store16\n    i32.const 0\n",
     64 => "    i64.store\n    i32.const 0\n",
     _ => "    i32.store\n    i32.const 0\n",
+  }
+}
+
+// Each atomic instruction of wasm is sequentially consistent, which is a
+// permitted order for each weaker one. It gives zeros above the width, and it
+// traps at a misaligned address. The instruction is valid whether or not the
+// memory is shared.
+function atomic_wat(o: ir.Op): string {
+  let (access, f) = atomics.lifted("dev_" + ir.kind_name(o.kind_tag) + ":" + o.str);
+  let (bits, zero) = if f.width == atomics.W64 { ("", "") } else { (util.i32_to_string(atomics.bits(f)), "_u") };
+  let rmw = "    i64.atomic.rmw" + bits + ".";
+  match access {
+    Fence => "    atomic.fence\n    i32.const 0\n",
+    Load => "    i64.atomic.load" + bits + zero + "\n",
+    Store => "    i64.atomic.store" + bits + "\n    i32.const 0\n",
+    Swap => rmw + "xchg" + zero + "\n",
+    Add => rmw + "add" + zero + "\n",
+    And => rmw + "and" + zero + "\n",
+    Or => rmw + "or" + zero + "\n",
+    Cas => rmw + "cmpxchg" + zero + "\n",
   }
 }
 
@@ -5375,7 +5420,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if o.kind_tag == ir.FreeKind {
     parts = parts.append("    call $__fern_user_free\n    i32.const 0\n");
   } else if ir.is_device_kind(o.kind_tag) {
-    parts = parts.append(mmio_wat(o));
+    parts = parts.append(san_atomic(cx.san, o.kind_tag, i64tmp, f64tmp) + mmio_wat(o));
   } else if o.kind_tag == ir.LoadI32Kind || o.kind_tag == ir.LoadPtrKind {
     parts = parts.append(san_rd(cx.san) + "    i32.load\n");
   } else if o.kind_tag == ir.LoadKind && o.width == 16 {
@@ -11288,7 +11333,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     }
     parts = parts.append(wasm_abort.san_helpers(san_at, framing));
   }
-  parts = parts.append("  (memory (export \"memory\") " + memory_limits(memory_min_pages(heap_base), sw.heap_limit) + ")\n");
+  parts = parts.append("  (memory (export \"memory\") " + memory_limits(memory_min_pages(heap_base), sw.heap_limit, sw.shared_memory) + ")\n");
   if shadow > 0 {
     parts = parts.append("  (global $__fern_shadow_lo i32 (i32.const " + util.i32_to_string(shadow_lo) + "))\n");
     parts = parts.append("  (global $__fern_shadow_sp (mut i32) (i32.const " + util.i32_to_string(heap_base) + "))\n");

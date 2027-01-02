@@ -1,0 +1,11 @@
+X86_64 ATOM-and
+{
+int64_t x=1;
+int64_t y=0;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+}
+ P0                | P1                ;
+ movq $0,%rbx      | movq $0,%rbx      ;
+ xchgq %rbx,(%rsi) | xchgq %rbx,(%rsi) ;
+exists (0:rbx=1 /\ 1:rbx=1)

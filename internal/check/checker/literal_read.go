@@ -183,7 +183,7 @@ func readTakes(have, want ast.Type) bool {
 	}
 	switch h := have.(type) {
 	case ast.NumberType, ast.FloatType:
-		return losslessNumericWiden(have, want)
+		return ast.LosslessWiden(have, want)
 	case ast.ArrayType:
 		w, ok := want.(ast.ArrayType)
 		return ok && readTakes(h.Elem, w.Elem)
@@ -487,6 +487,29 @@ func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	return parts
 }
 
+// elementSource is the array that ix reads an element of: the array itself, or
+// the array that a slice takes its elements from. It is nil for a string and
+// for a view that is not a slice expression.
+func elementSource(ix *ast.Index) ast.Expr {
+	if ix.IsString {
+		return nil
+	}
+	e := ix.Array
+	for {
+		sl, ok := e.(*ast.SliceExpr)
+		if !ok {
+			break
+		}
+		if e = sl.Source; !sl.SourceIsSlice {
+			return e
+		}
+	}
+	if ix.IsSlice {
+		return nil
+	}
+	return e
+}
+
 // openElement reports whether the element el of an array literal has no type of
 // its own, so that a read of the array can give it one.
 func (c *checker) openElement(el ast.Expr) bool {
@@ -501,12 +524,13 @@ func (c *checker) openElement(el ast.Expr) bool {
 func (c *checker) scanReadParts(e ast.Expr) []ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
-		if x.IsString || x.IsSlice {
+		source := elementSource(x)
+		if source == nil {
 			return nil
 		}
 		var out []ast.Expr
-		for _, base := range c.litReadPartsOrSelf(x.Array) {
-			if c.readAsItself(base) && base != x.Array {
+		for _, base := range c.litReadPartsOrSelf(source) {
+			if c.readAsItself(base) && base != source {
 				out = append(out, &ast.Index{P: x.P, Array: base, Idx: x.Idx})
 				continue
 			}
@@ -675,7 +699,8 @@ func (c *checker) litReadRoot(e ast.Expr) bool {
 	case *ast.StructLit:
 		return x.Base == nil && !x.TypeArgsWritten
 	case *ast.Index:
-		return !x.IsString && !x.IsSlice && c.litReadRoot(x.Array)
+		source := elementSource(x)
+		return source != nil && c.litReadRoot(source)
 	case *ast.FieldAccess:
 		return c.litReadRoot(x.Target)
 	case *ast.TryOp:

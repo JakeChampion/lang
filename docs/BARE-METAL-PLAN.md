@@ -117,7 +117,7 @@ The rule above is the decision. These are its details.
 top half holds no RC value. So the only state that a top half shares with the main
 context is the IRQ region: raw memory that the memory layout reserves (#14254). The
 region holds one pending word for each 32 IRQ lines. Both sides access it only
-with `__mmio_load32` and `__mmio_store32`, so that no pass removes, merges or
+with the `__mmio_*` accesses or the atomics, so that no pass removes, merges or
 moves an access (#14249).
 
 **What a top half can do.** A top half has the no-RC property (#14253). It can:
@@ -134,8 +134,10 @@ property, or wait.
 **How a top half wakes the reactor.** The top half sets the bit of its IRQ in the
 pending word, and returns. That is a read, an OR and a write of one word. The main
 context clears bits only while IRQs are masked, so on one core the two
-read-modify-write sequences cannot interleave. No atomic operation is necessary,
-and C1 stays true. SMP needs one IRQ region for each core, or atomics (#14258).
+read-modify-write sequences cannot interleave. The top half sets its bit with
+`or_release` of `std/atomic`, in "5. Atomics" below, and C1 stays true. The
+main context clears a bit with a plain load and store. Thus SMP needs one IRQ
+region for each core.
 
 **The idle wait cannot lose a wakeup.** When no task can run, the reactor:
 
@@ -521,45 +523,105 @@ memory map. The
 
 ### 5. Atomics
 
-SMP kernels and lock-free structures need atomics (#14258). Under the
-handler-owns-nothing rule, single-core drivers and kernels do not. The language
-has four, on the 64-bit word at a raw address. They need `unsafe` and the
-`privileged` capability, and a `@norc` function can call them:
+SMP kernels, lock-free structures and a word that an interrupt handler shares
+with the main context need atomics (#14258, #22636). `std/atomic` has a type for
+each width of a shared word: `AtomicI64`, `AtomicI32`, `AtomicU16` and
+`AtomicU8`. The type is opaque, so safe code has no plain access of the word.
+`new_i32(v)` takes a word from the heap. `at_i32(p)` names a word at an address,
+and it is `unsafe`.
 
-| Intrinsic | Order | arm64 | x86-64 |
-|---|---|---|---|
-| `__atomic_load_acquire(addr)` | acquire | `ldar` | `mov` |
-| `__atomic_store_release(addr, v)` | release | `stlr` | `mov` |
-| `__atomic_fetch_add(addr, v)` | sequentially consistent | `ldaddal` | `lock xadd` |
-| `__atomic_cas(addr, old, new)` | sequentially consistent | `casal` | `lock cmpxchg` |
+Each method names its order with its suffix: `_relaxed`, `_acquire`, `_release`,
+or no suffix for sequentially consistent. A `@norc` function can hold such a
+word and call each method. A struct of one integer is a scalar of the rule
+(E102).
 
-`__atomic_fetch_add` and `__atomic_cas` give the old word. x86-64 orders each
-load as acquire and each store as release, so both are plain moves there. The
-ops lift as device ops, so no pass removes, merges or moves them, or moves a
+An interrupt handler and the main context share the count and the last value of
+a device:
+
+```
+import "std/atomic";
+
+@norc
+function record(ticks: atomic.AtomicI32, last: atomic.AtomicI32, value: i32): () {
+  last.store_relaxed(value);
+  ticks.add_release(1);
+}
+
+@interrupt("irq")
+function on_irq(): () {
+  unsafe {
+    let id = __sysreg_read("icc_iar1_el1") as i32;
+    record(atomic.at_i32(TICKS), atomic.at_i32(LAST), id);
+    atomic.at_i32(__irq_pending() + (id / 32 * 4) as usize).or_release(1 << (id % 32));
+    __sysreg_write("icc_eoir1_el1", id as i64);
+  }
+}
+
+function seen(ticks: atomic.AtomicI32, last: atomic.AtomicI32): (i32, i32) {
+  (ticks.load_acquire(), last.load_relaxed())
+}
+```
+
+The release of the handler and the acquire of the main context give the order:
+a main context that sees a count also sees the value that came before it. The
+code is also correct when the handler runs on a different core.
+
+The module calls intrinsics on the word at a raw address. The first argument is
+a literal with the width and the order, because it selects the instruction. An
+access needs `unsafe`, and the fence does not. Each one is in the `atomics`
+capability, and a `@norc` function can call it:
+
+| Intrinsic | arm64 | x86-64 |
+|---|---|---|
+| `__atomic_load("64.acquire", p)` | `ldar`, or `ldr` for relaxed | `mov` |
+| `__atomic_store("64.release", p, v)` | `stlr`, or `str` for relaxed | `mov`, or `xchg` for seqcst |
+| `__atomic_swap(form, p, v)` | `swp` | `xchg` |
+| `__atomic_add(form, p, v)` | `ldadd` | `lock xadd` |
+| `__atomic_and(form, p, v)` | `ldclr` | a `lock cmpxchg` loop |
+| `__atomic_or(form, p, v)` | `ldset` | a `lock cmpxchg` loop |
+| `__atomic_cas(form, p, old, new)` | `cas` | `lock cmpxchg` |
+| `__atomic_fence("seqcst")` | `dmb ish`, or `dmb ishld` for acquire | `mfence` for seqcst, and nothing for a weaker order |
+
+The width is 8, 16, 32 or 64. On arm64, the suffix `a`, `l` or `al` of the
+instruction gives the order of an operation that reads and writes. On x86-64,
+each locked instruction is sequentially consistent. Each operation but the store
+gives the old value, with zeros above its width. A misaligned address is an
+error of the program.
+
+On WebAssembly each operation is an atomic instruction, such as
+`i64.atomic.rmw32.add_u`, and each is sequentially consistent. `-shared-memory` makes
+the memory of a core module shared, so that the host can share it between
+threads. A component has no shared memory.
+
+The ops lift as device ops, so no pass removes, merges or moves them, or moves a
 plain access across them. Refcounts stay non-atomic (`docs/MULTICORE-RESEARCH.md`
 C1).
 
 **The memory-ordering contract.** A program can use these rules on each native
-target:
+target. An acquire operation has the order acquire or seqcst. A release operation
+has the order release or seqcst.
 
-- A thread that reads the value of a release store with an acquire load, a
-  `__atomic_fetch_add` or a `__atomic_cas` sees each write that the other
-  thread did before that store. This is also true through a third thread.
-- A plain access after an acquire load does not occur before the load. A plain
-  access before a release store does not occur after the store.
-- `__atomic_fetch_add` and `__atomic_cas` are an acquire and a release. A
-  `__atomic_cas` that does not store is an acquire only. An
-  access after one of them does not occur before it. Thus two threads that each
-  change their own word and then read the word of the other do not both read
-  the old value.
+- A thread that reads the value of a release operation with an acquire operation
+  sees each write that the other thread did before the release. This is also true
+  through a third thread.
+- A plain access after an acquire operation does not occur before it. A plain
+  access before a release operation does not occur after it.
+- A compare-and-swap that does not store is an acquire only.
+- Two threads that each change their own word with a seqcst operation, and then
+  read the word of the other with a seqcst load, do not both read the old value.
+  This is also true for relaxed accesses with a seqcst fence between them.
 - All threads see release stores to two different words in one order.
-- Plain accesses to different words have no order between threads. arm64 can
-  exchange them.
+- An acquire fence after a relaxed load, and a release fence before a relaxed
+  store, give the order of an acquire load and a release store.
+- Plain and relaxed accesses to different words have no order between threads.
+  arm64 can exchange them.
 - A release store and a later acquire load of a different word have no order.
-  x86-64 can exchange them. Use `__atomic_cas` or `__atomic_fetch_add` for the
-  write when that order is necessary.
+  x86-64 can exchange them. Use a seqcst operation when that order is necessary.
+- Each operation that reads and writes is one step, also with the order relaxed.
+  Two threads do not both read the value at the start.
 
-`tests/litmus` has a litmus test for each rule. `threads.fern` has the threads,
+`tests/litmus` has a litmus test for each rule, and for each order of each
+operation. `threads.fern` has the threads,
 and `TestSelfHostLitmus` makes the tests from the code that the compiler emits
 for the kernel targets. `scripts/litmus` runs herd7 on them with the models
 `aarch64.cat` and `x86tso-mixed.cat`, and writes the results to `herd7.txt`.
@@ -587,7 +649,7 @@ refcount. The rules:
 
 `TestSelfHostKernelSecondaryCountsOnQemu` is the first "done when" item of
 #14258. Two cores each add 1 to one word 200000 times with
-`__atomic_fetch_add`, and the total is exactly 400000.
+`__atomic_add`, and the total is exactly 400000.
 
 **User processes on the second core.** `__fern_user_ctx` has one slot for each
 core, so each core can run `__user_run`. `serve_core` of `std/user_process` is
@@ -1069,7 +1131,7 @@ and three `mmap` reservations at start.
      of another node, and that each page-in flushed the whole TLB.
    - `TestSelfHostKernelSelfCompilesOnQemu` runs in `fernos-nightly.yml`,
      because it takes about 30 minutes.
-25. **Two cores run on arm64** (#14258). The four atomics are intrinsics, and
+25. **Two cores run on arm64** (#14258). The atomics are intrinsics, and
    a second core starts at the `@secondary` entry through PSCI `CPU_ON`
    ("5. Atomics" above). The two cores add to one word, and the total is
    exact. The second core runs only `@norc` code. It runs the EL0 code of a

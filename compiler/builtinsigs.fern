@@ -2,6 +2,7 @@
 // from its row, and the monomorphiser reads the result type from it.
 
 import "./util";
+import "./atomics";
 import "./sysreg";
 import "std/string";
 import "std/option";
@@ -368,7 +369,7 @@ pub function builtin_method_result(recv: string, field: string): string {
 // port access, __fence, or a privileged op. No pass removes, merges or moves
 // one.
 pub function device_intrinsic(name: string): bool {
-  access_width(name) > 0 || port_intrinsic(name) || name == "__fence" || privileged_intrinsic(name)
+  access_width(name) > 0 || port_intrinsic(name) || name == "__fence" || privileged_intrinsic(name) || atomics.intrinsic(name)
 }
 
 // A port access: __port_in8 to __port_in32 read a port, and __port_out8 to
@@ -386,12 +387,9 @@ pub function port_intrinsic(name: string): bool {
 // for one with interrupts masked, and give the address of the IRQ region.
 // __user_run runs the user context of a trap frame until it traps.
 // __cache_sync_code makes instruction fetch see the code written to a line.
-// The atomic ops access the 64-bit word at an address: an acquire load, a
-// release store, and a sequentially consistent fetch-and-add and
-// compare-and-swap, which give the old value. __secondary_entry gives the
-// address where PSCI CPU_ON starts another core.
+// __secondary_entry gives the address where PSCI CPU_ON starts another core.
 pub function privileged_intrinsic(name: string): bool {
-  util.has_str(["__wfi", "__hvc", "__smc", "__boot_info", "__cache_clean", "__cache_flush", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__user_run", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry"], name) || sysreg.intrinsic(name)
+  util.has_str(["__wfi", "__hvc", "__smc", "__boot_info", "__cache_clean", "__cache_flush", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__user_run", "__cache_sync_code", "__secondary_entry"], name) || sysreg.intrinsic(name)
 }
 
 // The bit width of an MMIO intrinsic, such as 32 for __mmio_load32, or 0 for any

@@ -1,0 +1,456 @@
+// spec: IS-20
+// Each const holds the value that the same cast gives in code. same compares the
+// two, and the digits of the values are in the output.
+import "std/f64";
+import "std/i64";
+import "std/u64";
+
+const V_U8: u8 = 200;
+
+const V_I16: i16 = -300;
+
+const V_U16: u16 = 65535;
+
+const V_I32: i32 = -2147483648;
+
+const V_U32: u32 = 4294967295;
+
+const V_I64: i64 = -9007199254740993;
+
+const V_U64: u64 = 18446744073709551615;
+
+const V_USIZE: usize = 70000;
+
+const V_F32: f32 = 16777217.0;
+
+const V_F64: f64 = -300.7;
+
+const HIGH: f64 = 1e300;
+
+const LOW: f64 = -1e300;
+
+const NAN: f64 = 0.0 / 0.0;
+
+const U8_I16: i16 = V_U8 as i16;
+
+const U8_U16: u16 = V_U8 as u16;
+
+const U8_I32: i32 = V_U8 as i32;
+
+const U8_U32: u32 = V_U8 as u32;
+
+const U8_I64: i64 = V_U8 as i64;
+
+const U8_U64: u64 = V_U8 as u64;
+
+const U8_USIZE: usize = V_U8 as usize;
+
+const U8_F32: f32 = V_U8 as f32;
+
+const F32_U8: u8 = V_F32 as u8;
+
+const U8_F64: f64 = V_U8 as f64;
+
+const F64_U8: u8 = V_F64 as u8;
+
+const HIGH_U8: u8 = HIGH as u8;
+
+const LOW_U8: u8 = LOW as u8;
+
+const NAN_U8: u8 = NAN as u8;
+
+const I16_U8: u8 = V_I16 as u8;
+
+const I16_U16: u16 = V_I16 as u16;
+
+const I16_I32: i32 = V_I16 as i32;
+
+const I16_U32: u32 = V_I16 as u32;
+
+const I16_I64: i64 = V_I16 as i64;
+
+const I16_U64: u64 = V_I16 as u64;
+
+const I16_USIZE: usize = V_I16 as usize;
+
+const I16_F32: f32 = V_I16 as f32;
+
+const F32_I16: i16 = V_F32 as i16;
+
+const I16_F64: f64 = V_I16 as f64;
+
+const F64_I16: i16 = V_F64 as i16;
+
+const HIGH_I16: i16 = HIGH as i16;
+
+const LOW_I16: i16 = LOW as i16;
+
+const NAN_I16: i16 = NAN as i16;
+
+const U16_U8: u8 = V_U16 as u8;
+
+const U16_I16: i16 = V_U16 as i16;
+
+const U16_I32: i32 = V_U16 as i32;
+
+const U16_U32: u32 = V_U16 as u32;
+
+const U16_I64: i64 = V_U16 as i64;
+
+const U16_U64: u64 = V_U16 as u64;
+
+const U16_USIZE: usize = V_U16 as usize;
+
+const U16_F32: f32 = V_U16 as f32;
+
+const F32_U16: u16 = V_F32 as u16;
+
+const U16_F64: f64 = V_U16 as f64;
+
+const F64_U16: u16 = V_F64 as u16;
+
+const HIGH_U16: u16 = HIGH as u16;
+
+const LOW_U16: u16 = LOW as u16;
+
+const NAN_U16: u16 = NAN as u16;
+
+const I32_U8: u8 = V_I32 as u8;
+
+const I32_I16: i16 = V_I32 as i16;
+
+const I32_U16: u16 = V_I32 as u16;
+
+const I32_U32: u32 = V_I32 as u32;
+
+const I32_I64: i64 = V_I32 as i64;
+
+const I32_U64: u64 = V_I32 as u64;
+
+const I32_USIZE: usize = V_I32 as usize;
+
+const I32_F32: f32 = V_I32 as f32;
+
+const F32_I32: i32 = V_F32 as i32;
+
+const I32_F64: f64 = V_I32 as f64;
+
+const F64_I32: i32 = V_F64 as i32;
+
+const HIGH_I32: i32 = HIGH as i32;
+
+const LOW_I32: i32 = LOW as i32;
+
+const NAN_I32: i32 = NAN as i32;
+
+const U32_U8: u8 = V_U32 as u8;
+
+const U32_I16: i16 = V_U32 as i16;
+
+const U32_U16: u16 = V_U32 as u16;
+
+const U32_I32: i32 = V_U32 as i32;
+
+const U32_I64: i64 = V_U32 as i64;
+
+const U32_U64: u64 = V_U32 as u64;
+
+const U32_USIZE: usize = V_U32 as usize;
+
+const U32_F32: f32 = V_U32 as f32;
+
+const F32_U32: u32 = V_F32 as u32;
+
+const U32_F64: f64 = V_U32 as f64;
+
+const F64_U32: u32 = V_F64 as u32;
+
+const HIGH_U32: u32 = HIGH as u32;
+
+const LOW_U32: u32 = LOW as u32;
+
+const NAN_U32: u32 = NAN as u32;
+
+const I64_U8: u8 = V_I64 as u8;
+
+const I64_I16: i16 = V_I64 as i16;
+
+const I64_U16: u16 = V_I64 as u16;
+
+const I64_I32: i32 = V_I64 as i32;
+
+const I64_U32: u32 = V_I64 as u32;
+
+const I64_U64: u64 = V_I64 as u64;
+
+const I64_USIZE: usize = V_I64 as usize;
+
+const I64_F32: f32 = V_I64 as f32;
+
+const F32_I64: i64 = V_F32 as i64;
+
+const I64_F64: f64 = V_I64 as f64;
+
+const F64_I64: i64 = V_F64 as i64;
+
+const HIGH_I64: i64 = HIGH as i64;
+
+const LOW_I64: i64 = LOW as i64;
+
+const NAN_I64: i64 = NAN as i64;
+
+const U64_U8: u8 = V_U64 as u8;
+
+const U64_I16: i16 = V_U64 as i16;
+
+const U64_U16: u16 = V_U64 as u16;
+
+const U64_I32: i32 = V_U64 as i32;
+
+const U64_U32: u32 = V_U64 as u32;
+
+const U64_I64: i64 = V_U64 as i64;
+
+const U64_USIZE: usize = V_U64 as usize;
+
+const U64_F32: f32 = V_U64 as f32;
+
+const F32_U64: u64 = V_F32 as u64;
+
+const U64_F64: f64 = V_U64 as f64;
+
+const F64_U64: u64 = V_F64 as u64;
+
+const HIGH_U64: u64 = HIGH as u64;
+
+const LOW_U64: u64 = LOW as u64;
+
+const NAN_U64: u64 = NAN as u64;
+
+const USIZE_U8: u8 = V_USIZE as u8;
+
+const USIZE_I16: i16 = V_USIZE as i16;
+
+const USIZE_U16: u16 = V_USIZE as u16;
+
+const USIZE_I32: i32 = V_USIZE as i32;
+
+const USIZE_U32: u32 = V_USIZE as u32;
+
+const USIZE_I64: i64 = V_USIZE as i64;
+
+const USIZE_U64: u64 = V_USIZE as u64;
+
+const USIZE_F32: f32 = V_USIZE as f32;
+
+const F32_USIZE: usize = V_F32 as usize;
+
+const USIZE_F64: f64 = V_USIZE as f64;
+
+const F64_USIZE: usize = V_F64 as usize;
+
+const HIGH_USIZE: usize = HIGH as usize;
+
+const LOW_USIZE: usize = LOW as usize;
+
+const NAN_USIZE: usize = NAN as usize;
+
+const F64_F32: f32 = V_F64 as f32;
+
+const F32_F64: f64 = V_F32 as f64;
+
+@noinline
+function of_u8(x: u8): u8 {
+  x
+}
+
+@noinline
+function of_i16(x: i16): i16 {
+  x
+}
+
+@noinline
+function of_u16(x: u16): u16 {
+  x
+}
+
+@noinline
+function of_i32(x: i32): i32 {
+  x
+}
+
+@noinline
+function of_u32(x: u32): u32 {
+  x
+}
+
+@noinline
+function of_i64(x: i64): i64 {
+  x
+}
+
+@noinline
+function of_u64(x: u64): u64 {
+  x
+}
+
+@noinline
+function of_usize(x: usize): usize {
+  x
+}
+
+@noinline
+function of_f32(x: f32): f32 {
+  x
+}
+
+@noinline
+function of_f64(x: f64): f64 {
+  x
+}
+
+function same(name: string, ok: bool): i32 {
+  if !ok {
+    print("differs: " + name);
+    return 1;
+  }
+  0
+}
+
+const CELLS: i32 = 256;
+
+const GAP: f64 = 4096.0 / (CELLS as f64);
+
+const STEP = CELLS as i64 * 10000000000;
+
+const WIDE: f64 = 18446744073709551615 as f64;
+
+function main(): i32 {
+  let wrong = 0;
+  wrong += same("U8_I16", U8_I16 == of_u8(V_U8) as i16);
+  wrong += same("U8_U16", U8_U16 == of_u8(V_U8) as u16);
+  wrong += same("U8_I32", U8_I32 == of_u8(V_U8) as i32);
+  wrong += same("U8_U32", U8_U32 == of_u8(V_U8) as u32);
+  wrong += same("U8_I64", U8_I64 == of_u8(V_U8) as i64);
+  wrong += same("U8_U64", U8_U64 == of_u8(V_U8) as u64);
+  wrong += same("U8_USIZE", U8_USIZE == of_u8(V_U8) as usize);
+  wrong += same("U8_F32", U8_F32 == of_u8(V_U8) as f32);
+  wrong += same("F32_U8", F32_U8 == of_f32(V_F32) as u8);
+  wrong += same("U8_F64", U8_F64 == of_u8(V_U8) as f64);
+  wrong += same("F64_U8", F64_U8 == of_f64(V_F64) as u8);
+  wrong += same("HIGH_U8", HIGH_U8 == of_f64(HIGH) as u8);
+  wrong += same("LOW_U8", LOW_U8 == of_f64(LOW) as u8);
+  wrong += same("NAN_U8", NAN_U8 == of_f64(NAN) as u8);
+  wrong += same("I16_U8", I16_U8 == of_i16(V_I16) as u8);
+  wrong += same("I16_U16", I16_U16 == of_i16(V_I16) as u16);
+  wrong += same("I16_I32", I16_I32 == of_i16(V_I16) as i32);
+  wrong += same("I16_U32", I16_U32 == of_i16(V_I16) as u32);
+  wrong += same("I16_I64", I16_I64 == of_i16(V_I16) as i64);
+  wrong += same("I16_U64", I16_U64 == of_i16(V_I16) as u64);
+  wrong += same("I16_USIZE", I16_USIZE == of_i16(V_I16) as usize);
+  wrong += same("I16_F32", I16_F32 == of_i16(V_I16) as f32);
+  wrong += same("F32_I16", F32_I16 == of_f32(V_F32) as i16);
+  wrong += same("I16_F64", I16_F64 == of_i16(V_I16) as f64);
+  wrong += same("F64_I16", F64_I16 == of_f64(V_F64) as i16);
+  wrong += same("HIGH_I16", HIGH_I16 == of_f64(HIGH) as i16);
+  wrong += same("LOW_I16", LOW_I16 == of_f64(LOW) as i16);
+  wrong += same("NAN_I16", NAN_I16 == of_f64(NAN) as i16);
+  wrong += same("U16_U8", U16_U8 == of_u16(V_U16) as u8);
+  wrong += same("U16_I16", U16_I16 == of_u16(V_U16) as i16);
+  wrong += same("U16_I32", U16_I32 == of_u16(V_U16) as i32);
+  wrong += same("U16_U32", U16_U32 == of_u16(V_U16) as u32);
+  wrong += same("U16_I64", U16_I64 == of_u16(V_U16) as i64);
+  wrong += same("U16_U64", U16_U64 == of_u16(V_U16) as u64);
+  wrong += same("U16_USIZE", U16_USIZE == of_u16(V_U16) as usize);
+  wrong += same("U16_F32", U16_F32 == of_u16(V_U16) as f32);
+  wrong += same("F32_U16", F32_U16 == of_f32(V_F32) as u16);
+  wrong += same("U16_F64", U16_F64 == of_u16(V_U16) as f64);
+  wrong += same("F64_U16", F64_U16 == of_f64(V_F64) as u16);
+  wrong += same("HIGH_U16", HIGH_U16 == of_f64(HIGH) as u16);
+  wrong += same("LOW_U16", LOW_U16 == of_f64(LOW) as u16);
+  wrong += same("NAN_U16", NAN_U16 == of_f64(NAN) as u16);
+  wrong += same("I32_U8", I32_U8 == of_i32(V_I32) as u8);
+  wrong += same("I32_I16", I32_I16 == of_i32(V_I32) as i16);
+  wrong += same("I32_U16", I32_U16 == of_i32(V_I32) as u16);
+  wrong += same("I32_U32", I32_U32 == of_i32(V_I32) as u32);
+  wrong += same("I32_I64", I32_I64 == of_i32(V_I32) as i64);
+  wrong += same("I32_U64", I32_U64 == of_i32(V_I32) as u64);
+  wrong += same("I32_USIZE", I32_USIZE == of_i32(V_I32) as usize);
+  wrong += same("I32_F32", I32_F32 == of_i32(V_I32) as f32);
+  wrong += same("F32_I32", F32_I32 == of_f32(V_F32) as i32);
+  wrong += same("I32_F64", I32_F64 == of_i32(V_I32) as f64);
+  wrong += same("F64_I32", F64_I32 == of_f64(V_F64) as i32);
+  wrong += same("HIGH_I32", HIGH_I32 == of_f64(HIGH) as i32);
+  wrong += same("LOW_I32", LOW_I32 == of_f64(LOW) as i32);
+  wrong += same("NAN_I32", NAN_I32 == of_f64(NAN) as i32);
+  wrong += same("U32_U8", U32_U8 == of_u32(V_U32) as u8);
+  wrong += same("U32_I16", U32_I16 == of_u32(V_U32) as i16);
+  wrong += same("U32_U16", U32_U16 == of_u32(V_U32) as u16);
+  wrong += same("U32_I32", U32_I32 == of_u32(V_U32) as i32);
+  wrong += same("U32_I64", U32_I64 == of_u32(V_U32) as i64);
+  wrong += same("U32_U64", U32_U64 == of_u32(V_U32) as u64);
+  wrong += same("U32_USIZE", U32_USIZE == of_u32(V_U32) as usize);
+  wrong += same("U32_F32", U32_F32 == of_u32(V_U32) as f32);
+  wrong += same("F32_U32", F32_U32 == of_f32(V_F32) as u32);
+  wrong += same("U32_F64", U32_F64 == of_u32(V_U32) as f64);
+  wrong += same("F64_U32", F64_U32 == of_f64(V_F64) as u32);
+  wrong += same("HIGH_U32", HIGH_U32 == of_f64(HIGH) as u32);
+  wrong += same("LOW_U32", LOW_U32 == of_f64(LOW) as u32);
+  wrong += same("NAN_U32", NAN_U32 == of_f64(NAN) as u32);
+  wrong += same("I64_U8", I64_U8 == of_i64(V_I64) as u8);
+  wrong += same("I64_I16", I64_I16 == of_i64(V_I64) as i16);
+  wrong += same("I64_U16", I64_U16 == of_i64(V_I64) as u16);
+  wrong += same("I64_I32", I64_I32 == of_i64(V_I64) as i32);
+  wrong += same("I64_U32", I64_U32 == of_i64(V_I64) as u32);
+  wrong += same("I64_U64", I64_U64 == of_i64(V_I64) as u64);
+  wrong += same("I64_USIZE", I64_USIZE == of_i64(V_I64) as usize);
+  wrong += same("I64_F32", I64_F32 == of_i64(V_I64) as f32);
+  wrong += same("F32_I64", F32_I64 == of_f32(V_F32) as i64);
+  wrong += same("I64_F64", I64_F64 == of_i64(V_I64) as f64);
+  wrong += same("F64_I64", F64_I64 == of_f64(V_F64) as i64);
+  wrong += same("HIGH_I64", HIGH_I64 == of_f64(HIGH) as i64);
+  wrong += same("LOW_I64", LOW_I64 == of_f64(LOW) as i64);
+  wrong += same("NAN_I64", NAN_I64 == of_f64(NAN) as i64);
+  wrong += same("U64_U8", U64_U8 == of_u64(V_U64) as u8);
+  wrong += same("U64_I16", U64_I16 == of_u64(V_U64) as i16);
+  wrong += same("U64_U16", U64_U16 == of_u64(V_U64) as u16);
+  wrong += same("U64_I32", U64_I32 == of_u64(V_U64) as i32);
+  wrong += same("U64_U32", U64_U32 == of_u64(V_U64) as u32);
+  wrong += same("U64_I64", U64_I64 == of_u64(V_U64) as i64);
+  wrong += same("U64_USIZE", U64_USIZE == of_u64(V_U64) as usize);
+  wrong += same("U64_F32", U64_F32 == of_u64(V_U64) as f32);
+  wrong += same("F32_U64", F32_U64 == of_f32(V_F32) as u64);
+  wrong += same("U64_F64", U64_F64 == of_u64(V_U64) as f64);
+  wrong += same("F64_U64", F64_U64 == of_f64(V_F64) as u64);
+  wrong += same("HIGH_U64", HIGH_U64 == of_f64(HIGH) as u64);
+  wrong += same("LOW_U64", LOW_U64 == of_f64(LOW) as u64);
+  wrong += same("NAN_U64", NAN_U64 == of_f64(NAN) as u64);
+  wrong += same("USIZE_U8", USIZE_U8 == of_usize(V_USIZE) as u8);
+  wrong += same("USIZE_I16", USIZE_I16 == of_usize(V_USIZE) as i16);
+  wrong += same("USIZE_U16", USIZE_U16 == of_usize(V_USIZE) as u16);
+  wrong += same("USIZE_I32", USIZE_I32 == of_usize(V_USIZE) as i32);
+  wrong += same("USIZE_U32", USIZE_U32 == of_usize(V_USIZE) as u32);
+  wrong += same("USIZE_I64", USIZE_I64 == of_usize(V_USIZE) as i64);
+  wrong += same("USIZE_U64", USIZE_U64 == of_usize(V_USIZE) as u64);
+  wrong += same("USIZE_F32", USIZE_F32 == of_usize(V_USIZE) as f32);
+  wrong += same("F32_USIZE", F32_USIZE == of_f32(V_F32) as usize);
+  wrong += same("USIZE_F64", USIZE_F64 == of_usize(V_USIZE) as f64);
+  wrong += same("F64_USIZE", F64_USIZE == of_f64(V_F64) as usize);
+  wrong += same("HIGH_USIZE", HIGH_USIZE == of_f64(HIGH) as usize);
+  wrong += same("LOW_USIZE", LOW_USIZE == of_f64(LOW) as usize);
+  wrong += same("NAN_USIZE", NAN_USIZE == of_f64(NAN) as usize);
+  wrong += same("F64_F32", F64_F32 == of_f64(V_F64) as f32);
+  wrong += same("F32_F64", F32_F64 == of_f32(V_F32) as f64);
+  if wrong == 0 {
+    print("each const agrees");
+  }
+  print(GAP.to_string());
+  print(STEP.to_string());
+  print(WIDE.to_string());
+  print((18446744073709551615 as f64).to_string());
+  print(((9223372036854775808 as f32) as f64).to_string());
+  print((F64_U8 as i64).to_string());
+  print((I64_F32 as f64).to_string());
+  print(HIGH_U64.to_string());
+  0
+}
