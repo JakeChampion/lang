@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
@@ -489,6 +490,42 @@ func TestSelfHostExampleMarkdownFormats(t *testing.T) {
 			}
 			for key, list := range differ {
 				t.Errorf("md %s: examples %v differ from cmark", key, list)
+			}
+		})
+	}
+}
+
+// Many link reference definitions, and many list markers on one line, parse in
+// time that grows with the length of the source.
+func TestSelfHostExampleMarkdownLinearTime(t *testing.T) {
+	bin := buildMarkdown(t)
+	definitions := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, "[l%d]: /u\n\n", i)
+		}
+		return b.String()
+	}
+	markers := func(n int) string { return strings.Repeat("- ", n) + "a\n" }
+	for name, source := range map[string]func(int) string{"definitions": definitions, "markers": markers} {
+		t.Run(name, func(t *testing.T) {
+			fastest := func(input string) time.Duration {
+				var best time.Duration
+				for range 3 {
+					start := time.Now()
+					if _, stderr, code := runMarkdown(t, bin, input); code != 0 {
+						t.Fatalf("exit %d: %s", code, stderr)
+					}
+					if d := time.Since(start); best == 0 || d < best {
+						best = d
+					}
+				}
+				return best
+			}
+			short, long := fastest(source(8192)), fastest(source(32768))
+			t.Logf("8192: %v, 32768: %v", short, long)
+			if long > 8*short+50*time.Millisecond {
+				t.Errorf("4 times the source takes %v, and not %v", long, short)
 			}
 		})
 	}

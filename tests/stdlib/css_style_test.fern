@@ -273,6 +273,25 @@ function test_siblings_in_a_pass(): test.TestOutcome {
   ])
 }
 
+// The children of one element have names in two namespaces, and an element
+// below them has its own siblings.
+function test_types_in_a_pass(): test.TestOutcome {
+  let Ok(d) = xml.parse("<r xmlns:n='urn:n'><a id='1'/><n:a id='2'/><b id='3'><a id='4'/><a id='5'/></b><a id='6'/><n:a id='7'/></r>") else {
+    return test.fail("no document");
+  };
+  let st = author("a:nth-last-of-type(1) { p: last } a:nth-of-type(2) { q: second } a:first-of-type + a { r: after } b:only-of-type ~ a { s: later } b > a:last-child { t: end }");
+  let s = st.style(d);
+  let got = "";
+  for id in ["1", "2", "3", "4", "5", "6", "7"] {
+    got += id + "=";
+    for name in ["p", "q", "r", "s", "t"] {
+      got += if s.value(found(d, d.root(), id), name).is_some() { name } else { "" };
+    }
+    got += ";";
+  }
+  test.assert_eq(got, "1=;2=r;3=;4=;5=pqrt;6=pqs;7=pqs;")
+}
+
 // A document with `depth` elements in one another and then `wide`
 // elements next to one another.
 function tower(depth: i32, wide: i32): string {
@@ -584,6 +603,7 @@ function main(): i32 {
   r = r.it("pixels", test_pixels);
   r = r.it("the properties of an element", test_properties);
   r = r.it("selectors with siblings in a pass", test_siblings_in_a_pass);
+  r = r.it("selectors with types in a pass", test_types_in_a_pass);
   r = r.it("the entries of an element", test_entries);
   r = r.it("large documents", test_large_documents);
   r = r.it("many siblings", test_many_siblings);
