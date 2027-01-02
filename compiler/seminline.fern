@@ -2669,13 +2669,28 @@ function env_rows(own rows: ssasem.EnvRows, first: ssasem.EnvRow[], more: ssasem
   rows.with_all(more)
 }
 
+struct DebugRows { vals: i32[], names: ssasem.DebugName[], pieces: ssasem.DebugPieces[] }
+
+// The variables of `callee` after its next splice into a function with the
+// positions `source`. Without positions the splice makes no inlined call, and no
+// variable can be in it.
+function inlined_rows(source: sourcepos.SourceInfo, callee: ssasem.Func, vmap: i32[]): DebugRows {
+  if source.entry.line == 0 || callee.source_positions.entry.line == 0 {
+    return DebugRows { vals: [], names: [], pieces: [] };
+  }
+  let scope = source.inlined.len() + 1;
+  let placed = (b: ssasem.DebugName): ssasem.DebugName => ssasem.DebugName { ...b, place: b.place.inlined(scope) };
+  let pieces = ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces)));
+  DebugRows {
+    vals: ssasem.mapped_list(vmap, callee.dbg_vals),
+    names: callee.dbg_names.map(placed),
+    pieces: pieces.map((row: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...row, binding: placed(row.binding) }),
+  }
+}
+
 function (own s: Small) with_debug(callee: ssasem.Func, name: string, call: sourcepos.SourcePos, vmap: i32[], base: i32): Small {
-  for i in 0..callee.dbg_vals.len() {
-    s = Small { ...s, dbg_vals: s.dbg_vals.append(mapped(vmap, callee.dbg_vals[i])), dbg_names: s.dbg_names.append(callee.dbg_names[i]) };
-  }
-  for row in ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))) {
-    s = Small { ...s, dbg_pieces: s.dbg_pieces.append(row) };
-  }
+  let rows = inlined_rows(s.source, callee, vmap);
+  s = Small { ...s, dbg_vals: util.append_all(s.dbg_vals, rows.vals), dbg_names: s.dbg_names.concat(rows.names), dbg_pieces: s.dbg_pieces.concat(rows.pieces) };
   Small { ...s, source: sourcepos.spliced(s.source, callee.source_positions, name, call, vmap, base) }
 }
 
@@ -3144,14 +3159,8 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
     }
   }
   let dyns = f.dyns;
-  let dbg_vals = f.dbg_vals;
-  let dbg_names = f.dbg_names;
-  for i in 0..callee.dbg_vals.len() {
-    dbg_vals = dbg_vals.append(mapped(vmap, callee.dbg_vals[i]));
-    dbg_names = dbg_names.append(callee.dbg_names[i]);
-  }
-  let dbg_pieces = util.append_all(f.dbg_pieces, ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))));
-  ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && table.list.len() == f.records.list.len() && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: ssasem.with_dyn_types(dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) }
+  let rows = inlined_rows(f.source_positions, callee, vmap);
+  ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && table.list.len() == f.records.list.len() && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: ssasem.with_dyn_types(dyns, callee.dyns), dbg_vals: util.append_all(f.dbg_vals, rows.vals), dbg_names: f.dbg_names.concat(rows.names), dbg_pieces: f.dbg_pieces.concat(rows.pieces), source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) }
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {

@@ -21,7 +21,7 @@ pub function contract_body_collections(): i32 {
     instances: [semsource.Produced { ...proto, dropped: true }, proto, semsource.Produced { ...proto, ok: false }],
     names: ["live", "dropped", "template", "unused_template", "extern", "refused", "spliced_instance", "specialized", "failed_instance"],
   };
-  let specialized = irtables.Lowered { ...data, name: "specialized", erased_wide: true, dbg_slots: [0], dbg_names: ["argument"], dbg_types: ["i64"] };
+  let specialized = irtables.Lowered { ...data, name: "specialized", erased_wide: true, dbg_vars: [irtables.DebugVar { slot: 0, name: "argument", ty: "i64", place: sourcepos.whole_function(false) }] };
   let rows = Rows {
     ...inf.rows,
     body: [Ok(Some(data)), partial, partial, partial, partial, partial, partial, Ok(Some(specialized)), partial],
@@ -41,7 +41,7 @@ pub function contract_body_collections(): i32 {
   let inst = instance_bodies(built, rows, decl.helpers);
   if (inst.unspliced != 1 || inst.bodies.len() != 1 || inst.origins.len() != 1 || inst.origins[0].producer != 0 || inst.origins[0].symbol != "specialized") { return 11; }
   match (inst.bodies[0]) {
-    Ok(body) => { match (body) { Some(r) => { if (r.name != "specialized" || !r.erased_wide || r.dbg_names[0] != "argument" || r.n_params != data.n_params || r.ops.len() != data.ops.len()) { return 12; } }, None => { return 13; } } },
+    Ok(body) => { match (body) { Some(r) => { if (r.name != "specialized" || !r.erased_wide || r.dbg_vars[0].name != "argument" || r.n_params != data.n_params || r.ops.len() != data.ops.len()) { return 12; } }, None => { return 13; } } },
     Err(_) => { return 14; }
   }
   return 0;
@@ -51,15 +51,12 @@ pub function contract_body_collections(): i32 {
 func TestSelfHostBodyCollectionContracts(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "semlower.fern")
-	f, err := os.OpenFile(filepath.Join(dir, "semlower.fern"), os.O_APPEND|os.O_WRONLY, 0)
+	path := filepath.Join(dir, "semlower.fern")
+	src, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString(bodyCollectionContractHook); err != nil {
-		f.Close()
-		t.Fatal(err)
-	}
-	if err := f.Close(); err != nil {
+	if err := os.WriteFile(path, []byte("import \"./sourcepos\";\n"+string(src)+bodyCollectionContractHook), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	writeResolveProject(t, dir, map[string]string{"body_collection_contract.fern": `import "./semlower";

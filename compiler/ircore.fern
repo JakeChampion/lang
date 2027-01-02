@@ -516,11 +516,13 @@ pub struct Sub {
   checked: bool,
   switches: asmcore.Switches,
   refused: util.Diag[],
+  // The rows of the types that debug information describes (debugtypes).
+  debug_types: string[],
 }
 
 pub function no_sub(): Sub {
   let none = ast.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  Sub { sources: sourcepos.no_sources(), bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] }
+  Sub { sources: sourcepos.no_sources(), bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [], debug_types: [] }
 }
 
 pub function sub_lifted(sub: Sub, annotated: ast.Module): ast.Module {
@@ -1062,7 +1064,9 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     let body = splice_leaf_body(leaf, base, ret, words, scalar_words);
     if source.entry.line > 0 && leaf.source_positions.entry.line > 0 {
       source = sourcepos.SourceInfo { ...source, inlined: sourcepos.with_inlined(source.inlined, leaf.source_positions.inlined, o.str, sourcepos.unpack(o.source)) };
-      out = with_scoped(out, body.ops, source.inlined.len() - leaf.source_positions.inlined.len());
+      let scope = source.inlined.len() - leaf.source_positions.inlined.len();
+      out = with_scoped(out, body.ops, scope);
+      typed = with_leaf_variables(typed, leaf, base, scope);
     } else {
       out = util.append_all(out, body.ops);
     }
@@ -1102,6 +1106,13 @@ function with_leaf_slots(r: irtables.LowerResult, leaf: irtables.LowerResult, ba
     v128s = v128s.append(ret);
   }
   irtables.LowerResult { ...r, i64_slots: i64s, f64_slots: f64s, v128_slots: v128s }
+}
+
+// `r` with the source variables of the leaf, which is its inlined call `scope`.
+function with_leaf_variables(r: irtables.LowerResult, leaf: irtables.LowerResult, base: i32, scope: i32): irtables.LowerResult {
+  let vars = leaf.dbg_vars.map((v: irtables.DebugVar): irtables.DebugVar => irtables.DebugVar { ...v, slot: base + v.slot, place: v.place.inlined(scope) });
+  let pieces = leaf.dbg_pieces.map((p: irtables.DebugPieces): irtables.DebugPieces => irtables.DebugPieces { ...p, slots: p.slots.map((slot: i32): i32 => if slot < 0 { slot } else { base + slot }), place: p.place.inlined(scope) });
+  irtables.LowerResult { ...r, dbg_vars: r.dbg_vars.concat(vars), dbg_pieces: r.dbg_pieces.concat(pieces) }
 }
 
 function moved_slots(to: i32[], slots: i32[], base: i32): i32[] {
