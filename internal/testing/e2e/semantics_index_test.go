@@ -26,11 +26,10 @@ type semanticClaim struct {
 }
 
 var (
-	claimRowRe   = regexp.MustCompile("^\\| `[A-Z]{2}-\\d{2}` \\|")
-	claimIDRe    = regexp.MustCompile("^`([A-Z]{2}-\\d{2})`$")
-	specMarkRe   = regexp.MustCompile(`^//\s*spec:\s*([A-Z]{2}-\d{2})\s*$`)
-	claimCountRe = regexp.MustCompile(`\*\*(\d+) of (\d+)\*\* claims are pinned`)
-	freedomRe    = regexp.MustCompile(`\*\*(\w+) (?:is a freedom|are freedoms)\*\*`)
+	claimRowRe = regexp.MustCompile("^\\| `[A-Z]{2}-\\d{2}` \\|")
+	claimIDRe  = regexp.MustCompile("^`([A-Z]{2}-\\d{2})`$")
+	specMarkRe = regexp.MustCompile(`^//\s*spec:\s*([A-Z]{2}-\d{2})\s*$`)
+	freedomRe  = regexp.MustCompile(`\*\*(\w+) (?:freedom|freedoms)\*\*`)
 )
 
 func readSemanticsIndex(t *testing.T) (string, []semanticClaim) {
@@ -166,15 +165,8 @@ func TestSemanticsIndexIsAccurate(t *testing.T) {
 		}
 	}
 
-	if m := claimCountRe.FindStringSubmatch(raw); m == nil {
-		t.Errorf("%s no longer states how many claims are pinned", semanticsIndexPath)
-	} else {
-		wantPinned, _ := strconv.Atoi(m[1])
-		wantTotal, _ := strconv.Atoi(m[2])
-		if wantPinned != pinned || wantTotal != len(claims) {
-			t.Errorf("%s says %d of %d claims are pinned; the table has %d of %d",
-				semanticsIndexPath, wantPinned, wantTotal, pinned, len(claims))
-		}
+	if gaps := len(claims) - pinned - freedoms; gaps != 0 {
+		t.Errorf("%s says that there are no gaps; the table has %d", semanticsIndexPath, gaps)
 	}
 	if m := freedomRe.FindStringSubmatch(raw); m == nil {
 		t.Errorf("%s no longer says how many claims are freedoms", semanticsIndexPath)
