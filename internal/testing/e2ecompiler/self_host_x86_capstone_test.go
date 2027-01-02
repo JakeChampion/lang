@@ -1,11 +1,12 @@
 package e2ecompiler
 
 import (
-	"errors"
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -13,26 +14,12 @@ func TestSelfHostX86Capstone(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("native x86-64 run requires an amd64 host")
 	}
-	wasmtime, err := exec.LookPath("wasmtime")
-	if err != nil {
-		t.Skip("wasmtime not on PATH; skipping self-host x86 capstone")
-	}
 	gcc, runner := x86_64Tooling(t)
 
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "drivers/asm_run.fern", "drivers/wasm_run.fern")
+	copySelfHostDriver(t, dir, "drivers/asm_run.fern")
 	asmRun := buildSelfHostBin(t, gcc, dir, "drivers/asm_run.fern", "asm_run")
-	wasmRun := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
-	prelude := assemblerJoin(t, "x86_native.fern", "elf.fern") + toU8Src
-
-	driverWat := runCapture(t, gcc, runner, wasmRun, []byte(prelude+x86CapstoneDriver))
-	if len(driverWat) == 0 {
-		t.Fatal("wasm emitter produced 0 bytes for the capstone driver")
-	}
-	driverPath := filepath.Join(dir, "capstone_driver.wat")
-	if err := os.WriteFile(driverPath, driverWat, 0o644); err != nil {
-		t.Fatalf("write driver wat: %v", err)
-	}
+	imager := buildX86ImageDriver(t, gcc)
 
 	cases := []struct {
 		name    string
@@ -64,20 +51,7 @@ func TestSelfHostX86Capstone(t *testing.T) {
 			if len(asmText) == 0 {
 				t.Fatal("asm.fern produced no assembly")
 			}
-			if err := os.WriteFile(filepath.Join(dir, "in.s"), asmText, 0o644); err != nil {
-				t.Fatalf("write asm: %v", err)
-			}
-			bin, err := exec.Command(wasmtime, "run", "--dir", dir+"::/", driverPath).Output()
-			if err != nil {
-				var ee *exec.ExitError
-				if errors.As(err, &ee) {
-					t.Fatalf("wasmtime run (driver): %v\n%s", err, ee.Stderr)
-				}
-				t.Fatalf("wasmtime run (driver): %v", err)
-			}
-			if len(bin) < 4 || bin[0] != 0x7f || bin[1] != 'E' || bin[2] != 'L' || bin[3] != 'F' {
-				t.Fatalf("output is not an ELF (bad magic): % x\n--- asm ---\n%s", bin[:min(4, len(bin))], asmText)
-			}
+			bin := x86Image(t, imager, runner, string(asmText))
 			binPath := filepath.Join(dir, tc.name+".bin")
 			if err := os.WriteFile(binPath, bin, 0o755); err != nil {
 				t.Fatalf("write binary: %v", err)
@@ -101,47 +75,49 @@ func TestSelfHostX86Capstone(t *testing.T) {
 	}
 }
 
-const x86CapstoneDriver = `
+// x86ImageDriver reads the assembly text of a program and writes the image
+// that the compiler makes from it.
+const x86ImageDriver = `import "std/io";
+import "./elfimage";
 function main(): i32 {
-    match (read_file("in.s")) {
-        Ok(asmtext) => {
-            let a: X86Asm = x86_gas_assemble(asmtext);
-            // An absolute .quad <label> in data is assembled as a zero
-            // placeholder and patched only once the load address is known, so
-            // this step is not optional — skipping it leaves every static
-            // string box pointing at address 0. x86_elf_binary (fern.fern) is
-            // the pipeline this mirrors, including the order: the unknown
-            // check comes AFTER, because an unresolvable data symbol is
-            // recorded here rather than by the assembler.
-            a = x86_resolve_data(a, elf_text_vaddr_x86());
-            if (a.unknown.len() > 0) {
-// Naming the lines is the whole point of this probe: a bare
-                // exit code says an instruction was refused but not which
-                // one. Several distinct causes can be live at once, so this
-                // reports the first few rather than only the first.
-                let i: i32 = 0;
-                let msg: string = "";
-                while (i < a.unknown.len() && i < 8) {
-                    msg = msg + "unencodable: " + a.unknown[i] + "\n";
-                    i = i + 1;
-                }
-                eprint(msg);
-                return 2;
-            }
-            let entry: i32 = x86_label_off(a, "_start");
-            let tv: i64 = elf_text_vaddr_x86() as i64;
-            let hdr_len: i32 = x86_eh_frame_hdr_len(a);
-            let hv: i64 = elf_eh_hdr_vaddr_x86(a.text.len()) as i64;
-            let ev: i64 = elf_eh_frame_vaddr_x86(a.text.len(), hdr_len) as i64;
-            let eh: i32[] = x86_eh_frame(a, tv, ev);
-            let hdr: i32[] = x86_eh_frame_hdr(a, tv, ev, hv);
-            write(unsafe { string_from_bytes_unchecked(elf_program_x86(a.text, hdr, eh, a.rodata, a.bss_size, entry)) });
-            return 0;
-        }
-    }
+  let Ok(text) = io.read_all_stdin() else {
     return 1;
+  };
+  let image = elfimage.x86_elf_binary(text, [], false, false, "", "", false, false);
+  if image.bytes.len() == 0 {
+    return 2;
+  }
+  match io.stdout().write_bytes(image.bytes[:]) {
+    Ok(_) => 0,
+    Err(_) => 3,
+  }
 }
 `
+
+func buildX86ImageDriver(t *testing.T, gcc string) string {
+	t.Helper()
+	dir := copySelfHostTree(t)
+	if err := os.WriteFile(filepath.Join(dir, "x86_image.fern"), []byte(x86ImageDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return buildSelfHostBin(t, gcc, dir, "x86_image.fern", "x86_image")
+}
+
+func x86Image(t *testing.T, driver string, runner []string, asm string) []byte {
+	t.Helper()
+	cmd := runX86_64Bin(runner, driver)
+	cmd.Stdin = strings.NewReader(asm)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	bin, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("image driver: %v\n%s\n--- asm ---\n%s", err, stderr.String(), asm)
+	}
+	if !bytes.HasPrefix(bin, []byte("\x7fELF")) {
+		t.Fatalf("output is not an ELF (bad magic): % x", bin[:min(4, len(bin))])
+	}
+	return bin
+}
 
 func mustRead(t *testing.T, path string) []byte {
 	t.Helper()
