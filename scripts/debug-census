@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# debug-census — measure the share of the lines and of the variables that a
+# debugger cannot reach in programs built with -g, and write a metrics report
+# that scripts/ci-check-perf compares with .github/debug-census-baseline.txt.
+#
+# Usage: debug-census [REPORT]
+#
+#   REPORT  where to write the `metric<TAB>value` report (default: stdout).
+#
+# Each value is a part of 10,000, so a higher value is worse:
+#
+#   x86_64/jq.lines.missing      the lines that start a statement and have no
+#                                row in the line table
+#   x86_64/jq.variables.missing  the variables in scope at those lines that have
+#                                no location there
+#
+# cmd/debugcensus defines what counts, and its -list flag names each line and
+# each variable that is missing. The values come from a deterministic compile,
+# so they repeat to the digit.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+REPORT="${1:-/dev/stdout}"
+
+# Unconditionally: make rebuilds only what is stale, and a local run must not
+# measure an old binary.
+make bin/fern >&2
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+go build -o "$work/debugcensus" ./cmd/debugcensus
+for program in jq pigz rg; do
+  for target in x86-64-linux arm64-linux; do
+    ./bin/fern -g -target "$target" -o "$work/image" "$PWD/examples/$program/$program.fern" >&2
+    case $target in
+      x86-64-linux) name=x86_64 ;;
+      arm64-linux) name=arm64 ;;
+    esac
+    "$work/debugcensus" "$name/$program" "$work/image" "$PWD/examples/$program" >> "$work/report"
+  done
+done
+sort "$work/report" > "$REPORT"
