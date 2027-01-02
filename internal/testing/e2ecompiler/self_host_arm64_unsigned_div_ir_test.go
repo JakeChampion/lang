@@ -29,7 +29,7 @@ func TestSelfHostArm64UnsignedDivIR(t *testing.T) {
 		"function main(): i32 {\n" +
 		"    let q: u64 = udiv_probe(10 as u64, 3 as u64);\n" +
 		"    let m: u64 = umod_probe(10 as u64, 3 as u64);\n" +
-		"    let s: i32 = sdiv_probe(9, 2);\n" +
+		"    let s: i32 = sdiv_probe(args().len() + 8, args().len() + 1);\n" +
 		"    return (q as i32) + (m as i32) + s;\n" +
 		"}\n"
 	srcFile := filepath.Join(t.TempDir(), "u64_div_ast.fern")

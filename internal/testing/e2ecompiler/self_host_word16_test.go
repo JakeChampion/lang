@@ -62,15 +62,16 @@ function main(): i32 {
   }
   if (sum != 3607858) { return 1; }
   if (text16("ab\u{ff}", 1) != 50018) { return 2; }
-  if (le32(d, 1) != 125894402u32) { return 3; }
-  if (mix64(d, 1, 1) != 14415190115691331335u64) { return 4; }
+  let one = args().len();
+  if (one > 1) { return le16(d, one + 6, 1) + be16v(d, one + 6); }
+  if (le32(d, one) != 125894402u32) { return 3; }
+  if (mix64(d, one, one) != 14415190115691331335u64) { return 4; }
   if (le16(d, -2147483647, -2147483647 - 1) != 513) { return 5; }
   if (be16(d, 1) != 767) { return 6; }
   if (be16s("ab\u{ff}", 1) != 25283) { return 7; }
   if (be16v(d, 2) != 65408) { return 8; }
   if (le16v(d, 2) != 33023) { return 9; }
   if (be16v("a\u{7f}b".as_bytes(), 1) != 32610) { return 10; }
-  if (args().len() > 1) { return le16(d, 8, 1) + be16v(d, 8); }
   return 0;
 }
 `

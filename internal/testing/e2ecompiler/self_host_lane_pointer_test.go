@@ -123,17 +123,18 @@ function main(): i32 {
     for i in 0..41 {
         e = e.append((5 * i) as u16);
     }
-    let sum = dot(a, 8, b, 32, 40) as i32 - 500;
+    let n = args().len();
+    let sum = dot(a, n + 7, b, n + 31, n + 39) as i32 - 500;
     sum += 3 * (one(a, 3, 0, 20) as i32);
     sum += 5 * (one(a, -4, 4, 24) as i32);
-    sum += 7 * (down(a, 16) as i32);
-    sum += 11 * (pairs(d, 15) as i32);
-    sum += 13 * (squares(a, 60) as i32);
+    sum += 7 * (down(a, n + 15) as i32);
+    sum += 11 * (pairs(d, n + 14) as i32);
+    sum += 13 * (squares(a, n + 59) as i32);
     let text = __alloc_u8(100);
     text = text.with(70, 9 as u8);
     sum += 17 * find(text, 9 as u8);
-    sum += 19 * (again(a, 16, 2) as i32);
-    sum += 23 * words(e, 40);
+    sum += 19 * (again(a, n + 15, n + 1) as i32);
+    sum += 23 * words(e, n + 39);
     return sum % 251;
 }
 `

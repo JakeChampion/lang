@@ -532,7 +532,7 @@ function main(): i32 { return mix(10); }
 		want: map[string][]string{"x86-64-linux": {`addq \$1, %(\w+)\n\s+movslq`}, "arm64-linux": {`\badd (x\d+), x\d+, #1\n\s+sxtw`}}},
 	{name: "strength_mul_pow2", fn: "times8", exit: 40, src: `
 @noinline function times8(x: i32): i32 { return x * 8; }
-function main(): i32 { return times8(5); }
+function main(): i32 { return times8(args().len() + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bshl[lq]? \$3,`}, "arm64-linux": {`\bsbfiz x\d+, x\d+, #3, #29\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bimul`}, "arm64-linux": {`\bmul\b`}}},
@@ -557,7 +557,7 @@ function main(): i32 { return caller(3); }
 		forbid: map[string][]string{"x86-64-linux": {`__fn_sq\b`}, "arm64-linux": {`__fn_sq\b`}}},
 	{name: "wrap_in_place", fn: "add3", exit: 12, src: `
 @noinline function add3(a: i32, b: i32, c: i32): i32 { return a + b + c; }
-function main(): i32 { return add3(3, 4, 5); }
+function main(): i32 { let n = args().len(); return add3(n + 2, n + 3, n + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %(\w+)d?, %\w+`}, "arm64-linux": {`\bsxtw x(\d+), w\d+`}},
 		forbid: map[string][]string{"arm64-linux": {`\bsxtw x4, w4\b`}}},
@@ -674,7 +674,8 @@ function main(): i32 {
         a = a.with(i, i as f32);
         b = b.with(4 * i + 3, 63 as u8);
     }
-    return dot(a, 8, b, 32, 40) as i32 - 500;
+    let n = args().len();
+    return dot(a, n + 7, b, n + 31, n + 39) as i32 - 500;
 }
 `,
 		want: map[string][]string{"arm64-linux": {
@@ -838,7 +839,7 @@ const shiftxSrc = `
 }
 function main(): i32 {
     let k: i64 = args().len() as i64;
-    return (shifts(0x12345678i64 * k, 0 - 99, 3i64 * k, 37) & 63i64) as i32;
+    return (shifts(0x12345678i64 * k, args().len() - 100, 3i64 * k, args().len() + 36) & 63i64) as i32;
 }
 `
 
@@ -921,7 +922,8 @@ function mix(x: i32, y: i64, s: i32): i64 {
   return (b << BASE) as i64 + c + (s >> BASE) as i64;
 }
 function main(): i32 {
-  return (mix(3, 4i64, 5) - 12i64) as i32;
+  let n = args().len();
+  return (mix(n + 2, 4i64, n + 4) - 12i64) as i32;
 }
 `
 

@@ -33,9 +33,10 @@ const tailArrayAllocationSource = `@noinline function raw_arr_box(x: f64): f64 {
   return c[0];
 }
 function main(): i32 {
+  let zero: i32 = __rc_underflow_count();
   let a: i32[] = fresh(3);
   let b: i32[] = many(1i64,2i64,3i64,4i64,5i64,6i64,7i64,8i64,9i64,10i64,11i64,12i64,2);
-  let c: i32 = checked_cleanup(17);
+  let c: i32 = checked_cleanup(17 + zero);
   let d: i32[] = live(5);
   if (a.len() != 3 || b.len() != 80 || c != 17 || d.len() != 5 || raw_arr_box(1.25) != 2.25) { return 91; }
   if (__f64x2_lane(lane_tail(__f64x2_splat(0.5)), 1) != 2.5) { return 92; }

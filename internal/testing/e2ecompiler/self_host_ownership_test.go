@@ -474,7 +474,7 @@ func TestSelfHostOwnershipInference(t *testing.T) {
 		if exit != 0 {
 			t.Fatalf("exit = %d, want 0\n%s", exit, stderr)
 		}
-		censusWithin(t, "modes-program", stderr, 28)
+		censusWithin(t, "modes-program", stderr, 27)
 	})
 }
 
@@ -621,7 +621,7 @@ function slot_or_new(s: Slot, k: i32): Slot {
     return Slot { tab: cell_new(none), n: k };
 }
 function main(): i32 {
-    let unit: i32 = args().len();
+    let unit: i32 = 1 + __rc_underflow_count();
     let total: i32 = 0;
     let i: i32 = 0;
     while (i < 6) { total = total + reads_only(make(i)); i = i + 1; }
