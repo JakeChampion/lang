@@ -15,13 +15,14 @@ import "./units";
 // fixes that are not on the trip. `x` and `y` are the place on the trip, and
 // `speed` is in metres each second. `joined` is false until the person is on the
 // trip for the first time, and `gap` is then the smallest distance to it so far.
-// `limits` has the speed limit after each point of the trip, or nothing.
-pub struct Drive { joined: bool, gap: f64, trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64, limits: i32[] }
+// `limits` has the speed limit after each point of the trip, or nothing. `waited` is how
+// many seconds the person stood still near the next stop.
+pub struct Drive { waited: f64, joined: bool, gap: f64, trip: guide.Trip, mode: modes.Mode, metres: f64, step: i32, said: i32, away: i32, x: f64, y: f64, speed: f64, limits: i32[] }
 
 // The start of a drive for a person at the fix `f`, who can be in a building that
 // is not on a road.
 pub function start(t: guide.Trip, m: modes.Mode, f: track.Fix): Drive {
-  Drive { joined: false, gap: 1.0e9, trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0, limits: [] }.moved(f, 0.0)
+  Drive { waited: 0.0, joined: false, gap: 1.0e9, trip: t, mode: m, metres: 0.0, step: 1, said: 0, away: 0, x: t.points[0] as f64, y: t.points[1] as f64, speed: 0.0, limits: [] }.moved(f, 0.0)
 }
 
 // The distance from the trip that a fix with the error `error` can have.
@@ -56,14 +57,59 @@ pub function (d: Drive) limit(): Option[i32] {
   if d.joined && v > 0 { Some(v) } else { None }
 }
 
-// The seconds to the end. A part of a step takes the same part of its time.
+// The seconds that the person stays at the step with the index `i`.
+function (d: Drive) stay(i: i32): f64 {
+  match d.trip.steps[i].turn {
+    guide.Halt(minutes) => 60.0 * (minutes as f64),
+    _ => 0.0,
+  }
+}
+
+// The index of the next step that is a stop, or None when only the end is left.
+pub function (d: Drive) next_stop(): Option[i32] {
+  for i in d.step..d.trip.steps.len() {
+    if let guide.Halt(_) = d.trip.steps[i].turn {
+      return Some(i);
+    }
+  }
+  None
+}
+
+// The stops before the next step.
+pub function (d: Drive) leg(): i32 {
+  d.trip.steps.take(d.step).count_where((s: guide.Step): bool => s.turn.stops())
+}
+
+// The seconds at a stop after which the person was there.
+const STOOD: f64 = 120.0;
+
+// The stops that the person does not need to go to again.
+pub function (d: Drive) visited(): i32 {
+  let Some(i) = d.next_stop() else {
+    return d.leg();
+  };
+  let near = d.joined && d.trip.metres[d.trip.steps[i].point] - d.metres <= AT;
+  d.leg() + (if near || d.waited >= STOOD { 1 } else { 0 })
+}
+
+// The seconds to the end.
 pub function (d: Drive) seconds(): i32 {
+  d.until(d.trip.steps.len() - 1)
+}
+
+// The seconds to the step with the index `to`. A part of a step takes the same part of
+// its time.
+pub function (d: Drive) until(to: i32): i32 {
   let t = d.trip;
-  let i = d.step.min(t.steps.len() - 1);
+  let i = d.step.min(to);
   if t.times.len() == t.steps.len() && i > 0 {
-    let (from, to) = (t.metres[t.steps[i - 1].point], t.metres[t.steps[i].point]);
-    let part = if to > from { ((to - d.metres) / (to - from)).max(0.0).min(1.0) } else { 0.0 };
-    return (t.times[t.times.len() - 1] - t.times[i] + part * (t.times[i] - t.times[i - 1])).round() as i32;
+    let (from, end) = (t.metres[t.steps[i - 1].point], t.metres[t.steps[i].point]);
+    let part = if end > from { ((end - d.metres) / (end - from)).max(0.0).min(1.0) } else { 0.0 };
+    let over = match d.next_stop() {
+      Some(s) => if s < to { d.waited.min(d.stay(s)) } else { 0.0 },
+      None => 0.0,
+    };
+    return (t.times[to] - t.times[i] + part * (t.times[i] - t.times[i - 1] - d.stay(i - 1)) - over).round() as i32;
   }
   let all = d.trip.metres[d.trip.metres.len() - 1];
   if all == 0.0 { 0 } else { (d.trip.seconds as f64 * d.left() / all) as i32 }
@@ -91,7 +137,7 @@ function (d: Drive) soon(i: i32): Option[guide.Step] {
     modes.Cycle => 50.0,
     _ => (d.speed * 8.0).max(80.0).min(250.0),
   };
-  if b.turn != guide.Arrive && d.trip.metres[b.point] - d.trip.metres[a.point] <= most { Some(b) } else { None }
+  if !b.turn.stops() && d.trip.metres[b.point] - d.trip.metres[a.point] <= most { Some(b) } else { None }
 }
 
 // The index of the last point of the trip that is not after `metres`.
@@ -108,19 +154,27 @@ function point_at(t: guide.Trip, metres: f64): i32 {
   low
 }
 
+// The metres that a part of the trip seems farther away to a person who goes in the
+// other direction. The way to a stop and the way back can be the same road.
+const OPPOSITE: f64 = 40.0;
+
 // The place on the trip that is nearest to x, y, between two distances from the
-// start: the distance, the place, and how far it is.
-function nearest(t: guide.Trip, x: f64, y: f64, from: f64, to: f64): (f64, f64, f64, f64) {
+// start: the distance, the place, and how far it is. `heading` is the direction of the
+// person.
+function nearest(t: guide.Trip, x: f64, y: f64, heading: Option[f64], from: f64, to: f64): (f64, f64, f64, f64) {
   let unit = graph.metres(y as i32);
-  let (best, at, bx, by) = (1.0e18, from, x, y);
+  let (least, best, at, bx, by) = (1.0e18, 1.0e18, from, x, y);
+  let (hx, hy) = heading.map((h: f64): (f64, f64) => (h.cos(), h.sin())).unwrap_or((0.0, 0.0));
   let i = point_at(t, from);
-  while i + 1 < t.metres.len() && t.metres[i] <= to {
+  while i + 1 < t.metres.len() && t.metres[i] < to {
     let (ax, ay) = (t.points[2 * i] as f64, t.points[2 * i + 1] as f64);
     let (dx, dy) = (t.points[2 * i + 2] as f64 - ax, t.points[2 * i + 3] as f64 - ay);
     let long = dx * dx + dy * dy;
     let k = if long == 0.0 { 0.0 } else { (((x - ax) * dx + (y - ay) * dy) / long).max(0.0).min(1.0) };
     let far = (x - ax - k * dx).hypot(y - ay - k * dy) * unit;
-    if far < best {
+    let cost = if dx * hx + dy * hy < -0.5 * long.sqrt() { far + OPPOSITE } else { far };
+    if cost < least {
+      least = cost;
       best = far;
       at = t.metres[i] + k * (t.metres[i + 1] - t.metres[i]);
       bx = ax + k * dx;
@@ -136,7 +190,7 @@ function nearest(t: guide.Trip, x: f64, y: f64, from: f64, to: f64): (f64, f64, 
 pub function (d: Drive) heading(): f64 {
   let t = d.trip;
   let end = t.metres[t.metres.len() - 1];
-  let (_, x0, y0, _) = nearest(t, d.x, d.y, d.metres - 1.0, d.metres + 1.0);
+  let (_, x0, y0, _) = nearest(t, d.x, d.y, None, d.metres - 1.0, d.metres + 1.0);
   let i = point_at(t, d.metres + 12.0);
   let j = if d.metres + 12.0 > end { t.metres.len() - 1 } else { (i + 1).min(t.metres.len() - 1) };
   let (dx, dy) = (t.points[2 * j] as f64 - x0, t.points[2 * j + 1] as f64 - y0);
@@ -163,26 +217,69 @@ function (d: Drive) waiting(at: f64, far: f64, error: f64, moves: bool): Drive {
   Drive { ...d, gap: d.gap.min(far), away: if wrong { d.away + 1 } else { 0 } }
 }
 
+// The metres before a stop from which the person can go on after it.
+const AT: f64 = 30.0;
+
+// How far along the trip the next fix can be. The line after a stop can be the same road
+// as the line to it, so the person must come to the stop first.
+function (d: Drive) reach(): f64 {
+  let most = d.metres + AHEAD;
+  let Some(i) = d.next_stop() else {
+    return most;
+  };
+  if d.visited() > d.leg() { most } else { most.min(d.trip.metres[d.trip.steps[i].point]) }
+}
+
+// The metres from a stop to a vehicle that is there.
+const PARKED: f64 = 150.0;
+
+// The drive with the time that the person stands still near the next stop.
+function (d: Drive) resting(f: track.Fix, seconds: f64): Drive {
+  let (Some(i), None()) = (d.next_stop(), f.heading) else {
+    return d;
+  };
+  let p = d.trip.steps[i].point;
+  let far = (d.trip.points[2 * p] as f64 - f.x).hypot(d.trip.points[2 * p + 1] as f64 - f.y) * graph.metres(f.y as i32);
+  if far <= (if d.mode == modes.Walk { AT } else { PARKED }) { Drive { ...d, waited: d.waited + seconds } } else { d }
+}
+
 // The drive after the fix `f`, `seconds` after the last one.
 pub function (d: Drive) moved(f: track.Fix, seconds: f64): Drive {
+  d.resting(f, seconds).along(f, seconds)
+}
+
+// The next step of a person at the metre `at`, and the time of the stay that is not over.
+function (d: Drive) stepped(at: f64): (i32, f64) {
+  let (step, waited) = (d.step, d.waited);
+  // A step is over some metres after its place, and a stop also needs its words or a
+  // stay.
+  while step < d.trip.steps.len() - 1 && d.trip.metres[d.trip.steps[step].point] < at - 5.0 {
+    if let guide.Halt(_) = d.trip.steps[step].turn {
+      if step > d.step || d.said < 2 && d.waited < STOOD {
+        break;
+      }
+      waited = 0.0;
+    }
+    step += 1;
+  }
+  (step, waited)
+}
+
+function (d: Drive) along(f: track.Fix, seconds: f64): Drive {
   let (error, moves) = (f.metres, f.heading.is_some());
-  let (at, px, py, far) = nearest(d.trip, f.x, f.y, d.metres - BEHIND, d.metres + AHEAD);
+  let (at, px, py, far) = nearest(d.trip, f.x, f.y, f.heading, d.metres - BEHIND, d.reach());
   if !d.joined {
     if far > ON && !(moves && far <= wide(error)) {
       return d.waiting(at, far, error, moves);
     }
-    return Drive { ...d, joined: true, said: 0, metres: at }.moved(f, seconds);
+    return Drive { ...d, joined: true, said: 0, metres: at }.along(f, seconds);
   }
   if far > wide(error) {
     return Drive { ...d, away: d.away + 1 };
   }
   let speed = if seconds > 0.0 { 0.6 * d.speed + 0.4 * ((at - d.metres) / seconds).max(0.0).min(70.0) } else { d.speed };
-  let step = d.step;
-  // A step is over some metres after its place.
-  while step < d.trip.steps.len() - 1 && d.trip.metres[d.trip.steps[step].point] < at - 5.0 {
-    step += 1;
-  }
-  Drive { ...d, metres: at, x: px, y: py, step: step, said: if step == d.step { d.said } else if d.said == 2 && step == d.step + 1 && d.then().is_some() { 1 } else { 0 }, away: 0, speed: speed }
+  let (step, waited) = d.stepped(at);
+  Drive { ...d, waited: waited, metres: at, x: px, y: py, step: step, said: if step == d.step { d.said } else if d.said == 2 && step == d.step + 1 && d.then().is_some() { 1 } else { 0 }, away: 0, speed: speed }
 }
 
 // The metres before a step at which the app speaks: some time before it, and
@@ -281,6 +378,7 @@ pub function action(s: guide.Step): string {
     guide.Foot => "walk to " + (if s.name == "" { "the end" } else { s.name }),
     guide.Board => "take the " + s.name,
     guide.Alight => "get off at " + s.name,
+    guide.Halt(_) => "you arrive at " + (if s.name == "" { "the stop" } else { s.name }),
     guide.Arrive => "you arrive",
   }
 }

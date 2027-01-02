@@ -289,6 +289,23 @@ function main(): i32 {
     // The map file, its graph, and the order of its nodes for a car.
     held(p.way.get() == 0 && filesystem.entries(p.dir).unwrap_or([]).len() == 3, "the line")
   });
+  r = r.it("a map file has the best order of the stops", (): test.TestOutcome => {
+    let p = phone.phone();
+    let s = sim.send(sim.tap(in_town(p), "Route"), drive_fix(town.corner(2), town.corner(3), 180.0, 0));
+    s = sim.tap(phone.rest(sim.jobs_done(s), p), "Add a stop");
+    for (x, y) in [(15, 9), (2, 5), (8, 9)] {
+      let (longitude, latitude) = degrees(town.corner(x), town.corner(y));
+      s = phone.rest(sim.enter(sim.type_in(sim.tap(s, "Add a stop"), "search", f"{latitude}, {longitude}")), p);
+    }
+    let seconds = (s: sim.Sim[map.Model, map.Msg]): i32 => s.shell.app.journey.line().map((t: guide.Trip): i32 => t.seconds).unwrap_or(0);
+    let old = s.shell.app.stops.all;
+    s = phone.rest(sim.jobs_done(sim.tap(s, "Route")), p);
+    let long = seconds(s);
+    s = phone.rest(sim.jobs_done(sim.tap(sim.tap(s, "4 stops"), "Best order")), p);
+    let all = s.shell.app.journey.stops;
+    let steps = s.shell.app.journey.line().map((t: guide.Trip): i32 => t.steps.count_where((s: guide.Step): bool => s.turn.stops())).unwrap_or(0);
+    held(all == [old[1], old[2], old[0], old[3]] && seconds(s) < long && steps == 4, f"{all.map((t: guide.Stop): string => t.name).join(" ")} {seconds(s)} {long} {steps}")
+  });
   r = r.it("a drive speaks, goes on without the window, and finds a new way", (): test.TestOutcome => {
     let p = phone.phone();
     let s = sim.send(sim.tap(in_town(p), "Route"), drive_fix(town.corner(2), town.corner(3), 180.0, 0));

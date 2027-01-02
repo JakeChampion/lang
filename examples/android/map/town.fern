@@ -119,7 +119,11 @@ const SIDE: f64 = 0.0109863;
 
 // The bytes of a map file with the tile of the town.
 pub function file(): u8[] {
-  let data = tile(town());
+  file_of(tile(town()))
+}
+
+// The bytes of a map file with a different tile at the same place.
+pub function file_of(data: u8[]): u8[] {
   let z = graph.LEVEL;
   let h = pmtiles.Header { root: NOWHERE, metadata: NOWHERE, leaves: NOWHERE, tiles: NOWHERE, directories: pmtiles.Plain, contents: pmtiles.Plain, kind: pmtiles.Mvt, min_zoom: z, max_zoom: z, west: 0.0, south: -SIDE, east: SIDE, north: 0.0, center_zoom: z, center_longitude: SIDE / 2.0, center_latitude: -SIDE / 2.0 };
   let tiles = pmtiles.Directory { ids: [pmtiles.tile_id(z, MIDDLE, MIDDLE)], runs: [1], lens: [data.len()], offsets: [0i64] };

@@ -1,0 +1,242 @@
+// The places of a kind near a place, from the tiles of the map. No server gets the
+// question, and it needs no internet where the phone has the tiles.
+import "core/cmp";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/mvt";
+import "std/option";
+import "std/string";
+import "./archive";
+import "./camera";
+import "./cloud";
+import "./graph";
+import "./places";
+
+@derive(cmp.Eq)
+pub enum Kind { Food, Coffee, Pubs, Shops, Petrol, Chargers, Parking, Cash, Medicine, Toilets, Hotels }
+
+pub const ALL: Kind[] = [Food, Coffee, Pubs, Shops, Petrol, Chargers, Parking, Cash, Medicine, Toilets, Hotels];
+
+pub function (k: Kind) label(): string {
+  match k {
+    Food => "Food",
+    Coffee => "Coffee",
+    Pubs => "Pubs and bars",
+    Shops => "Supermarkets",
+    Petrol => "Petrol",
+    Chargers => "Chargers",
+    Parking => "Parking",
+    Cash => "Cash",
+    Medicine => "Pharmacies",
+    Toilets => "Toilets",
+    Hotels => "Hotels",
+  }
+}
+
+// The values of OpenStreetMap that a kind has, each with its words for the person.
+function (k: Kind) values(): (string, string)[] {
+  match k {
+    Food => [("restaurant", "Restaurant"), ("fast_food", "Fast food"), ("food_court", "Food court")],
+    Coffee => [("cafe", "Café"), ("coffee", "Coffee shop")],
+    Pubs => [("pub", "Pub"), ("bar", "Bar"), ("biergarten", "Beer garden")],
+    Shops => [("supermarket", "Supermarket"), ("convenience", "Small food shop")],
+    Petrol => [("fuel", "Petrol station")],
+    Chargers => [("charging_station", "Charger")],
+    Parking => [("parking", "Car park")],
+    Cash => [("atm", "Cash machine"), ("bank", "Bank")],
+    Medicine => [("pharmacy", "Pharmacy")],
+    Toilets => [("toilets", "Toilets")],
+    Hotels => [("hotel", "Hotel"), ("guest_house", "Guest house"), ("hostel", "Hostel"), ("motel", "Motel")],
+  }
+}
+
+// A place of the kind, with its distance in parts of the world.
+struct Hit { name: string, note: string, x: f64, y: f64, far: f64 }
+
+// What the worker looks for. `maps` has the paths of the map files, and `dir` the tiles of
+// the server. With `online`, the worker gets the tiles that the phone does not have.
+pub struct Question { kind: Kind, x: f64, y: f64, maps: string[], dir: string, servers: cloud.Servers, online: bool }
+
+// The places, the nearest first. `radius` is the distance in metres in which the answer has
+// each place of the map. `whole` is false when the worker did not get a tile.
+pub struct Answer { places: places.Place[], radius: f64, whole: bool }
+
+// `Came` has an answer. `turn` is the number of the last question, and `ask` is true in the
+// step that must start the worker. `on` is true while the map shows the places.
+pub enum Stage { Still, Looking, Came(Answer) }
+
+pub struct Near { stage: Stage, kind: Kind, turn: i32, ask: bool, on: bool }
+
+pub function none(): Near {
+  Near { stage: Still, kind: Food, turn: 0, ask: false, on: false }
+}
+
+pub function (n: Near) asking(k: Kind): Near {
+  Near { stage: Looking, kind: k, turn: n.turn + 1, ask: true, on: false }
+}
+
+pub function (n: Near) asked(): Near {
+  if n.ask { Near { ...n, ask: false } } else { n }
+}
+
+pub function (n: Near) answered(turn: i32, a: Answer): Near {
+  if turn == n.turn { Near { ...n, stage: Came(a) } } else { n }
+}
+
+pub function (n: Near) showing(on: bool): Near {
+  Near { ...n, on: on }
+}
+
+pub function (n: Near) places(): places.Place[] {
+  match n.stage {
+    Came(a) => a.places,
+    _ => [],
+  }
+}
+
+// The places that the map shows.
+pub function (n: Near) shown(): places.Place[] {
+  if n.on { n.places() } else { [] }
+}
+
+// The level of the tiles with all the places, and that of a map file with one level more.
+const LEVEL: i32 = 14;
+
+const DEEP: i32 = 15;
+
+// The worker looks in the tiles around the place until it has this many places.
+const ENOUGH: i32 = 20;
+
+// The most rings of tiles around the first one.
+const RINGS: i32 = 5;
+
+// The most places of an answer.
+const MOST: i32 = 60;
+
+// Two places with the same name in this part of the world are one place. It is about 40 m.
+const SAME: f64 = 1.0e-6;
+
+// The places of the kind in a tile. A name in the language `name` of the tile is that on
+// its signs.
+pub function in_tile(k: Kind, t: camera.Tile, data: u8[], x: f64, y: f64): (places.Place, f64)[] {
+  hits(k, t, data, x, y).map((h: Hit): (places.Place, f64) => (h.place(), h.far))
+}
+
+function hits(k: Kind, t: camera.Tile, data: u8[], x: f64, y: f64): Hit[] {
+  let out: Hit[] = [];
+  let values = k.values();
+  let side = (1 << t.z) as f64;
+  for l in mvt.decode_some(data, (name: string): bool => name == "poi" || name == "pois").unwrap_or([]) {
+    let size = l.extent as f64;
+    for f in l.features {
+      // The tiles of OpenMapTiles have a subclass, and those of Protomaps a kind.
+      let value = if l.name == "poi" { l.text(f, "subclass") } else { l.text(f, "kind") };
+      if let Some((_, words)) = values.find((v: (string, string)): bool => v.0 == value) {
+        // A place outside the tile is in the next tile too.
+        if f.points.len() >= 2 && f.points[0] >= 0 && f.points[1] >= 0 && f.points[0] < l.extent && f.points[1] < l.extent {
+          let (px, py) = ((t.x as f64 + f.points[0] as f64 / size) / side, (t.y as f64 + f.points[1] as f64 / size) / side);
+          let name = l.text(f, "name");
+          out = out.append(Hit { name: if name == "" { words } else { name }, note: if name == "" { "" } else { words }, x: px, y: py, far: (px - x).hypot(py - y) });
+        }
+      }
+    }
+  }
+  out
+}
+
+function (h: Hit) place(): places.Place {
+  let (longitude, latitude) = camera.degrees_of(h.x, h.y);
+  places.Place { name: h.name, country: h.note, latitude: latitude, longitude: longitude, zoom: 17.0, keys: "" }
+}
+
+// The tiles of the ring `r` around a tile.
+function ring(x: i32, y: i32, r: i32): camera.Tile[] {
+  let out: camera.Tile[] = [];
+  let side = 1 << LEVEL;
+  for dy in -r..r + 1 {
+    for dx in -r..r + 1 {
+      if dx.abs().max(dy.abs()) == r && y + dy >= 0 && y + dy < side {
+        out = out.append(camera.Tile { z: LEVEL, x: (x + dx + side) % side, y: y + dy, copy: 0 });
+      }
+    }
+  }
+  out
+}
+
+// The places in a tile of a map file, or None when no file has the area.
+function in_file(files: [archive.MapFile], k: Kind, t: camera.Tile, x: f64, y: f64): Option[Hit[]] {
+  let small = [(0, 0), (1, 0), (0, 1), (1, 1)].map((d: (i32, i32)): camera.Tile => camera.Tile { z: DEEP, x: 2 * t.x + d.0, y: 2 * t.y + d.1, copy: 0 });
+  for f in files {
+    let all = if f.covers(small[0]) { small } else { [t] };
+    if all.any((s: camera.Tile): bool => f.covers(s)) {
+      return Some(all.flat_map((s: camera.Tile): Hit[] => {
+        let (_, data) = f.tile(s);
+        data.map((d: u8[]): Hit[] => hits(k, s, d, x, y)).unwrap_or([])
+      }));
+    }
+  }
+  None
+}
+
+// Looks for the places, from the tile of the place to the outside. It is the work of a
+// worker.
+pub function find(q: Question): Answer {
+  let files: archive.MapFile[] = [];
+  for p in q.maps {
+    if let Some(f) = archive.open(archive.Path(p)) {
+      files = files.append(f);
+    }
+  }
+  let side = (1 << LEVEL) as f64;
+  let (tx, ty) = ((q.x * side).floor() as i32, (q.y * side).floor() as i32);
+  let (px, py) = (q.x * side - tx as f64, q.y * side - ty as f64);
+  let edge = px.min(1.0 - px).min(py).min(1.0 - py);
+  let net = cloud.reader(q.servers, q.dir, q.online);
+  let all: Hit[] = [];
+  let radius = 0.0;
+  let whole = true;
+  for r in 0..RINGS + 1 {
+    for t in ring(tx, ty, r) {
+      if let Some(hs) = in_file(files, q.kind, t, q.x, q.y) {
+        all = all.concat(hs);
+      } else {
+        let (next, data) = net.tile(t);
+        net = next;
+        match data {
+          Some(d) => {
+            all = all.concat(hits(q.kind, t, d, q.x, q.y));
+          },
+          None => {
+            whole = false;
+          }
+        }
+      }
+    }
+    radius = (r as f64 + edge) / side;
+    if all.count_where((h: Hit): bool => h.far <= radius) >= ENOUGH {
+      break;
+    }
+  }
+  let near = cmp.sort_by(all.filter((h: Hit): bool => h.far <= radius), (a: Hit, b: Hit): i32 => if a.far < b.far { -1 } else if a.far > b.far { 1 } else { 0 });
+  let out: Hit[] = [];
+  for h in near {
+    if out.len() < MOST && !out.any((o: Hit): bool => o.name == h.name && (o.x - h.x).hypot(o.y - h.y) < SAME) {
+      out = out.append(h);
+    }
+  }
+  Answer { places: out.map((h: Hit): places.Place => h.place()), radius: radius * graph.WORLD * graph.metres((q.y * graph.WORLD) as i32), whole: whole }
+}
+
+// The buttons of the kinds, two in each row.
+pub function buttons[M](pick: (Kind) => M): ui.El[M] {
+  let rows: ui.El[M][] = [ui.text[M]("Nearby").sized(14.0).weighted(500).colored(ui.Primary)];
+  let i = 0;
+  while i < ALL.len() {
+    let two = ALL.drop(i).take(2).map((k: Kind): ui.El[M] => ui.row([ui.text[M](k.label()).clamped(1)]).centered().height(48.0).wide().rounded(12.0).background(ui.Surface).on_tap(pick(k)).described(k.label() + " nearby"));
+    rows = rows.append(ui.row(if two.len() == 2 { two } else { two.append(ui.space[M]().wide()) }).spaced(8.0).wide());
+    i += 2;
+  }
+  ui.column(rows).spaced(8.0).padding_xy(16.0, 8.0).wide()
+}
