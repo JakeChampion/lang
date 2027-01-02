@@ -16131,6 +16131,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				beside = nil
 				continue
 			}
+			if c.joinExpects(elemExpected) && c.elemsTake(n.Elems[:i+2], elemTypes, elemExpected) {
+				elemT = elemExpected
+				continue
+			}
 			invalid = true
 			if openArg && (holdsPolymorphicNumeric(elemT) || holdsPolymorphicNumeric(t)) {
 				// The call can still settle the literals, so it gives the label.
@@ -19500,7 +19504,7 @@ func (c *checker) fillOpenReceiver(recv ast.Expr, t, want ast.Type, s *scope) {
 // It gives the types of e and from.
 func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) (ast.Type, ast.Type) {
 	call, _, _ := c.genericCallProjection(e)
-	if (composedLiteral(e) || call == e && isCompositeType(t) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
+	if (composedLiteral(e) || call == e && isCompositeType(t) && openPartsTake(t, other) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
 		given := other
