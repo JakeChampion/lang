@@ -8738,6 +8738,9 @@ func (c *checker) implementsWithin(t ast.Type, trait string, in *ast.ImplDecl) b
 		return in == nil || slices.ContainsFunc(c.expandTraitRequirements(in.Bounds[param.Name], in.BoundArgs[param.Name], t),
 			func(r traitRequirement) bool { return r.name == trait })
 	}
+	if d, isDyn := t.(ast.DynTraitType); isDyn && slices.Contains(d.Traits, trait) {
+		return true
+	}
 	tn, ok := receiverNamespace(t)
 	return ok && c.info.Impls[trait][tn] && c.implCovers(t, trait, in)
 }
@@ -16285,6 +16288,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							c.checkExpr(arg, s)
 						}
 						return nil
+					}
+					if n.Method != nil && n.Method.Assoc {
+						if d, isDyn := n.Method.Receiver.(ast.DynTraitType); isDyn {
+							if n.AssocConst {
+								c.errfCode(n.P, "E043", "%s has no associated constant %q", demangle(d.String()), fa.Field)
+							} else {
+								c.errfCode(tid.P, "E021", "the type argument `%s` has no associated functions: a `dyn` value has only methods, so use a concrete type as the type argument", demangle(d.String()))
+							}
+							return nil
+						}
 					}
 					_, isStruct := c.info.Structs[tid.Name]
 					_, isEnum := c.info.Enums[tid.Name]

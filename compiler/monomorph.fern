@@ -1660,7 +1660,7 @@ function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: ast.E
 }
 
 // A bound type qualifier supplies the impl arguments without a runtime receiver.
-function associated_template_name(base: string, field: string): string {
+pub function associated_template_name(base: string, field: string): string {
   "__assoc_" + base + "." + field
 }
 
@@ -1680,7 +1680,7 @@ function associated_receiver_vars(fd: ast.FuncDecl): string[] {
   struct_receiver_typevars(fd.receiver_type)
 }
 
-function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
+pub function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
   let vars = recv;
   for tp in fd.type_params {
     if !util.has_str(vars, tp) {
@@ -3822,7 +3822,20 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
     }
     return bounds_met(im, ns, ts, g, impls, depth);
   }
-  false
+  dyn_has_trait(t, tr)
+}
+
+// dyn_has_trait says whether t is a dyn type with the trait tr. t is the type
+// or its key in the name of an instance, as `dyn Area` or `dynArea`.
+function dyn_has_trait(t: string, tr: string): bool {
+  if !t.starts_with("dyn") {
+    return false;
+  }
+  let traits = dyntraits.dyn_trait_set("dyn " + slice_unchecked(t, 3, t.len()).to_owned());
+  traits.any((of: string) => {
+    let name = typeref.derive_simple_name(util.base_type_name(of));
+    name == tr || util.has_mangled_head(name, tr)
+  })
 }
 
 // A pass over the module. `grown` is a generic type whose methods must be
