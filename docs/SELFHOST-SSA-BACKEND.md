@@ -108,7 +108,8 @@ lowered function it:
    needs, and the certifier walks fewer paths. Then it
    moves each pure integer computation in a loop whose operands do not
    change in the loop to the one block that enters the loop
-   (`ssa.hoisted_invariants`). A computation of constants only stays. A
+   (`ssa.hoisted_invariants`). When that block has an equal computation
+   already, the loop uses it. A computation of constants only stays. A
    lane operation with no effect moves in the same way (`ssa.pure_lane`):
    a splat, the replace of one lane, the arithmetic and a swizzle are
    examples. A lane value of constants moves also, because it takes more

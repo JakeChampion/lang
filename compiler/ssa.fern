@@ -12621,6 +12621,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
   let blocks = f.blocks;
   let made: i32[] = [];
   let moved = false;
+  let same: Reload[] = [];
   let blocked = counts_before(blocks, blocks_length_move);
   let elements = counts_before(blocks, element_access);
   for h in 0..latch.len() {
@@ -12705,7 +12706,8 @@ pub function hoisted_lengths(f: SFunc): SFunc {
           let id = f.nvals + made.len();
           made = made.append(b);
           lens = lens.append(id);
-          loads = loads.append(SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: LdAtIns, result: id, args: [b], imm: if ins.kind_tag == StrAtIns { 8 } else { 0 }, str: "", counted: false });
+          let text = ins.kind_tag == StrAtIns;
+          loads = loads.append(SInst { op: ast.NoOp, ir_kind: if text { ir.NoKind } else { ir.ArrLenKind }, kind_tag: LdAtIns, result: id, args: [b], imm: if text { 8 } else { 0 }, str: "", counted: false });
         }
         insts = insts.append(SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: BoundIns, result: -1, args: [ins.args[1], lens[k]], imm: if ins.kind_tag == StrAtIns { 1 } else { 0 }, str: "", counted: false });
         if write {
@@ -12722,6 +12724,9 @@ pub function hoisted_lengths(f: SFunc): SFunc {
         rewritten = true;
       }
     }
+    if bases.len() > 0 {
+      same = length_reloads(same, blocks, h, last, loads);
+    }
     if rewritten {
       blocked = counts_before(blocks, blocks_length_move);
     }
@@ -12732,7 +12737,42 @@ pub function hoisted_lengths(f: SFunc): SFunc {
   if made.len() == 0 && !moved {
     return f;
   }
-  SFunc { ...f, blocks: blocks, nvals: f.nvals + made.len() }
+  let out = SFunc { ...f, blocks: blocks, nvals: f.nvals + made.len() };
+  if same.len() == 0 {
+    return out;
+  }
+  let flat = __alloc_i32(out.nvals);
+  for v in 0..out.nvals {
+    flat = flat.with(v, v);
+  }
+  for x in same {
+    flat = flat.with(x.value, x.length);
+  }
+  rewrite_through(out, flat)
+}
+
+// A load of a length, and the value in front of the loop that equals it.
+struct Reload { value: i32, length: i32 }
+
+// The loads in the blocks `h` to `last` of an array length that `loads` reads in
+// front of the loop, such as the one in the test of an inner loop with two
+// versions. A length is below 2^31, so a 4-byte load of it gives the same
+// value.
+function length_reloads(own out: Reload[], blocks: SBlock[], h: i32, last: i32, loads: SInst[]): Reload[] {
+  for bi in h..=last {
+    for ins in blocks[bi].insts {
+      if ins.kind_tag != LdAtIns || ins.result < 0 || ins.imm != 0 || ins.counted || ins.str != "" && ins.str != "i32" {
+        continue;
+      }
+      for l in loads {
+        if array_length(l) && l.args[0] == ins.args[0] {
+          out = out.append(Reload { value: ins.result, length: l.result });
+          break;
+        }
+      }
+    }
+  }
+  out
 }
 
 // A store of lanes into the elements of an array.
@@ -12969,7 +13009,8 @@ function loop_constant(ins: SInst, nvals: i32): bool {
 // have one way in. Inner loops go first, so a value can leave several loops.
 // A constant of the loop stays in the loop, where a target can use it as an
 // immediate. The moved computation reads a copy of it in front of the loop.
-// Equal computations that move from several blocks of one loop merge. Each
+// Equal computations that move from several blocks of one loop merge, and a
+// moved one merges with an equal one that the block before the loop has. Each
 // other computation stays as it is, so a value does not stay live longer.
 pub function hoisted_invariants(f: SFunc): Formed {
   if f.blocks.len() < 3 {
@@ -13059,12 +13100,14 @@ pub function hoisted_invariants(f: SFunc): Formed {
           canon = identity_repl(f.nvals + made.len());
         }
         let lifted: SInst[] = [];
+        let ready = blocks[pre].insts.filter((p: SInst): bool => p.result >= 0 && single[p.result] && (hoistable(p, defs) || loop_constant(p, defs.len())));
         for ins in moving {
           let found: i32 = -1;
           if single[ins.result] {
-            for prior in lifted {
-              if found < 0 && single[prior.result] && same_operation(prior, ins, canon) {
+            for prior in ready {
+              if same_operation(prior, ins, canon) {
                 found = prior.result;
+                break;
               }
             }
           }
@@ -13073,6 +13116,9 @@ pub function hoisted_invariants(f: SFunc): Formed {
             merged = true;
           } else {
             lifted = lifted.append(ins);
+            if single[ins.result] {
+              ready = ready.append(ins);
+            }
           }
           def_pos = def_pos.with(ins.result, pre);
         }
