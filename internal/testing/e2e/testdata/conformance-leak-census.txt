@@ -371,6 +371,7 @@ derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
 an_element_of_an_append_result_takes_the_type_of_its_place 0
 local_named_like_a_builtin 0
+nested_ranges_step_their_own_counter                 0
 receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0

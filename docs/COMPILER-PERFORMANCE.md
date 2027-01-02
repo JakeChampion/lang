@@ -749,6 +749,37 @@ These trials gained less than 0.3%, so the code does not have them:
 | `seminline` skips a function that cannot return a word that the caller reads | -0.05% |
 | `semsink` skips `sink_rereads` when no call lends a parent value | -0.01% |
 
+### A nest of loops (2027-01-02)
+
+The program has one function with a nest of `for` loops over ranges.
+The innermost loop has one statement.
+The table gives the instructions of one compile with `-jobs 1` and `FERN_RC_CERTIFY_MEMO=0`, less those of a program with no loop.
+The last column is the count at 120 levels divided by the count at 60 levels. A linear cost gives 2.
+
+| Target | Compiler | 60 levels | 120 levels | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| `x86-64-linux` | Before | 95 M | 316 M | 3.33 |
+| `x86-64-linux` | After | 51.2 M | 123.8 M | 2.42 |
+| `arm64-linux` | Before | 108 M | 393 M | 3.63 |
+| `arm64-linux` | After | 52.3 M | 127.0 M | 2.43 |
+| `wasm32-wasi` | Before | 77 M | 239 M | 3.12 |
+| `wasm32-wasi` | After | 43.8 M | 98.2 M | 2.24 |
+
+The repeated work was in the passes that read the body of each loop, which includes the bodies of the loops in it.
+The passes now find these facts one time for a function:
+
+- the loop around each block, and the values that are live in each loop
+- the slots that each loop writes
+- the order of the blocks in each loop
+- the range loops that have a closure, a `continue`, a `defer` or a second binding of the counter
+
+The passes that move a length, a constant or a computation out of a loop skip a loop that has none of them.
+A slot with no value at the start of a loop gets no phi there.
+
+The lowering still collects the writes of each loop in a walk of its body.
+The register allocator still reads the range of each value.
+The `loop_depth` dimension of `scripts/scale-bench` gates this cost.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.

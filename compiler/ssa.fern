@@ -2988,7 +2988,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
     return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
   sites = cached_read_sites(f, sites, shape.at, shape.blk_start);
-  let live = spill_live(sites, shape.def_blk, values.concat(spilled_values(reg_of, hi)), f.nvals);
+  let live = spill_live(f, shape.at, sites, shape.def_blk, values.concat(spilled_values(reg_of, hi)), f.nvals);
   let ranges = live_ranges(f, values.concat(spills), live, sites, shape);
   // The registers in use at each position, one bit for each.
   let busy = __alloc_i32(rules.calls.len());
@@ -3000,15 +3000,26 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
   let saved = usable & ~((1 << rules.nregs) - 1);
   let order = cmp.sort_by_in_place(spills, (a: i32, b: i32): i32 => weight[b] - weight[a]);
   let homeless = order;
+  // The rounds only take registers, so a value with none free stays without.
+  let full = __alloc_bool(f.nvals);
   // A value in a register can make the move of its phi mate worth a register.
   for _ in 0..3 {
     let left: i32[] = [];
     for v in order {
+      if full[v] || gap_gain(moves, reg_of, hi, weight, v) <= 0 {
+        left = left.append(v);
+        continue;
+      }
       let free = free_in(usable, busy, ranges, rules, v);
+      if free == 0 {
+        full = full.with(v, true);
+        left = left.append(v);
+        continue;
+      }
       if (free & saved) != 0 && wants.best > weight[v] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
       }
-      let r = if free != 0 && gap_gain(moves, reg_of, hi, weight, v) > 0 { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
+      let r = if free != 0 { gap_register(free, moves, reg_of, ranges, rules, v) } else { -1 };
       if r < 0 {
         left = left.append(v);
       } else {
@@ -4363,7 +4374,7 @@ function saved_spans(f: SFunc, a: Alloc, at: i32[], starts: i32[], saved: i32[])
   }
   let sites = read_sites(f, at, starts);
   let defs = def_sites_of(f);
-  let live = spill_live(sites, defs.block, holders, f.nvals);
+  let live = spill_live(f, at, sites, defs.block, holders, f.nvals);
   let width = starts[f.blocks.len()] + 1;
   let marks = __alloc_i32(saved.len() * width);
   for v in holders {
@@ -5615,7 +5626,7 @@ function assign_spill_slots(f: SFunc, shape: SlotShape, lo: i32[], hi: i32[], re
         built = true;
       }
       if reads.len() > 0 && live.words == 0 {
-        live = spill_live(sites, shape.def_blk, spilled_values(reg_of, hi), reg_of.len());
+        live = spill_live(f, shape.at, sites, shape.def_blk, spilled_values(reg_of, hi), reg_of.len());
       }
       s = path_slot(sites, live, shape, reads, ends, holder, occupants, wanted_by, reg_of, hi, from[v], v);
     }
@@ -6117,7 +6128,7 @@ function no_spill_live(): SpillLive {
   SpillLive { index: [], words: 0, live_in: [] }
 }
 
-function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
+function spill_live(f: SFunc, at: i32[], sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32): SpillLive {
   let n = sites.succ_at.len() - 1;
   let words: i32 = (values.len() + 63) / 64;
   let index = util.minus_ones(nvals);
@@ -6149,7 +6160,14 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
   let live_in = uses;
   let all: i64 = 0i64 - 1i64;
   let changed = true;
+  let swept = false;
+  let seeded = false;
   while changed {
+    if swept && !seeded {
+      seeded = true;
+      live_in = spill_loops(f, at, live_in, words, values, def_blk);
+    }
+    swept = true;
     changed = false;
     let b = n - 1;
     while b >= 0 {
@@ -6172,6 +6190,32 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     }
   }
   SpillLive { index: index, words: words, live_in: live_in }
+}
+
+// The rows after one sweep, with each value that is live into a loop header
+// live into each block of the loop, as `ssalive.with_loop_rows` does. The rows
+// do not change when a loop has a second entry, or when a path reads a value
+// before its definition.
+function spill_loops(f: SFunc, at: i32[], own live_in: i64[], words: i32, values: i32[], def_blk: i32[]): i64[] {
+  let entry = position_of(at, f.entry) * words;
+  for k in 0..values.len() {
+    if def_blk[values[k]] >= 0 && (live_in[entry + k / 64] >> (k % 64) as i64 & 1i64) != 0i64 {
+      return live_in;
+    }
+  }
+  let order = flow_order(f, at);
+  let nest = loop_nest(f, at, order);
+  if !nest.ok {
+    return live_in;
+  }
+  for b in order {
+    if nest.header[b] >= 0 {
+      for w in 0..words {
+        live_in = live_in.with(b * words + w, live_in[b * words + w] | live_in[nest.header[b] * words + w]);
+      }
+    }
+  }
+  live_in
 }
 
 function spill_bit(own rows: i64[], base: i32, k: i32): i64[] {
@@ -7234,6 +7278,75 @@ pub function flow_order(f: SFunc, at: i32[]): i32[] {
     }
   }
   order
+}
+
+// The loops of a graph. `header` has the header of the innermost loop around
+// each block, by position, or -1. The loop of a header is the one around it.
+// `heads` marks the headers. `ok` is false when a loop has a second entry. A
+// block that no path reaches is in no loop.
+pub struct LoopNest { ok: bool, header: i32[], heads: bool[] }
+
+// `order` is `flow_order`.
+pub function loop_nest(f: SFunc, at: i32[], order: i32[]): LoopNest {
+  let n = f.blocks.len();
+  let place = __alloc_i32(n);
+  for i in 0..n {
+    place = place.with(order[i], i);
+  }
+  // The blocks that no path reaches are last in the order.
+  let reached = n;
+  for i in 1..n {
+    if !f.blocks[order[i]].preds.any((id: i32): bool => place[at[id]] < i) {
+      reached = i;
+      break;
+    }
+  }
+  let header = util.minus_ones(n);
+  let heads = __alloc_bool(n);
+  // The outermost loop found so far that has each block.
+  let top = identity_repl(n);
+  let work: i32[] = [];
+  for back in 0..reached {
+    let i = reached - 1 - back;
+    let h = order[i];
+    for id in f.blocks[h].preds {
+      let p = at[id];
+      if place[p] >= i && place[p] < reached {
+        heads = heads.with(h, true);
+        work = work.append(p);
+      }
+    }
+    while work.len() > 0 {
+      let x = root_of(top, work[work.len() - 1]);
+      work = work.truncate(work.len() - 1);
+      if x == h {
+        continue;
+      }
+      if place[x] < i {
+        return LoopNest { ok: false, header: [], heads: [] };
+      }
+      header = header.with(x, h);
+      top = top.with(x, h);
+      for id in f.blocks[x].preds {
+        let p = at[id];
+        if place[p] < reached {
+          let r = root_of(top, p);
+          top = top.with(p, r);
+          if r != h {
+            work = work.append(r);
+          }
+        }
+      }
+    }
+  }
+  LoopNest { ok: true, header: header, heads: heads }
+}
+
+function root_of(top: i32[], x: i32): i32 {
+  while top[x] != x {
+    x = top[x];
+  }
+  x
 }
 
 function identity_repl(n: i32): i32[] {
@@ -12242,15 +12355,12 @@ function touched_once(h: i32): i32 {
   2 * h + 1
 }
 
-// Whether an instruction from block `h` to block `last` stores a group of
-// lanes.
-function stores_lanes(blocks: SBlock[], h: i32, last: i32): bool {
-  for bi in h..=last {
-    if blocks[bi].insts.any(lane_group_store) {
-      return true;
-    }
-  }
-  false
+function blocks_length_move(ins: SInst): bool {
+  changes_length(ins) || lane_group_store(ins)
+}
+
+function element_access(ins: SInst): bool {
+  ins.kind_tag == ArrAtIns || ins.kind_tag == StrAtIns || ins.kind_tag == ArrStIns
 }
 
 // A checked read or write of an array or a string in a loop compares its
@@ -12275,19 +12385,18 @@ pub function hoisted_lengths(f: SFunc): SFunc {
   let used = used_values(f);
   let def_pos = def_positions(f);
   let defs = inst_defs(f);
-  let preds = position_preds(f, at);
+  let entry = loop_entries(f, at, latch);
   let nulls = null_tests(f, defs, at);
   let marks = __alloc_i32(f.nvals);
   let blocks = f.blocks;
   let made: i32[] = [];
   let moved = false;
+  let blocked = counts_before(blocks, blocks_length_move);
+  let elements = counts_before(blocks, element_access);
   for h in 0..latch.len() {
     let last = latch[h];
-    if last <= h {
-      continue;
-    }
-    let pre = loop_entry(blocks, preds, at, h, last);
-    if pre < 0 || changes_lengths(blocks, h, last) || stores_lanes(blocks, h, last) {
+    let pre = if last > h { entry[h] } else { -1 };
+    if pre < 0 || counts_any(blocked, h, last) {
       continue;
     }
     let bases: i32[] = [];
@@ -12307,8 +12416,14 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       blocks = blocks.with(h, SBlock { ...blocks[h], insts: head });
       moved = true;
     }
-    marks = marked_reads(marks, blocks, defs, h, last, f.nvals);
+    let rewritten = false;
+    if counts_any(elements, h, last) {
+      marks = marked_reads(marks, blocks, defs, h, last, f.nvals);
+    }
     for bi in h..=last {
+      if !counts_any(elements, bi, bi) {
+        continue;
+      }
       let insts: SInst[] = [];
       let changed = false;
       for ins in blocks[bi].insts {
@@ -12374,7 +12489,11 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       }
       if changed {
         blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+        rewritten = true;
       }
+    }
+    if rewritten {
+      blocked = counts_before(blocks, blocks_length_move);
     }
     if loads.len() > 0 {
       blocks = blocks.with(pre, SBlock { ...blocks[pre], insts: blocks[pre].insts.concat(loads) });
@@ -12434,18 +12553,19 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
   let at = block_positions(f);
   let latch = furthest_latches(f, at);
   let def_pos = def_positions(f);
-  let preds = position_preds(f, at);
+  let entry = loop_entries(f, at, latch);
   let inner = innermost_loops(latch);
   let nulls = null_tests(f, inst_defs(f), at);
   let blocks = f.blocks;
   let nvals = f.nvals;
+  let blocked = counts_before(blocks, changes_length);
   for h in 0..latch.len() {
     let last = latch[h];
     if last < h {
       continue;
     }
-    let pre = loop_entry(blocks, preds, at, h, last);
-    if pre < 0 || changes_lengths(blocks, h, last) {
+    let pre = entry[h];
+    if pre < 0 || counts_any(blocked, h, last) {
       continue;
     }
     let bases: i32[] = [];
@@ -12487,6 +12607,7 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
       }
     }
     if made.len() > 0 {
+      blocked = counts_before(blocks, changes_length);
       blocks = blocks.with(pre, SBlock { ...blocks[pre], insts: blocks[pre].insts.concat(made) });
     }
   }
@@ -12557,7 +12678,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
     return Formed { f: f, repl: [] };
   }
   let inner = innermost_loops(latch);
-  let preds = position_preds(f, at);
+  let entry = loop_entries(f, at, latch);
   let defs = inst_defs(f);
   let def_pos = def_positions(f);
   let nulls = null_tests(f, defs, at);
@@ -12566,20 +12687,28 @@ pub function hoisted_invariants(f: SFunc): Formed {
   let changed = false;
   let merged = false;
   let single: bool[] = [];
+  let facts = LoopFacts {
+    calls: counts_before(blocks, returning_call),
+    lanes: counts_before(blocks, pure_lane),
+    lengths: counts_before(blocks, changes_length),
+    loads: counts_before(blocks, loads_length),
+    fields: counts_before(blocks, changes_field),
+  };
+  let leaves = loops_left(blocks, defs, def_pos);
   let canon: i32[] = [];
   let h = latch.len() - 1;
   while h >= 0 {
     let last = latch[h];
-    let pre = if last > h { loop_entry(blocks, preds, at, h, last) } else { -1 };
+    let pre = if last > h { entry[h] } else { -1 };
     if pre >= 0 {
       let nvals = f.nvals + made.len();
-      let reads = if loop_lanes(blocks, h, last) && loop_calls(blocks, h, last) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
-      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre, !holds_loop(inner, h, last));
+      let reads = if counts_any(facts.lanes, h, last) && counts_any(facts.calls, h, last) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
+      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre, !holds_loop(inner, h, last), facts, leaves);
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
       for bi in h..=last {
-        if !moves_from(blocks[bi], inv) {
+        if leaves[bi] >= h || !moves_from(blocks[bi], inv) {
           continue;
         }
         let kept: SInst[] = [];
@@ -12621,6 +12750,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
         }
       }
       if moving.len() > 0 {
+        leaves = leaves.with(pre, -1);
         if single.len() == 0 {
           single = single_defs(f).concat(made.map((v: i32): bool => true));
           canon = identity_repl(f.nvals + made.len());
@@ -12685,12 +12815,20 @@ function costly_constant(ins: SInst, multiplied: bool, immediates: bool): bool {
   c < 0i64 || c > 4095i64 || multiplied && c != 0i64
 }
 
+function has_costly_constant(insts: SInst[], immediates: bool): bool {
+  insts.any((ins: SInst): bool => costly_constant(ins, true, immediates))
+}
+
+function product(ins: SInst): bool {
+  ins.kind_tag == BinaryIns && ins.ir_kind == ir.MulKind
+}
+
 // Marks the operands of the multiplications of the loop from `h` to `last`
 // with h + 1.
 function mark_multiplied(own marks: i32[], blocks: SBlock[], h: i32, last: i32): i32[] {
   for bi in h..=last {
     for ins in blocks[bi].insts {
-      if ins.kind_tag == BinaryIns && ins.ir_kind == ir.MulKind {
+      if product(ins) {
         for a in ins.args {
           if a >= 0 && a < marks.len() {
             marks = marks.with(a, h + 1);
@@ -12717,19 +12855,28 @@ pub function hoisted_constants(f: SFunc, immediates: bool): SFunc {
   if !has_loop_body(latch) {
     return f;
   }
-  let preds = position_preds(f, at);
+  let entry = loop_entries(f, at, latch);
   let blocks = f.blocks;
   let multiplied = __alloc_i32(f.nvals);
+  let calls = counts_before(blocks, returning_call);
+  let products = counts_before(blocks, product);
+  // The blocks that have a constant which a loop can move.
+  let costly = blocks.map((b: SBlock): bool => has_costly_constant(b.insts, immediates));
   for k in 0..latch.len() {
     let h = latch.len() - 1 - k;
     let last = latch[h];
-    let pre = if last > h { loop_entry(blocks, preds, at, h, last) } else { -1 };
-    if pre < 0 || loop_calls(blocks, h, last) {
+    let pre = if last > h { entry[h] } else { -1 };
+    if pre < 0 || counts_any(calls, h, last) {
       continue;
     }
-    multiplied = mark_multiplied(multiplied, blocks, h, last);
+    if counts_any(products, h, last) {
+      multiplied = mark_multiplied(multiplied, blocks, h, last);
+    }
     let moving: SInst[] = [];
     for bi in h..=last {
+      if !costly[bi] {
+        continue;
+      }
       let kept: SInst[] = [];
       for ins in blocks[bi].insts {
         if ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result] == h + 1, immediates) {
@@ -12740,9 +12887,11 @@ pub function hoisted_constants(f: SFunc, immediates: bool): SFunc {
       }
       if kept.len() != blocks[bi].insts.len() {
         blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: kept });
+        costly = costly.with(bi, has_costly_constant(kept, immediates));
       }
     }
     if moving.len() > 0 {
+      costly = costly.with(pre, true);
       blocks = blocks.with(pre, SBlock { ...blocks[pre], insts: blocks[pre].insts.concat(moving) });
     }
   }
@@ -12769,15 +12918,16 @@ pub function hoisted_lane_counts(f: SFunc, negated: bool): SFunc {
   if !has_loop_body(latch) {
     return f;
   }
-  let preds = position_preds(f, at);
+  let entry = loop_entries(f, at, latch);
   let defs = inst_defs(f);
   let def_pos = def_positions(f);
   let blocks = f.blocks;
   let nvals = f.nvals;
+  let calls = counts_before(blocks, returning_call);
   for h in 0..latch.len() {
     let last = latch[h];
-    let pre = if last > h { loop_entry(blocks, preds, at, h, last) } else { -1 };
-    if pre < 0 || loop_calls(blocks, h, last) {
+    let pre = if last > h { entry[h] } else { -1 };
+    if pre < 0 || counts_any(calls, h, last) {
       continue;
     }
     // The count, the width and the direction of each register made here.
@@ -12852,29 +13002,65 @@ function shifts_lanes(f: SFunc): bool {
   false
 }
 
-// A lane computation in the loop from `h` to `last`.
-function loop_lanes(blocks: SBlock[], h: i32, last: i32): bool {
-  for bi in h..=last {
-    for ins in blocks[bi].insts {
-      if pure_lane(ins) {
-        return true;
-      }
-    }
-  }
-  false
+function returning_call(ins: SInst): bool {
+  inst_is_call(ins) && !never_returns(ins)
 }
 
-// A call in the loop from `h` to `last`. No lane register is kept across a
-// call, so a lane value that moves in front of such a loop takes a frame slot.
-function loop_calls(blocks: SBlock[], h: i32, last: i32): bool {
-  for bi in h..=last {
-    for ins in blocks[bi].insts {
-      if inst_is_call(ins) && !never_returns(ins) {
-        return true;
+// What the instructions of each run of blocks do, as `counts_before` gives it.
+struct LoopFacts { calls: i32[], lanes: i32[], lengths: i32[], loads: i32[], fields: i32[] }
+
+function loads_length(ins: SInst): bool {
+  ins.kind_tag == LdAtIns && ins.imm == 0 && ins.str == "" && ins.result >= 0
+}
+
+// For each block, a position `p` such that no instruction of the block can
+// move out of a loop whose header is at `p` or before it. An operand that
+// cannot move holds its reader in each loop that has the operand.
+function loops_left(blocks: SBlock[], defs: SInst[], def_pos: i32[]): i32[] {
+  let n = blocks.len();
+  // One more than the last position that holds each value, or 0 before its
+  // definition: nothing is known to hold it.
+  let held = __alloc_i32(defs.len());
+  let defined = __alloc_bool(defs.len());
+  let leaves: i32[] = [];
+  for b in blocks {
+    let out = n;
+    for ins in b.insts {
+      if ins.result < 0 || ins.result >= defs.len() {
+        continue;
+      }
+      let at = n;
+      if ins.kind_tag == LdAtIns {
+        at = -1;
+      } else if hoistable(ins, defs) {
+        at = held_at(ins, defs, def_pos, held);
+      }
+      if at < out {
+        out = at;
+      }
+      if !defined[ins.result] || at + 1 < held[ins.result] {
+        defined = defined.with(ins.result, true);
+        held = held.with(ins.result, at + 1);
       }
     }
+    leaves = leaves.append(out);
   }
-  false
+  leaves
+}
+
+// The last position that an operand of `ins` cannot leave, or -1.
+function held_at(ins: SInst, defs: SInst[], def_pos: i32[], held: i32[]): i32 {
+  let out = -1;
+  for a in ins.args {
+    if a < 0 || a >= defs.len() || loop_constant(defs[a], defs.len()) {
+      continue;
+    }
+    let at = if held[a] - 1 < def_pos[a] { held[a] - 1 } else { def_pos[a] };
+    if at > out {
+      out = at;
+    }
+  }
+  out
 }
 
 // The values of the loop from `h` to `last` that can move in front of it: a
@@ -12897,16 +13083,16 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): bool {
 // A load of a field of a record defined before the loop moves when the loop
 // head loads a word of that record at the same offset or further in, and the
 // loop stores to no field and to no address.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, innermost: bool): bool[] {
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, innermost: bool, facts: LoopFacts, leaves: i32[]): bool[] {
   let inv: bool[] = [];
   // The head length that a value waits for, plus one, or 0.
   let waits: i32[] = [];
   let moves: bool[] = [];
   let waiting = false;
-  if !changes_lengths(blocks, h, last) {
+  if counts_any(facts.loads, h, last) && !counts_any(facts.lengths, h, last) {
     for bi in h..=last {
       for ins in blocks[bi].insts {
-        if ins.kind_tag == LdAtIns && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || innermost && array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre)) {
+        if loads_length(ins) && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || innermost && array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre)) {
           if !waiting {
             waits = __alloc_i32(f.nvals);
             moves = __alloc_bool(f.nvals);
@@ -12932,10 +13118,13 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       }
     }
   }
-  if based.len() > 0 && changes_fields(blocks, h, last) {
+  if based.len() > 0 && counts_any(facts.fields, h, last) {
     based = [];
   }
   for bi in h..=last {
+    if leaves[bi] >= h {
+      continue;
+    }
     for ins in blocks[bi].insts {
       if based.len() > 0 && field_load(ins) && ins.result < f.nvals {
         let k = util.index_of_i32(based, ins.args[0]);
@@ -13109,17 +13298,10 @@ function field_load(ins: SInst): bool {
   ins.kind_tag == LdAtIns && (ins.ir_kind == ir.StructGetKind || ins.ir_kind == ir.TupleGetKind) && ins.args.len() == 1 && ins.args[0] >= 0 && ins.imm >= 0 && ins.str == "" && ins.result >= 0
 }
 
-// Whether the loop from `h` to `last` stores to a field or to an address.
-function changes_fields(blocks: SBlock[], h: i32, last: i32): bool {
-  for bi in h..=last {
-    for ins in blocks[bi].insts {
-      let k = ins.kind_tag;
-      if k == StAtIns || k == StIdxIns || k == StByteIns || k == LaneStoreIns || k == StoreElemIns || is_buffer(k) {
-        return true;
-      }
-    }
-  }
-  false
+// Whether an instruction stores to a field or to an address.
+function changes_field(ins: SInst): bool {
+  let k = ins.kind_tag;
+  k == StAtIns || k == StIdxIns || k == StByteIns || k == LaneStoreIns || k == StoreElemIns || is_buffer(k)
 }
 
 // An instruction that has no effect and cannot trap wherever it runs. A
@@ -13184,10 +13366,23 @@ function loop_reads(blocks: SBlock[], def_pos: i32[], inner: i32[], h: i32, last
   reads
 }
 
-// The position of the one block outside the loop from `h` to `last` that
-// enters it, when that block goes only to `h` and no block outside enters
-// the loop elsewhere, or -1.
-function loop_entry(blocks: SBlock[], preds: i32[][], at: i32[], h: i32, last: i32): i32 {
+// For each loop header, by position, the one block outside the loop that enters
+// it, when that block only jumps there, or -1. `latch` is `furthest_latches`.
+function loop_entries(f: SFunc, at: i32[], latch: i32[]): i32[] {
+  let preds = position_preds(f, at);
+  let entry = util.minus_ones(latch.len());
+  for back in 0..latch.len() {
+    let h = latch.len() - 1 - back;
+    if latch[h] >= h {
+      entry = entry.with(h, loop_entry(f.blocks, preds, latch, entry, h));
+    }
+  }
+  entry
+}
+
+// `entry` has the loops with a header after `h`.
+function loop_entry(blocks: SBlock[], preds: i32[][], latch: i32[], entry: i32[], h: i32): i32 {
+  let last = latch[h];
   let pre = -1;
   for p in preds[h] {
     if p < h || p > last {
@@ -13200,29 +13395,37 @@ function loop_entry(blocks: SBlock[], preds: i32[][], at: i32[], h: i32, last: i
   if pre < 0 || successors(blocks[pre].term).len() != 1 {
     return -1;
   }
-  for bi in h + 1..=last {
+  let bi = h + 1;
+  while bi <= last {
     for p in preds[bi] {
       if p < h || p > last {
         return -1;
       }
     }
+    // No edge enters an inner loop with an entry but at its header.
+    bi = if entry[bi] >= 0 && latch[bi] <= last { latch[bi] + 1 } else { bi + 1 };
   }
   pre
 }
 
-// Whether an instruction from block `h` to block `last` can change the
-// length of an array or a string. A read, a check and a write of an element
-// cannot.
-function changes_lengths(blocks: SBlock[], h: i32, last: i32): bool {
-  for bi in h..=last {
-    for ins in blocks[bi].insts {
-      let k = ins.kind_tag;
-      if inst_has_effect(k) && k != LineIns && k != ArrAtIns && k != StrAtIns && k != ArrStIns && k != BoundIns && !lane_group_store(ins) {
-        return true;
-      }
-    }
+// The number of blocks before each block with an instruction that `holds` is
+// true for.
+function counts_before(blocks: SBlock[], holds: (SInst) => bool): i32[] {
+  let out = __alloc_i32(blocks.len() + 1);
+  for bi in 0..blocks.len() {
+    out = out.with(bi + 1, out[bi] + (if blocks[bi].insts.any(holds) { 1 } else { 0 }));
   }
-  false
+  out
+}
+
+function counts_any(counts: i32[], h: i32, last: i32): bool {
+  counts[last + 1] > counts[h]
+}
+
+// Whether an instruction can change the length of an array or a string.
+function changes_length(ins: SInst): bool {
+  let k = ins.kind_tag;
+  inst_has_effect(k) && k != LineIns && k != ArrAtIns && k != StrAtIns && k != ArrStIns && k != BoundIns && !lane_group_store(ins)
 }
 
 // Whether `v` is a parameter, or is defined before the loop from `h` to
