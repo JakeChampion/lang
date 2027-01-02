@@ -7569,7 +7569,10 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
     return None;
   }
   if compares_itself(ins) {
-    return ordered_with_itself(ins.ir_kind, defs, ins.args[0]);
+    return if float_cmp(ins.ir_kind) { ordered_with_itself(ins.ir_kind, defs, ins.args[0]) } else { Some(equal_result(ins.ir_kind)) };
+  }
+  if let Some(c) = below_zero(ins, defs) {
+    return Some(c);
   }
   if let Some(a) = constant_value(defs, ins.args[0]) {
     if let Some(b) = constant_value(defs, ins.args[1]) {
@@ -7590,7 +7593,33 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
 }
 
 function compares_itself(ins: SInst): bool {
-  ins.kind_tag == BinaryIns && ins.args.len() == 2 && ins.args[0] == ins.args[1] && float_cmp(ins.ir_kind)
+  ins.kind_tag == BinaryIns && ins.args.len() == 2 && ins.args[0] == ins.args[1] && (float_cmp(ins.ir_kind) || ir.is_int_cmp_kind(ins.ir_kind))
+}
+
+// Whether an integer compare of `f` has one value for its two operands.
+pub function has_self_compare(f: SFunc): bool {
+  f.blocks.any((b: SBlock): bool => b.insts.any((i: SInst): bool => compares_itself(i) && !float_cmp(i.ir_kind)))
+}
+
+// The result of the integer compare `kind` of two equal values.
+function equal_result(kind: ir.OpKind): i64 {
+  if kind == ir.EqKind || kind == ir.LeSKind || kind == ir.GeSKind || kind == ir.LeUKind || kind == ir.GeUKind { 1i64 } else { 0i64 }
+}
+
+function unsigned_cmp(k: ir.OpKind): bool {
+  k == ir.LtUKind || k == ir.LeUKind || k == ir.GtUKind || k == ir.GeUKind
+}
+
+// No unsigned value is below zero.
+function below_zero(ins: SInst, defs: SInst[]): Option[i64] {
+  let k = ins.ir_kind;
+  if (k == ir.LtUKind || k == ir.GeUKind) && const_is(defs, ins.args[1], 0i64) {
+    return Some(if k == ir.GeUKind { 1i64 } else { 0i64 });
+  }
+  if (k == ir.GtUKind || k == ir.LeUKind) && const_is(defs, ins.args[0], 0i64) {
+    return Some(if k == ir.LeUKind { 1i64 } else { 0i64 });
+  }
+  None
 }
 
 // The result of the float compare `kind` of `v` with itself, when `v` is not
@@ -7937,7 +7966,8 @@ pub function fold_identities(f: SFunc): Formed {
 }
 
 // A fold of a constant operation needs an operation whose operands are all
-// constants, or a float compare of a value with itself.
+// constants, a compare of a value with itself, or an unsigned compare with a
+// constant.
 function constant_operands(f: SFunc): bool {
   let konst = constant_values(f);
   for blk in f.blocks {
@@ -7946,7 +7976,7 @@ function constant_operands(f: SFunc): bool {
       if (ins.kind_tag == UnaryIns && n == 1 || ins.kind_tag == BinaryIns && n == 2) && marked(konst, ins.args[0]) && marked(konst, ins.args[n - 1]) {
         return true;
       }
-      if compares_itself(ins) {
+      if compares_itself(ins) || ins.kind_tag == BinaryIns && n == 2 && unsigned_cmp(ins.ir_kind) && (marked(konst, ins.args[0]) || marked(konst, ins.args[1])) {
         return true;
       }
     }
@@ -11785,8 +11815,8 @@ function tagged_frame_view(defs: SInst[], v: i32): bool {
   d.kind_tag == BinaryIns && d.ir_kind == ir.AddKind && d.args.len() == 2 && frame_view_at(defs, d.args[0]) && const_is(defs, d.args[1], 2i64)
 }
 
-// A record in an area of the frame.
-function frame_record(defs: SInst[], v: i32): bool {
+// A box in an area of the frame.
+function frame_box(defs: SInst[], v: i32): bool {
   if v < 0 || v >= defs.len() {
     return false;
   }
@@ -11834,7 +11864,7 @@ function frame_view_calls(f: SFunc): bool[] {
 
 function reads_frame_view(defs: SInst[], ins: SInst): bool {
   for a in ins.args {
-    if frame_view_at(defs, a) || tagged_frame_view(defs, a) || frame_record(defs, a) {
+    if frame_view_at(defs, a) || tagged_frame_view(defs, a) || frame_box(defs, a) {
       return true;
     }
   }

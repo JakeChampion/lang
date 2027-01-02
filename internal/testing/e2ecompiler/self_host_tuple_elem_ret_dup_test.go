@@ -102,6 +102,7 @@ function main(): i32 {
 }
 
 func TestSelfHostTupleElemRetDupX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")

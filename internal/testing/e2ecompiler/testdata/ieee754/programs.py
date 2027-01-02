@@ -1,6 +1,6 @@
 """Write Fern programs that compare float operations with reference.py.
 
-usage: programs.py {code|constants|patterns|loops} COUNT [--fault]
+usage: programs.py {code|constants|patterns|loops|lanes} COUNT [--fault]
 
 Each program prints a line for each of the first wrong results of a case, and
 then "bad N". COUNT is the count of random inputs of a case. --fault makes one
@@ -26,6 +26,7 @@ import "std/i64";
 import "std/u32";
 import "std/u64";
 import "std/array";
+import "std/simd";
 
 function nan32(w: i64): bool { (w & 0x7fffffffi64) > 0x7f800000i64 }
 function nan64(w: i64): bool { (w & 0x7fffffffffffffffi64) > 0x7ff0000000000000i64 }
@@ -84,6 +85,10 @@ def integer(bits, signed):
     return ("i" if signed else "u") + str(bits)
 
 
+def vector(t):
+    return t + ("x2" if t == "f64" else "x4")
+
+
 def from_int(f, v):
     return f.round(Fraction(v))
 
@@ -102,6 +107,15 @@ def integral(f, a, how):
     if f.is_nan(a) or f.is_inf(a):
         return a
     return f.round(Fraction(how(f.value(a)))) | a & f.sign
+
+
+def least(f, a, b):
+    """`a.min(b)`: a NaN stays, and two zeros give b."""
+    return a if f.is_nan(a) or ref.compare(f, a, b) & 4 else b
+
+
+def most(f, a, b):
+    return a if f.is_nan(a) or ref.compare(f, a, b) & 16 else b
 
 
 class Inputs:
@@ -144,6 +158,8 @@ def operations(f, x):
     yield Case(f"{t}_abs", [t], "x0.abs()", t, x.ones, lambda a: a & ~f.sign)
     for name, how in (("trunc", math.trunc), ("floor", math.floor), ("ceil", math.ceil)):
         yield Case(f"{t}_{name}", [t], f"x0.{name}()", t, x.ones, lambda a, how=how: integral(f, a, how))
+    yield Case(f"{t}_min", [t, t], "x0.min(x1)", t, x.pairs, lambda a, b: least(f, a, b))
+    yield Case(f"{t}_max", [t, t], "x0.max(x1)", t, x.pairs, lambda a, b: most(f, a, b))
     yield Case(f"{t}_mul_add", [t] * 3, "x0.mul_add(x1, x2)", t, x.threes, lambda a, b, c: ref.fma(f, a, b, c))
     halves = [] if f is F32 else [ref.convert(F32, F64, ref.draw(F32, x.r)) + d for _ in range(x.n) for d in (1 << 28, (1 << 28) + 1, (1 << 28) - 1)]
     yield Case(f"{t}_to_{NAME[g.bits]}", [t], f"x0 as {NAME[g.bits]}", NAME[g.bits], x.ones + halves, lambda a: ref.convert(f, g, a))
@@ -156,7 +172,7 @@ def operations(f, x):
         yield Case(f"{t}_to_{i}", [t], f"x0 as {i}", i, x.ones, lambda a, b=bits, s=signed: masked(ref.to_int(f, a, 32, s), b, s))
 
 
-def patterns(f, x):
+def patterns(f, x, literal=literal):
     """Expressions that an optimizer can rewrite."""
     t, g = NAME[f.bits], F64 if f is F32 else F32
     wide = NAME[g.bits]
@@ -186,7 +202,7 @@ def patterns(f, x):
         ("div_self", "x0 / x0", lambda a: div(a, a)),
         ("double", "x0 + x0", lambda a: add(a, a)),
         ("neg_neg", "-(-x0)", lambda a: a),
-        ("zero_sub", "0.0 - x0", lambda a: sub(0, a)),
+        ("zero_sub", f"{literal(t, 0)} - x0", lambda a: sub(0, a)),
         ("root_square", "x0.sqrt() * x0.sqrt()", lambda a: mul(root(a), root(a))),
         ("square_root", "(x0 * x0).sqrt()", lambda a: root(mul(a, a))),
         ("there_and_back", f"(x0 as {wide}) as {t}", lambda a: ref.convert(g, f, ref.convert(f, g, a))),
@@ -227,6 +243,26 @@ def patterns(f, x):
                        lambda a, b, fn=fn: ref.convert(F64, F32, fn(F64, up(a), up(b))))
 
 
+def lanes(f, x):
+    """The operations and the patterns that lanes have, and the other lane operations."""
+    t = NAME[f.bits]
+    splat = lambda u, b: f"__{vector(u)}_splat({literal(u, b)})"
+    for case in (*operations(f, x), *patterns(f, x, splat)):
+        if set(case.types) == {case.result} == {t} and not any(w in case.text for w in (" as ", "if ", "trunc", "ceil")):
+            yield case
+    for name, text, want in (
+        ("lt", "x0.lt(x1)", lambda a, b: ref.compare(f, a, b) >> 2 & 1),
+        ("ne", "x0.ne(x1)", lambda a, b: ref.compare(f, a, b) >> 1 & 1),
+    ):
+        yield Case(f"{t}_{name}", [t, t], text, t, x.pairs, lambda a, b, want=want: want(a, b) * (f.bias << f.frac))
+    yield Case(f"{t}_select", [t] * 3, f"{vector(t)}.select(x0, x1, x2)", t, x.threes, lambda a, b, c: b if a & ~f.sign else c)
+    yield Case(f"{t}_builtin_min", [t, t], f"__{vector(t)}_min(x0, x1)", t, x.pairs, lambda a, b: b if ref.compare(f, b, a) & 4 else a)
+    yield Case(f"{t}_builtin_max", [t, t], f"__{vector(t)}_max(x0, x1)", t, x.pairs, lambda a, b: b if ref.compare(f, b, a) & 16 else a)
+    if f is F32:
+        yield Case("f32_to_i32", ["f32"], "__f32x4_to_i32(x0)", "i32", x.ones, lambda a: ref.to_int(f, a, 32, True))
+        yield Case("i32_to_f32", ["i32"], "__f32x4_from_i32(x0)", "f32", x.ints(32, True), lambda v: from_int(f, v))
+
+
 class Program:
     def __init__(self, fault):
         self.parts, self.calls, self.checks, self.fault = [PRELUDE], [], set(), fault
@@ -262,6 +298,23 @@ class Program:
         self.parts.append(f"function run_{case.name}(): i32 {{\n  let bad = 0;\n  for k in 0..T_{case.name}.len() / {size} {{\n"
                           f"    if bad < 4 {{ bad += {check}(\"{case.name}\", k, op_{case.name}({args}), T_{case.name}[k * {size} + {size - 1}]); }}\n"
                           "  }\n  bad\n}")
+        self.calls.append(f"run_{case.name}()")
+
+    def lanes(self, case):
+        """The case as a function of lanes. Each lane has a different row.
+
+        Rows after the first fill the last group, because the first can have the fault."""
+        size, width, check = len(case.types) + 1, int(vector(case.types[0])[-1]), self.check(case.result)
+        rows, want = case.rows, self.wanted(case.want)
+        extra = -len(rows) % width
+        self.words(f"T_{case.name}", [w for row, v in zip(rows + rows[1:][:extra], want + want[1:][:extra]) for w in (*row, v)])
+        cell = lambda n, lane: f"T_{case.name}[(k + {lane}) * {size} + {n}]"
+        args = ", ".join(f"__{vector(t)}_of({', '.join(from_word(t, cell(n, lane)) for lane in range(width))})" for n, t in enumerate(case.types))
+        params = ", ".join(f"x{k}: {vector(t)}" for k, t in enumerate(case.types))
+        self.parts.append(f"@noinline function op_{case.name}({params}): {vector(case.result)} {{ {case.text} }}")
+        tests = "".join(f"      bad += {check}(\"{case.name}\", k + {lane}, __{vector(case.result)}_lane(got, {lane}), {cell(size - 1, lane)});\n" for lane in range(width))
+        self.parts.append(f"function run_{case.name}(): i32 {{\n  let bad = 0;\n  for group in 0..T_{case.name}.len() / {size * width} {{\n    let k = group * {width};\n"
+                          f"    if bad < 4 {{\n      let got = op_{case.name}({args});\n{tests}    }}\n  }}\n  bad\n}}")
         self.calls.append(f"run_{case.name}()")
 
     def constants(self, case, r, count):
@@ -363,8 +416,10 @@ def main():
                 loops(p, f, r, n)
             continue
         x = Inputs(f, r, count)
-        for case in patterns(f, x) if kind == "patterns" else operations(f, x):
-            if kind == "constants":
+        for case in {"patterns": patterns, "lanes": lanes}.get(kind, operations)(f, x):
+            if kind == "lanes":
+                p.lanes(case)
+            elif kind == "constants":
                 p.constants(case, r, count)
             else:
                 p.code(case)

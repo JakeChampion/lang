@@ -159,6 +159,7 @@ func writeNestedArrFieldDropSrc(t *testing.T, name, src string) string {
 }
 
 func TestSelfHostNestedArrFieldDropX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range nestedArrFieldDropCases {
 		src := writeNestedArrFieldDropSrc(t, tc.name, tc.src)
@@ -177,6 +178,7 @@ func TestSelfHostNestedArrFieldDropX86_64(t *testing.T) {
 }
 
 func TestSelfHostNestedArrFieldDropArm64(t *testing.T) {
+	heapBoxes(t)
 	armgcc, qemu := arm64Tooling(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range nestedArrFieldDropCases {
@@ -199,6 +201,7 @@ func TestSelfHostNestedArrFieldDropArm64(t *testing.T) {
 }
 
 func TestSelfHostNestedArrFieldDropWasm(t *testing.T) {
+	heapBoxes(t)
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH")
 	}

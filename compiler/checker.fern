@@ -4462,21 +4462,17 @@ pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[
   None
 }
 
+// The place of the function or the const `name` of a module. A member of an
+// impl has no bare name.
 function (s: Scope) sig_at(name: string): i32 {
-  let first: i32 = -1;
   let i = s.sigs.index.chain(name);
   while i >= 0 {
-    if s.sigs.index.names[i] == name {
-      if s.sigs.sigs[i].receiver.len() == 0 {
-        return i;
-      }
-      if first < 0 {
-        first = i;
-      }
+    if s.sigs.index.names[i] == name && s.sigs.sigs[i].receiver.len() == 0 {
+      return i;
     }
     i = s.sigs.index.next[i];
   }
-  first
+  -1
 }
 
 pub function (s: Scope) lookup_sig(name: string): Option[FuncSig] {
@@ -30404,9 +30400,18 @@ function (s: Scope) method_fix(d: util.Diag, fa: ast.ExprFieldAccess, recv: type
   access_fix(d, fa, s.method_fix_candidates(ns, recv))
 }
 
+// A generic body names its type parameter in `T.f()`, and an instance gives
+// that name the type argument.
+function no_assoc_through_dyn(name: string): string {
+  "the type argument `" + util.demangle(name) + "` has no associated functions: a `dyn` value has only methods, so use a concrete type as the type argument"
+}
+
 function undefined_name(name: string, s: Scope, line: i32, col: i32): util.Diag {
   if name == parser.RANGE_MODULE {
     return import_fix(dg_at("E001", range_import_msg(), line, col), "core/iter", line);
+  }
+  if name.starts_with("dyn ") {
+    return dg_at("E021", no_assoc_through_dyn(name), line, col);
   }
   let d = util.Diag { ...dg_at("E001", "cannot find \"" + name + "\" in this scope", line, col), length: util.show_type_vars(name).len() };
   let retired = retired_name(name);
@@ -49139,8 +49144,10 @@ function body_depth_diags(fd: ast.FuncDecl, tparams: string[], cts: string[]): u
       written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_expr, astwalk.descend_all);
     }
   }
-  for stmt in fd.body {
-    written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
+  if tparams.len() > 0 {
+    for stmt in fd.body {
+      written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
+    }
   }
   for an in written {
     let spelled = an.type_name;
@@ -49272,7 +49279,7 @@ function annot_of_expr(e: ast.Expr, own acc: Annot[]): Annot[] {
     }
     return acc;
   }
-  annot_of_lambda(e, acc)
+  annot_of_lambda(e, type_args_of_call(e, acc))
 }
 
 function annot_of_lambda(e: ast.Expr, own acc: Annot[]): Annot[] {
@@ -52017,8 +52024,13 @@ function spellable(t: typeinfo.Type): bool {
 
 // The generic functions that have instances. A generic method is here as a
 // function: its receiver is the first parameter. `methods` has the name of
-// each such method as a call writes it.
+// each such method, and of each associated function, as a call writes it.
 struct Templates { funcs: ast.FuncDecl[], index: util.NameIndex, methods: util.NameIndex }
+
+// An associated function: it has no receiver value, but its impl has a type.
+function is_associated(fd: ast.FuncDecl): bool {
+  fd.receiver_name.len() == 0 && fd.receiver_type.len() > 0
+}
 
 function template_index(gens: Templates, name: string): i32 {
   gens.index.find(name)
@@ -52026,10 +52038,17 @@ function template_index(gens: Templates, name: string): i32 {
 
 // The name of the template of fd.
 function template_name(fd: ast.FuncDecl): string {
+  if is_associated(fd) {
+    return assoc_template_name(fd.receiver_type, fd.name);
+  }
   if fd.receiver_name.len() == 0 {
     return fd.name;
   }
   method_template_name(fd.receiver_type, fd.name)
+}
+
+function assoc_template_name(receiver_type: string, name: string): string {
+  monomorph.associated_template_name(assoc_namespace(receiver_type), name)
 }
 
 function method_template_name(receiver_type: string, method: string): string {
@@ -52050,6 +52069,16 @@ function method_template(fd: ast.FuncDecl, vars: string[]): ast.FuncDecl {
 
 function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
   if let ast.ExprFieldAccess(fa) = c.callee {
+    if !gens.methods.has(fa.field) {
+      return None;
+    }
+    if let ast.ExprIdent(owner) = fa.obj {
+      if !s.is_bound(owner.name) {
+        if let Some(sig) = s.lookup_assoc_sig(owner.name, fa.field) {
+          return assoc_call_inst(c, owner.name, sig, s, gens);
+        }
+      }
+    }
     return method_call_inst(c, fa, s, gens);
   }
   let ast.ExprIdent(id) = c.callee else {
@@ -52069,10 +52098,24 @@ function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
   inst_or_over(gens.funcs[gi], bn, bt, c.args, s)
 }
 
-function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, gens: Templates): Option[Inst] {
-  if !gens.methods.has(fa.field) {
+// The instance of the associated function sig that the call c makes on the
+// type `owner`. The type gives the type parameters of the impl, and the
+// arguments give the others.
+function assoc_call_inst(c: ast.ExprCall, owner: string, sig: FuncSig, s: Scope, gens: Templates): Option[Inst] {
+  let gi = template_index(gens, assoc_template_name(sig.receiver, sig.name));
+  if gi < 0 || c.args.len() != sig.param_types.len() {
     return None;
   }
+  let g = gens.funcs[gi];
+  if g.module != sig.module || g.params.map((p: ast.ParamDecl) => p.type_name) != sig.param_type_names {
+    return None;
+  }
+  let (bn, bt) = call_type_bindings(sig, c, s);
+  let (names, types) = gc_bind_param(typeref.parse_type_ref(sig.receiver), s.resolve_type(owner), g.all_type_params, s.type_names(), bn, bt);
+  inst_or_over(g, names, types, c.args, s)
+}
+
+function method_call_inst(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope, gens: Templates): Option[Inst] {
   let recv = own_type(fa.obj, s);
   let Some(msig) = called_method(fa.field, recv, s) else {
     return None;
@@ -52435,7 +52478,7 @@ struct InstSource { written: Templates, env: ModuleEnv, msc: Scope, gens: Templa
 // The type variables of the template of fd. A function that is not generic
 // has none.
 function template_vars(fd: ast.FuncDecl, s: Scope): string[] {
-  if fd.receiver_name.len() == 0 {
+  if fd.receiver_name.len() == 0 && !is_associated(fd) {
     return fd.all_type_params;
   }
   method_type_vars(fd.receiver_type, fd.all_type_params, s)
@@ -52451,7 +52494,10 @@ function generic_funcs(mod: ast.Module, s: Scope): Templates {
       continue;
     }
     names = names.append(template_name(fd));
-    if fd.receiver_name.len() == 0 {
+    if is_associated(fd) {
+      gens = gens.append(ast.FuncDecl { ...monomorph.associated_template(fd, vars), name: template_name(fd) });
+      methods = methods.append(fd.name);
+    } else if fd.receiver_name.len() == 0 {
       gens = gens.append(fd);
     } else {
       gens = gens.append(method_template(fd, vars));
@@ -52548,7 +52594,7 @@ function refused_diag(mod: ast.Module, refused: string[]): util.Diag {
     if template_name(fd) == first {
       line = fd.line;
       col = fd.col;
-      if fd.receiver_name.len() > 0 {
+      if fd.receiver_type.len() > 0 {
         site = typeref.receiver_namespace(fd.receiver_type) + "." + last_name_segment(fd.name);
       }
       break;
@@ -56390,6 +56436,10 @@ function receiver_before_annotate(c: ast.ExprCall, dest: typeinfo.Type, s: Scope
   let ast.ExprFieldAccess(fa) = c.callee else {
     return c;
   };
+  // An entry gives no type to its map, and its chain has all the entries before it.
+  if literal_insert(c) {
+    return c;
+  }
   if !lambda_in_chain(fa.obj) {
     return c;
   }

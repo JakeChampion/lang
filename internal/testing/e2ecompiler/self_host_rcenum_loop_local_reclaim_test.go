@@ -50,6 +50,7 @@ function main(): i32 {
 }`
 
 func TestSelfHostRcEnumLoopLocalReclaimIRX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
 	src, err := os.ReadFile(filepath.Join("../../../compiler", "drivers/asm_run.fern"))

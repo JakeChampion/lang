@@ -648,6 +648,7 @@ function main(): i32 { let acc: i32 = 0; let i: i32 = 0; while (i < 100) { acc =
 }
 
 func TestSelfHostContainerAliasBindX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	runContainerAliasCases(t, true)
 }

@@ -4053,6 +4053,8 @@ function main(): i32 { return 0; }
 		{"mapnew-get-return-e002-e038", "import \"core/map\";\nfunction f(): Option[i32] { return map_new(8).get(\"x\"); }\nfunction main(): i32 { return 0; }\n", []string{"E002", "E038"}},
 		{"mapnew-get-or-return-e002-e038", "import \"core/map\";\nfunction f(): i32 { return map_new(8).get_or(\"x\", 0); }\nfunction main(): i32 { return 0; }\n", []string{"E002", "E038"}},
 		{"mapnew-remove-annotated-result-e003-e038", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = map_new(8).remove(\"x\"); return m.len(); }\n", []string{"E003", "E038"}},
+		{"mapnew-len-clean", "import \"core/map\";\nfunction main(): i32 { return map_new(8).len(); }\n", nil},
+		{"mapnew-in-a-generic-function-clean", "import \"core/map\";\nimport \"core/cmp\";\nfunction n[K: cmp.Hash + cmp.Eq, V](m: Map[K, V], k: K, v: V): i32 { return m.insert(k, v).len(); }\nfunction main(): i32 { let m: Map[string, i32] = map_new(8); return n(m, \"a\", 1); }\n", nil},
 		{"mapnew-annotated-chain-clean", "import \"core/map\";\nfunction main(): i32 { let m: Map[string, i32] = map_new(8); m = m.insert(\"x\", 5).insert(\"y\", 7); return m.get_or(\"y\", 0) + m.len(); }\n", nil},
 		{"e020-mapnew-local-contains-first", "import \"core/map\";\nfunction main(): i32 { let m = map_new(2); if (m.contains(\"a\")) { return 1; } return 0; }\n", []string{"E020"}},
 		{"mapnew-local-settled-by-insert", "import \"core/map\";\nfunction main(): i32 { let m = map_new(2); return m.insert(1, 2).len(); }\n", nil},

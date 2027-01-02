@@ -122,10 +122,10 @@ selfhost/x86-64-linux/byte_copy_append.emit	1464
 selfhost/x86-64-linux/byte_copy_with.emit	1449
 selfhost/x86-64-linux/call_overhead.emit	370
 selfhost/x86-64-linux/closure_call.emit	1145
-selfhost/x86-64-linux/deflate_decode.emit	14161
+selfhost/x86-64-linux/deflate_decode.emit	14725
 selfhost/x86-64-linux/deflate_encode.emit	7278
 selfhost/x86-64-linux/enum_match.emit	1088
-selfhost/x86-64-linux/http_hello.emit	18009
+selfhost/x86-64-linux/http_hello.emit	18675
 selfhost/x86-64-linux/int_loop.emit	298
 selfhost/x86-64-linux/map_int.emit	5558
 selfhost/x86-64-linux/map_probe_chain.emit	5564
@@ -195,7 +195,7 @@ selfhost/wasm32-wasi/draw_mask.emit	2795
 selfhost/x86-64-linux/draw_rgba.emit	2214
 selfhost/arm64-linux/draw_rgba.emit	2431
 selfhost/wasm32-wasi/draw_rgba.emit	2514
-selfhost/x86-64-linux/jpeg_decode.emit	25490
+selfhost/x86-64-linux/jpeg_decode.emit	26062
 selfhost/arm64-linux/jpeg_decode.emit	25877
 selfhost/wasm32-wasi/jpeg_decode.emit	49580
 selfhost/x86-64-linux/draw_image.emit	1659

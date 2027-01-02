@@ -90,6 +90,7 @@ function main(): i32 { let b: i32[] = [7, 8, 9]; let t: i32 = 0; let i: i32 = 0;
 }
 
 func TestSelfHostStrArrSlotKeyX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")

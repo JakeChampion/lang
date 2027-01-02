@@ -128,6 +128,7 @@ func TestX86_64LeakCheckBalanced(t *testing.T) {
 }
 
 func TestX86_64LeakCheckRcDropBalanced(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	stdout, stderr, code := runLeakCheckX86_64(t, leakCheckRcDropSrc)
 	if code != 0 || stdout != "" {
 		t.Fatalf("exit=%d stdout=%q, want 0 / empty", code, stdout)

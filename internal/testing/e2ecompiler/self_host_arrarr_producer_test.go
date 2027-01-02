@@ -73,6 +73,7 @@ function main(): i32 { let b: string[][] = [[w("a")],[w("b")]]; let t: i32 = 0; 
 }
 
 func TestSelfHostArrArrProducerX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

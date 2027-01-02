@@ -59,6 +59,7 @@ func pprofSampleTotals(t *testing.T, file string) (int64, int64) {
 }
 
 func TestSelfHostPprof(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
@@ -166,6 +167,7 @@ function main(): i32 { let xs: i32[] = [1, 2]; return xs[process.arguments().len
 }
 
 func TestSelfHostPprofReservoirWeights(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	file := filepath.Join(t.TempDir(), "reservoir.pprof")
 	src := strings.ReplaceAll(allocationProfileProgram, "1024", "530000")
@@ -181,6 +183,7 @@ func TestSelfHostPprofReservoirWeights(t *testing.T) {
 }
 
 func TestSelfHostPprofBinarySymbolization(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	var source strings.Builder
 	for i := 0; i < 64; i++ {

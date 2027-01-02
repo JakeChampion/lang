@@ -297,7 +297,8 @@ func runRereadProgram(t *testing.T, name, prog string) {
 // The record is read above a match, and only one arm uses it, across a call
 // and a join. The read moves down into that arm. The plan then takes the
 // record, its array and the element there, and stores each back at the join
-// (#14440). Each Bytes round allocates only its array.
+// (#14440). Each body has its box in the frame, so only the growth of the buffers
+// allocates.
 const sinkToUsesProg = `import "std/array";
 
 enum RBody { Text(string), Bytes(u8[]) }
@@ -397,7 +398,7 @@ function main(): i32 {
   if (__rc_underflow_count() != 0) {
     return 99;
   }
-  if (n != 1024 as i64) {
+  if (n != 24 as i64) {
     return 2;
   }
   return 0;

@@ -107,6 +107,7 @@ function round(i: i32): i32 {
 }
 
 func TestSelfHostStructAliasReassignX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
