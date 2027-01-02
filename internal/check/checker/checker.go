@@ -18359,6 +18359,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			seen[f.Name] = true
 			fieldExpected := substituteType(expected, sub)
+			if len(litArgs) > 0 && c.takesStepType(f.Value, s) {
+				fieldExpected = substituteType(fieldExpected, litArgs)
+			}
 			_, unbound := paramTypeNotIn(expected, boundParams(sub))
 			c.elemHint = nil
 			if !unbound {

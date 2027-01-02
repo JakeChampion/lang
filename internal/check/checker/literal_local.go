@@ -386,7 +386,7 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
-	if t := c.litStepArgParts(call.Args[at], s); t != nil {
+	if t := c.litStepArgParts(call.Args[at], typeAt(decl.Type, append(slices.Clone(base), 0)), s); t != nil {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 	}
 	if elem, ok := typeAt(decl.Type, base).(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
@@ -490,7 +490,7 @@ func (c *checker) stepReceiverType(call *ast.Call, fa *ast.FieldAccess, recv, hi
 		return want
 	}
 	if isCompositeType(have.Elem) {
-		if elem := c.litStepArgParts(call.Args[at], s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
+		if elem := c.litStepArgParts(call.Args[at], have.Elem, s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
 			return ast.ArrayType{Elem: elem}
 		}
 		return nil
@@ -659,11 +659,77 @@ func (c *checker) keepStepsOpen(e ast.Expr) {
 	}
 }
 
+// takesStepType is true for a stored argument that leaves a type parameter
+// open. It takes its type from the receiver, and gives it none. A typed
+// branch or element beside an open one gives its type.
+func (c *checker) takesStepType(arg ast.Expr, s *scope) bool {
+	var values []ast.Expr
+	switch n := arg.(type) {
+	case *ast.TryOp:
+		return c.takesStepType(n.Inner, s)
+	case *ast.BlockExpr:
+		return n.Tail != nil && c.takesStepType(n.Tail, s)
+	case *ast.IfExpr:
+		values = []ast.Expr{n.Then, n.Else}
+	case *ast.MatchExpr:
+		for _, arm := range n.Arms {
+			values = append(values, arm.Body)
+		}
+	case *ast.ArrayLit:
+		values = n.Elems
+	case *ast.Call:
+		id, named := n.Callee.(*ast.Ident)
+		if !named {
+			return c.givesOpenCall(arg, s)
+		}
+		if _, variant, _ := c.resolveVariant(id.Name, id.EnumName); !variant {
+			return c.givesOpenCall(arg, s)
+		}
+		values = n.Args
+	case *ast.StructLit:
+		sd, ok := c.info.Structs[n.TypeName]
+		if !ok || n.TypeArgsWritten {
+			return false
+		}
+		for _, f := range n.Fields {
+			if ft := structFieldDeclType(sd, f.Name); ft != nil && containsParamType(ft) {
+				values = append(values, f.Value)
+			}
+		}
+	default:
+		return c.givesOpenCall(arg, s)
+	}
+	open := false
+	for _, v := range values {
+		if c.takesStepType(v, s) {
+			open = true
+		} else if c.typedJoinValue(v) && !c.readsOpenLitLocal(v, s) {
+			return false
+		}
+	}
+	return open
+}
+
+// readsOpenLitLocal is true when v gives a literal local, or a part of one,
+// that has no type yet. v has no check yet, so litCompositeReads does not
+// have it.
+func (c *checker) readsOpenLitLocal(v ast.Expr, s *scope) bool {
+	id, path := c.litPlacePath(joinTail(v))
+	if id == nil {
+		return false
+	}
+	decl := s.lookupVarDecl(id.Name)
+	return decl != nil && decl.Type != nil && pathIn(decl.Type, path) && holdsPolymorphicNumeric(typeAt(decl.Type, path))
+}
+
 // litStepArgType is the element type that the stored argument of an append
 // or a with call gives a literal array: the type of a typed argument, or i64
 // for an integer literal that does not fit i32. The result is nil for another
 // argument, and for an integer literal of a call in openSteps.
 func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Type {
+	if c.takesStepType(arg, s) {
+		return nil
+	}
 	t := c.checkExpr(arg, s)
 	if settledNumeric(t) {
 		return t
@@ -681,8 +747,27 @@ func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Typ
 
 // litStepArgParts is the type of a composite stored argument of an append or
 // a with call, with each wide literal at i64. Its typed and wide parts settle
-// the same parts of the literal array.
-func (c *checker) litStepArgParts(arg ast.Expr, s *scope) ast.Type {
+// the same parts of the literal array, which has elements of the type have. An
+// open part of a tuple has the type of the same part of have.
+func (c *checker) litStepArgParts(arg ast.Expr, have ast.Type, s *scope) ast.Type {
+	if c.takesStepType(arg, s) {
+		tuple, isTuple := arg.(*ast.TupleLit)
+		at, _ := have.(ast.TupleType)
+		if !isTuple || len(at.Elems) != len(tuple.Elems) {
+			return nil
+		}
+		parts := make([]ast.Type, len(at.Elems))
+		for i, el := range tuple.Elems {
+			if parts[i] = c.litStepArgParts(el, at.Elems[i], s); parts[i] == nil {
+				parts[i] = at.Elems[i]
+				if !c.takesStepType(el, s) {
+					parts[i] = c.checkExpr(el, s)
+					parts[i] = cmp.Or(c.widenCompositeByLiterals(parts[i], el), parts[i])
+				}
+			}
+		}
+		return ast.TupleType{Elems: parts}
+	}
 	t := c.checkExpr(arg, s)
 	if !isCompositeType(t) {
 		return nil
