@@ -10845,7 +10845,6 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   let run = without_impossible(f.graph);
   if run.changed {
     f = ssasem.Func { ...f, graph: run.graph };
-    dom = ssadeps.dominates(f.graph);
   }
   let layout = ssalayout.compute(f.graph);
   if !layout.ok {
