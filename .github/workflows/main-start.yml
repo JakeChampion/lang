@@ -7,6 +7,10 @@ name: Main start
 # newest main. So a push that comes before that job needs no run of its own,
 # and this workflow does nothing. No run waits, and GitHub cancels none.
 #
+# When a later push has its own run of this workflow, that run decides for both.
+# Otherwise the runs that wait for a runner at the end of a suite would each
+# start one.
+#
 # A start too many is safe: main-newest.yml ends it. So an error starts a run.
 
 on:
@@ -27,6 +31,22 @@ jobs:
             const { owner, repo } = context.repo;
             // GitHub can leave a run without an end for weeks.
             const oldest = Date.now() - 12 * 3600 * 1000;
+            try {
+              const { data: self } = await github.rest.actions.getWorkflowRun({
+                owner, repo, run_id: context.runId,
+              });
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: self.workflow_id, branch: "main", event: "push", per_page: 20,
+              });
+              const later = data.workflow_runs.find((run) => run.run_number > self.run_number &&
+                (run.status !== "completed" || run.conclusion === "success"));
+              if (later) {
+                core.notice(`${later.html_url} decides for this push also`);
+                return;
+              }
+            } catch (e) {
+              core.warning(`could not read the later pushes: ${e.message}`);
+            }
             const coveredBy = async (workflow_id) => {
               const { data } = await github.rest.actions.listWorkflowRuns({
                 owner, repo, workflow_id, branch: "main", event: "workflow_dispatch", per_page: 20,

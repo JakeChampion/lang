@@ -11,7 +11,7 @@ name: Test e2e self-host
 # partition the UNION of both lists, running each test against the binary it
 # lives in, so the residuals keep exactly their old coverage.
 #
-# DRIVERS ARE BUILT ONCE. `driver-sizes` builds every stock x86 driver with the
+# DRIVERS ARE BUILT ONCE. `drivers` builds every stock x86 driver with the
 # pinned stage0 compiler (bootstrap/stage0.lock) and saves the driver cache
 # (.github/actions/selfhost-driver-cache) under the key of the stage0 pin, the
 # self-host sources and the stdlib. Every other x86 job `needs:` it, so it
@@ -137,7 +137,7 @@ jobs:
   # belongs in QUARANTINED_TESTS, by name and with its issue, where it is
   # visible.
   cli:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: cli-driver-tests-x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -225,22 +225,12 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # THE DRIVER SIZE GATE (#6826, #7519). Builds every driver named in
-  # .github/selfhost-driver-sizes.txt — the list is read from the baseline, so
-  # a baselined driver cannot go unmeasured — plus fern.fern/stage2, the
-  # compiler's own output for itself, records each one's size, and compares
-  # the whole set against the baseline ONCE:
-  #   * FERN_SIZE_REPORT_COMPLETE=1 makes a baselined driver that reached no
-  #     report a MISSING finding instead of a row nobody notices is absent;
-  #   * FERN_CI_SIZE_GATE_STRICT=1 makes findings FAIL the job.
-  # Strict is affordable because nothing depends on this job. The drivers are
-  # built by the pinned self-host compiler and fern.fern/stage2 by the current
-  # one; both are deterministic per input (the fixpoint rests on it), so a
-  # given commit yields the same byte count on any runner: a difference here
-  # is a real change in the sources, the stdlib, the pin or the current
-  # compiler's codegen.
-  driver-sizes:
-    name: driver-sizes-x86_64
+  # THE DRIVERS. Builds every driver named in .github/selfhost-driver-sizes.txt
+  # (the list is read from the baseline, so a baselined driver cannot go
+  # unmeasured) and fern.fern/stage2, the compiler's own output for itself. The
+  # other jobs wait for the cache of these drivers.
+  drivers:
+    name: drivers-x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -270,6 +260,39 @@ jobs:
       - name: name the failed tests as annotations
         if: failure()
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: driver-sizes
+          path: ${{ runner.temp }}/driver-sizes.txt
+          retention-days: 1
+          overwrite: true
+
+  # THE DRIVER SIZE GATE (#6826, #7519). Compares the size of every driver with
+  # the baseline ONCE:
+  #   * FERN_SIZE_REPORT_COMPLETE=1 makes a baselined driver that reached no
+  #     report a MISSING finding instead of a row nobody notices is absent;
+  #   * FERN_CI_SIZE_GATE_STRICT=1 makes findings FAIL the job.
+  # Strict is affordable because nothing depends on this job. No job may need
+  # it: a size that moved would then skip each test shard. The drivers are
+  # built by the pinned self-host compiler and fern.fern/stage2 by the current
+  # one; both are deterministic per input (the fixpoint rests on it), so a
+  # given commit yields the same byte count on any runner: a difference here
+  # is a real change in the sources, the stdlib, the pin or the current
+  # compiler's codegen.
+  driver-sizes:
+    needs: [drivers]
+    name: driver-sizes-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+      - uses: actions/download-artifact@v8
+        with:
+          name: driver-sizes
+          path: ${{ runner.temp }}
       - name: check every baselined driver against the baseline
         env:
           FERN_SIZE_REPORT_COMPLETE: "1"
@@ -350,8 +373,8 @@ jobs:
   # A leg runs when the oracle job failed also. It then runs the interpreter
   # on the suites that have no verdict.
   selfhost-stdtest:
-    needs: [driver-sizes, stdtest-oracle]
-    if: ${{ !cancelled() && needs.driver-sizes.result == 'success' }}
+    needs: [drivers, stdtest-oracle]
+    if: ${{ !cancelled() && needs.drivers.result == 'success' }}
     name: selfhost-stdtest-${{ matrix.leg }}-${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -531,8 +554,8 @@ jobs:
   # legs under -harden and with one register run the suites of the plain legs
   # through other code generation.
   selfhost-stdtest-main-only:
-    needs: [driver-sizes, stdtest-oracle]
-    if: ${{ !cancelled() && inputs.extras && needs.driver-sizes.result == 'success' }}
+    needs: [drivers, stdtest-oracle]
+    if: ${{ !cancelled() && inputs.extras && needs.drivers.result == 'success' }}
     name: selfhost-stdtest-${{ matrix.leg }}-${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -579,7 +602,7 @@ jobs:
   # the full-system emulators, so FERN_REQUIRE_QEMU_SYSTEM makes a missing one
   # a failure.
   kernel-boot:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: kernel-boot
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -1053,7 +1076,7 @@ jobs:
   # single CPU. The stdlib corpus exceeded 28 minutes that way on ARM64 in run
   # 40325134038, and the examples corpus did on x86-64 in run 45004245911.
   checker-stdlib:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: checker-stdlib-${{ matrix.host }}-${{ matrix.shard }}
     runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 35
@@ -1098,7 +1121,7 @@ jobs:
   # Keep all 512 seeds and their mutations, partitioned by the shared I/N
   # selector. Each half retains the original test timeout and all assertions.
   checker-mutants:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: checker-mutants-x86_64-${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -1126,7 +1149,7 @@ jobs:
   # legs are two to four minutes of work each. They share one job, so the
   # lane pays one setup and holds one slot of the runner pool for the three.
   diff-selfhost:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: diff-selfhost-${{ matrix.target }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -1190,7 +1213,7 @@ jobs:
   # The rows of a leg's testdata/selfhost-<target>-known-divergences.txt are
   # the only cases it permits to fail.
   fixtures:
-    needs: [driver-sizes]
+    needs: [drivers]
     name: fixtures-selfhost-${{ matrix.leg }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1236,10 +1259,10 @@ jobs:
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
 
   # THE SHARDS. Each builds both test binaries, restores the drivers
-  # driver-sizes built, and runs its LPT slice of the union list in four
+  # drivers built, and runs its LPT slice of the union list in four
   # isolated worker processes.
   test:
-    needs: [driver-sizes]
+    needs: [drivers]
     strategy:
       fail-fast: false
       matrix:
