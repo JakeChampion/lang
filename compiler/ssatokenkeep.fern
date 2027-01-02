@@ -594,10 +594,8 @@ function unique_tested(f: ssa.SFunc): bool[] {
 // A move with load -1 when one use is not.
 function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], load: ssa.SInst, uses: LoadUses, c: i32): Move {
   let move = Move { ...no_move(), load: load.result };
-  for e in 0..uses.loads.len() {
-    if uses.loads[e] != c {
-      continue;
-    }
+  let e = uses.first[c];
+  while e >= 0 {
     let k = uses.insts[e];
     if k < 0 {
       return no_move();
@@ -607,14 +605,17 @@ function load_move(f: ssa.SFunc, at: i32[], defs: ssa.SInst[], def_at: i32[], lo
     if move.load < 0 {
       return move;
     }
+    e = uses.next[e];
   }
   move
 }
 
-// The uses of the loads, in block order. Use e is in the block at blocks[e]
-// and reads load loads[e]. insts[e] is the index of the instruction that
-// reads the load, or -1 for the branch or the return of the block.
-struct LoadUses { loads: i32[], blocks: i32[], insts: i32[] }
+// The uses of the loads. Use e is in the block at blocks[e]. insts[e] is the
+// index of the instruction that reads the load, or -1 for the branch or the
+// return of the block. first[c] and last[c] are the first and the last use of
+// load c in block order, and next[e] is the use of the same load after e. Each
+// of them is -1 for none.
+struct LoadUses { blocks: i32[], insts: i32[], next: i32[], first: i32[], last: i32[] }
 
 function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
   // The load that defines each value, plus one. Zero for a value that no load defines.
@@ -622,7 +623,8 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
   for c in 0..loads.len() {
     load_of = load_of.with(loads[c].result, c + 1);
   }
-  let out = LoadUses { loads: [], blocks: [], insts: [] };
+  let n = loads.len();
+  let out = LoadUses { blocks: [], insts: [], next: [], first: util.filled(n, -1), last: util.filled(n, -1) };
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     let t = ssa.term_read(b.term);
@@ -643,7 +645,16 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
 }
 
 function with_load_use(own u: LoadUses, c: i32, bi: i32, k: i32): LoadUses {
-  LoadUses { loads: u.loads.append(c), blocks: u.blocks.append(bi), insts: u.insts.append(k) }
+  let e = u.next.len();
+  let before = u.last[c];
+  let next = u.next.append(-1);
+  LoadUses {
+    blocks: u.blocks.append(bi),
+    insts: u.insts.append(k),
+    next: if before < 0 { next } else { next.with(before, e) },
+    first: if before < 0 { u.first.with(c, e) } else { u.first },
+    last: u.last.with(c, e),
+  }
 }
 
 // The move with the use ins of the block at bi. The use is in a shared arm
