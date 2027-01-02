@@ -16,6 +16,8 @@ const ssaProofStride = 48
 // ssaProofPrograms have the changes that few conformance cases give.
 var ssaProofPrograms = []string{
 	"examples/pigz/pigz.fern",
+	"conformance/cases/int_checked_shl/main.fern",
+	"conformance/cases/regex_basic/main.fern",
 	"conformance/cases/string_methods/main.fern",
 }
 
@@ -61,12 +63,13 @@ struct P { a: i32, b: i32[] }
   if p.b.len() != p.b.len() { return 8; }
   n
 }
+@noinline function flags(x: i32): bool { let a = x >= 0; let b = x < 10; a && b }
 function main(): i32 {
   let n = process.arguments().len();
   let m = n as u64;
   let t = wide(m, m) ^ choose(m, 3u64, m) ^ carry(m, m, m, m);
   (f(n as u32, [1, 2, n]) & 127u32) as i32 + g(n as u32) as i32 + (t & 1u64) as i32 + trimmed([n, 32, 9])
-    + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n)
+    + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n) + if flags(n) { 1 } else { 0 }
 }
 `
 

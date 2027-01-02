@@ -165,6 +165,26 @@ func typed(f SSAFunc) map[int]interval {
 			}
 		}
 	}
+	// The base of an access with an index is an array, with its length at the
+	// offset 0, or a string, with its length at the offset 8.
+	lengths := map[[2]int64]bool{}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			switch ins.Kind {
+			case "arr_at", "arr_st":
+				lengths[[2]int64{int64(ins.Args[0]), 0}] = true
+			case "str_at":
+				lengths[[2]int64{int64(ins.Args[0]), 8}] = true
+			}
+		}
+	}
+	for _, b := range f.Blocks {
+		for _, ins := range b.Insts {
+			if ins.Kind == "ld_at" && ins.Text == "" && !ins.Counted && len(ins.Args) == 1 && lengths[[2]int64{int64(ins.Args[0]), ins.Imm}] {
+				out[ins.Result] = interval{0, math.MaxInt32}
+			}
+		}
+	}
 	return out
 }
 

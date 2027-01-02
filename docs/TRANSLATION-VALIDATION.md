@@ -219,7 +219,8 @@ The model has these assumptions:
   does not change, and the compiler uses a record again only when no other value
   holds it. A call can change each other word.
 - **An access is in range.** An access with no check is in range, because
-  "Removed bounds checks" proves it. A length is below 2^31.
+  "Removed bounds checks" proves it. A length is below 2^31. The function
+  indexes only arrays and strings, so their length words are lengths.
 - **The effects stop the program in the same way.** A failed check stops it. The
   code after a check can use what the check shows.
 
@@ -253,7 +254,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 
 | Pass | State | Reason |
 | --- | --- | --- |
-| `and-identities` | not validated | It is local, but no program of the test has a change from it. |
+| `and-identities` | validated |  |
 | `bit-fields` | validated |  |
 | `bool-joins` | validated |  |
 | `byte-pushes` | not validated | It removes a call or a store, or changes its form. |
@@ -305,11 +306,11 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `product-operands` | validated |  |
 | `prune-dead` | validated |  |
 | `range-branches` | validated |  |
-| `range-selects` | not validated | It is local, but no program of the test has a change from it. |
+| `range-selects` | validated |  |
 | `replaced-splats` | not validated | The model has no meaning for its operations on floats or lanes. |
 | `return-calls` | validated |  |
 | `select-branches` | validated |  |
-| `self-compare-identities` | not validated | It is local, but no program of the test has a change from it. |
+| `self-compare-identities` | validated |  |
 | `self-compare-phis` | validated |  |
 | `self-compares` | validated |  |
 | `shape-loads` | validated |  |
