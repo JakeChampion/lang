@@ -646,6 +646,9 @@ func (c *checker) chainStart(e ast.Expr, s *scope) string {
 		name, _, _ := nominalParts(t)
 		return name
 	case *ast.StructLit:
+		if x.EnumName != "" {
+			return x.EnumName
+		}
 		return x.TypeName
 	case *ast.Call:
 		id, ok := x.Callee.(*ast.Ident)
