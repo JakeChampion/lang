@@ -473,8 +473,9 @@ test("Run (wasm) gives the program its arguments and stdin", async ({ page }) =>
 
 test("Run (wasm) names the functions of a program that traps", async ({ page }) => {
   const src = `import "std/io";
+import "std/process";
 function pick(xs: i32[], i: i32): i32 { return xs[i] + 1; }
-function main(): i32 { print("before"); return pick([1, 2], args().len() + 8) + 1; }`;
+function main(): i32 { print("before"); return pick([1, 2], process.arguments().len() + 8) + 1; }`;
   await page.goto("/index.html#src=" + b64url(src));
   await expect(page.locator("#status")).toContainText("ready", { timeout: 30_000 });
   await page.locator("#runWasm").click();
