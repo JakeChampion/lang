@@ -65,6 +65,7 @@ a_callee_that_is_no_name_takes_a_function            0
 a_cast_follows_its_float_literal_local               0
 a_cell_has_the_methods_of_its_impls 0
 a_cell_holds_an_array_of_each_number_type            0
+a_cell_of_a_bare_enum_has_its_methods               0
 a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0

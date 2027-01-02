@@ -1,0 +1,37 @@
+// A cell or a map of a generic enum with no type arguments has its methods.
+import "core/map";
+
+enum E[T] {
+  A(T),
+  B,
+  C,
+}
+
+function name(e: E): string {
+  match e {
+    A(_) => "A",
+    B => "B",
+    C => "C",
+  }
+}
+
+function main(): i32 {
+  let first: E = B;
+  let c = cell_new(first);
+  print(name(c.get()));
+  let second: E = C;
+  c.set(second);
+  print(name(c.get()));
+  let m = map_new[i32, E](4).insert(1, second);
+  print(match m.get(1) {
+    Some(e) => name(e),
+    None => "none",
+  });
+  let typed: Cell[Option[i32]] = cell_new(None);
+  typed.set(Some(4));
+  print(match typed.get() {
+    Some(v) => v,
+    None => 0,
+  });
+  0
+}

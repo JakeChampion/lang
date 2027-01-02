@@ -22400,7 +22400,7 @@ function reads_open_array(e: ast.Expr, s: Scope): bool {
     if is_array_step(c) {
       return reads_open_array(array_step(c).0, s);
     }
-    return !ast.is_value_block(c) && !variant_ctor_call(c, s);
+    return !ast.is_value_block(c) && !variant_ctor_call(c, s) && !builtin_cell_new(c, s);
   }
   if let ast.ExprFieldAccess(fa) = e {
     if let typeinfo.TypeTuple(tt) = check_expr(fa.obj, s) {
@@ -35417,13 +35417,13 @@ function ow_call_checked_result(c: ast.ExprCall, s: Scope): bool {
 }
 
 function ow_value_cell_new(c: ast.ExprCall, ctx: OwnCtx): bool {
-  ow_cell_new(c, ctx) && ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx)
+  builtin_cell_new(c, ctx.scope) && ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx)
 }
 
 // A call of the built-in `cell_new`.
-function ow_cell_new(c: ast.ExprCall, ctx: OwnCtx): bool {
+function builtin_cell_new(c: ast.ExprCall, s: Scope): bool {
   if let ast.ExprIdent(id) = c.callee {
-    return id.name == "cell_new" && c.args.len() == 1 && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name);
+    return id.name == "cell_new" && c.args.len() == 1 && s.ident_binding(id) < 0 && !s.has_sig(id.name);
   }
   false
 }
@@ -35539,7 +35539,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): bool {
       }
       match c.callee {
         ast.ExprIdent(cid) => {
-          if ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || ow_cell_new(c, ctx) {
+          if ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || builtin_cell_new(c, ctx.scope) {
             return ow_parts_owned(c.args, ctx);
           }
           return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get());
@@ -44460,7 +44460,7 @@ function ow_stored_args(c: ast.ExprCall, ctx: OwnCtx): ast.Expr[] {
   if at >= 0 {
     return [c.args[at]];
   }
-  if ow_cell_new(c, ctx) {
+  if builtin_cell_new(c, ctx.scope) {
     return c.args;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
