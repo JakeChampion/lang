@@ -8,10 +8,10 @@ import "./camera";
 @derive(cmp.Eq)
 pub struct Me { x: f64, y: f64, metres: f64, heading: Option[f64] }
 
-// The marks on the map: the place of the phone, and the pin of the place that
-// the person chose.
+// The marks on the map: the place of the phone, the pin of the place that the
+// person chose, and the two ends of each part of the way that is on no road.
 @derive(cmp.Eq)
-pub struct Marks { me: Option[Me], pin: Option[(f64, f64)] }
+pub struct Marks { me: Option[Me], pin: Option[(f64, f64)], gaps: ((f64, f64), (f64, f64))[] }
 
 // `density` is the pixels of one dp, and `tag` is the language for the names,
 // such as "de".

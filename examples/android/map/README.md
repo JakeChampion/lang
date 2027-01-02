@@ -125,10 +125,13 @@ When no name has the text, the search shows the names that are almost the same.
 A text of 4 letters can have one error, and a text of 8 letters can have two.
 
 The app can also search the internet for an address, a street, a shop, a stop or a
-postcode of the United Kingdom. A postcode can have no space. The app sends the text
-only after Enter or a tap on `Search the internet`, and not for each letter. Each
-place shows its distance from the phone. When the answer has one place, the map goes
-there.
+postcode of the United Kingdom. The app sends the text only after Enter or a tap on
+`Search the internet`, and not for each letter. Each place shows its distance from the
+phone. When the answer has one place, the map goes there.
+
+A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
+`10 Downing Street SW1A 2AA`, gives the exact place. The data does not have each house.
+For such a house, the search shows the postcode and the places near it.
 
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
@@ -141,6 +144,13 @@ time and their length. A tap on a plan shows its line on the map. A connection b
 public transport shows its two times and its lines, in the time zone of the stops.
 
 `Steps` shows all the turns, or the stops and the tracks. The trip starts at the place of the phone. `Change` is for a different start.
+
+A line of dots shows each part of the way that is on no road: from the phone to the
+start of the trip, and from its end to the place.
+
+A person can start in a house or on a parking place. The blue dot stays there, and the
+app says `Go to` with the name of the road. The arrow starts when the person comes to
+the road.
 
 `Start` begins the trip by car, on foot or by bicycle:
 

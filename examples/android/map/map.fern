@@ -240,7 +240,10 @@ function (own m: Model) behind(dev: Device, d: drive.Drive): own Model {
     return m;
   };
   let v = w.view;
-  let car = (d.x / graph.WORLD, d.y / graph.WORLD);
+  let car = match m.me {
+    Some(me) => if d.joined { (d.x / graph.WORLD, d.y / graph.WORLD) } else { (me.x, me.y) },
+    None => (d.x / graph.WORLD, d.y / graph.WORLD),
+  };
   let zoom = (17.3 - d.speed * 0.06).max(15.4);
   let to = camera.Camera { x: car.0, y: car.1, zoom: zoom, turn: camera.wrapped(-d.heading() - math.PI / 2.0), lean: 0.85 };
   let near = to.with_place(v, car, v.width as f64 * CAR_X, v.height as f64 * CAR_Y);
@@ -721,12 +724,16 @@ function tag(dev: Device): string {
   }
 }
 
-// The mark of the phone. During a drive it is on the road, and a map that goes
+// The mark of the phone. During a drive it is on the road from the time that the
+// person comes to the trip, and a map that goes
 // with the car has it always at the same place of the window.
 function (m: Model) car(w: Window): Option[look.Me] {
   let journey.Driving(d) = m.journey.stage else {
     return m.me;
   };
+  if !d.joined {
+    return m.me;
+  }
   if !m.follow {
     return Some(look.Me { x: d.x / graph.WORLD, y: d.y / graph.WORLD, metres: 0.0, heading: Some(d.heading()) });
   }
@@ -741,7 +748,7 @@ pub function shows(m: Model, dev: Device): Option[look.Look] {
     Some(c) => Some((c.x, c.y)),
     None => None,
   };
-  Some(look.Look { cam: m.cam, view: w.view, dark: w.dark, density: w.density, tag: tag(dev), marks: look.Marks { me: m.car(w), pin: pin } })
+  Some(look.Look { cam: m.cam, view: w.view, dark: w.dark, density: w.density, tag: tag(dev), marks: look.Marks { me: m.car(w), pin: pin, gaps: m.journey.gaps() } })
 }
 
 // The names of the makers of the data that the map shows.
@@ -780,7 +787,7 @@ function acts(): panel.Acts[Msg] {
 }
 
 function card(c: Chosen, j: journey.Journey): ui.El[Msg] {
-  let words = ui.column([ui.text[Msg](c.name).sized(18.0).weighted(500).clamped(1), ui.text[Msg](c.note).colored(ui.Muted).clamped(1)].take(if c.note == "" { 1 } else { 2 })).spaced(2.0).wide();
+  let words = ui.column([ui.text[Msg](c.name).sized(18.0).weighted(500).clamped(1), ui.text[Msg](c.note).colored(ui.Muted).wrapped().clamped(4)].take(if c.note == "" { 1 } else { 2 })).spaced(2.0).wide();
   let top = ui.row([words, ui.text_button("Close", Unpin)]).aligned(ui.Center).wide();
   ui.column([top, panel.trip_part(j, acts())]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }
@@ -984,6 +991,9 @@ function animating(m: Model, dev: Device): bool {
 // The text of the notification during a drive.
 function notice(j: journey.Journey): Option[string] {
   if let journey.Driving(d) = j.stage {
+    if !d.joined {
+      return Some(d.approach() + ".");
+    }
     let (s, far) = d.next();
     return Some(f"In {drive.distance(far, false)}, {drive.action(s)}");
   }

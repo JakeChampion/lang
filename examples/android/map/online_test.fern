@@ -108,7 +108,7 @@ function test_address(): test.TestOutcome {
   let a = online.address("http://s/route", modes.Cycle, e);
   let b = transit.address("http://s/plan", e);
   let c = lookup.address(lookup.Question { text: " a & b ", latitude: 51.50101, longitude: -0.14156, servers: lookup.Servers { places: "http://s/geocode", postcodes: "" } });
-  if c != "http://s/geocode?text=a+%26+b&language=en&place=51.50%2C-0.14&placeBias=1" && c != "http://s/geocode?text=a%20%26%20b&language=en&place=51.50%2C-0.14&placeBias=1" {
+  if c != "http://s/geocode?text=a+%26+b&language=en&place=51.50%2C-0.14&placeBias=5" && c != "http://s/geocode?text=a%20%26%20b&language=en&place=51.50%2C-0.14&placeBias=5" {
     return test.fail(c);
   }
   test.assert_true(a.contains("%22heading%22%3A90") && a.contains("bicycle") && a.starts_with("http://s/route?json=%7B") && b.starts_with("http://s/plan?fromPlace=") && b.contains("&toPlace="))
@@ -137,11 +137,16 @@ function found(ps: [places.Place]): string {
 function test_places(): test.TestOutcome {
   let code = lookup.code_in(CODE).map((p: places.Place): string => found([p])).unwrap_or("none");
   let bad = lookup.places_in("no JSON").len() + lookup.places_in("[{}]").len();
-  test.assert_eq(f"{found(lookup.places_in(search_answer()))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England) 51.50101, -0.14156; 0 true")
+  test.assert_eq(f"{found(lookup.places_in(search_answer()))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England. This is the middle of the postcode. For the exact place, search with the house number and the street too.) 51.50101, -0.14156; 0 true")
 }
 
 function test_postcodes(): test.TestOutcome {
   let all = ["sw1a1aa", " M1 1AE ", "b338th", "CR2 6XH", "dn551pt", "w1a 0ax", "oxford", "1011 ab", "a1 1", "10115", "sw1a1a", "é1 1aa"];
+  let (rest, code) = lookup.parts("1 Tower Road, London SW1A 1AA");
+  let (whole, none) = lookup.parts("10 Downing Street");
+  if rest != "1 Tower Road London" || code.unwrap_or("") != "SW1A 1AA" || whole != "10 Downing Street" || none.is_some() {
+    return test.fail(f"{rest} / {whole}");
+  }
   test.assert_eq(all.map((s: string): string => lookup.postcode(s).unwrap_or("-")).join(","), "SW1A 1AA,M1 1AE,B33 8TH,CR2 6XH,DN55 1PT,W1A 0AX,-,-,-,-,-,-")
 }
 
@@ -158,7 +163,7 @@ function serve_all(): string {
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
     "/plan" => http.text(200, transit_answer()),
-    "/geocode" => if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("long") { search_answer() } else { "[]" }) },
+    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=9") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
     _ => http.text(200, "tile " + req.path),
@@ -282,7 +287,13 @@ function test_search(): test.TestOutcome {
   let s = typed(p, "sw1a1aa");
   out = out.append(need("the offer", all(s).contains("Search the internet for “sw1a1aa”") && !p.map_on.get(), s));
   s = phone.rest(sim.jobs_done(sim.enter(s)), p);
-  out = out.append(need("the postcode", sim.shows(s, "SW1A 1AA") && sim.shows(s, "Westminster, England") && sim.shows(s, "Route") && p.map_on.get(), s));
+  out = out.append(need("the postcode", sim.shows(s, "SW1A 1AA") && all(s).contains("This is the middle of the") && sim.shows(s, "Route") && p.map_on.get(), s));
+  // An address with its postcode is the exact place.
+  s = phone.rest(sim.jobs_done(sim.enter(typed(p, "1 tower road, sw1a1aa"))), p);
+  out = out.append(need("the house", sim.shows(s, "1 Tower Road") && !all(s).contains("middle of the") && sim.shows(s, "Route"), s));
+  // For a house that the data does not have, the street and the postcode show.
+  s = sim.jobs_done(sim.enter(typed(p, "9 tower road sw1a 1aa")));
+  out = out.append(need("the street", sim.shows(s, "1 Tower Road") && sim.shows(s, "SW1A 1AA") && s.shell.app.found.len() == 2, s));
   // An address has more than one place, with the distance from the phone.
   let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.006, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
   s = sim.type_in(sim.tap(phone.rest(sim.send(phone.app(p), fix), p), "Search"), "search", "7 long road");

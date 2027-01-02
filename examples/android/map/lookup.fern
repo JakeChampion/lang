@@ -80,7 +80,7 @@ pub function postcode_address(base: string, code: string): string {
 // after the point, which is about one kilometre.
 pub function address(q: Question): string {
   let middle = q.latitude.to_string_prec(2) + "," + q.longitude.to_string_prec(2);
-  q.servers.places + "?" + url.query_encode([("text", q.text.trim().to_owned()), ("language", "en"), ("place", middle), ("placeBias", "1")])
+  q.servers.places + "?" + url.query_encode([("text", q.text.trim().to_owned()), ("language", "en"), ("place", middle), ("placeBias", "5")])
 }
 
 // The texts that are not empty, with a comma between them.
@@ -95,7 +95,8 @@ function place(name: string, note: string, latitude: f64, longitude: f64): place
 // The place of a postcode in an answer.
 pub function code_in(text: string): Option[places.Place] {
   let r = online.item(text)?.get("result")?;
-  Some(place(r.text("postcode"), joined([r.text("admin_district"), r.text("country")]), r.number("latitude")?, r.number("longitude")?))
+  let region = joined([r.text("admin_district"), r.text("country")]);
+  Some(place(r.text("postcode"), region + ". This is the middle of the postcode. For the exact place, search with the house number and the street too.", r.number("latitude")?, r.number("longitude")?))
 }
 
 // The town and the country of a place.
@@ -145,19 +146,69 @@ pub function places_in(text: string): places.Place[] {
   out
 }
 
-// Looks for the text, or gives None when no server answers. It is the work of a
-// worker.
-pub function find(q: Question): Option[places.Place[]] {
-  let code = postcode(q.text);
-  if let Some(c) = code {
-    if let Some((200, text)) = server.answer(postcode_address(q.servers.postcodes, c)) {
-      if let Some(p) = code_in(text) {
-        return Some([p]);
+// The text without a postcode at its end, and that postcode.
+pub function parts(text: string): (string, Option[string]) {
+  let words = text.replace(",", " ").fields();
+  for n in [2, 1] {
+    if words.len() >= n {
+      let code = postcode(words.take_last(n).join(" "));
+      if code.is_some() {
+        return (words.take(words.len() - n).join(" "), code);
       }
     }
   }
-  match server.answer(address(q)) {
-    Some((200, text)) => Some(places_in(text)),
+  (text.trim().to_owned(), None)
+}
+
+// The places of the server for an address.
+function at_server(q: Question, text: string): Option[places.Place[]] {
+  match server.answer(address(Question { ...q, text: text })) {
+    Some((200, answer)) => Some(places_in(answer)),
     _ => None,
   }
+}
+
+// An address and its postcode are at most this far apart, in degrees of the
+// latitude. It is about one kilometre.
+const AREA: f64 = 0.01;
+
+function near(all: places.Place[], c: places.Place): places.Place[] {
+  let out: places.Place[] = [];
+  for p in all {
+    if (p.latitude - c.latitude).abs() < AREA && (p.longitude - c.longitude).abs() < 2.0 * AREA {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+// The places with the address `text` near the postcode `c`. The data does not have
+// each house, so the postcode and the places near it are the answer when none is the address.
+function at_code(q: Question, text: string, c: places.Place): places.Place[] {
+  let here = Question { ...q, latitude: c.latitude, longitude: c.longitude };
+  let found = near(at_server(here, text).unwrap_or([]), c);
+  let words = text.fields();
+  if found.len() == 0 && words.len() > 1 && words[0].bytes()[0].is_ascii_digit() {
+    found = near(at_server(here, words.drop(1).join(" ")).unwrap_or([]), c);
+  }
+  for p in found {
+    if p.name.eq_ignore_case(text) {
+      return [p];
+    }
+  }
+  [c].concat(found)
+}
+
+// Looks for the text, or gives None when no server answers. It is the work of a
+// worker.
+pub function find(q: Question): Option[places.Place[]] {
+  let (rest, code) = parts(q.text);
+  if let Some(c) = code {
+    if let Some((200, text)) = server.answer(postcode_address(q.servers.postcodes, c)) {
+      if let Some(p) = code_in(text) {
+        return Some(if rest == "" { [p] } else { at_code(q, rest, p) });
+      }
+    }
+  }
+  at_server(q, q.text)
 }
