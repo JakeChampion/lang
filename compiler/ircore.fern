@@ -582,13 +582,15 @@ pub function with_frame_names(s: asmcore.EmitState, funcs: ast.FuncDecl[], cache
   asmcore.EmitState { ...s, frame_names: "    .section .rodata\n    .p2align 2\n.Lframe_names:\n" + table }.write(".Lframe_end:\n")
 }
 
-// The table that __fern_frame_line reads. It has a byte for the number of
-// files, each file as a length and a path, the number of blocks, and the
-// blocks. A block has the offset of its start from .Lframe_first, a byte for
-// the number of rows, and the rows. A row has 16 bits for its offset from the
-// start of the block, and then the change of the line from the row before it:
-// 1 to 254 is the change plus 127, 255 comes before a 16-bit change, and 0
-// comes before a byte for the file and 32 bits for the line.
+// The table that __fern_frame_row reads. It has a byte for the number of files,
+// and each file as a length and a path. Then come the table of inlined calls
+// (with_site_row), with 4 bytes for its length, the number of blocks, and the
+// blocks. A block has the offset of its start from .Lframe_first, a byte for the
+// number of rows, and the rows. A row has 16 bits for its offset from the start
+// of the block, and then the change of the line from the row before it: 1 to 253
+// is the change plus 127, and 255 comes before a 16-bit change. 0 comes before a
+// byte for the file and 32 bits for the line. 254 comes before 32 bits for the
+// inlined call, and then the change.
 function frame_lines(s: asmcore.EmitState): string {
   if !asmcore.lines_on(s) {
     return "";
