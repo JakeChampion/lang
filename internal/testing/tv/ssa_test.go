@@ -23,6 +23,7 @@ const (
 	castI32 = "x696e745f636173743a693332"
 	castU32 = "x696e745f636173743a753332"
 	ret3    = "; term ret 0 0 0 0 3 -"
+	ret0    = "; term ret 0 0 0 0 0 -"
 	markU16 = "x753136"
 	markU8  = "x7538"
 )
@@ -36,6 +37,10 @@ func TestProveSSA(t *testing.T) {
 	loop := func(step, latch string) string {
 		return "term br 0 1 0 0 0 -; block 1 0,2; phi invalid 2 0 0 0," + latch + " x; const_int invalid 3 0 0 - x; binary " + step + " 4 0 0 2,3 x; term brif 4 0 2 3 0 -; " +
 			"block 2 1; const_int invalid 5 1 0 - x; binary sub 6 0 0 2,5 x; unary int_cast 7 0 0 6 " + castI32 + "; term br 0 1 0 0 0 -; block 3 1; term ret 0 0 0 0 2 -"
+	}
+	const field, call = "ld_at struct_get 3 8 0 0 x; ", "call invalid 4 0 0 3 x67; "
+	fieldLoop := func(ahead, in, effect string) string {
+		return ahead + "term br 0 1 0 0 0 -; block 1 0,1; " + in + effect + "term brif 1 0 1 2 0 -; block 2 1" + ret3
 	}
 	for _, c := range []struct {
 		name, before, after string
@@ -114,6 +119,46 @@ func TestProveSSA(t *testing.T) {
 		{"a_different_float_for_equal_operands",
 			"binary flt 2 64 0 0,1 x; term brif 2 0 1 2 0 -; block 1 0; term br 0 3 0 0 0 -; block 2 0; term br 0 3 0 0 0 -; block 3 1,2; phi invalid 3 0 0 1,0 x" + ret3,
 			"binary flt_pick 3 0 0 1,0 x" + ret3, false, ""},
+		{"a_field_moved_over_a_call",
+			"ld_at struct_get 3 8 0 0 x; call invalid 4 0 0 1 x67" + ret3, "call invalid 4 0 0 1 x67; ld_at struct_get 3 8 0 0 x" + ret3, true, ""},
+		{"a_word_moved_over_a_call",
+			"ld_at invalid 3 8 0 0 x; call invalid 4 0 0 1 x67" + ret3, "call invalid 4 0 0 1 x67; ld_at invalid 3 8 0 0 x" + ret3, false, ""},
+		{"a_field_moved_over_a_store_to_another_field",
+			"ld_at struct_get 3 8 0 0 x; st_at invalid 4 16 0 1,1 x" + ret3, "st_at invalid 4 16 0 1,1 x; ld_at struct_get 3 8 0 0 x" + ret3, true, ""},
+		{"a_field_moved_over_a_store_to_that_field",
+			"ld_at struct_get 3 8 0 0 x; st_at invalid 4 8 0 1,1 x" + ret3, "st_at invalid 4 8 0 1,1 x; ld_at struct_get 3 8 0 0 x" + ret3, false, ""},
+		{"a_field_moved_over_a_store_that_ends_in_it",
+			"ld_at struct_get 3 8 0 0 x; st_at invalid 4 4 0 1,1 x" + ret3, "st_at invalid 4 4 0 1,1 x; ld_at struct_get 3 8 0 0 x" + ret3, false, ""},
+		{"a_field_moved_over_a_store_to_a_sum",
+			"binary add 5 64 0 0,1 x; ld_at struct_get 3 8 0 0 x; st_at invalid 4 0 0 5,1 x" + ret3,
+			"binary add 5 64 0 0,1 x; st_at invalid 4 0 0 5,1 x; ld_at struct_get 3 8 0 0 x" + ret3, false, ""},
+		{"a_length_moved_over_a_store_of_an_element",
+			"ld_at arr_len 3 0 0 0 x; arr_st invalid 4 1 0 0,1,1 x" + ret3, "arr_st invalid 4 1 0 0,1,1 x; ld_at arr_len 3 0 0 0 x" + ret3, true, ""},
+		{"an_element_moved_over_a_store_of_an_element",
+			"arr_at invalid 3 1 0 0,1 x; arr_st invalid 4 1 0 0,1,1 x" + ret3, "arr_st invalid 4 1 0 0,1,1 x; arr_at invalid 3 1 0 0,1 x" + ret3, false, ""},
+		{"a_field_leaves_a_loop_with_a_call", fieldLoop("", field, call), fieldLoop(field, "", call), true, ""},
+		{"a_field_leaves_a_loop_that_stores_to_it", fieldLoop("", field, "st_at invalid 4 8 0 1,1 x; "), fieldLoop(field, "", "st_at invalid 4 8 0 1,1 x; "), false, ""},
+		{"a_field_of_a_box_from_the_loop",
+			"term br 0 1 0 0 0 -; block 1 0,1; phi invalid 5 0 0 0,4 x; ld_at struct_get 3 8 0 5 x; call invalid 4 0 0 1 x67; term brif 4 0 1 2 0 -; block 2 1" + ret3,
+			"ld_at struct_get 6 8 0 0 x; term br 0 1 0 0 0 -; block 1 0,1; phi invalid 5 0 0 0,4 x; copy invalid 3 0 0 6 x; call invalid 4 0 0 1 x67; term brif 4 0 1 2 0 -; block 2 1" + ret3, false, ""},
+		{"a_load_moves_to_the_side_that_reads_it",
+			"ld_at invalid 4 8 0 0 x; term brif 1 0 1 2 0 -; block 1 0; copy invalid 3 0 0 4 x" + ret3 + "; block 2 0; term ret 0 0 0 0 1 -",
+			"term brif 1 0 1 2 0 -; block 1 0; ld_at invalid 4 8 0 0 x; copy invalid 3 0 0 4 x" + ret3 + "; block 2 0; term ret 0 0 0 0 1 -", true, ""},
+		{"a_check_reads_a_shared_length",
+			"arr_at invalid 3 0 0 0,1 x" + ret3, "ld_at invalid 4 0 0 0 x; bound invalid -1 0 0 1,4 x; arr_at invalid 3 1 0 0,1 x" + ret3, true, ""},
+		{"a_check_reads_a_different_word",
+			"arr_at invalid 3 0 0 0,1 x" + ret3, "ld_at invalid 4 8 0 0 x; bound invalid -1 0 0 1,4 x; arr_at invalid 3 1 0 0,1 x" + ret3, false, ""},
+		{"a_check_goes_away", "arr_at invalid 3 0 0 0,1 x" + ret3, "arr_at invalid 3 1 0 0,1 x" + ret3, false, "effects"},
+		{"an_index_after_its_check",
+			"unary int_cast 2 0 0 1 " + castI32 + "; arr_at invalid 4 2 0 0,2 x; ld_sum invalid 3 8 0 0,2 " + markU8 + ret3,
+			"unary int_cast 2 0 0 1 " + castI32 + "; arr_at invalid 4 2 0 0,2 x; unary int_cast 5 0 0 1 " + castU32 + "; ld_sum invalid 3 8 0 0,5 " + markU8 + ret3, true, ""},
+		{"an_index_before_its_check",
+			"unary int_cast 2 0 0 1 " + castI32 + "; ld_sum invalid 3 8 0 0,2 " + markU8 + "; call invalid 7 0 0 3 x67; arr_at invalid 4 2 0 0,2 x" + ret3,
+			"unary int_cast 2 0 0 1 " + castI32 + "; unary int_cast 5 0 0 1 " + castU32 + "; ld_sum invalid 3 8 0 0,5 " + markU8 + "; call invalid 7 0 0 3 x67; arr_at invalid 4 2 0 0,2 x" + ret3, false, ""},
+		{"a_store_at_the_address_of_the_elements",
+			"arr_st invalid 4 1 0 0,1,1 x" + ret0, "const_int invalid 5 8 0 - x; binary add 6 64 0 0,5 x; st_idx invalid 4 0 0 6,1,1 x" + ret0, true, ""},
+		{"a_store_at_the_second_element",
+			"arr_st invalid 4 1 0 0,1,1 x" + ret0, "const_int invalid 5 16 0 - x; binary add 6 64 0 0,5 x; st_idx invalid 4 0 0 6,1,1 x" + ret0, false, ""},
 		{"another_branch", "term brif 0 0 1 2 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 0; term ret 0 0 0 0 1 -",
 			"term br 0 1 0 0 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 -; term ret 0 0 0 0 1 -", false, ""},
 		{"a_lost_call", "call invalid 3 0 0 0 x67" + ret3, "copy invalid 3 0 0 0 x" + ret3, false, "effects"},

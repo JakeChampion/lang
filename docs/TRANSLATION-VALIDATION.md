@@ -180,8 +180,16 @@ Z3 gets a query with the definition of a value to a small depth, and then with
 larger depths. Each value below that depth is an unknown number with its level
 and its interval (`internal/testing/tv/ssaspan.go`). An operation that the model
 does not define is a function with no known result: equal operands give equal
-results. A load gives the bytes of the memory at its address. Two loads can be
-equal only when no effect is between them.
+results.
+
+A load gives the bytes at its address, after the last effect that can change
+them (`internal/testing/tv/ssamem.go`). That effect can be in an earlier block.
+So a pass can move a load to each place that no such effect separates from the
+old one. The prover uses this only for a pass that keeps the blocks and the
+branches.
+
+A checked access becomes a check and an access without one. A pass can then move
+the load of the length, or share it between two checks.
 
 A pass can also change the blocks and the branches
 (`internal/testing/tv/ssaflow.go`). The two graphs then start in one block that
@@ -203,10 +211,20 @@ The model has these assumptions:
   graph of a function gives these ranges.
 - **A value in a 32-bit test is no address.** A value that a test compares with a
   constant other than 0 is a number of 32 bits.
+- **Memory has separate boxes.** A check changes nothing. A store to a fixed
+  offset of a box changes only the bytes at that offset, in each box. A store of
+  an element changes no length, no header and no field of a record. Each store
+  to an address from arithmetic can change all memory.
+- **A call changes no field of a record that is there before the call.** A value
+  does not change, and the compiler uses a record again only when no other value
+  holds it. A call can change each other word.
 - **An access is in range.** An access with no check is in range, because
   "Removed bounds checks" proves it. A length is below 2^31.
 - **The effects stop the program in the same way.** A failed check stops it. The
   code after a check can use what the check shows.
+
+The prover compares values. It does not show that the address of a moved load is
+an address that the program can read.
 
 Z3 has a limit on its work for each query, so a slow machine gives the same
 answer. A change that Z3 does not decide is not proved, and the tests fail.
@@ -225,8 +243,8 @@ The tests:
 - `TestSSAPassTable` (`internal/testing/tv`) fails when a pass has no row in the
   table below.
 
-On 2027-01-02, Z3 proved 2481 of the 2500 changes of the first test. The other
-19 change a store or a call, and the model does not have them. In 512 fernsmith
+On 2027-01-02, Z3 proved 2669 of the 2688 changes of the first test. The other
+19 change a store or a call, and the model does not have them. In 768 fernsmith
 programs it proved each change that the model has.
 
 ### The passes
@@ -259,12 +277,12 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `fuse-carries` | validated |  |
 | `fuse-low-bits` | validated |  |
 | `fuse-rotates` | validated |  |
-| `group-checks` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `group-checks` | validated |  |
 | `group-wraps` | validated |  |
 | `guarded-home` | not validated | It runs after register allocation, and depends on the registers. |
 | `hoist-constants` | validated |  |
-| `hoist-invariants` | not validated | It moves a load or a check, or gives a load the value of a different one. |
-| `hoist-lengths` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `hoist-invariants` | validated |  |
+| `hoist-lengths` | validated |  |
 | `hole-addresses` | not validated | It changes the blocks or the branches. |
 | `hole-cells` | not validated | It changes the blocks or the branches. |
 | `inert-counts` | not validated | It removes a call or a store, or changes its form. |
@@ -294,13 +312,13 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `self-compare-identities` | not validated | It is local, but no program of the test has a change from it. |
 | `self-compare-phis` | validated |  |
 | `self-compares` | validated |  |
-| `shape-loads` | not validated | It moves a load or a check, or gives a load the value of a different one. |
-| `shared-lengths` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `shape-loads` | validated |  |
+| `shared-lengths` | validated |  |
 | `shared-static-boxes` | not validated | It removes a call or a store, or changes its form. |
 | `shifted-products` | validated |  |
 | `signed-conversions` | validated |  |
 | `singles` | not validated | The model has no meaning for its operations on floats or lanes. |
-| `sink-loads` | not validated | It moves a load or a check, or gives a load the value of a different one. |
+| `sink-loads` | validated |  |
 | `slot-calls` | not validated | It removes a call or a store, or changes its form. |
 | `split-spilled` | not validated | It removes a call or a store, or changes its form. |
 | `split-tokens` | not validated | It makes a new block. |

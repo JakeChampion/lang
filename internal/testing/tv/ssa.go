@@ -315,7 +315,7 @@ func classOf(ins SSAInst) class {
 		}
 	case "ld_at", "ld_sum", "ld_scaled", "ld_idx":
 		return load
-	case "arr_at":
+	case "arr_at", "str_at":
 		if ins.Imm == 1 {
 			return load
 		}
