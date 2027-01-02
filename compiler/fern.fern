@@ -8128,11 +8128,11 @@ function abs_dir(p: string): string {
 }
 
 pub function run_runtime(av: string[]): i32 {
-  run_with_gate(av, "", no_fetcher(), true)
+  run_with_gate(av, "", no_fetcher(), true, true)
 }
 
 pub function run_with(av: string[], embedded_root: string, fetcher: Fetcher): i32 {
-  run_with_gate(av, embedded_root, fetcher, false)
+  run_with_gate(av, embedded_root, fetcher, false, true)
 }
 
 function run_format_files(st: DiagStyle, pos: string[], fmt_write: bool, fmt_diff: bool, out_path: string): i32 {
@@ -8405,7 +8405,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
       }
     }
     if status == 0 {
-      status = run_with_gate(util.append_all(util.append_all([fern, "-target", abi.1, "-shared", "-export", "ANativeActivity_onCreate", "-o", so], flags), rest), embedded_root, fetcher, raw_floor);
+      status = run_with_gate(util.append_all(util.append_all([fern, "-target", abi.1, "-shared", "-export", "ANativeActivity_onCreate", "-o", so], flags), rest), embedded_root, fetcher, raw_floor, false);
     }
     flags = [];
     match filesystem.read_bytes(so) {
@@ -8492,7 +8492,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
       for a in rest {
         args = args.append(if a == entry_path { p.path } else { a });
       }
-      status = run_with_gate(args, embedded_root, fetcher, raw_floor);
+      status = run_with_gate(args, embedded_root, fetcher, raw_floor, false);
       if status == 0 {
         match filesystem.read_bytes(exe) {
           Ok(image) => {
@@ -9586,7 +9586,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
     }
   }
   let exe = contents + "MacOS/" + lib;
-  let status = run_with_gate(util.append_all([av[0], "-target", "arm64-darwin", "-o", exe], rest), embedded_root, fetcher, raw_floor);
+  let status = run_with_gate(util.append_all([av[0], "-target", "arm64-darwin", "-o", exe], rest), embedded_root, fetcher, raw_floor, false);
   if status != 0 {
     return status;
   }
@@ -10092,8 +10092,9 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
   o
 }
 
-function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool): i32 {
-  run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.off())
+// With `last`, the process ends with this command.
+function run_with_gate(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool, last: bool): i32 {
+  run_gated(av, embedded_root, fetcher, raw_floor, true, last, phasereport.off())
 }
 
 // Runs the command in a child process, and writes the report of an internal
@@ -10114,7 +10115,7 @@ function run_watched(av: string[], embedded_root: string, fetcher: Fetcher, raw_
     },
   };
   let process.InParent(pid) = side else {
-    exit(run_gated(av, embedded_root, fetcher, raw_floor, true, phasereport.Clock { ...phasereport.off(), trail: trail }));
+    exit(run_gated(av, embedded_root, fetcher, raw_floor, true, true, phasereport.Clock { ...phasereport.off(), trail: trail }));
   };
   let code = match process.wait_for(pid) {
     Ok(end) => end.code(),
@@ -10198,6 +10199,12 @@ function prepare(steps: PrepareSteps, merged: ast.Module, clock: phasereport.Clo
   Prepared { ...out, merged: merged, typed: astpasses.module_with_builtins_typed(merged) }
 }
 
+// Ends the process with `code`. The caller lends `_live`, so it uses no time
+// to release these values.
+function leave[T](_live: T, code: i32): () {
+  exit(util.arr_push_cliff_report("fern", code));
+}
+
 // The remarks of a build of `b` with -O, or the findings that stop the build.
 // `lean` is as in `run_gated`.
 function built_remarks(b: Bundle, entry_path: string, target: platforms.Target, jobs: i32, lean: bool): Checked {
@@ -10246,7 +10253,7 @@ function built_remarks(b: Bundle, entry_path: string, target: platforms.Target, 
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
-function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool, lean: bool, clock: phasereport.Clock): i32 {
+function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_floor: bool, lean: bool, last: bool, clock: phasereport.Clock): i32 {
   let o = parse_cli_flags(av, embedded_root);
   if o.status >= 0 {
     return o.status;
@@ -10578,7 +10585,11 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if command == CheckCommand {
     let checked = check_bundle(b, entry_path, target, target_given, CheckHow { jobs: jobs, facts: false });
     phasereport.finish(pc, "check");
-    return check_status(st, checked);
+    let status = check_status(st, checked);
+    if last {
+      leave((b, checked), status);
+    }
+    return status;
   }
 
   if command == InterpCommand {
@@ -10623,7 +10634,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
   pc = phasereport.mark(ready.clock, "prepare");
   if ready.unread_reached {
-    return run_gated(av, embedded_root, fetcher, raw_floor, false, pc);
+    return run_gated(av, embedded_root, fetcher, raw_floor, false, last, pc);
   }
   merged = ready.merged;
   let shared_roots = ready.shared_roots;
@@ -10885,6 +10896,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   phasereport.finish(pc, "write");
   if command == RunCommand {
     return run_and_clean(target, out_path, run_dir, prog_args, tf.qemu);
+  }
+  if last {
+    leave((full, merged, sub), 0);
   }
   0
 }

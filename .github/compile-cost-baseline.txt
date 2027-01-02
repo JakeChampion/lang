@@ -14,7 +14,7 @@ x86_64/hello.prepare.ir 476068 2
 x86_64/hello.plan.ir 3698628 2
 x86_64/hello.emit.ir 61397081 2
 x86_64/hello.link.ir 6373507 2
-x86_64/hello.write.ir 337740 2
+x86_64/hello.write.ir 14003 2
 x86_64/hello.heap_kb 3379 3
 x86_64/generated.ir 7608810331
 x86_64/generated.load.ir 343044885 2
@@ -23,7 +23,7 @@ x86_64/generated.prepare.ir 162714924 2
 x86_64/generated.plan.ir 2675924570 2
 x86_64/generated.emit.ir 2314873931 2
 x86_64/generated.link.ir 387919014 2
-x86_64/generated.write.ir 54675836 2
+x86_64/generated.write.ir 15068214 2
 x86_64/generated.heap_kb 160563 3
 x86_64/frontend.ir 15406189296
 x86_64/frontend.load.ir 967883957 2
@@ -32,5 +32,5 @@ x86_64/frontend.prepare.ir 274871983 2
 x86_64/frontend.plan.ir 4379985061 2
 x86_64/frontend.emit.ir 4997477698 2
 x86_64/frontend.link.ir 452818010 2
-x86_64/frontend.write.ir 81270553 2
+x86_64/frontend.write.ir 38385793 2
 x86_64/frontend.heap_kb 210432 3

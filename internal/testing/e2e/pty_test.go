@@ -131,6 +131,17 @@ func TestInterpPty(t *testing.T) {
 	}
 }
 
+func TestSelfHostInterpPty(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "pty.fern")
+	if err := os.WriteFile(p, []byte(ptySource(false)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(buildFernCLI(t), "-interp", p).CombinedOutput()
+	if code := exitCodeOf(err); code != 7 {
+		t.Fatalf("exit = %d, want 7 — the code names the step (see ptySource)\n%s", code, out)
+	}
+}
+
 // A WASI component and a freestanding image have no processes and no
 // terminal devices. The gate refuses both builtins under proc.
 func TestPtyRefused(t *testing.T) {

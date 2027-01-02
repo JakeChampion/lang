@@ -37,6 +37,7 @@ import "./places";
 import "./roadfile";
 import "./store";
 import "./units";
+import "./views";
 
 // What the app needs of the phone. `now` is a clock in ns. `dir` is the
 // directory of the map files. `places` gives the text of places.txt. `locate`
@@ -93,7 +94,8 @@ pub enum Fixes { Silent, Asked, Running }
 // `choosing` is true while the search is for the start of a trip. `online` is the
 // permission of the person to use the internet, and `crew` has the workers that
 // get the tiles. `saved` has the places that the person saved, and `name` is the text
-// of the field for the name of one.
+// of the field for the name of one. `views` is true while the sheet with the views of
+// the map shows.
 pub struct Model {
   cam: camera.Camera,
   window: Option[Window],
@@ -118,6 +120,8 @@ pub struct Model {
   choosing: bool,
   online: bool,
   crew: Option[cloud.Crew],
+  ground: look.Ground,
+  views: bool,
 }
 
 pub enum Msg {
@@ -155,6 +159,9 @@ pub enum Msg {
   ChooseStart,
   FromMe,
   Online,
+  // The sheet with the views of the map, and the view to show.
+  Views(bool),
+  Under(look.Ground),
   Answered(i32, journey.Answer),
   // The speed limits of a drive.
   Limited(i32, i32[]),
@@ -186,7 +193,7 @@ pub function start(dev: Device): Model {
     Some(c) => Some(cloud.crew(c)),
     None => None,
   };
-  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew, ground: look.Plain, views: false }
 }
 
 function regions(dev: Device): Region[] {
@@ -779,6 +786,8 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
       let on = !m.online;
       m.online(dev, on)
     },
+    Views(on) => Model { ...m, views: on },
+    Under(g) => Model { ...m, ground: g },
     Answered(turn, a) => m.answered(dev, turn, a),
     Limited(turn, limits) => Model { ...m, journey: m.journey.limited(turn, limits) },
     Begin => m.begun(dev),
@@ -873,12 +882,15 @@ pub function shows(m: Model, dev: Device): Option[look.Look] {
     Some(c) => Some((c.x, c.y)),
     None => None,
   };
-  Some(look.Look { cam: m.cam, view: w.view, dark: w.dark, density: w.density, tag: tag(dev), marks: look.Marks { me: m.car(w), pin: pin, gaps: m.journey.gaps() } })
+  Some(look.Look { cam: m.cam, view: w.view, dark: w.dark, ground: m.ground, density: w.density, tag: tag(dev), marks: look.Marks { me: m.car(w), pin: pin, gaps: m.journey.gaps() } })
 }
 
 // The names of the makers of the data that the map shows.
 pub function credits(m: Model): string {
   let out = if m.online && m.crew.is_some() { cloud.CREDIT + ", " + WORLD_CREDIT } else { WORLD_CREDIT };
+  if m.ground == look.Hills {
+    out = cloud.RELIEF_CREDIT + ", " + out;
+  }
   for r in m.regions {
     if r.file.credit.len() > 0 && !out.contains(r.file.credit) {
       out = r.file.credit + ", " + out;
@@ -900,6 +912,7 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
     let degrees = (m.cam.turn * 180.0 / math.PI).round() as i32;
     kids = kids.append(round(f"compass {degrees} {ink}", "North is up", buttons.compass(m.cam.turn, s.theme.outline), North));
   }
+  kids = kids.append(round(f"layers {ink} {back}", "Map view", buttons.layers(ink, back), Views(!m.views)));
   kids = kids.append(round(f"more {ink}", "Zoom in", buttons.zoom(ink, true), Closer(1.0)));
   kids = kids.append(round(f"less {ink}", "Zoom out", buttons.zoom(ink, false), Closer(-1.0)));
   let blue = if follow { s.theme.primary } else { ink };
@@ -922,6 +935,11 @@ function card(c: Chosen, j: journey.Journey, kept: bool): ui.El[Msg] {
   let top = ui.row([words, ui.text_button("Close", Unpin)]).aligned(ui.Center).wide();
   let keep = if kept { ui.text_button("Remove", Forget) } else { ui.text_button("Save", Open(Name)) };
   ui.column([top, panel.trip_part(j, acts(), keep)]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+}
+
+// What the sheet of the views tells about the hills.
+function (m: Model) view_note(): string {
+  if m.online { "The hills come from mapterhorn.com. The app asks only for the area on the map, and keeps it on the phone." } else { "The internet is off in Map files, so only the hills that are on the phone show." }
 }
 
 // The top and the bottom of the map: the search and the card of a place, or the
@@ -949,6 +967,9 @@ function search_bar(s: ui.Screen): ui.El[Msg] {
 
 function map_page(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
   let (high, cards) = bars(m, s, dev);
+  if m.views {
+    cards = [views.sheet(m.ground, s.theme.surface, m.view_note(), views.Acts { show: (g: look.Ground): Msg => Under(g), close: Views(false) })];
+  }
   let side: ui.El[Msg][] = match m.journey.stage {
     journey.Driving(d) => if d.joined && d.mode != modes.Walk { [panel.speed(m.journey, d)] } else { [] },
     _ => [],
@@ -1019,7 +1040,7 @@ function region_row(r: Region, i: i32): ui.El[Msg] {
 
 // The permission for the internet, and what goes there.
 function online_row(m: Model): ui.El[Msg] {
-  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
+  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org, and its hills from mapterhorn.com when you choose the terrain view. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
   ui.row([words, ui.toggle(m.online, "Use the internet", Online)]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 12.0).wide()
 }
 
@@ -1093,6 +1114,9 @@ function back(m: Model): Option[Msg] {
   if m.page != Map {
     return Some(Open(if m.page == Download { Maps } else { Map }));
   }
+  if m.views {
+    return Some(Views(false));
+  }
   if m.journey.drives() {
     return Some(End);
   }
@@ -1101,7 +1125,7 @@ function back(m: Model): Option[Msg] {
 
 function save(m: Model, k: kv.Store): kv.Store {
   let c = m.cam;
-  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online).set("saved", places.kept(m.saved))
+  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online).set("saved", places.kept(m.saved)).set("view", views.kept(m.ground))
 }
 
 function restore(own m: Model, k: kv.Store, dev: Device): own Model {
@@ -1114,7 +1138,7 @@ function restore(own m: Model, k: kv.Store, dev: Device): own Model {
     }
   }
   let on = k.flag("online", true);
-  let old = Model { ...m.online(dev, on), address: k.text("address", ""), saved: places.read_kept(k.text("saved", "")) };
+  let old = Model { ...m.online(dev, on), address: k.text("address", ""), saved: places.read_kept(k.text("saved", "")), ground: views.read_kept(k.text("view", "")) };
   if ns.len() != 5 { old } else { Model { ...old, cam: camera.Camera { x: ns[0], y: ns[1], zoom: ns[2], turn: ns[3], lean: ns[4] } } }
 }
 

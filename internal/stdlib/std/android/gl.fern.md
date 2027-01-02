@@ -925,6 +925,8 @@ A texture keeps the nearest texel at each pixel, and its edges do not repeat. `s
 <<drawing>>=
 const GL_RGBA: i32 = 6408;
 
+const GL_LUMINANCE: i32 = 6409;
+
 const GL_UNSIGNED_BYTE: i32 = 5121;
 
 // A texture of `width` by `height` with no pixels set yet.
@@ -940,7 +942,29 @@ pub function texture(f: draw.Frame): Texture {
   upload(f.bits(), f.width(), f.height())
 }
 
+// A texture with one number for each pixel, from 0 for 0 to 1 for 255. A shader
+// gets it as the red, the green and the blue. A draw at a different size mixes
+// the pixels. The id is 0 when `pixels` has fewer than `width` times `height`.
+pub function numbers(width: i32, height: i32, pixels: [u8]): Texture {
+  if width <= 0 || height <= 0 || pixels.len() < width * height {
+    return Texture { id: 0, width: 0, height: 0 };
+  }
+  unsafe {
+    let data: usize = __alloc(width * height);
+    for i in 0..width * height {
+      __store_u8(data + i as usize, pixels[i] as i32);
+    }
+    let out = made(data, width, height, GL_LUMINANCE).smooth();
+    __free(data, width * height);
+    out
+  }
+}
+
 function upload(pixels: usize, width: i32, height: i32): Texture {
+  made(pixels, width, height, GL_RGBA)
+}
+
+function made(pixels: usize, width: i32, height: i32, format: i32): Texture {
   let id = 0;
   unsafe {
     let out: usize = __alloc(8);
@@ -954,8 +978,11 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   gl_tex_parameter(GL_TEXTURE_2D, 10240, 9728);
   gl_tex_parameter(GL_TEXTURE_2D, 10242, 33071);
   gl_tex_parameter(GL_TEXTURE_2D, 10243, 33071);
+  // A row of a texture with four bytes for each pixel always starts at a multiple
+  // of 4.
+  gl_pixel_store(3317, if format == GL_RGBA { 4 } else { 1 });
+  gl_tex_image(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, pixels);
   gl_pixel_store(3317, 4);
-  gl_tex_image(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
   Texture { id: id, width: width, height: height }
 }
 
