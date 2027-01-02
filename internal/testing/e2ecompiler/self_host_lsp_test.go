@@ -386,10 +386,21 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 				} `json:"signatureHelpProvider"`
 				DocumentSymbolProvider bool `json:"documentSymbolProvider"`
 				InlayHintProvider      bool `json:"inlayHintProvider"`
-				CodeActionProvider     bool `json:"codeActionProvider"`
-				ReferencesProvider     bool `json:"referencesProvider"`
-				RenameProvider         bool `json:"renameProvider"`
-				SemanticTokensProvider *struct {
+				CodeActionProvider     struct {
+					CodeActionKinds []string `json:"codeActionKinds"`
+				} `json:"codeActionProvider"`
+				ReferencesProvider bool `json:"referencesProvider"`
+				RenameProvider     struct {
+					PrepareProvider bool `json:"prepareProvider"`
+				} `json:"renameProvider"`
+				DocumentRangeFormattingProvider bool `json:"documentRangeFormattingProvider"`
+				DocumentHighlightProvider       bool `json:"documentHighlightProvider"`
+				TypeDefinitionProvider          bool `json:"typeDefinitionProvider"`
+				ImplementationProvider          bool `json:"implementationProvider"`
+				FoldingRangeProvider            bool `json:"foldingRangeProvider"`
+				CallHierarchyProvider           bool `json:"callHierarchyProvider"`
+				WorkspaceSymbolProvider         bool `json:"workspaceSymbolProvider"`
+				SemanticTokensProvider          *struct {
 					Full bool `json:"full"`
 				} `json:"semanticTokensProvider"`
 			} `json:"capabilities"`
@@ -404,7 +415,10 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 		if c.TextDocumentSync != 2 || !c.DocumentFormattingProvider || !c.HoverProvider || !c.DefinitionProvider || !c.DocumentSymbolProvider || !c.InlayHintProvider || got.ServerInfo.Name != "fern" {
 			t.Errorf("initialize result = %+v, want full sync, formatting, hover, definition, document symbols, inlay hints, server fern", got)
 		}
-		if !c.CodeActionProvider || !c.ReferencesProvider || !c.RenameProvider || c.SemanticTokensProvider == nil || !c.SemanticTokensProvider.Full {
+		if !c.DocumentRangeFormattingProvider || !c.DocumentHighlightProvider || !c.TypeDefinitionProvider || !c.ImplementationProvider || !c.FoldingRangeProvider || !c.CallHierarchyProvider || !c.WorkspaceSymbolProvider {
+			t.Errorf("initialize result = %+v, want range formatting, highlights, type definition, implementation, folds, call hierarchy and workspace symbols", got)
+		}
+		if !reflect.DeepEqual(c.CodeActionProvider.CodeActionKinds, []string{"quickfix", "source.organizeImports"}) || !c.ReferencesProvider || !c.RenameProvider.PrepareProvider || c.SemanticTokensProvider == nil || !c.SemanticTokensProvider.Full {
 			t.Errorf("initialize result = %+v, want code actions, references, rename and full semantic tokens", got)
 		}
 		if c.CompletionProvider == nil || !reflect.DeepEqual(c.CompletionProvider.TriggerCharacters, []string{"."}) {
@@ -423,16 +437,16 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 			lspInitialize(),
 			{"method": "initialized", "params": lspMsg{}},
 			{"method": "$/cancelRequest", "params": lspMsg{"id": 1}},
-			{"id": "req-a", "method": "workspace/symbol", "params": lspMsg{"query": ""}},
+			{"id": "req-a", "method": "textDocument/moniker", "params": lspMsg{}},
 			{"id": 7, "method": "shutdown"},
 			{"method": "exit"},
 		})
 		if len(frames) != 3 {
-			t.Fatalf("got %d frames, want 3 (initialize, workspace/symbol, shutdown): %+v", len(frames), frames)
+			t.Fatalf("got %d frames, want 3 (initialize, textDocument/moniker, shutdown): %+v", len(frames), frames)
 		}
 		ws := response(t, frames, `"req-a"`)
 		if ws.Error == nil || ws.Error.Code != -32601 || ws.Result != nil {
-			t.Errorf("workspace/symbol answered %+v, want error -32601 and no result", ws)
+			t.Errorf("textDocument/moniker answered %+v, want error -32601 and no result", ws)
 		}
 		if sd := response(t, frames, "7"); string(sd.Result) != "null" || sd.Error != nil {
 			t.Errorf("shutdown answered result=%q error=%+v, want result null", sd.Result, sd.Error)

@@ -635,8 +635,6 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns
       }
       if ct.len() > 0 {
         binds = bind_unify(pattern, ct, vars, binds, funcs);
-      } else {
-        binds = variant_arg_binds(fd.params[i].type_name, args[i], env, funcs, vars, binds);
       }
       if fd.params[i].type_name == "fn" && spelling_mentions_tparam(typeref.sig_ret(fd.params[i].sig), vars) {
         let lr = lambda_ret_of(args[i], env, funcs);
@@ -657,85 +655,6 @@ function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: monofns
     }
   }
   binds
-}
-
-function variant_arg_binds(pattern: string, arg: ast.Expr, env: MEnv, funcs: monofns.MFns, vars: string[], binds: MEnv): MEnv {
-  if let ast.ExprCall(c) = arg {
-    let vname = ctor_variant_name(c.callee, env, funcs);
-    if vname.len() > 0 {
-      let owner = genum_owner_of_ctor(funcs, c.callee, vname);
-      if owner < 0 {
-        return builtin_variant_arg_binds(pattern, c, env, funcs, vars, binds);
-      }
-      let ed = funcs.enums[owner];
-      let own = me_variant_binds(ed, vname, c.args, env, funcs.structs, funcs);
-      if util.has_str(vars, pattern) {
-        let whole = bound_spelling(ed.name, ed.type_params, own);
-        if whole.len() == 0 {
-          return binds;
-        }
-        return bind_unify(pattern, whole, vars, binds, funcs);
-      }
-      let pb = typeref.first_bracket(pattern);
-      if pb <= 0 || !pattern.ends_with("]") {
-        return binds;
-      }
-      if !util.str_range_eq(pattern, 0, pb, ed.name) {
-        return binds;
-      }
-      let pargs = typeref.split_top_commas(slice_unchecked(pattern, pb + 1, pattern.len() - 1));
-      if pargs.len() != ed.type_params.len() {
-        return binds;
-      }
-      let out = binds;
-      for j in 0..pargs.len() {
-        let b = own.elook(ed.type_params[j]);
-        if b.len() > 0 {
-          out = bind_unify(pargs[j], b, vars, out, funcs);
-        }
-      }
-      return out;
-    }
-  }
-  binds
-}
-
-function builtin_variant_arg_binds(pattern: string, c: ast.ExprCall, env: MEnv, funcs: monofns.MFns, vars: string[], binds: MEnv): MEnv {
-  if c.args.len() != 1 || number_literal_tree(c.args[0]) {
-    return binds;
-  }
-  let slot: i32 = -1;
-  let base = "";
-  if let ast.ExprIdent(cid) = c.callee {
-    if cid.name == "Some" {
-      base = "Option";
-      slot = 0;
-    }
-    if cid.name == "Ok" {
-      base = "Result";
-      slot = 0;
-    }
-    if cid.name == "Err" {
-      base = "Result";
-      slot = 1;
-    }
-  }
-  let pb = typeref.first_bracket(pattern);
-  if slot < 0 || pb <= 0 || !pattern.ends_with("]") {
-    return binds;
-  }
-  if !util.str_range_eq(pattern, 0, pb, base) {
-    return binds;
-  }
-  let pargs = typeref.split_top_commas(slice_unchecked(pattern, pb + 1, pattern.len() - 1));
-  if slot >= pargs.len() {
-    return binds;
-  }
-  let pt = mono_infer(c.args[0], env, funcs);
-  if pt.len() == 0 {
-    return binds;
-  }
-  bind_unify(pargs[slot].trim(), pt, vars, binds, funcs)
 }
 
 pub function func_ret_of(funcs: monofns.MFns, name: string): string {
@@ -1018,7 +937,7 @@ function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns
 // The result of a call of a name with no Fern signature: a generic variant or
 // a builtin. The checker has not typed the call yet.
 function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
-  let variant = variant_call_type(c, name, env, funcs);
+  let variant = variant_call_type(c, name, funcs);
   if variant.len() > 0 {
     return variant;
   }
@@ -1026,11 +945,8 @@ function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: mon
   if plain.len() > 0 {
     return plain;
   }
-  if name == "Some" && c.args.len() == 1 {
-    let inner = mono_infer(c.args[0], env, funcs);
-    if inner.len() > 0 {
-      return "Option[" + inner + "]";
-    }
+  if name == "Some" && c.type_args.len() == 1 {
+    return "Option[" + c.type_args[0] + "]";
   }
   if !builtinsigs.is_builtin_function(name) {
     return "";
@@ -1038,59 +954,14 @@ function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: mon
   builtinsigs.builtin_result(name)
 }
 
-// A generic variant constructor has the enum instance its arguments bind.
-function variant_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
+// variant_call_type is the instance of a generic enum that the constructor
+// call c builds. It is "" when the program leaves a type argument open.
+function variant_call_type(c: ast.ExprCall, name: string, funcs: monofns.MFns): string {
   let owner = genum_owner_of_ctor(funcs, c.callee, name);
-  if owner < 0 {
+  if owner < 0 || c.type_args.len() == 0 {
     return "";
   }
-  let ed = funcs.enums[owner];
-  let binds = me_variant_binds(ed, name, c.args, env, funcs.structs, funcs);
-  let parts: string[] = [];
-  for tp in ed.type_params {
-    let b = binds.elook(tp);
-    if b.len() == 0 {
-      return "";
-    }
-    parts = parts.append(b);
-  }
-  ed.name + "[" + typeref.subst_ty_join(parts, ", ", [], []) + "]"
-}
-
-// joined_ctor_type is the instance that the constructor calls of one generic
-// enum give together, such as `Result[i32, string]` for `Ok(1)` and `Err("a")`.
-// It is "" when they leave a type parameter open.
-function joined_ctor_type(values: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
-  let name = "";
-  let tparams: string[] = [];
-  let binds = MEnv { mnames: [], mtypes: [] };
-  for v in values {
-    let ast.ExprCall(c) = v else {
-      continue;
-    };
-    let vname = ctor_variant_name(c.callee, env, funcs);
-    if vname.len() == 0 {
-      return "";
-    }
-    let own = MEnv { mnames: [], mtypes: [] };
-    let owner = genum_owner_of_ctor(funcs, c.callee, vname);
-    if owner >= 0 {
-      let ed = funcs.enums[owner];
-      name = ed.name;
-      tparams = ed.type_params;
-      own = me_variant_binds(ed, vname, c.args, env, funcs.structs, funcs);
-    } else if (vname == "Ok" || vname == "Err") && c.args.len() == 1 {
-      name = "Result";
-      tparams = reserved.reserved_enum_tparams(name);
-      own = own.ebind(tparams[if vname == "Ok" { 0 } else { 1 }], mono_infer(c.args[0], env, funcs));
-    }
-    for k in 0..own.mnames.len() {
-      if own.mtypes[k].len() > 0 && binds.elook(own.mnames[k]).len() == 0 {
-        binds = binds.ebind(own.mnames[k], own.mtypes[k]);
-      }
-    }
-  }
-  if name.len() == 0 { "" } else { bound_spelling(name, tparams, binds) }
+  funcs.enums[owner].name + "[" + c.type_args.join(", ") + "]"
 }
 
 // open_variant_type is the generic enum without arguments, such as `Op`, when
@@ -1236,9 +1107,6 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         }
       }
       if et.len() == 0 {
-        et = joined_ctor_type(a.elements, env, funcs);
-      }
-      if et.len() == 0 {
         return "";
       }
       if number_literal_tree(a.elements[0]) {
@@ -1345,7 +1213,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           if let ast.ExprIdent(qid) = cfa.obj {
             let qat = funcs.genum_at(qid.name);
             if qat >= 0 && !util.has_str(env.mnames, qid.name) && util.has_str(funcs.enums[qat].variant_names, cfa.field) {
-              return variant_call_type(c, cfa.field, env, funcs);
+              return variant_call_type(c, cfa.field, funcs);
             }
             if qat < 0 && !util.has_str(env.mnames, qid.name) {
               let plain = plain_variant_enum(funcs, cfa.field, qid.name);
@@ -1422,7 +1290,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           match cfa.obj {
             ast.ExprIdent(oid) => {
               if ctor_variant_name(c.callee, env, funcs).len() > 0 {
-                let vrt = variant_call_type(c, cfa.field, env, funcs);
+                let vrt = variant_call_type(c, cfa.field, funcs);
                 if vrt.len() > 0 {
                   return vrt;
                 }
@@ -2376,30 +2244,13 @@ pub function variant_struct_index(structs: ast.StructDecl[], vname: string, owne
   None
 }
 
-pub function me_variant_binds(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env: MEnv, structs: ast.StructDecl[], funcs: monofns.MFns): MEnv {
-  let binds = MEnv { mnames: [], mtypes: [] };
-  let Some(vidx) = variant_struct_index(structs, vname, ed.name) else {
-    return binds;
-  };
-  let fields = structs[vidx].fields;
-  let fi = 0;
-  while fi < fields.len() && fi < args.len() {
-    let at = mono_infer(args[fi], env, funcs);
-    if at.len() > 0 {
-      binds = bind_unify(fields[fi].type_name, at, ed.type_params, binds, funcs);
-    }
-    fi += 1;
-  }
-  binds
-}
-
 function struct_lit_spelling(sl: ast.ExprStructLit, env: MEnv, funcs: monofns.MFns): string {
   let si = gstruct_index(funcs.structs, sl.type_name);
-  if si < 0 || funcs.structs[si].type_params.len() == 0 || funcs.structs[si].enum_owner.len() > 0 {
-    return sl.type_name;
-  }
   if sl.written.len() > 0 {
     return sl.written;
+  }
+  if si < 0 || funcs.structs[si].type_params.len() == 0 || funcs.structs[si].enum_owner.len() > 0 {
+    return sl.type_name;
   }
   let sd = funcs.structs[si];
   // A literal with a base takes the type arguments of the base.

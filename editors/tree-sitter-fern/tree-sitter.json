@@ -1,0 +1,17 @@
+{
+  "grammars": [
+    {
+      "name": "fern",
+      "scope": "source.fern",
+      "file-types": ["fern"],
+      "highlights": "queries/highlights.scm",
+      "locals": "queries/locals.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "The tree-sitter grammar of Fern",
+    "links": { "repository": "https://github.com/JakeChampion/lang" }
+  }
+}

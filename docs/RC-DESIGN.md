@@ -212,6 +212,9 @@ unit. An owned read of an array can have one use, an update (`with`,
 in the same cell. If no cell op and no call come between the read and the
 store, `semcell.take_cells` stores an empty array in the cell after the read.
 The read is then the one holder, so the update changes the array in place.
+If an operand of the update has a branch, the read is in an earlier block.
+`lowered_reads` first moves the read to the update, when no cell op and no
+call are on a path between them.
 
 A write copies its array while a later instruction reads that array.
 `semhoist.hoist` moves such a read above the write. The read and the write
@@ -597,7 +600,9 @@ update replaces a consumed descendant. A read of another sibling does not
 force a second projection after a loop. The existing descendant-spend and
 dominance checks still apply. Array updates retain their separate read guard.
 A read stays for the element that is taken out of it only when the element
-can be taken. It cannot be taken when a path beside the update still reads the
+can be taken. It cannot be taken when the block of the update grows the
+array and stores no element in it, because the array keeps the element
+(`stays_in_array`). It cannot be taken when a path beside the update still reads the
 record (`kept_beside`). The update then reads the list again.
 A later read of the same slot becomes the first read when a block on the path
 between them updates a list of that record (`child_grown_on_arm`). That block

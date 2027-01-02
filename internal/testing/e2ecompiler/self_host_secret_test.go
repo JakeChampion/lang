@@ -1201,11 +1201,15 @@ func TestSelfHostSecretRecordWipesItsEnums(t *testing.T) {
 	for _, target := range secretTargets {
 		t.Run(target, func(t *testing.T) {
 			run := secretRun(t, target, secretEnumSrc)
-			if got := secretCount(t, "plain", run("plain")); got != 148 {
+			heapBoxes(t)
+			onHeap := secretRun(t, target, secretEnumSrc)
+			if got := secretCount(t, "plain", onHeap("plain")); got != 148 {
 				t.Fatalf("plain read %d secret bytes back, want 148; the raw allocations no longer observe the released boxes", got)
 			}
-			if got := secretCount(t, "secret", run("secret")); got != 0 {
-				t.Fatalf("after the release of a @secret record the raw allocations read %d bytes of its enum values back, want 0", got)
+			for _, build := range []func(string) []string{run, onHeap} {
+				if got := secretCount(t, "secret", build("secret")); got != 0 {
+					t.Fatalf("after the release of a @secret record the raw allocations read %d bytes of its enum values back, want 0", got)
+				}
 			}
 			if got := run("shared"); len(got) != 2 || got[0] != "true" {
 				t.Fatalf("shared printed %q; the enum value that the caller still holds must keep its fields", got)

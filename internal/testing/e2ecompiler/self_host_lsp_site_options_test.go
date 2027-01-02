@@ -91,7 +91,9 @@ func TestSelfHostLSPSiteOptions(t *testing.T) {
 	}{
 		{name: "bare", source: "foo", args: []string{"1", "1"}, want: "foo|||1:1:3:1:0|\n"},
 		{name: "bare-last-byte", source: "foo", args: []string{"1", "3"}, want: "foo|||1:1:3:1:0|\n"},
-		{name: "end-exclusive", source: "foo", args: []string{"1", "4"}, want: "NONE\n"},
+		{name: "end", source: "foo", args: []string{"1", "4"}, want: "foo|||1:1:3:1:0|\n"},
+		{name: "past-end", source: "foo ", args: []string{"1", "5"}, want: "NONE\n"},
+		{name: "qualifier-end", source: "math.foo", args: []string{"1", "5"}, want: "foo|math|pkg__foo|1:1:8:6:5|\n"},
 		{name: "empty", source: "", args: []string{"1", "1"}, want: "NONE\n"},
 		{name: "quoted", source: "\"foo\"", args: []string{"1", "2"}, want: "NONE\n"},
 		{name: "comment", source: "// foo", args: []string{"1", "4"}, want: "NONE\n"},

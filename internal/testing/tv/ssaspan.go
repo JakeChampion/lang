@@ -294,6 +294,10 @@ func unarySpan(d *SSAInst, s interval) interval {
 			}
 			return interval{up << to, up << to}
 		}
+	case "bswap":
+		if d.Text == "bswap:32" {
+			return markSpans["i32"]
+		}
 	case "clz", "ctz", "popcount":
 		return interval{0, 64}
 	}

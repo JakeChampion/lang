@@ -1,0 +1,37 @@
+// A literal of a named-field variant of a generic enum has its type arguments,
+// also as the receiver of a method, in another literal and in an array.
+struct Box[T] { v: T }
+
+enum Slot[T] { Empty, Full { value: T } }
+
+enum Op[T] { No, Has(T) }
+
+enum Two[A, B] { Left { a: A }, Right { b: B }, Mid { a: A, b: B } }
+
+function (s: Slot[T]) get(d: T): T {
+  match s { Slot.Full { value } => value, Slot.Empty => d }
+}
+
+function (s: Op[T]) or(d: T): T {
+  match s { Op.Has(value) => value, Op.No => d }
+}
+
+function wide(s: Slot[i64]): i64 {
+  s.get(0)
+}
+
+function side(t: Two[i64, string]): string {
+  match t { Two.Left { a } => a.to_string(), Two.Right { b } => b, Two.Mid { a, b } => a.to_string() + b }
+}
+
+function main(): () {
+  print(Slot.Full { value: Slot.Full { value: 7 } }.get(Slot.Empty).get(1));
+  print(Slot.Full { value: Slot.Full { value: "a" } }.get(Slot.Full { value: "b" }).get("c"));
+  print(Op.Has(Slot.Full { value: 8 }).or(Slot.Empty).get(1));
+  print(Slot.Full { value: Box { v: 6000000000 } }.get(Box { v: 1 }).v);
+  print([Slot.Empty, Slot.Full { value: "d" + "e" }][1].get("f"));
+  print(wide(Slot.Full { value: 9 }));
+  let s = Slot.Full { value: 10 };
+  print(wide(s));
+  print(side(Two.Mid { b: "m", a: 3 }) + side(Two.Left { a: 4 }) + side(Two.Right { b: "r" }));
+}
