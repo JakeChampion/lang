@@ -17211,6 +17211,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
 				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
+				c.defaultLitFuncFloat(n.Args[i], paramAt(declaredFt, i), n.Args[0], paramAt(declaredFt, 0), sub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -21891,7 +21892,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			call.TypeArgs[i] = want
 			continue
 		}
-		if !open && settledNumeric(want) && isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i])) && c.openBesideFunc(call, fn, tp) {
+		follows := isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i]))
+		if c.followsOpenFloat(call, i) {
+			follows = isFloat(want)
+		}
+		if !open && settledNumeric(want) && follows && c.openBesideFunc(call, fn, tp) {
 			call.TypeArgs[i] = want
 			for j, p := range fn.Params {
 				if j < len(call.Args) && typeMentionsParam(p.Type, tp) {

@@ -9,6 +9,9 @@ func TestSelfHostCheckFloatBesideAnIntegerLocalAgreesWithGo(t *testing.T) {
 struct W[T] { v: T }
 function (w: W[T]) or(d: T): T { w.v }
 function two[T](a: Option[T], f: () => T): T { a.unwrap_or_else(f) }
+function pair[T](a: T, f: () => T): (T, T) { (a, f()) }
+function pick[T](a: T, f: () => T): T { f() }
+function wrapf[T](f: () => T): Option[T] { Some(f()) }
 function none(): bool { false }
 function main(): i32 {
   `
@@ -24,6 +27,15 @@ function main(): i32 {
 		`let w = W { v: 3 }; let q = w.or(2.5);`,
 		`let w = W { v: 3 }; let b: i32 = w.v; let q = w.or(2.5);`,
 		`let m = Some(3); let q = two(m, () => 4.5);`,
+		`let n = 4; let q = pair(2.5, () => n);`,
+		`let n = 4; let q = pick(2.5, () => n);`,
+		`let n = 2.5; let q = pair(1.5, () => n); let p: (f32, f32) = q;`,
+		`let n = 4; let q = wrapf(() => n).unwrap_or(2.5);`,
+		`let x: i32 = 4; let q = wrapf(() => 2.5).unwrap_or(x);`,
+		`let q = wrapf(() => 2.5).unwrap_or(4); let r: f32 = q;`,
+		`let q = pair(2.5, () => 4).0; let r: f32 = q;`,
+		`let q = pair(2, () => 4).1; let r: u8 = q;`,
+		`let z = 4.5; let q = Some(3).unwrap_or_else(() => z); let r: f32 = q;`,
 		`let m = Some(3); let q = two(m, () => 4.5); let r: i32 = 1;`,
 		`let m = Some(3); let q = two(m, () => if none() { 4.5 } else { 2 });`,
 		`let m = Some(3); let z: u8 = 2; let q = m.unwrap_or(z); let r: Option[u8] = m;`,

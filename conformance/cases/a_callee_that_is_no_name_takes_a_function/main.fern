@@ -1,0 +1,28 @@
+// A lambda, a generic function and a local are each an argument of a callee
+// that is a lambda, an element, a result or a block.
+function id[T](x: T): T {
+  x
+}
+
+struct Holder { f: ((i32) => i32) => i32 }
+
+function main(): i32 {
+  let n = 4;
+  let add = (y: i32): i32 => n + y;
+  print(((g: () => i32) => g())(() => 4));
+  print(((g: (i32) => i32): i32 => g(3))((y: i32) => n + y));
+  print(((g: (i32) => i32, k: i32) => g(k) + n)(add, 5));
+  print(((g: (i32) => i32): i32 => g(3))(id));
+  print(((g: (i32) => i32) => ((h: (i32) => i32) => h(g(1)))((z: i32) => z * 10))(add));
+  print(((g: () => string): string => g())(() => f"s{n}"));
+  let fs = [(g: (i32) => i32): i32 => g(3)];
+  print(f"{fs[0](id)} {fs[0](add)}");
+  let pair = ((g: (i32) => i32): i32 => g(3), 1);
+  print(f"{pair.0(id)} {pair.0(add)}");
+  let holder = Holder { f: (g: (i32) => i32): i32 => g(3) };
+  print(f"{holder.f(id)} {holder.f(add)}");
+  let make = () => (g: (i32) => i32): i32 => g(3);
+  print(f"{make()(id)} {make()(add)}");
+  print((if n > 2 { (g: (i32) => i32): i32 => g(3) } else { (g: (i32) => i32): i32 => g(4) })(id));
+  0
+}
