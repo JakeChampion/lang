@@ -27681,8 +27681,10 @@ function scoped_leaves(e: ast.Expr, s: Scope): (ScopedLeaf[], bool) {
 
 function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): ScopedLeaf[] {
   let cur = s;
+  // A value local that stores no number is no literal, also after a walk gave it a group.
+  let typed = value_local_body(body) && lit_body_stores_no_number(body, s);
   for i in 0..body.len() - 1 {
-    cur = lit_return_bind(body[i], cur, cur.lit_keys);
+    cur = if typed { bind_stmt(body[i], cur) } else { lit_return_bind(body[i], cur, cur.lit_keys) };
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
@@ -35275,7 +35277,7 @@ function lu_sel_at(f: LuFacts, line: i32, col: i32): string {
 function lu_destr_vars(v: ast.StmtVar, own vars: LuVar[]): LuVar[] {
   if let ast.ExprTuple(tuple) = v.init {
     if v.destr.at.len() == 0 && !ast.record_destr(v.destr) && v.destr.binds.len() == tuple.elements.len() {
-      return lu_tuple_destr_vars(v.destr, tuple, vars);
+      return lu_tuple_destr_vars(v.destr, tuple, lu_held_idents(v.init), vars);
     }
   }
   lu_part_vars(v.destr, v.init, vars)
@@ -35325,18 +35327,50 @@ function lu_destr_unpacked(v: ast.StmtVar, own acc: LuVar[]): LuVar[] {
   acc
 }
 
+// The names whose values the value of e holds as they are: e itself, or the
+// parts of a literal or of a variant.
+function lu_held_idents(e: ast.Expr): ast.ExprIdent[] {
+  if let ast.ExprIdent(id) = e {
+    return [id];
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.flat_map(lu_held_idents);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.flat_map(lu_held_idents);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.flat_map(lu_held_idents);
+  }
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprIdent(id) = c.callee {
+      return if variant_shaped(id.name) { c.args.flat_map(lu_held_idents) } else { [] };
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return if variant_shaped(fa.field) { c.args.flat_map(lu_held_idents) } else { [] };
+    }
+  }
+  []
+}
+
 // A tuple pattern over a tuple literal binds each name to its own element.
-function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, own vars: LuVar[]): LuVar[] {
+// An element has no owned value when an earlier one in `held`, the names that
+// the full literal holds, has the same value.
+function lu_tuple_destr_vars(group: ast.Destr, tuple: ast.ExprTuple, held: ast.ExprIdent[], own vars: LuVar[]): LuVar[] {
   for i in 0..group.binds.len() {
     let b = group.binds[i];
     if b.nested.len() == 0 {
-      vars = vars.append(LuVar { name: b.name, init: tuple.elements[i], part: "" });
+      let init = tuple.elements[i];
+      if lu_held_idents(init).any((id: ast.ExprIdent) => held.any((h: ast.ExprIdent) => h.name == id.name && lu_place(h.line, h.col) < lu_place(id.line, id.col))) {
+        init = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
+      }
+      vars = vars.append(LuVar { name: b.name, init: init, part: "" });
       continue;
     }
     let inner = b.nested[0];
     if let ast.ExprTuple(sub) = tuple.elements[i] {
       if inner.at.len() == 0 && !ast.record_destr(inner) && inner.binds.len() == sub.elements.len() {
-        vars = lu_tuple_destr_vars(inner, sub, vars);
+        vars = lu_tuple_destr_vars(inner, sub, held, vars);
         continue;
       }
     }
@@ -36175,7 +36209,7 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): bool {
     }
   }
 
-  lu_fresh_expr(e) && !lu_init_borrows(fx, e) || lu_fresh_match_value(fx, e) || lu_fresh_if_value(fx, e)
+  lu_fresh_expr(e) && !lu_init_borrows(fx, e) || lu_fresh_match_value(fx, e) || lu_fresh_if_value(fx, e) || lu_fresh_block_value(fx, e)
 }
 
 // A compound result takes only unmodified local payloads with one read.
@@ -36352,6 +36386,17 @@ function lu_fresh_if_value(fx: LuFn, e: ast.Expr): bool {
   lu_if_body_fresh(fx, branch.then_body) && lu_if_body_fresh(fx, branch.else_body)
 }
 
+// A block expression gives its last value, as a branch that always runs.
+function lu_fresh_block_value(fx: LuFn, e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return false;
+  };
+  ast.is_value_block(c) && lm.origin == ast.BlockLambda && lu_if_body_fresh(fx, lm.body)
+}
+
 // A match expression on a fresh value whose each arm yields a payload it
 // binds, a fresh value, or leaves. A local is a fresh scrutinee when it was
 // set fresh and the match is its last use.
@@ -36397,13 +36442,57 @@ function lu_match_value(e: ast.Expr): Option[ast.StmtMatch] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if !ast.is_value_block(c) || lm.origin != ast.MatchLambda || lm.body.len() != 1 {
+  if !ast.is_value_block(c) {
     return None;
   }
-  let ast.StmtMatch(m) = lm.body[0] else {
+  let Some(ast.StmtMatch(m)) = lu_value_branch(lm) else {
     return None;
   };
   Some(m)
+}
+
+// lu_value_branch is the `if` or the `match` that gives the value of a value
+// block. An `if let` and a let-else store the value of each branch in a value
+// local. Here each of those branches returns its value, as the others do.
+function lu_value_branch(lm: ast.ExprLambda): Option[ast.Stmt] {
+  if lm.origin != ast.IfLambda && lm.origin != ast.MatchLambda {
+    return None;
+  }
+  if lm.body.len() == 1 {
+    return Some(lm.body[0]);
+  }
+  if value_local_body(lm.body) { Some(lu_returns_stores(lm.body[1])) } else { None }
+}
+
+function lu_returns_stores(st: ast.Stmt): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, then_body: lu_body_returns(f.then_body), else_body: lu_body_returns(f.else_body) });
+  }
+  if let ast.StmtMatch(m) = st {
+    return ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.map((a: ast.MatchArm): ast.MatchArm => ast.MatchArm { ...a, body: lu_body_returns(a.body) }) });
+  }
+  st
+}
+
+// A branch that leaves has a value that is not reached after the jump, as in
+// the other value blocks.
+function lu_body_returns(body: ast.Stmt[]): ast.Stmt[] {
+  if body.len() == 0 {
+    return body;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtAssign(a) = last {
+    if typeinfer.is_value_local_name(lexical.source_name(a.target)) {
+      return body.with(body.len() - 1, astbuild.s_return(a.value));
+    }
+  }
+  if let ast.StmtIf(_) = last {
+    return body.with(body.len() - 1, lu_returns_stores(last));
+  }
+  if let ast.StmtMatch(_) = last {
+    return body.with(body.len() - 1, lu_returns_stores(last));
+  }
+  body.append(astbuild.s_return(matchdesugar.value_placeholder()))
 }
 
 function lu_arm_yields_fresh(fx: LuFn, arm: ast.MatchArm): bool {
@@ -39958,8 +40047,8 @@ function lu_mention_search(aid: ast.ExprIdent, later: bool): LuMention {
 function lu_value_if(e: ast.Expr): Option[ast.StmtIf] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if c.args.len() == 0 && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda) && lm.body.len() == 1 {
-        if let ast.StmtIf(branch) = lm.body[0] {
+      if c.args.len() == 0 {
+        if let Some(ast.StmtIf(branch)) = lu_value_branch(lm) {
           return Some(branch);
         }
       }
@@ -46606,8 +46695,17 @@ function borrow_context(lenders: OwnLenders): BorrowContext {
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
+  if value_local_body(lm.body) {
+    let Some(branch) = lu_value_branch(lm) else {
+      return true;
+    };
+    return ow_match_block_borrows([branch], ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
   if lm.origin == ast.MatchLambda {
     return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
+  if lm.origin == ast.BlockLambda {
+    return ow_value_arm_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
   if lm.origin != ast.IfLambda {
     return true;
@@ -62628,7 +62726,7 @@ function value_local_body(body: ast.Stmt[]): bool {
   let ast.ExprIdent(id) = r.value else {
     return false;
   };
-  typeinfer.is_value_local_name(v.name) && id.name == v.name
+  typeinfer.is_value_local_name(lexical.source_name(v.name)) && id.name == v.name
 }
 
 // lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
@@ -64217,6 +64315,12 @@ function field_type_given(t: typeinfo.Type, field: string, s: Scope): bool {
 // holds_number is true for a type with a number or an open number literal.
 function holds_number(t: typeinfo.Type): bool {
   is_integer(t) || is_float(t) || lit_id(t) >= 0 || typeinfo.any_child(t, holds_number)
+}
+
+// may_hold_number is holds_number that is also true for a type with a part
+// that is not known yet.
+function may_hold_number(t: typeinfo.Type): bool {
+  is_unknown(t) || is_integer(t) || is_float(t) || lit_id(t) >= 0 || lit_open_id(t) >= 0 || typeinfo.any_child(t, may_hold_number)
 }
 
 function lit_call_place_root(e: ast.Expr, s: Scope): bool {
@@ -69585,7 +69689,11 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
 // lit_stores_no_number is true when a store of the value block vb has a known
 // type that is not a number. Its hidden local then holds no literal.
 function lit_stores_no_number(vb: ast.ExprLambda, s: Scope): bool {
-  for store in vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s)).stores {
+  lit_body_stores_no_number(vb.body, lambda_body_scope(vb, s))
+}
+
+function lit_body_stores_no_number(body: ast.Stmt[], s: Scope): bool {
+  for store in vb_value_stores(body, vb_local_name(body), t_unknown("no destination"), s).stores {
     let number = is_integer(store.t) || is_float(store.t) || holds_lit_marker(store.t) || holds_open_marker(store.t);
     if is_composite_type(store.t) || !is_unknown(store.t) && !number {
       return true;
@@ -69804,6 +69912,10 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
+      // A type with no float reads no value as a float, so the walk would do nothing.
+      if !lit_type_has_float(want) {
+        return st;
+      }
       return lit_float_body(ast.vb_body(c), want, s, st);
     }
     let (cst, built) = lit_float_constructor(c, want, s, st);
@@ -71319,8 +71431,12 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
 // branches each yield a composite literal. The literal parts of the branches
 // are linked, so that the local settles at its first use. The arguments of
 // the type can stay open. A wide literal part stays open while the branches
-// join, as in an array literal.
+// join, as in an array literal. A block whose type holds no number has no
+// literal part, so its arms are not walked here.
 function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if block_operand(e) && !may_hold_number(check_expr(e, lit_typed_scope(e, s, st))) {
+    return (t_unknown("no literal part"), st, false);
+  }
   if st.open_wide {
     return lit_value_arms_joined(e, s, st);
   }
@@ -73537,7 +73653,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     // A value local has no type from its first value, so a wide literal widens it.
     return lit_link(marked, ids.append(tk));
   }
-  let walked = lit_expr(a.value, s, st);
+  // The demand below repeats the walk of a value block unless lit_walk_block_once did it.
+  let block = typeinfer.is_value_local_name(a.target) && is_composite_type(s.ret_type) && block_operand(a.value);
+  let walked = if block { lit_walk_block_once(a.value, true, s, st) } else { lit_expr(a.value, s, st) };
   if typeinfer.is_value_local_name(a.target) {
     walked = lit_note_tail(a.value, s, walked);
     // A branch value that a match binds to an open argument takes the type of the value.
