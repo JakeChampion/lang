@@ -1,0 +1,122 @@
+// A counted loop over arrays gives one result for each length of its arrays,
+// when the compiler does several passes at a time too. An effect in the loop
+// occurs in each pass, and a pass can read what an earlier pass wrote.
+
+import "std/string";
+
+@noinline
+function counted(n: i32): i32[] {
+  let out: i32[] = [];
+  for i in 0..n {
+    out = out.append(i * 7 - 20);
+  }
+  out
+}
+
+@noinline
+function scaled(own c: f64[], a: f64[], k: f64): f64[] {
+  for i in 0..c.len() {
+    c = c.with(i, c[i] - a[i] * k);
+  }
+  c
+}
+
+@noinline
+function mixed(xs: i32[], key: i32): i64 {
+  let t = 0i64;
+  for x in xs {
+    t = t + (x ^ key) as i64;
+  }
+  t
+}
+
+@noinline
+function bytes(xs: i32[]): u8[] {
+  let out = __alloc_u8(xs.len());
+  for i in 0..xs.len() {
+    out = out.with(i, (xs[i] * 3 >> 1) as u8);
+  }
+  out
+}
+
+@noinline
+function sum(xs: u8[]): u32 {
+  let t: u32 = 0;
+  for x in xs {
+    t = t + x as u32;
+  }
+  t
+}
+
+// Each element needs the one before it.
+@noinline
+function running(own c: i32[]): i32[] {
+  for i in 1..c.len() {
+    c = c.with(i, c[i - 1] + c[i]);
+  }
+  c
+}
+
+// Each element moves one place down.
+@noinline
+function down(own c: i32[]): i32[] {
+  for i in 0..c.len() - 1 {
+    c = c.with(i, c[i + 1]);
+  }
+  c
+}
+
+// The write is to a copy, because the caller keeps `xs`.
+@noinline
+function doubled(xs: i32[]): i32[] {
+  let c = xs;
+  for i in 0..c.len() {
+    c = c.with(i, xs[i] + c[i]);
+  }
+  c
+}
+
+@noinline
+function told(xs: i32[]): i32 {
+  let t = 0;
+  for i in 0..xs.len() {
+    print(xs[i]);
+    t = t + xs[i];
+  }
+  t
+}
+
+@noinline
+function inclusive(xs: i32[], last: i32): i32 {
+  let t = 1;
+  for i in 0..=last {
+    t = t * (xs[i] | 1);
+  }
+  t
+}
+
+// The order of the sum of floats stays.
+@noinline
+function total(xs: f64[]): f64 {
+  let t = 0.0;
+  for x in xs {
+    t = t + x;
+  }
+  t
+}
+
+function main(): i32 {
+  for n in 0..21 {
+    let xs = counted(n);
+    let bs = bytes(xs);
+    let fs = scaled(xs.map((x: i32): f64 => x as f64 * 0.1), xs.map((x: i32): f64 => x as f64), 0.3);
+    let last = if n > 0 { fs[n - 1] } else { 0.0 };
+    let run = running(counted(n));
+    let moved = down(counted(n));
+    let twice = doubled(xs);
+    let ends = if n > 0 { f"{run[n - 1]} {moved[0]} {moved[n - 1]} {twice[n - 1]} {xs[n - 1]} {inclusive(xs, n - 1)}" } else { "-" };
+    print(f"{n} {mixed(xs, 1234567)} {sum(bs)} {last} {total(fs)} {ends}");
+  }
+  print(told(counted(18)));
+  0
+}

@@ -1,6 +1,7 @@
 package e2ecompiler
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -68,6 +69,32 @@ function main(): i32 {
 `+body.String()+`    return 0;
 }
 `)
+}
+
+// The jumps before each jb grow in the first pass by more than the distance to
+// its target, which is past a pad. So jb stays short in that pass and grows in a
+// later one. The second program has its first jb after branch 4096.
+func TestSelfHostX86RelaxWaitingBranch(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	driver := buildX86AsmBenchDriver(t, gcc)
+	as, objcopy, _ := findGNUToolsX86(t)
+	nops := func(n int) string { return strings.Repeat("nop\n", n) }
+	for _, c := range []struct{ jumps, blocks int }{{80, 1}, {5000, 1}, {30, 200}} {
+		t.Run(fmt.Sprintf("%d/%d", c.jumps, c.blocks), func(t *testing.T) {
+			var b strings.Builder
+			b.WriteString(".text\n_start:\n")
+			for i := 0; i < c.blocks; i++ {
+				b.WriteString(strings.Repeat("jmp F\n", c.jumps))
+				fmt.Fprintf(&b, "jb L%d\njz L%d\n%s.p2align 6\n%sL%d: ret\n", i, (i+7)%c.blocks, nops(10+i%50), nops(40+i*7%150), i)
+			}
+			b.WriteString(nops(200) + "F: ret\n")
+			got := assembleSelfHostX86(t, driver, runner, b.String())
+			want := gnuAsTextX86(t, as, objcopy, t.TempDir(), b.String())
+			if !bytes.Equal(got, want) {
+				t.Fatalf("self-host text has %d bytes; GNU as text has %d bytes, or the bytes differ", len(got), len(want))
+			}
+		})
+	}
 }
 
 func TestSelfHostX86RelaxMovesRows(t *testing.T) {

@@ -8,6 +8,7 @@ import "std/f64";
 import "std/filesystem";
 import "std/i32";
 import "std/i64";
+import "std/mvt";
 import "std/option";
 import "std/protobuf";
 import "std/result";
@@ -176,6 +177,65 @@ function main(): i32 {
     let count = (group: i32): i32 => t.parts[group].count;
     let land = covers(t, style.EARTH, 3000.0, 2000.0) && covers(t, style.WATER, 50.0, 20.0) && !covers(t, style.WATER, 3000.0, 2000.0);
     test.assert_eq(f"{t.parts.len() == style.groups(style.Protomaps).len()} {land} {count(style.MAJOR) > 0} {count(style.RAIL)} {count(style.COUNTRY) > 0} {t.labels.map((l: build.Label): string => l.text).join(",")}", "true true true 0 true Stadt,Road")
+  });
+  r = r.it("a building has its walls and its roof", (): test.TestOutcome => {
+    let square = [9, 200, 200, 26, 200, 0, 0, 200, 199, 0, 15];
+    // The lowest and the highest height of the blocks of a tile, and the count of their
+    // vertices. A square has 4 of them in its roof and 4 in each wall.
+    let tall = (name: string, form: style.Form, z: i32, pairs: (string, mvt.Value)[]): string => {
+      let t = build.tile(drawn.of_values(name, [(3, pairs, square)]), form, z, "en");
+      let (low, high) = (1000, -1);
+      for i in 0..t.blocks.vertices.len() / 2 {
+        let height = t.blocks.vertices[2 * i + 1] << 16 >> 16;
+        low = low.min(height);
+        high = high.max(height);
+      }
+      f"{t.parts[style.BUILDINGS].count} {t.blocks.vertices.len() / 2} {low}-{high}"
+    };
+    let open = (z: i32, pairs: (string, mvt.Value)[]): string => tall("building", style.OpenMapTiles, z, pairs);
+    let all = [
+      open(14, [("render_height", mvt.Whole(30i64)), ("render_min_height", mvt.Whole(12i64))]),
+      open(14, []),
+      open(14, [("render_height", mvt.Whole(30i64)), ("hide_3d", mvt.Flag(true))]),
+      open(13, [("render_height", mvt.Whole(30i64))]),
+      tall("buildings", style.Protomaps, 15, [("height", mvt.Real(20.5)), ("min_height", mvt.Whole(4i64))]),
+    ];
+    test.assert_eq(all.join("; "), "6 20 12-30; 6 20 0-5; 6 0 1000--1; 6 0 1000--1; 6 20 4-20")
+  });
+  r = r.it("a city is ready in many steps with no lost building", (): test.TestOutcome => {
+    // Each building has 6 rings of 4 points, and its second ring is a hole in the first one.
+    let (sides, rings) = ([26, 20, 0, 0, 20, 19, 0, 15], 6);
+    let house: i32[] = [9, 200, 200].concat(sides).concat([9, 10, 9, 26, 0, 10, 10, 0, 0, 9, 15]);
+    for _ in 2..rings {
+      house = house.concat([9, 100, 0]).concat(sides);
+    }
+    let of = (n: i32): u8[] => {
+      let all: (i32, (string, mvt.Value)[], i32[])[] = [];
+      for _ in 0..n {
+        all = all.append((3, [("render_height", mvt.Whole(9i64))], house));
+      }
+      drawn.of_values("building", all)
+    };
+    let steps = (n: i32): (i32, build.Built) => {
+      let (j, k) = (build.start(of(n), style.OpenMapTiles, 14), 0);
+      while !j.complete() {
+        j = j.step(14, "en");
+        k += 1;
+      }
+      (k, j.built)
+    };
+    let (few, one) = steps(1);
+    let (many, city) = steps(600);
+    let (a, b) = (one.parts[style.BUILDINGS], city.parts[style.BUILDINGS]);
+    let whole = a.count > 0 && b.count == 600 * a.count && city.blocks.indices.len() == 600 * one.blocks.indices.len();
+    test.assert_eq(f"{whole} {a.from == b.from} {one.parts.len() == city.parts.len()} {many - few}", "true true true 2")
+  });
+  r = r.it("the buildings are in the order of their places", (): test.TestOutcome => {
+    // One feature has two buildings, in the last corner and in the first one.
+    let two = [9, 7800, 7800, 26, 200, 0, 0, 200, 199, 0, 15, 9, 7599, 7799, 26, 200, 0, 0, 200, 199, 0, 15];
+    let t = build.tile(drawn.of_values("building", [(3, [("render_height", mvt.Whole(30i64))], two), (3, [("render_height", mvt.Whole(70i64))], [9, 210, 210, 26, 200, 0, 0, 200, 199, 0, 15])]), style.OpenMapTiles, 14, "en");
+    let all = t.plots.map((p: build.Plot): string => f"{p.part.from}+{p.part.count} {p.x0},{p.y0} {p.x1},{p.y1} {p.high}");
+    test.assert_eq(all.join("; "), "0+60 100,100 205,205 70; 60+30 3900,3900 4000,4000 30")
   });
   r = r.it("a trail is not a way of a town", (): test.TestOutcome => {
     let line = [9, 200, 2000, 10, 7000, 0];

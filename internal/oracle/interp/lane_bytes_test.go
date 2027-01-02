@@ -148,6 +148,12 @@ func TestIntegerLaneShapes(t *testing.T) {
 		t.Errorf("widen_lo = %v, want %v", got, want)
 	}
 	whole := intLanes(32, true, 16777217, -2147483648, 2147483647, -7)
+	if got, want := call("__i32x4_widen_lo", whole), intLanes(64, true, 16777217, -2147483648).String(); got != want {
+		t.Errorf("widen_lo to 64 bits = %v, want %v", got, want)
+	}
+	if got, want := call("__u32x4_widen_hi", intLanes(32, false, 1, 2, 4294967295, 3)), intLanes(64, false, 4294967295, 3).String(); got != want {
+		t.Errorf("unsigned widen_hi to 64 bits = %v, want %v", got, want)
+	}
 	floats := call("__f32x4_from_i32", whole)
 	if got, want := floats, "[1.6777216e+07, -2.1474836e+09, 2.1474836e+09, -7]"; got != want {
 		t.Errorf("from_i32 = %v, want %v", got, want)
@@ -164,7 +170,7 @@ func TestIntegerLaneShapes(t *testing.T) {
 	if got, want := call("__u8x16_swizzle", b, idx), intLanes(8, false, 25, 10, 0, 0, 11, 11, 0, 24, 12, 13, 14, 15, 16, 17, 18, 19).String(); got != want {
 		t.Errorf("swizzle = %v, want %v", got, want)
 	}
-	for _, name := range []string{"__i32x4_widen_lo", "__u8x16_narrow", "__u16x8_narrow_u", "__i8x16_swizzle"} {
+	for _, name := range []string{"__i64x2_widen_lo", "__u8x16_narrow", "__u16x8_narrow_u", "__i8x16_swizzle"} {
 		if _, ok := i.Builtins[name]; ok {
 			t.Errorf("%s is not a builtin", name)
 		}

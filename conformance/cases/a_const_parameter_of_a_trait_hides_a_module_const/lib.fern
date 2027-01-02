@@ -1,0 +1,7 @@
+pub const N: i32 = 8;
+
+pub trait Sized[const N: i32] {
+  function size(): i32 {
+    N
+  }
+}

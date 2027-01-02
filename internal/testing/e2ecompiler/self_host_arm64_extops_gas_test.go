@@ -390,6 +390,8 @@ func TestSelfHostArm64VectorWidenAcrossGas(t *testing.T) {
 		{"sshll2 v23.8h, v9.16b, #3", 0x4f0ba537},
 		{"ushll v23.4s, v9.4h, #7", 0x2f17a537},
 		{"ushll2 v23.2d, v9.4s, #17", 0x6f31a537},
+		{"sshll v23.2d, v9.2s, #0", 0x0f20a537},
+		{"sshll2 v23.2d, v9.4s, #0", 0x4f20a537},
 		{"sxtl v23.8h, v9.8b", 0x0f08a537},
 		{"sxtl2 v23.4s, v9.8h", 0x4f10a537},
 		{"uxtl v23.2d, v9.2s", 0x2f20a537},

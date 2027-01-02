@@ -1,0 +1,53 @@
+// The delay of the line, from times that the test gives.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/test";
+import "./ahead";
+import "./pace";
+
+const MS: i64 = 1000000i64;
+
+// Two places of the finger, 4 ms from each other.
+function marks(ms: i64): ahead.Mark[] {
+  [ahead.Mark { x: 0.0, y: 0.0, ns: (ms - 4i64) * MS }, ahead.Mark { x: 1.0, y: 0.0, ns: ms * MS }]
+}
+
+function say(p: pace.Pace): string {
+  match p.told() {
+    pace.NoLine => "no line",
+    pace.NoTimes => "no times",
+    pace.Line(t) => f"{t.frames} {t.late} {t.worst} {t.left} {t.rate}",
+  }
+}
+
+// 90 frames that the display shows 30 ms after the finger, and ten that are 50 ms
+// late. Each time comes three frames later.
+function test_late(): test.TestOutcome {
+  let p = pace.new();
+  let late = (k: i64): i64 => if k % 10i64 == 9i64 { 50i64 } else { 30i64 };
+  for k in 0..103 {
+    let now = k as i64;
+    p = p.read((f: i64): i64 => if f + 3i64 > now { 0i64 } else { (f * 8i64 + 100i64 + late(f)) * MS });
+    if k < 100 {
+      p = p.drew(now, marks(now * 8i64 + 100i64), 16i64 * MS);
+    }
+  }
+  test.assert_eq(say(p), "100 30 50 14 250")
+}
+
+// No line, a phone that gives no number for a frame, one that gives no time, and
+// a time that comes later.
+function test_none(): test.TestOutcome {
+  let one = pace.new().drew(1i64, marks(100i64), 0i64);
+  let all = [pace.new(), pace.new().drew(-1i64, marks(100i64), 0i64), one.read((f: i64): i64 => -1i64), one.read((f: i64): i64 => 0i64)];
+  test.assert_eq(all.map(say).join("|"), "no line|no times|no times|no line")
+}
+
+function main(): i32 {
+  let r = test.new("pace");
+  r = r.it("the delay of the line", test_late);
+  r = r.it("no number", test_none);
+  r.finish()
+}

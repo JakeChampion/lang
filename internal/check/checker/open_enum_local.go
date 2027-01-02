@@ -58,6 +58,9 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 		if !ok || h.Name != x.Name {
 			return t, false
 		}
+		if !c.holdsOpenEnum(t) {
+			return t, true
+		}
 		if len(x.Args) == 0 {
 			return h, len(h.Args) > 0 && !c.holdsOpenEnum(h)
 		}
@@ -81,6 +84,9 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 		h, ok := hint.(ast.StructType)
 		if !ok || h.Name != x.Name {
 			return t, false
+		}
+		if !c.holdsOpenEnum(t) {
+			return t, true
 		}
 		if len(x.Args) == 0 {
 			return h, len(h.Args) > 0 && !c.holdsOpenEnum(h)

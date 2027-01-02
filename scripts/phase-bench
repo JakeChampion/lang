@@ -137,8 +137,9 @@ def cost(compiler, names, paths, tmp):
     arch = {"arm64": "aarch64"}.get(platform.machine(), platform.machine())
     valgrind = [shutil.which("valgrind") or "valgrind", "--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null"]
 
-    # The first compile with an empty cache writes the stdlib to it. With the
-    # memo, the second compile of a program costs less than the first.
+    # The first compile with an empty cache writes the stdlib and the runtime
+    # units to it. With the memo, the second compile of a program costs less
+    # than the first.
     # The compiler searches the environment, so a variable of the host adds cost.
     cache = os.path.join(tmp, "cache")
     env = dict(PATH=os.defpath, HOME=cache, XDG_CACHE_HOME=cache, FERN_RC_CERTIFY_MEMO="0", FERN_DEBUG_RC_CERTIFY_MEMO="0")
@@ -156,7 +157,8 @@ def cost(compiler, names, paths, tmp):
         return int(found[1].replace(",", ""))
 
     os.mkdir(cache)
-    run(compile_of(names[0], "first"), env)
+    for name in names:
+        run(compile_of(name, "first"), env)
     # The longest runs go first, so that the last one to end is a short one.
     weight = {"hello": 0, "generated": 1, "frontend": 2, "self": 3}
     jobs = [(n, p) for p in reversed(PHASES) for n in sorted(names, key=weight.get, reverse=True)]

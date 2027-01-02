@@ -131,3 +131,20 @@ func TestSelfHostCheckTruncateAndSwapPassATypeAgreesWithGo(t *testing.T) {
 		"let n = a[0:1].truncate(1);",
 	})
 }
+
+// A float literal does not change a written type argument, so the E038 names
+// the written type (#22379).
+func TestSelfHostCheckFloatAtAWrittenTypeArgumentAgreesWithGo(t *testing.T) {
+	before := "function ident[T](x: T): T { x }\nfunction pick[T, U](x: T, y: T, z: U): T { x }\n" +
+		"function main(): i32 {\n  let f: f64 = 1.5;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let n = ident[i32](1.5);",
+		"let n = ident[i64](1.5);",
+		"let n = ident[i32](f);",
+		"let n = ident[i32[]]([1.5]);",
+		"let n = ident[(i32, i32)]((1, 1.5));",
+		"let n = pick[i32, i32](1, 1.5, 2);",
+		"let n = pick[i32, f64](1, 2, 1.5);",
+		"let n = ident[f64](5);",
+	})
+}

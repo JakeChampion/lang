@@ -118,6 +118,7 @@ func TestSelfHostTeeFusionIRArm64(t *testing.T) {
 }
 
 func TestSelfHostTeeFusionWasmIR(t *testing.T) {
+	heapBoxes(t)
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH; skipping self-host tee-fusion wasm IR e2e")
 	}

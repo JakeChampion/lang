@@ -14,6 +14,7 @@ pub function form(f: ssa.SFunc): ssa.Formed {
   let merged = ck.formed("merge-duplicates", ssa.merge_duplicates(g, false));
   g = ck.after("f32-round-trips", ssa.fold_f32_round_trips(merged.f));
   g = ck.after("replaced-splats", ssa.drop_replaced_splats(g));
+  g = ck.after("literal-lengths", ssa.literal_lengths(g));
   g = ck.after("fold-constant-operations", ssa.fold_constant_operations(g));
   g = ck.after("product-operands", ssa.share_product_operands(g));
   g = ck.after("shifted-products", ssa.shifted_products(g));

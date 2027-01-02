@@ -5,10 +5,10 @@ import "core/cmp";
 // A remark says what one pass did at one place, or why it did nothing.
 
 @derive(cmp.Eq)
-pub enum Pass { Inline, Bounds, Reuse, Registers, Kernels, Fusion }
+pub enum Pass { Inline, Bounds, Reuse, Registers, Kernels, Fusion, Vectors }
 
 pub function all_passes(): Pass[] {
-  [Inline, Bounds, Reuse, Registers, Kernels, Fusion]
+  [Inline, Bounds, Reuse, Registers, Kernels, Fusion, Vectors]
 }
 
 pub function pass_name(p: Pass): string {
@@ -19,6 +19,7 @@ pub function pass_name(p: Pass): string {
     Registers => "registers",
     Kernels => "kernels",
     Fusion => "fusion",
+    Vectors => "vectors",
   }
 }
 

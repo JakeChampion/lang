@@ -28,12 +28,12 @@ const MAX_BLOCKS: i32 = 32;
 // The definition and the block of each value, and the position of each block.
 // `order` is the reverse postorder number of the block at each position, or
 // -1 for a block that the entry does not reach.
-struct Index { defs: ssa.SInst[], homes: i32[], at: i32[], order: i32[] }
+pub struct Index { defs: ssa.SInst[], homes: i32[], at: i32[], order: i32[] }
 
 // A loop with one way in. `blocks` holds the header and the body, `latch` is
 // the block that goes back to the header, and `exits` are the blocks outside
 // the loop that the loop enters. Only the loop enters them.
-struct Shape { ok: bool, head: i32, entry: i32, latch: i32, exits: i32[], counters: Counter[], blocks: i32[] }
+pub struct Shape { ok: bool, head: i32, entry: i32, latch: i32, exits: i32[], counters: Counter[], blocks: i32[] }
 
 // A header phi that the latch steps by `step` from `init`. A test of the phi
 // against `bound` enters `inside` when it holds: `phi < bound` for a counter
@@ -42,13 +42,13 @@ struct Shape { ok: bool, head: i32, entry: i32, latch: i32, exits: i32[], counte
 // above 0 only for a counter that steps up. Each pass to the latch goes through `inside`. `outside` holds
 // the blocks of the loop that the header reaches without `inside`. An access
 // in any other block of the loop reads the phi after the test.
-struct Counter { phi: i32, init: i32, step: i32, bound: i32, inclusive: bool, lead: i32, inside: i32, outside: i32[] }
+pub struct Counter { phi: i32, init: i32, step: i32, bound: i32, inclusive: bool, lead: i32, inside: i32, outside: i32[] }
 
 // An access the test covers: the array whose length the test reads, and its
 // index, `scale` times the counter plus `delta` plus each of `terms` times its
 // one of `factors`, or minus that where `minus` holds. The access reads `span` elements from its
 // index. A `probe` is the check of a group of accesses, which the copy drops.
-struct Site { result: i32, array: i32, counter: i32, scale: i32, span: i32, delta: i32, terms: i32[], factors: i32[], minus: bool[], probe: bool }
+pub struct Site { result: i32, array: i32, counter: i32, scale: i32, span: i32, delta: i32, terms: i32[], factors: i32[], minus: bool[], probe: bool }
 
 // A constant offset, step or scale above these keeps the checks, so no sum
 // of them overflows an i32.
@@ -57,16 +57,18 @@ const MAX_CONST: i32 = 1048576;
 const MAX_SCALE: i32 = 65536;
 
 // Only the blocks of `f` are headers: the loop with the checks keeps them,
-// and the copy has none to remove. A loop that another loop holds is
-// versioned as part of its outer loop. The copies of one function add at
-// most as many instructions as the function has.
+// and the copy has none to remove. A loop comes before the loop that holds
+// it, because it does the most work. The copies of one function add at most
+// as many instructions as the function has.
 pub function version(f: ssasem.Func): Versioned {
   let lifted = lifted_bounds(f);
   let out = lifted.f;
   let ix = lifted.ix;
   let done: i32[] = [];
   let budget = size(f.graph, ix.at, f.graph.blocks.map((b: ssa.SBlock): i32 => b.id));
-  for b in f.graph.blocks {
+  let order = ssa.reverse_postorder(f.graph, ix.at);
+  for k in 0..order.len() {
+    let b = f.graph.blocks[order[order.len() - 1 - k]];
     let s = shape(out, ix, ix.at[b.id]);
     let sites: Site[] = [];
     let cost = if s.ok { size(out.graph, ix.at, s.blocks) } else { 0 };
@@ -74,8 +76,9 @@ pub function version(f: ssasem.Func): Versioned {
       sites = covered(out, ix, s);
     }
     if sites.len() > 0 {
-      if let Some(v) = versioned(out, ix, s, sites) {
-        out = v;
+      let based = ssasem.Func { ...out, graph: ssasem.with_base_args(out.graph) };
+      if let Some(v) = versioned(based, ix, s, sites) {
+        out = ssasem.Func { ...v, graph: ssasem.without_base_args(v.graph) };
         done = done.append(b.id);
         budget -= cost;
         ix = index_of(out);
@@ -155,7 +158,7 @@ function no_shape(): Shape {
   Shape { ok: false, head: -1, entry: -1, latch: -1, exits: [], counters: [], blocks: [] }
 }
 
-function index_of(f: ssasem.Func): Index {
+pub function index_of(f: ssasem.Func): Index {
   let homes = util.minus_ones(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -196,7 +199,7 @@ function maybe_header(ix: Index, h: ssa.SBlock, hp: i32): bool {
 // one latch. The body is the blocks that reach the latch without the header.
 // The header reaches each of them, and only the loop enters each block that
 // the loop leaves to.
-function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
+pub function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   let g = f.graph;
   let h = g.blocks[hp];
   if h.preds.len() != 2 || !maybe_header(ix, h, hp) {
@@ -321,7 +324,7 @@ function counters_of(f: ssasem.Func, ix: Index, s: Shape, back: i32): Counter[] 
 }
 
 // `n` when `next` is `phi + n` or `phi - -n` for a constant `n`, or 0.
-function step_of(d: ssa.SInst[], phi: i32, next: i32): i32 {
+pub function step_of(d: ssa.SInst[], phi: i32, next: i32): i32 {
   let a = d[ssa.copy_root(d, next)];
   if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.op != ast.AddOp && a.op != ast.SubOp {
     return 0;
@@ -458,10 +461,6 @@ function captures_inside(g: ssa.SFunc, ix: Index, ids: i32[]): bool {
 
 function cloned(ins: ssa.SInst, vmap: i32[]): ssa.SInst {
   let c = ssa.SInst { ...ins, result: mapped(vmap, ins.result), args: mapped_all(vmap, ins.args) };
-  let base = ssasem.update_base(ins);
-  if base >= 0 {
-    return ssa.SInst { ...c, imm: mapped(vmap, base) + 1 };
-  }
   let (first, count) = capture_range(ins);
   if count > 0 && ins.imm > 0 {
     return ssa.SInst { ...c, imm: ssasem.pair_capture_imm(mapped(vmap, first), ssasem.pair_capture_count(ins.imm), ssasem.pair_capture_wide(ins.imm)) };
@@ -553,7 +552,7 @@ function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
 
 // The index `v` as a counter plus a sum of constants and values from before
 // the loop, or a site with a counter of -1.
-function index_site(f: ssasem.Func, ix: Index, s: Shape, v: i32): Site {
+pub function index_site(f: ssasem.Func, ix: Index, s: Shape, v: i32): Site {
   let none = Site { result: -1, array: -1, counter: -1, scale: 1, span: 1, delta: 0, terms: [], factors: [], minus: [], probe: false };
   let out = sum_of(f, ix, s, v, false, none, 0);
   if out.delta > MAX_CONST || out.delta < -MAX_CONST {
@@ -649,7 +648,7 @@ function counter_at(s: Shape, v: i32): i32 {
 // The value before the loop whose length the array has at each pass, or -1:
 // an array from before the loop that the loop does not hand on, or a header
 // phi that the loop changes only with `with`.
-function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
+pub function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
   let d = ix.defs;
   let r = root(d, v);
   if !typeinfo.is_array(f.values[r]) {
@@ -670,7 +669,7 @@ function fixed_length(f: ssasem.Func, ix: Index, s: Shape, v: i32): i32 {
   p.args[entry]
 }
 
-function root(d: ssa.SInst[], v: i32): i32 {
+pub function root(d: ssa.SInst[], v: i32): i32 {
   let r = ssa.copy_root(d, v);
   for steps in 0..64 {
     let w = d[r];
@@ -860,7 +859,7 @@ function mapped_term(t: ssa.STerm, values: i32[], blocks: i32[]): ssa.STerm {
   ssa.STerm { ...t, cond: mapped(values, t.cond), value: mapped(values, t.value), target: mapped(blocks, t.target), t: mapped(blocks, t.t), f: mapped(blocks, t.f) }
 }
 
-function top_id(g: ssa.SFunc): i32 {
+pub function top_id(g: ssa.SFunc): i32 {
   let top = 0;
   for b in g.blocks {
     if b.id > top {
@@ -1017,7 +1016,7 @@ function out_block(gid: i32, k: i32, copy: bool): i32 {
   gid + 3 + 2 * k + (if copy { 1 } else { 0 })
 }
 
-function retarget(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
+pub function retarget(t: ssa.STerm, from: i32, to: i32): ssa.STerm {
   let out = t;
   if out.kind_tag == ssa.BrTerm && out.target == from {
     out = ssa.STerm { ...out, target: to };

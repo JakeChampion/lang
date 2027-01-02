@@ -1,0 +1,293 @@
+import "./asmcore";
+import "./ast";
+import "./ir";
+import "./physicalbody";
+import "./platforms";
+import "./rcmemo";
+import "./rtprofile";
+import "./util";
+import "std/builder";
+import "std/filesystem";
+import "std/option";
+import "std/process";
+import "std/string";
+
+// The cache of emitted runtime units. An entry is the part of the output that
+// one unit gives, so a compile does not check, lower and emit it again. The
+// names in the key are all that an entry depends on: the bytes of the
+// compiler, the target, the switches and the roots of the unit. A part that
+// reads something of the program is not kept.
+//
+// The place of a file does not depend on the compiler, so a new compiler
+// writes over the entries of the old one.
+
+function flag_slots(): i64 {
+  16i64
+}
+
+// The store that the units of `s` come from, or the store that is off. A debug
+// variable can change the code or ask for a report, so it turns the store off.
+pub function opened(s: asmcore.EmitState, kernel: asmcore.Kernel): asmcore.EmitState {
+  let sw = s.switches;
+  if s.depth > 0 || s.remarks.is_some() || s.ssa_report || s.str_ns != "" || s.split_units || s.retain_prepared || s.log_provider != "" || s.exit_provider != "" || rtprofile.on(s.profile) {
+    return s;
+  }
+  if sw.interrupts.len() > 0 || sw.early != "" || sw.secondary != "" || sw.user_mode || sw.ram_size != 0i64 || debug_variable() {
+    return s;
+  }
+  let base = util.cache_base();
+  if base == "" {
+    return s;
+  }
+  let stamp = s.memo.source.stamp;
+  if stamp == "" {
+    let Some(made) = rcmemo.build_stamp(base) else {
+      return s;
+    };
+    stamp = made;
+  }
+  let target = platforms.name(asmcore.runtime_files(s, kernel));
+  let flags = switch_text(sw) + (if s.recording { "w" } else { "" });
+  let place = util.roll_text(util.digest_start(), flags) & flag_slots() - 1i64;
+  let dir = base + "/runtime/" + target;
+  s.with_runtime_store(asmcore.RuntimeStore { dir: dir, slot: util.i64_to_string(place), key: stamp + "\n" + target + "\n" + flags + "\n" })
+}
+
+// The variables that change neither the code nor the reports of a unit.
+const HARMLESS: string[] = ["FERN_CACHE_DIR", "FERN_DEBUG_LAST_PHASE", "FERN_RC_CERTIFY_MEMO", "FERN_DEBUG_RC_CERTIFY_MEMO", "FERN_WASI_ADAPTER"];
+
+// The versions are those of scripts/toolchain-env.
+function harmless(name: string): bool {
+  name.ends_with("_VERSION") || util.has_str(HARMLESS, name)
+}
+
+function debug_variable(): bool {
+  for entry in process.environment() {
+    if entry.starts_with("FERN_") {
+      let end = util.index_of_sub(entry, "=");
+      if end < 0 || !harmless(slice_unchecked(entry, 0, end).to_owned()) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// Each switch, as text. The pattern names each field, so a new switch does not
+// compile until it has a place here. A field with `_` is not in the state that
+// emits a unit (asmcore.runtime_part_state), or turns the store off (opened).
+function switch_text(sw: asmcore.Switches): string {
+  let asmcore.Switches { backtrace, sanitize, sandbox, cover, symbols, line_files, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, heap_limit, quarantine, cpu_limit, pie, profile, target, line_maps: _, ram_base, ram_size: _, interrupts: _, early: _, secondary: _, user_mode: _, jobs: _, quick, debug_types: _ } = sw;
+  let on = "";
+  for flag in [backtrace, sanitize, sandbox, cover, symbols, line_files.len() > 0, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, pie, quick] {
+    on += if flag { "1" } else { "0" };
+  }
+  let build = match target { Some(t) => platforms.name(t), None => "" };
+  [on, util.i64_to_string(heap_limit), util.i64_to_string(quarantine), util.i64_to_string(cpu_limit), util.i64_to_string(ram_base), profile, build].join(" ")
+}
+
+// Whether the unit can be a part of its own: no function of it is in the
+// output, and no code of it has an index of a declaration of the program.
+pub function divides(s: asmcore.EmitState, m: ast.Module, lowered: physicalbody.Lowered): bool {
+  if s.runtime_units.store.dir == "" || s.rt_owned_allocs {
+    return false;
+  }
+  for fd in m.funcs {
+    if s.has_named(fd.name) {
+      return false;
+    }
+  }
+  for body in lowered.bodies {
+    if s.has_named(body.name) {
+      return false;
+    }
+    for op in body.ops {
+      if op.kind_tag == ir.VariantIndexKind {
+        return false;
+      }
+    }
+  }
+  true
+}
+
+// Whether `s` can take the whole unit.
+pub function fits(s: asmcore.EmitState, p: asmcore.RuntimePart): bool {
+  for name in p.names {
+    if s.has_named(name) {
+      return false;
+    }
+  }
+  true
+}
+
+function digest(seed: i64, store: asmcore.RuntimeStore, roots: string): i64 {
+  util.roll_text(util.roll_text(seed, store.key), roots)
+}
+
+function second_seed(): i64 {
+  7809847782465536322i64
+}
+
+function path_of(store: asmcore.RuntimeStore, roots: string): string {
+  store.dir + "/" + util.digest_text(util.roll_text(util.digest_start(), roots)) + "-" + store.slot
+}
+
+function checksum(raw: [u8]): i64 {
+  util.roll(util.roll(util.digest_start(), __crc32_cksum_array(0, raw)), __crc32_ieee_array(0, raw))
+}
+
+function header_bytes(): i32 {
+  24
+}
+
+pub function find(s: asmcore.EmitState, roots: string): Option[asmcore.RuntimePart] {
+  let store = s.runtime_units.store;
+  if store.dir == "" || s.rt_owned_allocs {
+    return None;
+  }
+  let Ok(raw) = filesystem.read_bytes(path_of(store, roots)) else {
+    return None;
+  };
+  if raw.len() < header_bytes() {
+    return None;
+  }
+  let head = Cursor { raw: raw, at: cell_new(0) };
+  if head.word() != digest(util.digest_start(), store, roots) || head.word() != digest(second_seed(), store, roots) || head.word() != checksum(raw[header_bytes():]) {
+    return None;
+  }
+  Some(head.part())
+}
+
+// Writes the entry. A write that fails or is cut costs one emission, because
+// the checksum does not agree.
+pub function keep(s: asmcore.EmitState, roots: string, p: asmcore.RuntimePart): () {
+  let store = s.runtime_units.store;
+  if !p.whole || p.part.debug_rows.len() > 0 || p.part.inlines.total > 0 || p.part.inlines.marks.len() > 0 {
+    return;
+  }
+  let body = builder.new(p.part.text.len() + p.part.words.len() + 1024);
+  push_part(body, p);
+  let payload = body.take_bytes();
+  let out = builder.new(payload.len() + header_bytes());
+  out.push_u64(digest(util.digest_start(), store, roots) as u64);
+  out.push_u64(digest(second_seed(), store, roots) as u64);
+  out.push_u64(checksum(payload[:]) as u64);
+  out.push_bytes_range(payload, 0, payload.len());
+  let Ok(_) = filesystem.make_directories(store.dir) else {
+    return;
+  };
+  let _ = filesystem.write_bytes(path_of(store, roots), out.take_bytes());
+}
+
+function push_number(b: builder.Builder, n: i32): () {
+  b.push_u64((n as i64) as u64);
+}
+
+function push_text(b: builder.Builder, text: string): () {
+  push_number(b, text.len());
+  b.push(text);
+}
+
+function push_texts(b: builder.Builder, texts: string[]): () {
+  push_number(b, texts.len());
+  for text in texts {
+    push_text(b, text);
+  }
+}
+
+function push_numbers(b: builder.Builder, ns: i32[]): () {
+  push_number(b, ns.len());
+  for n in ns {
+    push_number(b, n);
+  }
+}
+
+function push_part(b: builder.Builder, r: asmcore.RuntimePart): () {
+  let p = r.part;
+  push_number(b, r.declared);
+  push_texts(b, r.names);
+  push_text(b, p.text);
+  push_number(b, p.words.len());
+  b.push_bytes_range(p.words, 0, p.words.len());
+  push_number(b, p.label_n);
+  push_number(b, p.nlab);
+  push_texts(b, p.string_lits);
+  push_texts(b, p.const_aggs);
+  push_texts(b, p.shuffle_masks);
+  push_texts(b, p.needed);
+  push_texts(b, p.sym_addrs);
+  push_texts(b, p.cfi_stubs);
+  push_numbers(b, p.cfi_sigs);
+  push_number(b, if p.lane_consts { 1 } else { 0 });
+  push_numbers(b, p.syscalls);
+  push_text(b, p.raw_syscall);
+}
+
+struct Cursor { raw: u8[], at: Cell[i32] }
+
+function (c: Cursor) word(): i64 {
+  let at = c.at.get();
+  let v = 0i64;
+  for i in 0..8 {
+    v |= c.raw[at + i] as i64 << i * 8;
+  }
+  c.at.set(at + 8);
+  v
+}
+
+function (c: Cursor) number(): i32 {
+  c.word() as i32
+}
+
+function (c: Cursor) bytes_to(b: builder.Builder): () {
+  let n = c.number();
+  let at = c.at.get();
+  b.push_bytes_range(c.raw, at, at + n);
+  c.at.set(at + n);
+}
+
+function (c: Cursor) text(): string {
+  let b = builder.new(64);
+  c.bytes_to(b);
+  b.take()
+}
+
+function (c: Cursor) texts(): string[] {
+  let out: string[] = [];
+  for _ in 0..c.number() {
+    out = out.append(c.text());
+  }
+  out
+}
+
+function (c: Cursor) numbers(): i32[] {
+  let out: i32[] = [];
+  for _ in 0..c.number() {
+    out = out.append(c.number());
+  }
+  out
+}
+
+// The fields in the order that push_part writes them.
+function (c: Cursor) part(): asmcore.RuntimePart {
+  let declared = c.number();
+  let names = c.texts();
+  let text = c.text();
+  let words = builder.new(64);
+  c.bytes_to(words);
+  let label_n = c.number();
+  let nlab = c.number();
+  let string_lits = c.texts();
+  let const_aggs = c.texts();
+  let shuffle_masks = c.texts();
+  let needed = c.texts();
+  let sym_addrs = c.texts();
+  let cfi_stubs = c.texts();
+  let cfi_sigs = c.numbers();
+  let lane_consts = c.number() == 1;
+  let syscalls = c.numbers();
+  let raw_syscall = c.text();
+  let none = asmcore.part_of(asmcore.new_state());
+  let part = asmcore.Part { ...none, text: text, words: words.take_bytes(), label_n: label_n, nlab: nlab, string_lits: string_lits, const_aggs: const_aggs, shuffle_masks: shuffle_masks, needed: needed, sym_addrs: sym_addrs, cfi_stubs: cfi_stubs, cfi_sigs: cfi_sigs, lane_consts: lane_consts, syscalls: syscalls, raw_syscall: raw_syscall };
+  asmcore.RuntimePart { declared: declared, names: names, part: part, whole: true }
+}

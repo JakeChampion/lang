@@ -943,6 +943,8 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 	for _, nest := range []struct{ name, open, close string }{
 		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
+		{"negated map", "-[1].map((x: i32): i32 => ", ")[0]"},
+		{"tuple field", "two((x: i32): i32 => ", ").0"},
 		{"filter chain", "[1].filter((x: i32): bool => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
 		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
@@ -962,6 +964,7 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 					"function (b: B[T]) app[U](f: (T) => U): U { return f(b.v); }\n" +
 					"@noinline\nfunction ap(f: (i32) => i32): i32 { return f(2); }\n" +
 					"function gr[R](f: (i32) => R): R { return f(1); }\n" +
+					"function two[R](f: (i32) => R): (R, R) { return (f(1), f(2)); }\n" +
 					"function main(): i32 { return (" +
 					strings.Repeat(nest.open, levels) + "3" + strings.Repeat(nest.close, levels) + ") % 7; }\n"
 			}, 5, 8)

@@ -91,6 +91,7 @@ function main(): i32 {
 `
 
 func TestSelfHostConstantSwitch(t *testing.T) {
+	heapBoxes(t)
 	selfHostRunOnEveryTarget(t, constantSwitchSource)
 }
 
