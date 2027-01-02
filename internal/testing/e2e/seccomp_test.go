@@ -353,7 +353,7 @@ func injectSyscall(nr int, args ...uint64) func(string) string {
 }
 
 // sandboxArgProg reaches every call the filter checks an argument of: socket
-// and setsockopt through tcp_listen, ioctl through isatty, prctl through
+// and setsockopt through a listener, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, openat through
 // read_file, and clone through proc_fork.
 const sandboxArgProg = `import "std/filesystem";

@@ -93,7 +93,6 @@ func TestSocketBuiltinsAreStdlibOnly(t *testing.T) {
 	const params = "s: Socket, own c: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
 	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
 	for _, tc := range []struct{ call, wrapper string }{
-		{"tcp_listen(0).fd", "net.listen_with(0, net.listen_options())"},
 		{"tcp_listen_with(a, 0, 4, false).fd", "net.listen_at(a, net.listen_options())"},
 		{"tcp_connect_with(a, 1, false).fd", "net.connect(a)"},
 		{"tcp_accept(s).fd", "net.accept(s)"},
@@ -189,6 +188,14 @@ func TestTerminalBuiltinsAreStdlibOnly(t *testing.T) {
 				t.Fatalf("%s: %v", tc.wrapper, err)
 			}
 		})
+	}
+}
+
+// A program gets the addresses of a name through std/dns.
+func TestNameLookupIsStdlibOnly(t *testing.T) {
+	err := checkSource(t, "function main(): i32 { let b: u8[] = [1u8]; return wasm_name_lookup(b, b); }")
+	if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), "dns.resolve from \"std/dns\"") {
+		t.Fatalf("want E097 naming dns.resolve, got %v", err)
 	}
 }
 

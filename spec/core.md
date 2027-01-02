@@ -522,7 +522,6 @@ is the number of slots it leaves.
 | `tcp_close` | 1 | 1 |
 | `tcp_connect_with` | 3 | 1 |
 | `tcp_ktls` | 4 | 1 |
-| `tcp_listen` | 1 | 1 |
 | `tcp_listen_with` | 4 | 1 |
 | `tcp_local_port` | 1 | 1 |
 | `tcp_pollable` | 1 | 1 |

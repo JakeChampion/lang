@@ -24,8 +24,13 @@ const (
 	castU32 = "x696e745f636173743a753332"
 	ret3    = "; term ret 0 0 0 0 3 -"
 	ret0    = "; term ret 0 0 0 0 0 -"
-	markU16 = "x753136"
-	markU8  = "x7538"
+	two     = "x34363131363836303138343237333837393034"
+	four    = "x34363136313839363138303534373538343030"
+	half    = "x34363032363738383139313732363436393132"
+	// minusZero is the bits of -0.0 as a signed number.
+	minusZero = "x2d39323233333732303336383534373735383038"
+	markU16   = "x753136"
+	markU8    = "x7538"
 )
 
 func TestProveSSA(t *testing.T) {
@@ -159,10 +164,39 @@ func TestProveSSA(t *testing.T) {
 			"arr_st invalid 4 1 0 0,1,1 x" + ret0, "const_int invalid 5 8 0 - x; binary add 6 64 0 0,5 x; st_idx invalid 4 0 0 6,1,1 x" + ret0, true, ""},
 		{"a_store_at_the_second_element",
 			"arr_st invalid 4 1 0 0,1,1 x" + ret0, "const_int invalid 5 16 0 - x; binary add 6 64 0 0,5 x; st_idx invalid 4 0 0 6,1,1 x" + ret0, false, ""},
+		{"a_product_with_two",
+			"const_float invalid 2 0 0 - " + two + "; binary fmul 3 64 0 0,2 x" + ret3, "binary fadd 3 64 0 0,0 x" + ret3, true, ""},
+		{"a_product_with_four",
+			"const_float invalid 2 0 0 - " + four + "; binary fmul 3 64 0 0,2 x" + ret3, "binary fadd 3 64 0 0,0 x" + ret3, false, ""},
+		{"a_single_sum",
+			"unary f32_round 2 0 0 0 x; unary f32_round 4 0 0 1 x; binary fadd 5 64 0 2,4 x; unary f32_round 3 0 0 5 x" + ret3,
+			"unary fs_narrow 2 0 0 0 x; unary fs_narrow 4 0 0 1 x; binary fs_add 6 64 0 2,4 x; unary fs_widen 3 0 0 6 x" + ret3, true, ""},
+		{"a_single_sum_of_wide_numbers",
+			"binary fadd 5 64 0 0,1 x; unary f32_round 3 0 0 5 x" + ret3,
+			"unary fs_narrow 2 0 0 0 x; unary fs_narrow 4 0 0 1 x; binary fs_add 6 64 0 2,4 x; unary fs_widen 3 0 0 6 x" + ret3, false, ""},
+		{"a_sum_without_its_round",
+			"unary f32_round 2 0 0 0 x; unary f32_round 4 0 0 1 x; binary fadd 5 64 0 2,4 x; unary f32_round 3 0 0 5 x" + ret3,
+			"unary f32_round 2 0 0 0 x; unary f32_round 4 0 0 1 x; binary fadd 3 64 0 2,4 x" + ret3, false, ""},
+		{"a_single_constant",
+			"const_float invalid 3 0 0 - " + half + ret3, "const_int invalid 2 1056964608 0 - x; unary fs_from_bits 4 0 0 2 x; unary fs_widen 3 0 0 4 x" + ret3, true, ""},
+		{"a_wrong_single_constant",
+			"const_float invalid 3 0 0 - " + half + ret3, "const_int invalid 2 1056964609 0 - x; unary fs_from_bits 4 0 0 2 x; unary fs_widen 3 0 0 4 x" + ret3, false, ""},
+		{"a_splat_of_zero",
+			"const_float invalid 2 0 0 - x30; unary vsplat 3 64 0 2 x" + ret3, "const_int invalid 2 0 0 - x; unary visplat 3 32 0 2 x" + ret3, true, ""},
+		{"a_splat_of_minus_zero",
+			"const_float invalid 2 0 0 - " + minusZero + "; unary vsplat 3 64 0 2 x" + ret3, "const_int invalid 2 0 0 - x; unary visplat 3 32 0 2 x" + ret3, false, ""},
+		{"a_lane_over_a_splat",
+			"unary vsplat 2 64 0 0 x; binary vreplace 3 64 0 2,1 x3a31" + ret3, "binary vreplace 3 64 0 0,1 x3a31" + ret3, true, ""},
+		{"the_low_lane_over_a_splat",
+			"unary vsplat 2 64 0 0 x; binary vreplace 3 64 0 2,1 x3a30" + ret3, "binary vreplace 3 64 0 0,1 x3a30" + ret3, false, ""},
+		{"two_permutes_give_one_lane",
+			"binary vpermute 2 32 0 0,0 x3a31; binary vpermute 3 32 0 2,2 x3a31" + ret3, "binary vpermute 3 32 0 0,0 x3a38" + ret3, true, ""},
+		{"two_permutes_give_a_different_lane",
+			"binary vpermute 2 32 0 0,0 x3a31; binary vpermute 3 32 0 2,2 x3a31" + ret3, "binary vpermute 3 32 0 0,0 x3a39" + ret3, false, ""},
 		{"another_branch", "term brif 0 0 1 2 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 0; term ret 0 0 0 0 1 -",
 			"term br 0 1 0 0 0 -; block 1 0; term ret 0 0 0 0 0 -; block 2 -; term ret 0 0 0 0 1 -", false, ""},
 		{"a_lost_call", "call invalid 3 0 0 0 x67" + ret3, "copy invalid 3 0 0 0 x" + ret3, false, "effects"},
-		{"a_float", "binary fadd 3 64 0 0,1 x" + ret3, "binary fadd 3 64 0 1,0 x" + ret3, false, "a fadd"},
+		{"a_float", "binary fadd 3 64 0 0,1 x" + ret3, "binary fadd 3 64 0 1,0 x" + ret3, false, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			changes, err := ParseSSA("a line of another tool\n" + ssaFunc(c.before, c.after))

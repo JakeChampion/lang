@@ -38,6 +38,15 @@ The second row is a raw intrinsic that [the inventory](UNSAFE-INVENTORY.md) reco
 Both checkers refuse `__arr_set_len` outside an `unsafe` block as `E095`, and the `arr-set-len-outside-block` row of `TestSelfHostCheckerCodesX86_64` pins the refusal.
 Its obligation, a length within the capacity, has no runtime check, so the `unsafe` block carries it.
 
+## Kernels
+
+The bounded intrinsics of [the inventory](UNSAFE-INVENTORY.md) (group C) take arrays, offsets and counts from safe code.
+`TestSelfHostKernelsCheckTheirRanges` calls them with arrays that are too short, and with offsets and counts that are negative or too large.
+It runs each call on x86-64, on arm64 and on Wasm.
+
+- The cryptographic, matrix, copy and allocation kernels abort with `slice range out of bounds`, `array index out of range` or `allocation size out of range`.
+- The scan and compare kernels do not abort. They keep to the bytes that their operands hold. A byte with no entry in the table of `__scan_set` is not in the set.
+
 ## Differential sweep of check elimination
 
 `TestSelfHostBoundsGuardSweep` (`internal/testing/e2ecompiler`) makes programs from a seed.

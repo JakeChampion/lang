@@ -470,15 +470,23 @@ function __range_spec(spec: string, size: i64): Range {
   };
   let last_text = spec.slice_snap(dash + 1, spec.len());
   if dash == 0 {
-    return __suffix_range(__digits(last_text), size);
+    let Some(n) = __digits(last_text) else {
+      return Whole;
+    };
+    return __suffix_range(n, size);
   }
-  let first = __digits(spec.slice_snap(0, dash));
+  let Some(first) = __digits(spec.slice_snap(0, dash)) else {
+    return Whole;
+  };
   let last = size - 1 as i64;
   if last_text.len() > 0 {
-    last = __digits(last_text);
-  }
-  if first < 0 as i64 || last_text.len() > 0 && last < first {
-    return Whole;
+    let Some(n) = __digits(last_text) else {
+      return Whole;
+    };
+    if n < first {
+      return Whole;
+    }
+    last = n;
   }
   if first >= size {
     return Unsatisfiable;
@@ -490,9 +498,6 @@ function __range_spec(spec: string, size: i64): Range {
 }
 
 function __suffix_range(n: i64, size: i64): Range {
-  if n < 0 as i64 {
-    return Whole;
-  }
   if n == 0 as i64 || size == 0 as i64 {
     return Unsatisfiable;
   }
@@ -502,18 +507,18 @@ function __suffix_range(n: i64, size: i64): Range {
   Part(size - n, n)
 }
 
-function __digits(s: string): i64 {
+function __digits(s: string): Option[i64] {
   if s.len() == 0 {
-    return -1i64;
+    return None;
   }
   let n = 0 as i64;
   for b in s.bytes() {
     if b < 48 as u8 || b > 57 as u8 {
-      return -1i64;
+      return None;
     }
     n = n *| (10 as i64) +| (b - 48 as u8) as i64;
   }
-  n
+  Some(n)
 }
 ```
 

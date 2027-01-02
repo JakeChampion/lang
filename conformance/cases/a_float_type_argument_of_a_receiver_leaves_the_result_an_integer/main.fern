@@ -1,0 +1,24 @@
+// A float literal binds one type parameter of a receiver. The destination gives
+// its integer type to a method result of a different type parameter.
+struct Pair[K, V] { key: K, value: V }
+
+function (p: Pair[K, V]) or_else(k: K, v: V): V { v }
+
+function (p: Pair[K, V]) held(own v: V): V[] { [p.value, v] }
+
+function pair[T](key: T, value: i32): Pair[T, i32] { Pair { key: key, value: value } }
+
+function chosen(): i32 { return pair(2.5, 7).or_else(1.5, 3); }
+
+function main(): i32 {
+  let wide: i64 = Pair { key: 2.5, value: 7 }.or_else(1.5, 5000000000);
+  let small: u8 = Pair { key: 2.5, value: 7 }.or_else(1.5, 250);
+  let single: f32 = Pair { key: 2, value: 7.5 }.or_else(1, 0.25);
+  let all: i32[] = pair(2.5, 7).held(4);
+  print(chosen());
+  print(wide);
+  print(small);
+  print(single);
+  print(all[0] + all[1]);
+  return 0;
+}

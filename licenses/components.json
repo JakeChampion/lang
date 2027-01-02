@@ -1,0 +1,286 @@
+[
+  {
+    "name": "adobe-glyph-list",
+    "version": "2.0",
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright 2002-2019 Adobe",
+    "url": "https://github.com/adobe-type-tools/agl-aglfn",
+    "texts": [
+      "licenses/adobe-glyph-list"
+    ],
+    "paths": [
+      "internal/stdlib/std/pdf/text.fern.md"
+    ]
+  },
+  {
+    "name": "age-cctv",
+    "version": "b88c4b206254ac543df240097e0f1fcc6a664821",
+    "license": "0BSD",
+    "copyright": "Copyright (c) 2022 The age Authors",
+    "url": "https://github.com/C2SP/CCTV/tree/b88c4b206254ac543df240097e0f1fcc6a664821/age/testdata",
+    "texts": [
+      "licenses/age-cctv"
+    ],
+    "paths": [
+      "examples/age/testdata/cctv"
+    ]
+  },
+  {
+    "name": "cmap-resources",
+    "version": "",
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright 1990-2023 Adobe",
+    "url": "https://github.com/adobe-type-tools/cmap-resources",
+    "texts": [
+      "licenses/pdf-cmap"
+    ],
+    "paths": [
+      "internal/stdlib/std/pdf/cmap/tables.fern"
+    ]
+  },
+  {
+    "name": "commonmark-spec",
+    "version": "0.31.2",
+    "license": "CC-BY-SA-4.0",
+    "copyright": "Copyright (C) 2014-16 John MacFarlane",
+    "url": "https://github.com/commonmark/commonmark-spec/tree/0.31.2",
+    "texts": [
+      "licenses/commonmark"
+    ],
+    "paths": [
+      "examples/markdown/tests/spec.json"
+    ]
+  },
+  {
+    "name": "encoding-standard-indexes",
+    "version": "text-encoding 0.7.0, encoding_rs 0.8.33",
+    "license": "NOASSERTION",
+    "copyright": "NOASSERTION",
+    "url": "https://encoding.spec.whatwg.org/",
+    "texts": [],
+    "paths": [
+      "internal/stdlib/std/encoding/indexes.fern"
+    ]
+  },
+  {
+    "name": "html-named-characters",
+    "version": "",
+    "license": "CC-BY-4.0",
+    "copyright": "Copyright (C) WHATWG (Apple, Google, Mozilla, Microsoft)",
+    "url": "https://html.spec.whatwg.org/multipage/named-characters.html",
+    "texts": [
+      "licenses/commonmark"
+    ],
+    "paths": [
+      "internal/stdlib/std/markdown/entities.fern"
+    ]
+  },
+  {
+    "name": "hyph-utf8",
+    "version": "",
+    "license": "NOASSERTION",
+    "copyright": "See licenses/hyphen/NOTICE.txt",
+    "url": "https://ctan.org/pkg/hyph-utf8",
+    "texts": [
+      "licenses/hyphen"
+    ],
+    "paths": [
+      "internal/stdlib/std/hyphen"
+    ]
+  },
+  {
+    "name": "hyphen.tex",
+    "version": "TeX Live 2023",
+    "license": "NOASSERTION",
+    "copyright": "Donald E. Knuth and Frank M. Liang",
+    "url": "https://www.tug.org/texlive/",
+    "texts": [
+      "licenses/hyphen"
+    ],
+    "paths": [
+      "cmd/hyphengen/hyphen.tex",
+      "internal/stdlib/std/hyphen/en_us.fern"
+    ]
+  },
+  {
+    "name": "jq",
+    "version": "1.7",
+    "license": "MIT",
+    "copyright": "Copyright (C) 2012 Stephen Dolan",
+    "url": "https://github.com/jqlang/jq/tree/jq-1.7",
+    "texts": [
+      "licenses/jq"
+    ],
+    "paths": [
+      "examples/jq/filter.fern",
+      "examples/jq/tests"
+    ]
+  },
+  {
+    "name": "libopus",
+    "version": "1.5.2",
+    "license": "BSD-3-Clause",
+    "copyright": "See licenses/opus",
+    "url": "https://github.com/xiph/opus/tree/v1.5.2",
+    "texts": [
+      "licenses/opus"
+    ],
+    "paths": [
+      "internal/stdlib/std/opus"
+    ]
+  },
+  {
+    "name": "mapping-resources-pdf",
+    "version": "",
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright 1990-2023 Adobe",
+    "url": "https://github.com/adobe-type-tools/mapping-resources-pdf",
+    "texts": [
+      "licenses/pdf-cmap"
+    ],
+    "paths": [
+      "internal/stdlib/std/pdf/cmap/tables.fern"
+    ]
+  },
+  {
+    "name": "minimp3",
+    "version": "ea99364f61c14656440e8d77e9c233ccf3124633",
+    "license": "CC0-1.0",
+    "copyright": "NONE",
+    "url": "https://github.com/lieff/minimp3/tree/ea99364f61c14656440e8d77e9c233ccf3124633",
+    "texts": [],
+    "paths": [
+      "internal/stdlib/std/audio/mp3",
+      "internal/stdlib/std/audio/mp2"
+    ]
+  },
+  {
+    "name": "mozilla-root-certificates",
+    "version": "NSS builtins 2.96",
+    "license": "MPL-2.0",
+    "copyright": "NOASSERTION",
+    "url": "https://hg.mozilla.org/projects/nss",
+    "texts": [],
+    "paths": [
+      "cmd/rootsgen/certdata.txt",
+      "internal/stdlib/std/tls/mozilla.fern"
+    ]
+  },
+  {
+    "name": "natural-earth",
+    "version": "",
+    "license": "LicenseRef-Natural-Earth-Public-Domain",
+    "copyright": "NONE",
+    "url": "https://www.naturalearthdata.com/",
+    "texts": [],
+    "paths": [
+      "examples/android/map/assets/world.pmtiles",
+      "examples/android/photos/assets/world.bin"
+    ]
+  },
+  {
+    "name": "pion-opus",
+    "version": "e7b8aa55508cfd30a968dbc695d4272a8e04f2f2",
+    "license": "MIT",
+    "copyright": "Copyright 2026 The Pion community",
+    "url": "https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2",
+    "texts": [
+      "licenses/opus"
+    ],
+    "paths": [
+      "internal/stdlib/std/opus/silk"
+    ]
+  },
+  {
+    "name": "public-suffix-list",
+    "version": "2026-12-23_14-22-00_UTC",
+    "license": "MPL-2.0",
+    "copyright": "NOASSERTION",
+    "url": "https://publicsuffix.org/list/public_suffix_list.dat",
+    "texts": [],
+    "paths": [
+      "cmd/pslgen/public_suffix_list.dat",
+      "internal/stdlib/std/publicsuffix.fern"
+    ]
+  },
+  {
+    "name": "qoa",
+    "version": "",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2023, Dominic Szablewski",
+    "url": "https://github.com/phoboslab/qoa",
+    "texts": [],
+    "paths": [
+      "internal/stdlib/std/audio/qoa.fern.md"
+    ]
+  },
+  {
+    "name": "ripgrep",
+    "version": "14.1.1",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2015 Andrew Gallant",
+    "url": "https://github.com/BurntSushi/ripgrep/tree/14.1.1",
+    "texts": [
+      "licenses/ripgrep"
+    ],
+    "paths": [
+      "examples/rg/testdata/ripgrep-tests.json",
+      "examples/rg/types.fern"
+    ]
+  },
+  {
+    "name": "symphonia",
+    "version": "0.5.5",
+    "license": "MPL-2.0",
+    "copyright": "Copyright (c) 2019-2023 The Project Symphonia Developers",
+    "url": "https://github.com/pdeljanov/Symphonia/tree/6d533f26150953a882a6a111ebd13f0abf7129d5",
+    "texts": [
+      "licenses/aac",
+      "licenses/alac",
+      "licenses/vorbis"
+    ],
+    "paths": [
+      "internal/stdlib/std/audio/aac",
+      "internal/stdlib/std/audio/alac",
+      "internal/stdlib/std/audio/vorbis"
+    ]
+  },
+  {
+    "name": "unicode-character-database",
+    "version": "17.0.0, line breaks 18.0.0",
+    "license": "Unicode-3.0",
+    "copyright": "Copyright Unicode, Inc.",
+    "url": "https://www.unicode.org/ucd/",
+    "texts": [],
+    "paths": [
+      "internal/stdlib/std/unicode.fern",
+      "internal/stdlib/std/linebreak/table.fern"
+    ]
+  },
+  {
+    "name": "wavpack",
+    "version": "5.8.1",
+    "license": "BSD-3-Clause",
+    "copyright": "Copyright (c) 1998-2025 David Bryant, Copyright (c) 1998-2013 Conifer Software",
+    "url": "https://github.com/dbry/WavPack/tree/4827b9889665b937b6ed71b9c6c0123152cd7a02",
+    "texts": [
+      "licenses/wavpack"
+    ],
+    "paths": [
+      "internal/stdlib/std/audio/wavpack"
+    ]
+  },
+  {
+    "name": "webgl-fluid-simulation",
+    "version": "",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2017 Pavel Dobryakov",
+    "url": "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation",
+    "texts": [
+      "examples/android/fluid/LICENSE"
+    ],
+    "paths": [
+      "examples/android/fluid"
+    ]
+  }
+]

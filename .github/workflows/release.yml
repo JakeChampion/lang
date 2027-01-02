@@ -338,8 +338,14 @@ jobs:
     permissions:
       contents: write      # the release and its assets
       id-token: write      # the packslip is signed with the workflow's identity
-      attestations: write  # and each archive gets build provenance
+      attestations: write  # and each file gets build provenance
     steps:
+      # The sources are for the bill of materials.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v8
         with:
@@ -370,6 +376,33 @@ jobs:
             macos=false
           fi
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
+      - name: Write the bill of materials
+        run: scripts/release-sbom artifacts --commit "$GITHUB_SHA" --tag nightly --out artifacts/fern.spdx.json
+
+      - name: Sign the packslip
+        # One signed file beside the archives (packslip.dev): each archive's
+        # digest, platform and executable path, signed keylessly with this
+        # workflow's OIDC identity, so an installer such as mise selects and
+        # verifies the right `fern` archive without a layout rule for this
+        # repository. The .sha256 sidecars stay for checking by hand. The
+        # coreutils archives are not listed: they are a second tool, with its
+        # own executables, and a second packslip is the way to describe them.
+        uses: jdx/packslip@v1
+        with:
+          artifacts: artifacts/fern-linux-*.tar.gz artifacts/fern-darwin-*.tar.gz
+          bin: fern
+          tag: nightly
+          version: 0.0.0-nightly.${{ github.run_number }}
+          commit: ${{ github.sha }}
+          attest: link
+          out: artifacts
+          upload: false
+
+      - name: Attest each file of the release
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: artifacts/*
 
       - name: Delete previous nightly release + tag
         # `softprops/action-gh-release` updates an existing release in
@@ -475,27 +508,37 @@ jobs:
             ${{ steps.archives.outputs.macos == 'true' && 'The macOS binaries are signed with a Developer ID and notarized by Apple, so Gatekeeper runs them without a prompt.' || '' }}
             SHA-256 sums live alongside each archive
             (`*.tar.gz.sha256`, `*.apk.sha256`).
-          files: |
-            artifacts/*.tar.gz
-            artifacts/*.tar.gz.sha256
-            artifacts/*.apk
-            artifacts/*.apk.sha256
 
-      - name: Publish the signed packslip
-        # One signed file beside the archives (packslip.dev): each archive's
-        # digest, platform and executable path, signed keylessly with this
-        # workflow's OIDC identity, so an installer such as mise selects and
-        # verifies the right `fern` archive without a layout rule for this
-        # repository. The .sha256 sidecars stay for checking by hand. The
-        # coreutils archives are not listed: they are a second tool, with its
-        # own executables, and a second packslip is the way to describe them.
-        uses: jdx/packslip@v1
-        with:
-          artifacts: artifacts/fern-linux-*.tar.gz artifacts/fern-darwin-*.tar.gz
-          bin: fern
-          tag: nightly
-          version: 0.0.0-nightly.${{ github.run_number }}
-          commit: ${{ github.sha }}
+            `fern.spdx.json` is the bill of materials. Each file has a
+            signed attestation. [Verify a download](https://fern-lang.netlify.app/reference/verify/)
+            has the commands.
+          files: artifacts/*
+          fail_on_unmatched_files: true
+
+      # The release must hold the files of artifacts/ and no other file.
+      - name: Verify each file of the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download nightly --repo "$GITHUB_REPOSITORY" --dir published
+          diff -r artifacts published
+          cd published
+          shasum -a 256 -c ./*.sha256
+          failed=0
+          for f in *; do
+            for wait in 10 30 0; do
+              if gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+                --source-digest "$GITHUB_SHA"; then
+                continue 2
+              fi
+              sleep "$wait"
+            done
+            echo "::error::$f has no valid attestation"
+            failed=1
+          done
+          exit "$failed"
 
   # A release with no macOS binaries still publishes, and no push waits for
   # this workflow, so a failure needs an issue to be seen.

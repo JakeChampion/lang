@@ -1273,10 +1273,6 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		Result: ast.NumberType{},
 	}
 	sock := ast.StructType{Name: "Socket"}
-	c.info.FuncSigs["tcp_listen"] = &ast.FuncType{
-		Params: []ast.Type{ast.NumberType{}},
-		Result: sock,
-	}
 	c.info.FuncSigs["tcp_accept"] = &ast.FuncType{
 		Params: []ast.Type{sock},
 		Result: sock,
@@ -9685,7 +9681,7 @@ func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
 	}
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
-	if !c.argAssignable(want, got, own) {
+	if !c.argAssignable(want, got, own) || c.keepsBarePart(*arg, want, got) {
 		return false
 	}
 	c.lendArrayAsView(arg, want, got, own)
@@ -11094,7 +11090,6 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
 
-	"tcp_listen":             "net.listen_with from \"std/net\"",
 	"tcp_listen_with":        "net.listen_at from \"std/net\"",
 	"tcp_connect_with":       "net.connect from \"std/net\"",
 	"tcp_accept":             "net.accept from \"std/net\"",
@@ -11104,6 +11099,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"tcp_close":              "net.close from \"std/net\"",
 	"tcp_accept_with":        "net.accept_with from \"std/net\"",
 	"tcp_addr_into":          "net.addr_into from \"std/net\"",
+	"wasm_name_lookup":       "dns.resolve from \"std/dns\"",
 	"tcp_send_buf":           "net.write_builder from \"std/net\"",
 	"tcp_sendfile":           "net.send_file from \"std/net\"",
 	"tcp_socket_ctl":         "net.set_nodelay, net.set_nonblocking or net.shutdown from \"std/net\"",
@@ -12422,7 +12418,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.lendArrayAsView(&n.Value, want, got, false)
 			got = want
 		}
-		if got != nil && !c.assignable(want, got) {
+		if got != nil && !c.valueFits(n.Value, want, got) {
 			c.errfCode(n.P, "E002", "return value: expected %s, got %s%s", want, got, assignHint(want, got))
 		}
 	case *ast.Defer:
@@ -12574,7 +12570,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				got = n.Type
 			}
 			got = c.maybeCoerceToDyn(n.Type, &n.Init, got, s)
-			if got != nil && !c.assignable(n.Type, got) {
+			if got != nil && !c.valueFits(n.Init, n.Type, got) {
 				c.errfCode(n.P, "E003", "variable %q: expected %s, got %s%s", n.Name, n.Type, got, assignHint(n.Type, got))
 			}
 		}
@@ -13733,11 +13729,14 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 // so when the type expected of the result cannot give them another width.
 func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 	fn, sig := c.info.GenericFuncs[name], c.info.FuncSigs[name]
-	if fn == nil || sig == nil {
+	if sig == nil {
 		return false
 	}
 	if !containsParamType(sig.Result) {
 		return true
+	}
+	if fn == nil {
+		return false
 	}
 	params := map[string]bool{}
 	for _, tp := range fn.TypeParams {
@@ -13775,10 +13774,30 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 		return c.declaredFieldType(whole, x.Field)
 	case *ast.Index:
-		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
+		whole := c.widenGenericValue(x.Array, nil)
+		if whole == nil {
 			return nil
 		}
-		return c.settledProjectionType(e)
+		if part := c.settledProjectionType(e); part != nil {
+			return part
+		}
+		switch whole := whole.(type) {
+		case ast.ArrayType:
+			x.ElemType = whole.Elem
+		case ast.SliceType:
+			x.ElemType = whole.Elem
+		}
+		return x.ElemType
+	case *ast.SliceExpr:
+		switch whole := c.widenGenericValue(x.Source, nil).(type) {
+		case ast.ArrayType:
+			x.ElemType = whole.Elem
+		case ast.SliceType:
+			x.ElemType = whole.Elem
+		default:
+			return nil
+		}
+		return ast.SliceType{Elem: x.ElemType}
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		var wide ast.Type
 		if t != nil {
@@ -13793,6 +13812,18 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 			c.settleNumeric(e, wide)
 		}
 		return wide
+	case *ast.ArrayLit:
+		at, ok := t.(ast.ArrayType)
+		if !ok {
+			return nil
+		}
+		for _, el := range x.Elems {
+			if w := c.widenGenericValue(el, at.Elem); w != nil {
+				wide := ast.ArrayType{Elem: w}
+				c.settleNumeric(e, wide)
+				return wide
+			}
+		}
 	case *ast.TupleLit:
 		tt, ok := t.(ast.TupleType)
 		if !ok || len(tt.Elems) != len(x.Elems) {
@@ -14890,7 +14921,7 @@ func (c *checker) constructorArg(n *ast.Call, name string, want ast.Type, s *sco
 	c.stampStructTypeArgs(arg, want)
 	c.refineCallTypeArgsFromDest(arg, want)
 	at = c.maybeCoerceToDyn(want, &n.Args[0], at, s)
-	if at != nil && !c.assignable(want, at) {
+	if at != nil && !c.valueFits(arg, want, at) {
 		c.errfCode(arg.Pos(), "E038", "argument 1 to %q: expected %s, got %s", name, want, at)
 	}
 }
@@ -16830,7 +16861,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					if holdsPolymorphicNumeric(tt) && c.receiverWidensFirst(mangled, callExpected) {
 						if w := c.widenGenericValue(fa.Target, tt); w != nil {
-							tt = w
+							tt, recvType = w, w
 						}
 					}
 					if w := c.wideReceiver(tt, fa.Target); w != nil {
@@ -18110,7 +18141,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.stampStructTypeArgs(n.Value, lt)
 			c.refineCallTypeArgsFromDest(n.Value, lt)
 		}
-		if lt != nil && rt != nil && !ast.Equal(lt, rt) && !c.assignable(lt, rt) {
+		if lt != nil && rt != nil && !ast.Equal(lt, rt) && !c.valueFits(n.Value, lt, rt) {
 			what := "assignment"
 			if id, ok := n.Target.(*ast.Ident); ok {
 				what = fmt.Sprintf("variable %q", id.Name)
@@ -18299,9 +18330,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", tt, et)
-		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
-			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
-			result = own
+			result = c.firstArmType(want, tt)
+		} else if c.structArgsKeptIntegers(result, n.Then, n.Else) {
+			first := c.armTypeAfterKeep(n.Then, tt)
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", first, c.armTypeAfterKeep(n.Else, et))
+			result = c.firstArmType(want, first)
 		} else if thenT, elseT := c.keptArmCallsOr(n.Then, result, nil), c.keptArmCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
@@ -18336,24 +18369,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		result = c.floatArmsType(want, result, bodies...)
-		for _, arm := range n.Arms {
-			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
-				own := c.armOwnType(arm.Body)
-				if own == nil {
-					own = c.keptIntsType(arm.Body, result)
+		if slices.ContainsFunc(bodies, func(body ast.Expr) bool { return c.readsIntArrayMadeFloat(body, result) }) {
+			result = c.errFirstKeptArm(n, want, func(body ast.Expr) ast.Type {
+				if !c.readsIntArrayMadeFloat(body, result) {
+					return result
 				}
-				c.errBranches(arm.Body, arm.P, "match arms have incompatible types: %s vs %s", result, own)
-			}
+				if own := c.armOwnType(body); own != nil {
+					return own
+				}
+				return c.keptIntsType(body, result)
+			})
 		}
-		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
-			first := c.armTypeAfterKeep(bodies[0], result)
-			for _, body := range bodies[1:] {
-				if bt := c.armTypeAfterKeep(body, result); !ast.Equal(bt, first) {
-					c.errBranches(body, body.Pos(), "match-expression arms differ: %s vs %s", first, bt)
-					break
-				}
-			}
-			result = own
+		if c.structArgsKeptIntegers(result, bodies...) {
+			result = c.errFirstKeptArm(n, want, func(body ast.Expr) ast.Type { return c.armTypeAfterKeep(body, result) })
 		}
 		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
 			result = first
@@ -18638,7 +18666,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			} else if !ast.Equal(vt, expected) && !dynFieldOK {
 				c.stampStructTypeArgs(f.Value, expected)
-				if !c.assignable(expected, vt) {
+				if !c.valueFits(f.Value, expected, vt) {
 					c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, expected, vt, assignHint(expected, vt))
 				}
 			}
@@ -19289,7 +19317,7 @@ func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bo
 			return false
 		}
 		rel := path[len(base):]
-		return (inArray || pathCrossesArray(read, rel)) && isFloat(typeAt(join, rel))
+		return (inArray || pathCrossesStored(read, rel)) && isFloat(typeAt(join, rel))
 	}
 	if inArray && read != nil && c.openEnumLocals[decl] != nil && intPartToFloat(read, join) {
 		return true
@@ -19659,7 +19687,7 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 			kept = true
 		}
 	}
-	if c.structArgsKeptIntegers(join, elems...) != nil {
+	if c.structArgsKeptIntegers(join, elems...) {
 		kept = true
 		for i, el := range elems {
 			own[i] = c.armTypeAfterKeep(el, own[i])
@@ -19692,13 +19720,13 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 // structArgsKeptIntegers gives each open integer type argument of a struct
 // literal local that an arm yields its default width when only the join makes
 // it a float. A place does not make a part of a struct local a float. It
-// returns the type of the first such local, or nil.
-func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Type {
+// reports whether there is such a local.
+func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) bool {
 	js, ok := join.(ast.StructType)
 	if !ok {
-		return nil
+		return false
 	}
-	var own ast.Type
+	kept := false
 	for _, arm := range arms {
 		for _, leaf := range valueLeaves(arm) {
 			id, ok := leaf.(*ast.Ident)
@@ -19709,19 +19737,56 @@ func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Ty
 			if st, ok := decl.Type.(ast.StructType); !ok || st.Name != js.Name {
 				continue
 			}
-			kept := false
 			for i, ll := range c.litCompositeOf[decl] {
 				if ll != nil && !ll.float && !ll.fixed && i < len(js.Args) && isFloat(js.Args[i]) {
 					c.fixLitLocal(ll, ast.NumberType{Width: c.keptStructArgWidth(js.Name, i, arms), Signed: true}, id.P)
 					kept = true
 				}
 			}
-			if kept && own == nil {
-				own = decl.Type
-			}
 		}
 	}
-	return own
+	return kept
+}
+
+// errFirstKeptArm reports the first arm of a value match whose type is not the
+// type of the first arm, where own is the type of an arm body. It gives the
+// type of the first arm.
+func (c *checker) errFirstKeptArm(n *ast.MatchExpr, want ast.Type, own func(ast.Expr) ast.Type) ast.Type {
+	// A match on an enum puts the error at the value of the arm.
+	format, atBody := "match arms have incompatible types: %s vs %s", false
+	for _, arm := range n.Arms {
+		if arm != nil && arm.VariantName != "" && arm.ScalarBinding == "" {
+			format, atBody = "match-expression arms differ: %s vs %s", true
+		}
+	}
+	var first ast.Type
+	for _, arm := range n.Arms {
+		if arm == nil {
+			continue
+		}
+		t := own(arm.Body)
+		if first == nil {
+			first = t
+		} else if !ast.Equal(t, first) {
+			pos := arm.P
+			if atBody {
+				pos = arm.Body.Pos()
+			}
+			c.errBranches(arm.Body, pos, format, first, t)
+			break
+		}
+	}
+	return c.firstArmType(want, first)
+}
+
+// firstArmType is the type of a value whose branches do not agree, where t is
+// the type of the first branch. It is the type want of the place when the
+// first branch fits it.
+func (c *checker) firstArmType(want, t ast.Type) ast.Type {
+	if want != nil && !containsParamType(want) && c.assignable(want, t) {
+		return want
+	}
+	return defaultLiteralParts(t)
 }
 
 // keptStructArgWidth is 64 when a struct literal arm of the struct name gives
@@ -19797,11 +19862,17 @@ func (c *checker) armOwnType(arm ast.Expr) ast.Type {
 	return nil
 }
 
-// pathCrossesArray reports whether path goes through an array of t.
-func pathCrossesArray(t ast.Type, path []int) bool {
+// pathCrossesStored reports whether path goes through an array of t, or
+// through a struct inside t. A join does not build these again.
+func pathCrossesStored(t ast.Type, path []int) bool {
 	for i := range path {
-		if _, ok := t.(ast.ArrayType); ok {
+		switch t.(type) {
+		case ast.ArrayType:
 			return true
+		case ast.StructType:
+			if i > 0 {
+				return true
+			}
 		}
 		t = typeAt(t, path[i:i+1])
 	}
@@ -21504,7 +21575,10 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		return nil
 	}
 	fn, isGen := c.info.GenericFuncs[id.Name]
-	if !isGen || len(call.TypeArgs) != len(fn.TypeParams) {
+	if !isGen {
+		return c.widenBuiltinStep(call)
+	}
+	if len(call.TypeArgs) != len(fn.TypeParams) {
 		return nil
 	}
 	i64 := ast.NumberType{Width: 64, Signed: true}
@@ -21576,6 +21650,44 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call) ast.Type {
 		c.settleNumeric(call.Args[j], substituteType(fn.Params[j].Type, sub))
 	}
 	return c.resolveProj(substituteType(fn.ReturnType, sub))
+}
+
+// builtinStep is the call e of a built-in array method that gives an array of
+// the same type, such as `append`, with the signature of the method.
+func (c *checker) builtinStep(e ast.Expr) (*ast.Call, *ast.FuncType) {
+	call, ok := e.(*ast.Call)
+	if !ok || call.Method == nil || len(call.TypeArgs) != 1 {
+		return nil, nil
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok || c.info.GenericFuncs[id.Name] != nil {
+		return nil, nil
+	}
+	sig := c.info.FuncSigs[id.Name]
+	if sig == nil || len(sig.Params) != len(call.Args) || !containsParamType(sig.Result) || !ast.Equal(sig.Result, sig.Params[0]) {
+		return nil, nil
+	}
+	return call, sig
+}
+
+// widenBuiltinStep widens the receiver of the built-in array step call, and
+// its element arguments.
+func (c *checker) widenBuiltinStep(call *ast.Call) ast.Type {
+	_, sig := c.builtinStep(call)
+	if sig == nil || !holdsPolymorphicNumeric(call.TypeArgs[0]) {
+		return nil
+	}
+	at, ok := c.widenGenericValue(call.Args[0], nil).(ast.ArrayType)
+	if !ok {
+		return nil
+	}
+	call.TypeArgs[0] = at.Elem
+	for i, p := range sig.Params[1:] {
+		if containsParamType(p) {
+			c.settleNumeric(call.Args[i+1], at.Elem)
+		}
+	}
+	return at
 }
 
 // widenCompositeTypeArg widens each open number part of the composite type
@@ -21664,6 +21776,28 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 	}
 	if call, fn, declared := c.genericCallProjection(e); call != nil {
 		return c.callBoundParts(pt, call, fn, declared, tp)
+	}
+	if call, sig := c.builtinStep(e); call != nil {
+		at, ok := pt.(ast.ArrayType)
+		if !ok {
+			return nil, false
+		}
+		var out []ast.Expr
+		for i, p := range sig.Params {
+			if !containsParamType(p) {
+				continue
+			}
+			bound := pt
+			if i > 0 {
+				bound = at.Elem
+			}
+			got, ok := c.paramBoundParts(bound, call.Args[i], tp)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, got...)
+		}
+		return out, true
 	}
 	if reads := c.wholeBoundReadParts(e); len(reads) > 0 {
 		var out []ast.Expr
@@ -21837,13 +21971,66 @@ func isCellNew(call *ast.Call) bool {
 
 // holdsBareEnum reports a generic enum with no type argument in any part of t.
 func (c *checker) holdsBareEnum(t ast.Type) bool {
-	if et, ok := t.(ast.EnumType); ok && len(et.Args) == 0 {
-		ed := c.info.Enums[et.Name]
-		return ed != nil && len(ed.TypeParams) > 0
-	}
-	return slices.ContainsFunc(typeChildren(t), func(child ast.Type) bool {
+	return c.bareEnum(t) || slices.ContainsFunc(typeChildren(t), func(child ast.Type) bool {
 		return child != nil && c.holdsBareEnum(child)
 	})
+}
+
+// valueFits is assignable for the value e. A type with a bare enum in a part of
+// it, such as `E[]`, is a type of its own, so a value that has it does not fit
+// `E[i64][]`. A literal or a generic call takes its parts from the destination.
+func (c *checker) valueFits(e ast.Expr, want, got ast.Type) bool {
+	return c.assignable(want, got) && !c.keepsBarePart(e, want, got)
+}
+
+func (c *checker) keepsBarePart(e ast.Expr, want, got ast.Type) bool {
+	return c.fillsBarePart(want, got) && c.hasFixedType(e)
+}
+
+// fillsBarePart is true when want gives type arguments to a bare enum that is a
+// part of got.
+func (c *checker) fillsBarePart(want, got ast.Type) bool {
+	ws, gs := typeChildren(want), typeChildren(got)
+	if len(ws) != len(gs) {
+		return false
+	}
+	for i, g := range gs {
+		if g == nil || ws[i] == nil {
+			continue
+		}
+		_, enum := ws[i].(ast.EnumType)
+		if enum && c.bareEnum(g) && !c.bareEnum(ws[i]) || c.fillsBarePart(ws[i], g) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFixedType is true when e reads a value whose type the source text gives.
+func (c *checker) hasFixedType(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Local && !c.openEnumReceiver(x)
+	case *ast.FieldAccess:
+		return c.hasFixedType(x.Target)
+	case *ast.Index:
+		return c.hasFixedType(x.Array)
+	case *ast.Call:
+		if id, ok := x.Callee.(*ast.Ident); ok && c.info.GenericFuncs[id.Name] == nil && !isCellNew(x) {
+			sig := c.info.FuncSigs[id.Name]
+			return sig != nil && !containsParamType(sig.Result)
+		}
+	}
+	return false
+}
+
+func (c *checker) bareEnum(t ast.Type) bool {
+	et, ok := t.(ast.EnumType)
+	if !ok || len(et.Args) > 0 {
+		return false
+	}
+	ed := c.info.Enums[et.Name]
+	return ed != nil && len(ed.TypeParams) > 0
 }
 
 // openTypeArgBinders gives the arguments of call that bind the type parameter tp of
