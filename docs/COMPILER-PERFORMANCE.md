@@ -625,6 +625,8 @@ The next table uses `-jobs 1`.
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,001,904,688 | 65,992,901,065 | -0.01% |
 | Two parts of the certifier and the fold of constants do not read values that cannot change the result | The program that imports `std/fetch` | 40,923,683,436 | 40,780,514,831 | -0.35% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,013,869,843 | 65,915,000,246 | -0.15% |
+| The certifier keeps each list of live slots one time, and reads only the instructions that use a paid root | The program that imports `std/fetch` | 40,804,413,708 | 40,651,292,663 | -0.38% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,153,605,129 | 65,892,543,112 | -0.39% |
 
 Negative results:
 
