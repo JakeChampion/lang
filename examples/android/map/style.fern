@@ -1,5 +1,5 @@
-// The look of the map. The layers and the kinds are those of the basemap of
-// Protomaps, version 4.
+// The look of the map. A map file has the layers and the kinds of the basemap of
+// Protomaps, version 4. The tiles of the server have those of OpenMapTiles.
 //
 // A `Group` is the features that look the same. Each tile keeps the triangles
 // of each group one time. A `Pass` draws a group, and the order of the passes
@@ -12,9 +12,15 @@ import "std/f64";
 // Solid fills polygons. Edge draws their outline, and Way draws lines.
 pub enum Shape { Solid, Edge, Way }
 
-// `kinds` are the kinds of the features. With none, each feature of the layer
-// is in the group. A tile of a level below `low` has no feature of the group.
-pub struct Group { layer: string, kinds: string[], shape: Shape, low: i32 }
+// The names of the layers and of the kinds in a tile.
+pub enum Form { Protomaps, OpenMapTiles }
+
+// Features of one layer. `kinds` are the values of the key `key`. With none, it
+// is each feature of the layer.
+pub struct Source { layer: string, key: string, kinds: string[] }
+
+// A tile of a level below `low` has no feature of the group.
+pub struct Group { from: Source[], shape: Shape, low: i32 }
 
 // `stops` has pairs of a zoom and a width in dp. Between two stops, the width
 // grows by the same part for each zoom.
@@ -66,10 +72,18 @@ pub const COUNTRY: i32 = 21;
 
 const COAST: i32 = 22;
 
-pub function groups(): Group[] {
-  let solid = (layer: string, kinds: string[], low: i32): Group => Group { layer: layer, kinds: kinds, shape: Solid, low: low };
-  let edge = (layer: string, kinds: string[], low: i32): Group => Group { layer: layer, kinds: kinds, shape: Edge, low: low };
-  let way = (layer: string, kinds: string[], low: i32): Group => Group { layer: layer, kinds: kinds, shape: Way, low: low };
+// The groups of a tile. The two forms have the same groups in the same order.
+pub function groups(form: Form): Group[] {
+  match form {
+    Protomaps => of_protomaps(),
+    OpenMapTiles => of_openmaptiles(),
+  }
+}
+
+function of_protomaps(): Group[] {
+  let solid = (layer: string, kinds: string[], low: i32): Group => Group { from: [Source { layer: layer, key: "kind", kinds: kinds }], shape: Solid, low: low };
+  let edge = (layer: string, kinds: string[], low: i32): Group => Group { from: [Source { layer: layer, key: "kind", kinds: kinds }], shape: Edge, low: low };
+  let way = (layer: string, kinds: string[], low: i32): Group => Group { from: [Source { layer: layer, key: "kind", kinds: kinds }], shape: Way, low: low };
   [
     solid("earth", [], 0),
     solid("landcover", ["glacier"], 0),
@@ -94,6 +108,37 @@ pub function groups(): Group[] {
     way("boundaries", ["region"], 3),
     way("boundaries", ["country"], 0),
     edge("earth", [], 0),
+  ]
+}
+
+function of_openmaptiles(): Group[] {
+  let of = (layer: string, kinds: string[]): Source => Source { layer: layer, key: "class", kinds: kinds };
+  let group = (from: Source[], shape: Shape, low: i32): Group => Group { from: from, shape: shape, low: low };
+  let border = (level: string): Source => Source { layer: "boundary", key: "admin_level", kinds: [level] };
+  [
+    group([of("earth", [])], Solid, 0),
+    group([of("landcover", ["ice"])], Solid, 0),
+    group([of("landcover", ["grass"]), of("park", []), of("landuse", ["cemetery", "zoo", "playground", "theme_park"])], Solid, 6),
+    group([of("landcover", ["wood"])], Solid, 6),
+    group([of("landcover", ["sand"])], Solid, 8),
+    group([of("landuse", ["industrial", "railway", "military", "commercial", "retail"])], Solid, 9),
+    group([of("landuse", ["hospital", "school", "university", "college", "kindergarten"])], Solid, 12),
+    group([of("landuse", ["pitch", "stadium", "track"])], Solid, 13),
+    group([of("water", [])], Solid, 0),
+    group([of("water", [])], Edge, 0),
+    group([of("waterway", ["river", "canal", "stream"])], Way, 2),
+    group([of("building", [])], Solid, 13),
+    group([of("building", [])], Edge, 15),
+    group([of("aeroway", ["runway", "taxiway"])], Way, 10),
+    group([of("transportation", ["path", "track"])], Way, 13),
+    group([of("transportation", ["rail", "transit"])], Way, 10),
+    group([of("transportation", ["minor", "service", "busway", "raceway"])], Way, 11),
+    group([of("transportation", ["trunk", "primary", "secondary", "tertiary"])], Way, 7),
+    group([of("transportation", ["motorway"])], Way, 4),
+    group([of("transportation", ["ferry"])], Way, 8),
+    group([border("4")], Way, 3),
+    group([border("2")], Way, 0),
+    group([of("earth", [])], Edge, 0),
   ]
 }
 
