@@ -361,7 +361,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		}
 	}
 	if body := extractFuncBody(asm, "__fn___fern_arr_slice"); body != "" {
-		if !strings.Contains(body, "bl __fern_slice_abort\n") {
+		if !strings.Contains(body, "bl __fern_slice_abort_leaf\n") {
 			t.Error("arr_slice's range check does not abort through __fern_slice_abort")
 		}
 		if matchShape(body, pushedImm("93")) || matchShape(body, pushedImm("1")) {

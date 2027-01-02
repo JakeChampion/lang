@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -44,11 +45,19 @@ func buildRuntimeCLI(t *testing.T) *selfHostCLI {
 }
 
 // checksJumpToTraps makes the compiler drop the backtrace. Each bounds check
-// then names its trap, and a test can count the checks. With the backtrace, the
-// checks of an x86-64 function share one call of the trap.
+// then names its trap, and withoutTrapJumps leaves one name for each check.
+// With the backtrace, the checks of a function share one call of the trap.
 func checksJumpToTraps(t *testing.T) {
 	t.Helper()
 	t.Setenv("FERN_BACKTRACE", "0")
+}
+
+var trapJumpRe = regexp.MustCompile(`(?m)^\.L\w+?(__fern_\w+_abort):\n    b (__fern_\w+_abort)\n`)
+
+// withoutTrapJumps drops the jumps at the end of each arm64 function that its
+// checks share, because a conditional branch does not reach a distant trap.
+func withoutTrapJumps(asm []byte) []byte {
+	return trapJumpRe.ReplaceAll(asm, nil)
 }
 
 func (c *selfHostCLI) emit(t *testing.T, src, target string, env ...string) string {

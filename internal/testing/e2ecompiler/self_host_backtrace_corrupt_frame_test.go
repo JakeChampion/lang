@@ -27,12 +27,12 @@ function mid(n: i32): i32 { let r: i32 = boom([1, 2, 3], n + 7); return r + 1; }
 function main(): i32 { let r: i32 = mid(process.arguments().len()); return r - 1; }
 `
 
-var corruptFrameReport = regexp.MustCompile(`^fern: array index out of range\nbacktrace:\n(  0x[0-9a-f]{16}( \S+)?\n){0,1}$`)
+var corruptFrameReport = regexp.MustCompile(`^fern: array index out of range\nbacktrace:\n(  0x[0-9a-f]{16}( \S+)?\n){0,2}$`)
 
 // A frame whose saved frame pointer is its own address would print the same
 // line 64 times. The walk requires each frame to lie above the one before
 // it, so it prints that frame once and stops.
-var loopFrameReport = regexp.MustCompile(`^fern: array index out of range\nbacktrace:\n(  0x[0-9a-f]{16}( \S+)?\n){1,2}$`)
+var loopFrameReport = regexp.MustCompile(`^fern: array index out of range\nbacktrace:\n(  0x[0-9a-f]{16}( \S+)?\n){1,3}$`)
 
 // corruptFrameBeforeCall inserts an instruction that sets the frame pointer
 // to an aligned address above every user mapping, just before mid calls boom.

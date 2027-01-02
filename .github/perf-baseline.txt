@@ -142,7 +142,7 @@ aarch64/closure_call.ir	36426191
 aarch64/deflate_decode.ir	21157844
 aarch64/deflate_decode.text	14255
 aarch64/deflate_encode.ir	35363607
-aarch64/deflate_encode.text	7506
+aarch64/deflate_encode.text	7409
 aarch64/enum_match.text	1415
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	18849
@@ -356,7 +356,7 @@ aarch64/draw_mask.dr	4022593
 aarch64/draw_rgba.text	2431
 aarch64/draw_rgba.ir	96031007
 aarch64/draw_rgba.dr	6178299
-aarch64/jpeg_decode.text	25953
+aarch64/jpeg_decode.text	25589
 aarch64/jpeg_decode.ir	69707349
 aarch64/jpeg_decode.dr	9051267
 aarch64/draw_image.text	1991

@@ -332,6 +332,7 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			asm = withoutTrapJumps(asm)
 			body := asmFunction(string(asm), "__fn_slide:")
 			if got := len(load.FindAllString(body, -1)); got != 2 || strings.Count(body, "oob_abort") != 1 {
 				t.Errorf("slide has %d element reads and %d checks, want two versions of the loop and one check\n%s", got, strings.Count(body, "oob_abort"), body)
