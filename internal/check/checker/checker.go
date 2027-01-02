@@ -16972,8 +16972,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.noteLitFuncArgs(n, s)
 					openRecv = c.deferLitReceiver(n, fa.Target, tt, prefer)
 					// The arguments of a receiver with an open part, such as
-					// `Box { v: None }`, bind its type parameters.
-					openParts := c.holdsOpenEnum(tt)
+					// `Box { v: None }`, bind its type parameters. A cell and a
+					// map keep the type that they have.
+					openParts := c.info.GenericFuncs[mangled] != nil && c.holdsOpenEnum(tt)
 					openPartsRecv = openParts
 					if st, ok := tt.(ast.StructType); ok && len(st.Args) > 0 && !openParts && !receiverNestsArgs(c.info.GenericFuncs[mangled]) {
 						writtenTypeArgs = takeWrittenTypeArgs(n, writtenTypeArgs)
