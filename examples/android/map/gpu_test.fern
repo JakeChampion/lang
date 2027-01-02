@@ -57,7 +57,7 @@ function at(longitude: f64, latitude: f64, zoom: f64, lean: f64, dark: bool): lo
   let (x, y) = camera.place_of(longitude, latitude);
   let v = camera.View { width: W, height: H, tile: 512.0 * DENSITY };
   let cam = camera.Camera { x: x, y: y, zoom: zoom, turn: 0.0, lean: lean }.held(v);
-  look.Look { cam: cam, view: v, dark: dark, ground: look.Plain, density: DENSITY, tag: "en", marks: look.Marks { me: None, pin: None, stops: [], gaps: [] } }
+  look.Look { cam: cam, view: v, dark: dark, ground: look.Plain, density: DENSITY, tag: "en", marks: look.Marks { me: None, pin: None, stops: [], spots: [], gaps: [] } }
 }
 
 // The picture after the stage has each tile and each name.
@@ -282,7 +282,8 @@ pub function check(): i32 {
   let (mx, my) = camera.place_of(0.0, 44.0);
   let (px, py) = camera.place_of(-6.0, 45.5);
   let (tx, ty) = camera.place_of(5.0, 42.5);
-  let marked = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 90000.0, heading: None }), pin: Some((px, py)), stops: [(tx, ty)], gaps: [((px, py), (mx, my))] } };
+  let (qx, qy) = camera.place_of(5.0, 45.5);
+  let marked = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 90000.0, heading: None }), pin: Some((px, py)), stops: [(tx, ty)], spots: [(qx, qy)], gaps: [((px, py), (mx, my))] } };
   let third = picture(st, c, marked, false, "marks");
   let s = day.cam.spot(day.view, px, py);
   // The pixels of the dots between the pin and the phone.
@@ -297,7 +298,9 @@ pub function check(): i32 {
   let red = third.pixel(s.x as i32, (s.y - 12.0 * DENSITY) as i32);
   let t = day.cam.spot(day.view, tx, ty);
   let stop = testkit.near(third.pixel(t.x as i32, t.y as i32), draw.rgb(255, 255, 255), 3) && testkit.near(third.pixel((t.x + 7.0 * DENSITY) as i32, t.y as i32), draw.rgb(217, 48, 37), 3);
-  out = 10 * out + (if testkit.near(third.pixel(W / 2, H / 2), draw.rgb(66, 133, 244), 3) && testkit.near(red, draw.rgb(217, 48, 37), 3) && dots > 5 && dots < 55 && stop { 1 } else { 0 });
+  let q = day.cam.spot(day.view, qx, qy);
+  let near = testkit.near(third.pixel(q.x as i32, q.y as i32), draw.rgb(196, 78, 0), 3) && testkit.near(third.pixel((q.x + 8.0 * DENSITY) as i32, q.y as i32), draw.rgb(255, 255, 255), 3);
+  out = 10 * out + (if near && testkit.near(third.pixel(W / 2, H / 2), draw.rgb(66, 133, 244), 3) && testkit.near(red, draw.rgb(217, 48, 37), 3) && dots > 5 && dots < 55 && stop { 1 } else { 0 });
   let _ = picture(st, c, at(100.0, -30.0, 5.0, 0.0, false), false, "south");
   let all = stage.counts(st).1;
   stage.spare(st);
@@ -311,7 +314,7 @@ pub function check(): i32 {
     [(x * graph.WORLD) as i32, (y * graph.WORLD) as i32]
   };
   stage.show_way(st, world_at(-6.0, 45.5).concat(world_at(0.0, 44.0)).concat(world_at(2.0, 47.0)));
-  let drive = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 0.0, heading: Some(0.0) }), pin: None, stops: [], gaps: [] } };
+  let drive = look.Look { ...day, marks: look.Marks { me: Some(look.Me { x: mx, y: my, metres: 0.0, heading: Some(0.0) }), pin: None, stops: [], spots: [], gaps: [] } };
   let fifth = picture(st, c, drive, false, "way");
   let blue = draw.rgb(74, 144, 255);
   let between = (my + camera.place_of(0.0, 47.0).1) / 2.0;

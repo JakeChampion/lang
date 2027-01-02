@@ -2,6 +2,7 @@
 // tiles on demand, the answers of the route servers, and the whole way in the app.
 import "core/iter";
 import "std/android";
+import "std/android/ui";
 import "std/android/ui/sim";
 import "std/array";
 import "std/clock";
@@ -26,18 +27,21 @@ import "std/worker";
 import "./camera";
 import "./cloud";
 import "./drive";
+import "./drawn";
 import "./guide";
 import "./journey";
 import "./look";
 import "./lookup";
 import "./map";
 import "./modes";
+import "./nearby";
 import "./online";
 import "./order";
 import "./phone";
 import "./places";
 import "./relief";
 import "./server";
+import "./town";
 import "./transit";
 import "./units";
 import "./wishes";
@@ -338,6 +342,16 @@ function part(path: string): HttpResponse {
   }
 }
 
+function spot(kind: string, name: string, x: i32, y: i32): (i32, (string, string)[], i32[]) {
+  (1, [("subclass", kind)].concat(if name == "" { [] } else { [("name", name)] }), [9, x << 1 ^ x >> 31, y << 1])
+}
+
+// A tile with one place of each value, and a café that is there two times.
+function shops(): u8[] {
+  let values = ["restaurant", "pub", "supermarket", "fuel", "charging_station", "parking", "atm", "pharmacy", "toilets", "hotel"];
+  drawn.layer("poi", [spot("cafe", "Far Café", 3000, 1000), spot("cafe", "Near Café", 60, 3990), spot("cafe", "Near Café", 62, 3992), spot("bench", "Bench", 50, 4000)].concat(values.enumerate().map((v: (i32, string)): (i32, (string, string)[], i32[]) => spot(v.1, if v.1 == "toilets" { "" } else { "The " + v.1 }, 100 + 10 * v.0, 3900))))
+}
+
 function sharp_source(token: string): HttpResponse {
   http.text(200, "{\"tiles\":[\"" + HOME + "/part/{z}/{y}/{x}?token=" + token + "\"],\"attribution\":\"Photos by Fern\"}")
 }
@@ -363,6 +377,8 @@ function serve_all(): string {
     "/photo/7/5/5" => http.bytes(200, photo()),
     "/photo/7/6/6" => http.text(404, "no tile"),
     "/photo/7/7/7" => http.bytes(200, webp.encode_lossless(webp.Image { width: 1, height: 1, pixels: [0u8, 0u8, 0u8, 255u8] }).unwrap_or([])),
+    "/day/14/8192/8191" => http.bytes(200, shops()),
+    "/day/14/8193/8191" => http.bytes(200, drawn.layer("poi", [spot("cafe", "Next Door", 10, 4000), spot("cafe", "Edge", -5, 4000)])),
     "/day/7/1/1" => http.text(204, ""),
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else { roads_for(req.path) },
@@ -803,6 +819,61 @@ function test_app(): test.TestOutcome {
   if bad.len() == 0 { test.pass() } else { test.fail(bad.join("") + all(s)) }
 }
 
+function answer_text(a: nearby.Answer): string {
+  a.places.map((p: places.Place): string => if p.country == "" { p.name } else { p.name + " (" + p.country + ")" }).join(", ")
+}
+
+// The places of each kind, the nearest first. A phone with no internet has the places of
+// the tiles that it got before.
+function test_nearby(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-near").unwrap_or("");
+  let (x, y) = camera.place_of(0.0001, 0.0001);
+  let ask = (k: nearby.Kind, online: bool): nearby.Answer => nearby.find(nearby.Question { kind: k, x: x, y: y, maps: [], dir: dir, servers: SERVERS, online: online });
+  let before = ask(nearby.Coffee, false);
+  let all = nearby.ALL.map((k: nearby.Kind): string => answer_text(ask(k, true))).join("; ");
+  let file = dir + "/area.pmtiles";
+  let _ = filesystem.write_bytes(file, town.file_of(drawn.layer("pois", [(1, [("kind", "cafe"), ("name", "On The Phone")], [9, 200, 200]), (1, [("kind", "bench"), ("name", "Bench")], [9, 400, 400])])));
+  let (bx, by) = camera.place_of(0.0001, -0.0001);
+  let phone = nearby.find(nearby.Question { kind: nearby.Coffee, x: bx, y: by, maps: [file], dir: dir + "/none", servers: SERVERS, online: false });
+  let (cafes, off) = (ask(nearby.Coffee, true), ask(nearby.Coffee, false));
+  test.assert_eq(f"{before.places.len()} {before.whole}; {all}; {cafes.whole} {(cafes.radius / 1000.0).round() as i32}; {answer_text(off)} {off.whole}; {answer_text(phone)} {phone.whole}", "0 false; The restaurant (Restaurant); Near Café (Café), Next Door (Café), Far Café (Café); The pub (Pub); The supermarket (Supermarket); The fuel (Petrol station); The charging_station (Charger); The parking (Car park); The atm (Cash machine); The pharmacy (Pharmacy); Toilets; The hotel (Hotel); true 12; Near Café (Café), Next Door (Café), Far Café (Café) true; On The Phone (Café) false")
+}
+
+// The places of a kind in the app: the list, the map with a tap on a place, and a stop of a
+// trip.
+function test_app_nearby(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-near").unwrap_or("");
+  let p = phone.Phone { ...online_phone(), cloud: Some(cloud.new(SERVERS, dir, (): i64 => 1000000000i64)) };
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
+  let fix = map.Moved(journey.Fix { latitude: 0.0001, longitude: 0.0001, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
+  let s = phone.rest(sim.send(sim.tap(phone.app(p), "My place"), fix), p);
+  s = sim.tap(sim.tap(s, "Search"), "Coffee nearby");
+  out = out.append(need("the wait", all(s).contains("The app looks in the map"), s));
+  s = done(p, s);
+  out = out.append(need("the list", all(s).contains("Near Café | Café · 60 m | Next Door"), s));
+  s = phone.rest(sim.tap(s, "Map"), p);
+  let marks = map.shows(s.shell.app, phone.device(p)).map((l: look.Look): i32 => l.marks.spots.len()).unwrap_or(0);
+  out = out.append(need(f"the map with {marks}", marks == 3 && sim.shows(s, "List") && sim.shows(s, "Close"), s));
+  // A tap on the place opens its card.
+  let m = s.shell.app;
+  if let Some(w) = m.window {
+    let (x, y) = camera.place_of(m.near.places()[2].longitude, m.near.places()[2].latitude);
+    let o = m.cam.spot(w.view, x, y);
+    let f = ui.Finger { id: 1, x: (o.x - w.box.left) / w.box.width, y: (o.y - w.box.top) / w.box.height, tool: ui.Skin, dots: [] };
+    s = sim.send(sim.send(s, map.Fingers([f])), map.Fingers([]));
+  }
+  out = out.append(need("the card", sim.shows(s, "Far Café") && sim.shows(s, "Route"), s));
+  s = sim.back(sim.back(s));
+  out = out.append(need("the end", !sim.shows(s, "List") && !sim.shows(s, "Far Café") && sim.says(s, "Search"), s));
+  // A place nearby as a stop.
+  s = sim.tap(sim.tap(done(p, sim.tap(asked(s, p), "Drive")), "Add a stop"), "Add a stop");
+  s = sim.tap(done(p, sim.tap(s, "Petrol nearby")), "The fuel");
+  out = out.append(need("the stop", sim.says(s, "Stop 1, The fuel"), s));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
+}
+
 // The part of a question with the wishes, for each mode.
 function test_wishes(): test.TestOutcome {
   let with = (es: wishes.Edit[]): wishes.Wishes => {
@@ -1008,6 +1079,8 @@ function main(): i32 {
   r = r.it("a server with no sharp photos", (): test.TestOutcome => with_server(test_shut));
   r = r.it("the photos of a server", (): test.TestOutcome => with_server(test_photos));
   r = r.it("the old tiles go away", test_tidy);
+  r = r.it("the places nearby of each kind", (): test.TestOutcome => with_server(test_nearby));
+  r = r.it("the places nearby in the app", (): test.TestOutcome => with_server(test_app_nearby));
   r = r.it("the wishes in a question", test_wishes);
   r = r.it("the options of a trip in the app", (): test.TestOutcome => with_server(test_app_wishes));
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));

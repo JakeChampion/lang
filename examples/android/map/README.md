@@ -45,6 +45,7 @@ The app needs Android 8 or later.
 | `marks.fern` | The blue dot, the arrow of a car, the pin and the stops. |
 | `line.fern` | The line of a trip. |
 | `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
+| `nearby.fern` | The places of a kind near the person, from the tiles of the map. |
 | `places.fern` | The search in the places of the app. |
 | `lookup.fern` | The search on the internet, and its answer. |
 | `store.fern` | The directory with the map files of the app. |
@@ -231,6 +232,22 @@ The search shows only the places that have the most words of the text.
 
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
+
+### Places nearby
+
+An empty search page has buttons for food, coffee, pubs, supermarkets, petrol, chargers,
+parking, cash, pharmacies, toilets and hotels. The list has the nearest place first. `Map`
+shows all of them as dots, and a tap on a dot opens its card. The buttons are also there
+when you add a stop to a trip.
+
+- No server gets the question. The places come from the map files and from the tiles of the
+  map. The server of the tiles sees only which tiles the phone asks for.
+- No place can pay for a better position in the list.
+- The app starts with the tile of the person and goes to the outside until it has 20
+  places. It looks in at most five rings of tiles, which is about 7 km in the United Kingdom.
+- With no internet, the app uses the map files and the tiles that it has.
+- The tiles do not have the opening hours. They also do not tell which car parks are
+  private.
 
 ## Routes
 
