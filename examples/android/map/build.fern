@@ -7,6 +7,7 @@ import "std/i64";
 import "std/mvt";
 import "std/tessellate";
 import "./camera";
+import "./relief";
 import "./style";
 
 // The triangles from the index `from`.
@@ -20,7 +21,7 @@ pub enum Where { At(i32, i32), Along(i32[]) }
 // box of the line.
 pub struct Label { text: string, letters: i32, role: Role, rank: i32, where_: Where, long: f64, left: i32, top: i32, right: i32, bottom: i32 }
 
-pub enum Role { Country, Region, City, Village, Water, Street, Spot }
+pub enum Role { Country, Region, City, Village, Water, Street, Height, Spot }
 
 // `points` and `solid` are the polygons, and `lines` the lines. `parts` has the
 // triangles of each group of the style.
@@ -30,6 +31,9 @@ pub struct Built { points: i32[], solid: i32[], lines: tessellate.Lines, parts: 
 function members(l: mvt.Layer, from: style.Source): mvt.Feature[] {
   if from.kinds.len() == 0 {
     return l.features;
+  }
+  if from.key == style.WALK {
+    return l.features.filter((f: mvt.Feature): bool => from.kinds.contains(walk(l, f)));
   }
   // Each value is in the layer one time, so the kind is a compare of numbers.
   let wanted = l.values.map((v: mvt.Value): bool => match v {
@@ -55,6 +59,19 @@ function members(l: mvt.Layer, from: style.Source): mvt.Feature[] {
   } else {
     found
   }
+}
+
+// The sort of a way for a person who walks, or no text for other roads. The map has no
+// platform and no way in a building.
+function walk(l: mvt.Layer, f: mvt.Feature): string {
+  let (kind, detail) = if l.name == "roads" { (l.text(f, "kind"), l.text(f, "kind_detail")) } else { (l.text(f, "class"), l.text(f, "subclass")) };
+  if kind == "track" {
+    return style.TRAIL;
+  }
+  if kind != "path" || detail == "platform" || detail == "corridor" || number(l, f, "indoor") == 1 {
+    return "";
+  }
+  if ["path", "bridleway", "track"].contains(detail) || l.text(f, "surface") == "unpaved" { style.TRAIL } else { style.TOWN }
 }
 
 // The map has no railway that is below the streets.
@@ -196,6 +213,7 @@ function of_name(l: mvt.Layer, f: mvt.Feature): Option[(Role, i32)] {
     "place" => Some(of_class(l, f)),
     "water_name" | "waterway" => Some((Water, 90)),
     "transportation_name" => Some((Street, of_street(l, f))),
+    relief.LAYER => Some((Height, 240)),
     "aerodrome_label" => Some((Spot, 180)),
     "park" => Some((Spot, 290 + number(l, f, "rank"))),
     "poi" => Some((Spot, 300 + number(l, f, "rank"))),
@@ -259,7 +277,8 @@ pub function size(b: Built): i64 {
 
 // A tile that is not complete. Each group of the style is one step, and then
 // the names of each layer are one. So a frame can make a part of a large tile.
-pub struct Job { layers: mvt.Layer[], groups: style.Group[], built: Built, done: i32 }
+// `light` has the light of each pixel of a tile with hills at its start.
+pub struct Job { layers: mvt.Layer[], groups: style.Group[], built: Built, done: i32, light: u8[] }
 
 // A tile of OpenMapTiles has the water and no land, so the land is the whole tile
 // below the water.
@@ -269,18 +288,22 @@ function land(): mvt.Layer {
   mvt.Layer { name: "earth", version: 2, extent: side, keys: [], values: [], features: [whole] }
 }
 
-// The job for the bytes of a tile. The tile is empty for bytes that are not a
-// tile.
-pub function start(data: u8[], form: style.Form): own Job {
-  let layers = match mvt.decode(data) {
+function decoded(data: u8[]): mvt.Layer[] {
+  match mvt.decode(data) {
     Ok(ls) => ls,
     Err(mvt.Damaged) => [],
+  }
+}
+
+// The job for the bytes of a tile of the level `z`. The tile is empty for bytes that
+// are not a tile.
+pub function start(data: u8[], form: style.Form, z: i32): own Job {
+  let (all, light) = match form {
+    style.Protomaps => (decoded(data), []),
+    style.OpenMapTiles => (decoded(data).append(land()), []),
+    style.Contours => ([relief.layer(data, z)], if relief.hilly(data) { data } else { [] }),
   };
-  let all = match form {
-    style.Protomaps => layers,
-    style.OpenMapTiles => layers.append(land()),
-  };
-  Job { layers: all, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0 }
+  Job { layers: all, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0, light: light }
 }
 
 pub function (j: Job) complete(): bool {
@@ -290,14 +313,14 @@ pub function (j: Job) complete(): bool {
 // Does one step of a tile of the level `z`. The names are in the language
 // `tag`.
 pub function (own j: Job) step(z: i32, tag: string): own Job {
-  let Job { layers, groups, built, done } = j;
+  let Job { layers, groups, built, done, light } = j;
   let out = if done < groups.len() { built.with_group(groups[done], layers, z) } else { built.with_names(layers[done - groups.len()], tag) };
-  Job { layers: layers, groups: groups, built: out, done: done + 1 }
+  Job { layers: layers, groups: groups, built: out, done: done + 1, light: light }
 }
 
 // The complete tile of the level `z` from its bytes.
 pub function tile(data: u8[], form: style.Form, z: i32, tag: string): Built {
-  let j = start(data, form);
+  let j = start(data, form, z);
   while !j.complete() {
     j = j.step(z, tag);
   }
