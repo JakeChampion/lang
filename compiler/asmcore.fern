@@ -6165,6 +6165,12 @@ function emit_debug_row(own s: EmitState, row: string): EmitState {
   s.write("    .fern_var " + row + "\n")
 }
 
+// The label of a routine that other code jumps to with the frame record of the
+// caller at the frame pointer. The assembler writes its unwind data.
+pub function (s: EmitState) framed_label(name: string): EmitState {
+  s.write(name + (if s.var_rows { ":\n    .fern_frame\n" } else { ":\n" }))
+}
+
 // DW_OP_reg0 + reg for the first 32 DWARF registers, else DW_OP_regx reg.
 pub function dbg_register(reg: i32): string {
   if reg < 32 {

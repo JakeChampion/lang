@@ -9,10 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostDWARFDebugInfo(t *testing.T) {
@@ -537,14 +538,11 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 		})
 	}
 
-	gdb, err := exec.LookPath("gdb")
-	if err != nil || runtime.GOARCH != "amd64" || bins["x86-64-linux"] == "" {
-		t.Skip("gdb on an amd64 host reads the x86-64 binary's variables; none here")
-	}
+	gdb, target := e2eharness.GDB(t)
 	o, err := exec.Command(gdb, "-batch", "-ex", "break vars.fern:5", "-ex", "break vars.fern:12", "-ex", "break vars.fern:29", "-ex", "break vars.fern:42",
 		"-ex", "run", "-ex", "info locals", "-ex", "continue", "-ex", "info locals", "-ex", "delete 2", "-ex", "continue", "-ex", "info args", "-ex", "info locals",
 		"-ex", "continue", "-ex", "print mode", "-ex", "print w", "-ex", "print twice",
-		bins["x86-64-linux"]).CombinedOutput()
+		bins[target]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
 	}
@@ -683,11 +681,8 @@ func TestSelfHostDWARFStructVars(t *testing.T) {
 		})
 	}
 
-	gdb, err := exec.LookPath("gdb")
-	if err != nil || runtime.GOARCH != "amd64" || bins["x86-64-linux"] == "" {
-		t.Skip("gdb on an amd64 host reads the x86-64 binary's structs; none here")
-	}
-	o, err := exec.Command(gdb, "-batch", "-ex", "break area", "-ex", "run", "-ex", "print *r", "-ex", "print *r.origin", bins["x86-64-linux"]).CombinedOutput()
+	gdb, target := e2eharness.GDB(t)
+	o, err := exec.Command(gdb, "-batch", "-ex", "break area", "-ex", "run", "-ex", "print *r", "-ex", "print *r.origin", bins[target]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
 	}
@@ -810,11 +805,8 @@ func TestSelfHostDWARFEnumVars(t *testing.T) {
 		})
 	}
 
-	gdb, err := exec.LookPath("gdb")
-	if err != nil || runtime.GOARCH != "amd64" || bins["x86-64-linux"] == "" {
-		t.Skip("gdb on an amd64 host reads the x86-64 binary's enum; none here")
-	}
-	o, err := exec.Command(gdb, "-batch", "-ex", "break enums.fern:4", "-ex", "run", "-ex", "print d", "-ex", "up", "-ex", "print h.dir", bins["x86-64-linux"]).CombinedOutput()
+	gdb, target := e2eharness.GDB(t)
+	o, err := exec.Command(gdb, "-batch", "-ex", "break enums.fern:4", "-ex", "run", "-ex", "print d", "-ex", "up", "-ex", "print h.dir", bins[target]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
 	}

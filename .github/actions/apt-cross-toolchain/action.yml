@@ -54,6 +54,12 @@ inputs:
       self-host assemblers with a second assembler sets this true.
     required: false
     default: "false"
+  debuggers:
+    description: >
+      Also install gdb and llvm-18, for llvm-dwarfdump-18. A lane that runs
+      the debugger tests sets this true, with FERN_REQUIRE_DEBUGGERS=1.
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -67,6 +73,7 @@ runs:
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
         WANT_LLVM_MC: ${{ inputs.llvm-mc }}
+        WANT_DEBUGGERS: ${{ inputs.debuggers }}
         QEMU_PKG: ${{ inputs.qemu-package }}
       run: |
         set -uo pipefail
@@ -86,8 +93,11 @@ runs:
         if [ "$WANT_GL" = "true" ]; then
           packages="libegl1 libgles2 libegl-mesa0 $packages"
         fi
-        if [ "$WANT_LLVM_MC" = "true" ]; then
+        if [ "$WANT_LLVM_MC" = "true" ] || [ "$WANT_DEBUGGERS" = "true" ]; then
           packages="llvm-18 $packages"
+        fi
+        if [ "$WANT_DEBUGGERS" = "true" ]; then
+          packages="gdb $packages"
         fi
         echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
@@ -106,6 +116,7 @@ runs:
         WANT_LIBC: ${{ inputs.cross-libc }}
         WANT_GL: ${{ inputs.host-gl }}
         WANT_LLVM_MC: ${{ inputs.llvm-mc }}
+        WANT_DEBUGGERS: ${{ inputs.debuggers }}
         QEMU_PKG: ${{ inputs.qemu-package }}
       run: |
         set -uo pipefail
@@ -128,6 +139,9 @@ runs:
           if [ "$WANT_LLVM_MC" = "true" ]; then
             command -v llvm-mc-18 >/dev/null 2>&1 || return 1
           fi
+          if [ "$WANT_DEBUGGERS" = "true" ]; then
+            command -v gdb >/dev/null 2>&1 && command -v llvm-dwarfdump-18 >/dev/null 2>&1 || return 1
+          fi
           # A sibling emulator is not the requested one: the unit lane looks
           # up qemu-aarch64, while other lanes run the static executable.
           case "$QEMU_PKG" in
@@ -138,7 +152,7 @@ runs:
           esac
         }
         if ! toolchain_present; then
-          echo "::error::the requested cross compiler, libc headers or emulator is missing after installation (${{ steps.select.outputs.packages }})"
+          echo "::error::the requested cross compiler, libc headers, debugger or emulator is missing after installation (${{ steps.select.outputs.packages }})"
           exit 1
         fi
         if [ "$WANT_GCC" = "true" ]; then

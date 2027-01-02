@@ -78,7 +78,7 @@ function items_of(mod: ast.Module): Item[] {
 // What a caller sees of a function.
 function signature(fd: ast.FuncDecl): string {
   let params = fd.params.map((p: ast.ParamDecl): string => list([p.name, typeref.fn_tag_spelling(p.type_name, p.sig), flag(p.own), flag(p.send), flag(p.default_value.is_some())]));
-  let flags = [flag(fd.receiver_own), flag(fd.ret_own), flag(fd.fip), flag(fd.fbip), flag(fd.async), flag(fd.is_const), flag(fd.is_pub), flag(fd.is_unsafe)];
+  let flags = [flag(fd.receiver_own), flag(fd.ret_own), flag(fd.fip), flag(fd.fbip), flag(fd.async), flag(fd.is_const), flag(fd.is_pub), flag(fd.is_unsafe), flag(fd.never)];
   shape_of([fd.receiver_type, list(params), typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig), list(fd.all_type_params), list(fd.bound_traits), list(flags)])
 }
 

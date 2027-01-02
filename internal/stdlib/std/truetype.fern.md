@@ -28,7 +28,7 @@ A CFF table can use CIDs, with a font dict for each group of glyphs. The charstr
 
 A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. `parse` reads 35000 lookup indexes of the `kern` features at most, and 35000 subtables of their lookups. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
 
-The work for one glyph has limits, because a small hostile font can ask for a large quantity of work. The outline of a glyph reads 65536 points at most: the points that its simple glyphs say they have, and the parts of its composite glyphs. A simple glyph that is not correct takes its points too. A tuple of `gvar` takes one of these points, and one more for each 256 points that it moves. The points and the tuples after the limit have no effect. `render` gives an empty bitmap for a box above 16777216 pixels, and for lines that cross more than 4194304 cells.
+The work for one glyph has limits, because a small hostile font can ask for a large quantity of work. The outline of a glyph reads 65536 points at most: the points that its simple glyphs say they have, and the parts of its composite glyphs. A simple glyph that is not correct takes its points too. A tuple of `gvar` takes one of these points, and one more for each 256 points that it moves or lists. The points and the tuples after the limit have no effect. `render` gives an empty bitmap for a box above 16777216 pixels, and for lines that cross more than 4194304 cells.
 
 A color bitmap comes from a strike with the glyph. That strike is the smallest that is not smaller than the size that `render_color` draws, or else the largest.
 
@@ -4502,8 +4502,9 @@ function gvar_data(f: Font, g: i32): i32 {
 // The change to the x and the y of each point of glyph `g`, and of its four
 // points that are not on the outline, at the place of the font. `room` is
 // the count of points that the outline can still read. A tuple takes one of
-// them, and one more for each 256 of its points and axes. The tuples after
-// the last one with room do not apply. The third result is the room left.
+// them, one more for each 256 points and axes of the glyph, and one more for
+// each 256 points that it lists. The tuples after the last one with room do
+// not apply. The third result is the room left.
 function glyph_deltas(f: Font, g: i32, o: Outline, room: i32): (f64[], f64[], i32) {
   let total = o.xs.len() + 4;
   let dx = zeros(total);
@@ -4554,6 +4555,10 @@ function glyph_deltas(f: Font, g: i32, o: Outline, room: i32): (f64[], f64[], i3
       let n = l.points.len();
       if l.every {
         n = total;
+      }
+      left -= l.points.len() / 256;
+      if left < 0 {
+        return (dx, dy, 0);
       }
       let values = packed_deltas(b, l.next, 2 * n);
       dx = add_scaled(dx, tuple_deltas(l, values, 0, o.xs, o.ends), s);

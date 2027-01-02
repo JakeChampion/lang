@@ -73,6 +73,9 @@ struct Two[T] { a: T, b: T }
 		{"an if value in an array literal", 8, func(n int) string {
 			return strings.Repeat("column([if (c > 0) { ", n) + `text("x")` + strings.Repeat(` } else { text("n") }])`, n)
 		}},
+		{"a let-else after a let-else", 16, func(n int) string {
+			return "{ " + strings.Repeat(`let Some(k) = Some(view0(c)) else { return text("n"); }; `, n) + "view0(c) }"
+		}},
 		{"a call in an array literal", 8, func(n int) string {
 			return strings.Repeat("column([", n) + `text("x")` + strings.Repeat("])", n)
 		}},

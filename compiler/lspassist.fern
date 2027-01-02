@@ -614,7 +614,7 @@ function decl_sig(fd: ast.FuncDecl): string {
   for pd in fd.params {
     ps = ps.append(pd.type_name);
   }
-  let ret = fd.ret_type;
+  let ret = ast.result_spelling(fd);
   if ret.len() == 0 {
     ret = "()";
   }

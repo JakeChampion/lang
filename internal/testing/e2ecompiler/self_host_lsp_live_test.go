@@ -311,6 +311,43 @@ func TestSelfHostLSPNearCheckX86_64(t *testing.T) {
 	}
 }
 
+// An edit that takes the result `never` from a function changes the findings of
+// its callers.
+func TestSelfHostLSPQuickCheckNeverX86_64(t *testing.T) {
+	const good = `function stop(n: i32): never {
+  exit(n)
+}
+
+function main(): i32 {
+  stop(3);
+}
+`
+	s := buildLSPServers(t)
+	uri := fileURI(filepath.Join(t.TempDir(), "main.fern"))
+	talk := startLiveLSP(t, s.selfHost())
+	if _, got := talk.checks(lspOpen(uri, good), []placed{}); len(got) != 0 {
+		t.Fatalf("the program has findings: %+v", got)
+	}
+	talk.loaded()
+	before := []placed{}
+	for _, c := range []struct {
+		text, code string
+	}{{strings.Replace(good, "never", "()", 1), "E052"}, {good, ""}} {
+		quick, full := talk.checks(lspChange(uri, c.text), before)
+		talk.loaded()
+		before = full
+		if !reflect.DeepEqual(quick, full) {
+			t.Errorf("the quick check published %+v\nthe full check      %+v", quick, full)
+		}
+		if (c.code == "") != (len(full) == 0) || len(full) > 0 && full[0].Code != c.code {
+			t.Errorf("published %+v, want the code %q", full, c.code)
+		}
+	}
+	if code := talk.end(); code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
+	}
+}
+
 var liveToken = regexp.MustCompile(`[A-Za-z_]\w*|\d+|"[^"]*"|[=!<>]=|&&|\|\||[+\-*/<>]`)
 
 // A line of a function, or of a variant of an enum.

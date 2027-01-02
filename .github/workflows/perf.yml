@@ -15,6 +15,8 @@ name: Perf
 #           the mutants it misses, vs .github/certify-baseline.txt
 #   compile-cost  what a compile COSTS: the instructions of each phase and the
 #           peak of the heap for three programs, vs .github/compile-cost-baseline.txt
+#   debug-census  the share of the lines and of the variables that a debugger
+#           cannot reach in a -g build, vs .github/debug-census-baseline.txt
 #   scale   how the cost of a compile grows with each dimension of a program,
 #           vs a fixed ratio in scripts/scale-bench
 #
@@ -239,6 +241,20 @@ jobs:
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/compile-cost-baseline.txt
         run: scripts/ci-check-perf .github/compile-cost-baseline.txt "${{ runner.temp }}/compile-cost-report.txt"
 
+      # The lines and the variables that a debugger cannot reach in three
+      # programs built with -g, for the two Linux targets.
+      - name: Measure what a debugger cannot reach
+        if: ${{ !cancelled() && matrix.host == 'x86_64' }}
+        run: scripts/debug-census "${{ runner.temp }}/debug-census-report.txt"
+
+      - name: Compare what a debugger cannot reach against the baseline
+        if: ${{ !cancelled() && matrix.host == 'x86_64' }}
+        env:
+          FERN_PERF_GATE_LABEL: debugger census
+          FERN_CI_PERF_GATE_STRICT: "1"
+          FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/debug-census-baseline.txt
+        run: scripts/ci-check-perf .github/debug-census-baseline.txt "${{ runner.temp }}/debug-census-report.txt"
+
       # How much the SELF-HOST COMPILER ALLOCATES compiling one real module.
       #
       # docs/IR-SELFCOMPILE-OOM-FINDINGS.md pins the self-compile's binding
@@ -332,7 +348,8 @@ jobs:
             profile-costs-x86_64 "${{ runner.temp }}/profile-costs-report.txt" \
             certify-census-x86_64 "${{ runner.temp }}/certify-report.txt" \
             compile-cost-x86_64 "${{ runner.temp }}/compile-cost-report.txt" \
-            compile-times-x86_64 "${{ runner.temp }}/compile-times-report.txt"
+            compile-times-x86_64 "${{ runner.temp }}/compile-times-report.txt" \
+            debug-census-x86_64 "${{ runner.temp }}/debug-census-report.txt"
 
       - name: Upload the reports
         if: ${{ always() && matrix.host == 'x86_64' }}
@@ -347,6 +364,7 @@ jobs:
             ${{ runner.temp }}/certify-report.txt
             ${{ runner.temp }}/compile-cost-report.txt
             ${{ runner.temp }}/compile-times-report.txt
+            ${{ runner.temp }}/debug-census-report.txt
           if-no-files-found: warn
 
       # The rows that the compare steps found off their pins, for the rebank

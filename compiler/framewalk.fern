@@ -1,0 +1,238 @@
+// Follows the stack pointer through the code of a function, so that the unwind
+// table has a row for each place where the frame changes. An emitter writes
+// the rows of a prologue, and this module writes the rows of each other push
+// and pop. With `helpers`, a function that has no unwind data gets its own.
+import "./cfikind";
+import "./gas";
+
+const UNKNOWN: i32 = -1;
+
+const UNSET: i32 = -2;
+
+// `sp` is the distance from the stack pointer to the CFA, and `fp` the distance
+// from the frame pointer to it while the frame pointer holds the frame.
+// `by_fp` and `shown` are the CFA rule of the last row. `kept` has four values
+// for each state that a directive remembers. `lab_sp` and `lab_fp` are the
+// frame at the first jump to each label. `pending` is the function that gets
+// unwind data at its first instruction, if no directive starts it before. With
+// `record`, the frame pointer has the frame record of the caller there.
+// `ra` is the distance from the CFA down to the slot with the return address,
+// or 0 while its register has it, and `shown_ra` is the one of the last row.
+pub struct FrameWalk { helpers: bool, regs: FrameRegs, in_code: bool, added: bool, pending: string, record: bool, entry: bool, sp: i32, fp: i32, by_fp: bool, shown: i32, ra: i32, shown_ra: i32, kept: i32[], lab_sp: i32[], lab_fp: i32[], lab_ra: i32[] }
+
+// The DWARF numbers of the two registers, the distance from the stack pointer
+// to the CFA at the entry of a function, and the column of the return address.
+// A call puts the return address below the CFA when `entry` is more than 0.
+pub struct FrameRegs { sp: i32, fp: i32, entry: i32, ra: i32 }
+
+pub function start(helpers: bool, regs: FrameRegs, labels: i32): FrameWalk {
+  let unset: i32[] = [];
+  for _ in 0..labels {
+    unset = unset.append(UNSET);
+  }
+  FrameWalk { helpers: helpers, regs: regs, in_code: false, added: false, pending: "", record: false, entry: false, sp: regs.entry, fp: UNKNOWN, by_fp: false, shown: regs.entry, ra: regs.entry, shown_ra: regs.entry, kept: [], lab_sp: unset, lab_fp: unset, lab_ra: unset }
+}
+
+function (own w: FrameWalk) entered(): FrameWalk {
+  FrameWalk { ...w, in_code: true, pending: "", entry: true, sp: w.regs.entry, fp: UNKNOWN, by_fp: false, shown: w.regs.entry, ra: w.regs.entry, shown_ra: w.regs.entry, kept: [] }
+}
+
+function (w: FrameWalk) moved_cfa(): bool {
+  if !w.in_code {
+    return false;
+  }
+  if w.fp >= 0 {
+    return !w.by_fp || w.shown != w.fp;
+  }
+  w.sp >= 0 && (w.by_fp || w.shown != w.sp)
+}
+
+// True when the next instruction needs a row before it.
+pub function (w: FrameWalk) due(): bool {
+  w.pending.len() > 0 || w.in_code && w.ra != w.shown_ra || w.moved_cfa()
+}
+
+pub struct Walked { walk: FrameWalk, cfi: gas.CfiState }
+
+// Writes the row that the instruction at `off` needs.
+pub function (own w: FrameWalk) settled(own cfi: gas.CfiState, off: i32): Walked {
+  if w.pending.len() > 0 {
+    cfi = gas.cfi_debug_only(gas.cfi_step(cfi, step(cfikind.StartProcCfi, 0, 0), off));
+    // Nothing called the code at the entry of the program.
+    if w.pending == "_start" {
+      cfi = gas.cfi_undefined(cfi, w.regs.ra, off);
+    }
+    let record = w.record;
+    w = FrameWalk { ...w.entered(), added: true };
+    if record {
+      w = FrameWalk { ...w, entry: false, sp: UNKNOWN, fp: 16, ra: 8 };
+    }
+  }
+  if w.in_code && w.ra != w.shown_ra {
+    cfi = if w.ra > 0 { gas.cfi_step(cfi, step(cfikind.OffsetCfi, w.regs.ra, -w.ra), off) } else { gas.cfi_restored(cfi, w.regs.ra, off) };
+    w = FrameWalk { ...w, shown_ra: w.ra };
+  }
+  if !w.moved_cfa() {
+    return Walked { walk: w, cfi: cfi };
+  }
+  let by_fp = w.fp >= 0;
+  let n = if by_fp { w.fp } else { w.sp };
+  let kind = if by_fp == w.by_fp { cfikind.DefCfaOffsetCfi } else { cfikind.DefCfaCfi };
+  cfi = gas.cfi_step(cfi, step(kind, if by_fp { w.regs.fp } else { w.regs.sp }, n), off);
+  // The frame pointer has the address of the value that it had in the caller.
+  if w.added && by_fp != w.by_fp {
+    cfi = if by_fp { gas.cfi_step(cfi, step(cfikind.OffsetCfi, w.regs.fp, -n), off) } else { gas.cfi_restored(cfi, w.regs.fp, off) };
+  }
+  Walked { walk: FrameWalk { ...w, by_fp: by_fp, shown: n }, cfi: cfi }
+}
+
+// True in the first instructions of a function that has no directives. They
+// save the registers of the caller.
+pub function (w: FrameWalk) entering(): bool {
+  w.entry && w.added && w.in_code
+}
+
+// The register `reg` of the caller is at the stack pointer plus `at`. A `reg` of
+// -1 is no register.
+pub function (w: FrameWalk) saved(own cfi: gas.CfiState, reg: i32, at: i32, off: i32): gas.CfiState {
+  if reg < 0 || w.sp < 0 {
+    return cfi;
+  }
+  gas.cfi_step(cfi, step(cfikind.OffsetCfi, reg, at - w.sp), off)
+}
+
+// An instruction stores the return address at the stack pointer plus `at`.
+pub function (own w: FrameWalk) linked(at: i32): FrameWalk {
+  if w.ra > 0 || w.sp < 0 { w } else { FrameWalk { ...w, ra: w.sp - at } }
+}
+
+// An instruction loads the register of the return address from the stack pointer
+// plus `at`. A reload from another slot leaves the first slot in use.
+pub function (own w: FrameWalk) unlinked(at: i32): FrameWalk {
+  if w.sp - at == w.ra { FrameWalk { ...w, ra: 0 } } else { w }
+}
+
+// The frame after an instruction that can be one of the first ones.
+pub function (own w: FrameWalk) past(first: bool): FrameWalk {
+  if first { w } else { FrameWalk { ...w, entry: false } }
+}
+
+function step(kind: cfikind.CfiKind, reg: i32, n: i32): gas.CfiStep {
+  gas.CfiStep { kind: kind, reg: reg, n: n }
+}
+
+// The label of a function at `off`.
+pub function (own w: FrameWalk) function_label(own cfi: gas.CfiState, name: string, off: i32): Walked {
+  if !w.helpers || w.in_code && !w.added {
+    return Walked { walk: w, cfi: cfi };
+  }
+  let closed = w.closed(cfi, off);
+  Walked { walk: FrameWalk { ...closed.walk, pending: name, record: false }, cfi: closed.cfi }
+}
+
+// The function of the last label starts with the frame record of its caller at
+// the frame pointer.
+pub function (own w: FrameWalk) recorded(): FrameWalk {
+  FrameWalk { ...w, record: true }
+}
+
+// Ends the unwind data of a function that has no directives.
+pub function (own w: FrameWalk) closed(own cfi: gas.CfiState, off: i32): Walked {
+  if w.in_code && w.added {
+    cfi = gas.cfi_step(cfi, step(cfikind.EndProcCfi, 0, 0), off);
+    w = FrameWalk { ...w, in_code: false };
+  }
+  Walked { walk: FrameWalk { ...w, pending: "" }, cfi: cfi }
+}
+
+// The frame after a directive of the emitter.
+pub function (own w: FrameWalk) directive(d: gas.CfiStep): FrameWalk {
+  let shown = w.shown;
+  match d.kind {
+    cfikind.StartProcCfi => FrameWalk { ...w.entered(), added: false },
+    cfikind.EndProcCfi => FrameWalk { ...w, in_code: false },
+    cfikind.DefCfaOffsetCfi => if w.by_fp { FrameWalk { ...w, fp: d.n, shown: d.n } } else { FrameWalk { ...w, sp: d.n, fp: UNKNOWN, shown: d.n } },
+    cfikind.DefCfaRegisterCfi => w.ruled(d.reg, shown),
+    cfikind.DefCfaCfi => w.ruled(d.reg, d.n),
+    cfikind.RememberStateCfi => FrameWalk { ...w, kept: w.kept.append(w.sp).append(w.fp).append(if w.by_fp { 1 } else { 0 }).append(w.shown) },
+    cfikind.RestoreStateCfi => w.restored(),
+    cfikind.OffsetCfi => w,
+    cfikind.NegateRaStateCfi => w,
+  }
+}
+
+function (own w: FrameWalk) ruled(reg: i32, n: i32): FrameWalk {
+  if reg == w.regs.fp {
+    return FrameWalk { ...w, fp: n, by_fp: true, shown: n };
+  }
+  FrameWalk { ...w, sp: if reg == w.regs.sp { n } else { UNKNOWN }, fp: UNKNOWN, by_fp: false, shown: n }
+}
+
+function (own w: FrameWalk) restored(): FrameWalk {
+  let n = w.kept.len() - 4;
+  if n < 0 {
+    return w;
+  }
+  let (sp, fp, by_fp, shown) = (w.kept[n], w.kept[n + 1], w.kept[n + 2] == 1, w.kept[n + 3]);
+  FrameWalk { ...w, sp: sp, fp: fp, by_fp: by_fp, shown: shown, kept: w.kept.truncate(n) }
+}
+
+// The stack pointer moves down by `n` bytes, or up when n is negative.
+pub function (own w: FrameWalk) moved(n: i32): FrameWalk {
+  if w.sp < 0 {
+    return w;
+  }
+  FrameWalk { ...w, sp: w.sp + n }
+}
+
+// The stack pointer takes a value that this module does not follow.
+pub function (own w: FrameWalk) lost(): FrameWalk {
+  FrameWalk { ...w, sp: UNKNOWN }
+}
+
+// The frame pointer takes the value of the stack pointer plus `n`.
+pub function (own w: FrameWalk) framed(n: i32): FrameWalk {
+  if w.sp < 0 {
+    return w;
+  }
+  FrameWalk { ...w, fp: w.sp - n }
+}
+
+// The stack pointer takes the value of the frame pointer plus `n`.
+pub function (own w: FrameWalk) at_frame(n: i32): FrameWalk {
+  if w.fp < 0 {
+    return w.lost();
+  }
+  FrameWalk { ...w, sp: w.fp - n }
+}
+
+// The frame pointer gets the value of the caller again.
+pub function (own w: FrameWalk) unframed(): FrameWalk {
+  FrameWalk { ...w, fp: UNKNOWN }
+}
+
+pub function (own w: FrameWalk) jump(label: i32): FrameWalk {
+  if !w.in_code || label < 0 || label >= w.lab_sp.len() || w.lab_sp[label] != UNSET {
+    return w;
+  }
+  FrameWalk { ...w, lab_sp: w.lab_sp.with(label, w.sp), lab_fp: w.lab_fp.with(label, w.fp), lab_ra: w.lab_ra.with(label, w.ra) }
+}
+
+// A call of a label inside the function. The code there has the frame of an
+// entry.
+pub function (own w: FrameWalk) called(label: i32): FrameWalk {
+  if !w.in_code || label < 0 || label >= w.lab_sp.len() || w.lab_sp[label] != UNSET {
+    return w;
+  }
+  let entry = w.regs.entry;
+  FrameWalk { ...w, lab_sp: w.lab_sp.with(label, entry), lab_fp: w.lab_fp.with(label, UNKNOWN), lab_ra: w.lab_ra.with(label, entry) }
+}
+
+// A label inside a function. The code before it can be a jump that does not
+// continue here, so the frame is the one of the jumps to the label.
+pub function (own w: FrameWalk) inner_label(label: i32): FrameWalk {
+  if !w.in_code || label < 0 || label >= w.lab_sp.len() || w.lab_sp[label] == UNSET {
+    return FrameWalk { ...w, entry: false };
+  }
+  FrameWalk { ...w, entry: false, sp: w.lab_sp[label], fp: w.lab_fp[label], ra: w.lab_ra[label] }
+}
