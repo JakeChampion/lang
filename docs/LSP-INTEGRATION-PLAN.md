@@ -34,10 +34,18 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
 - **An edit in the body of one function gets a quick check first.** After a
   full check, the server loads the document (`Live` in `fern.fern`).
   `lspedit.edited` puts a change into that load: it parses only the changed
-  function again. The quick check then checks the changed functions and reads
-  the functions that these reach (`treeshake.part_of`). It publishes its
+  function again. The quick check then checks the bodies of the changed
+  functions. For each other function it uses facts that the full check found
+  in the body (`Facts` in `fern.fern`): what the function borrows, hands back
+  and stores, and if it returns. The check also finds the facts of the changed
+  functions. When these are new and a function that they call can reach
+  them, the check reads all functions that they reach
+  (`treeshake.part_of`). The server does the first kind of check itself,
+  because a worker copies each page of the document that it touches. The
+  second kind runs in a worker. The check publishes its
   findings together with the old findings of the other functions, at their new
-  lines. The full check runs after it, and its findings replace them. Thus a
+  lines. The full check starts when no change comes for 150 ms, and its
+  findings replace them. Thus a
   defect of the quick check cannot stay. The text of a finding can differ in
   the quick check: a list of methods has only the loaded ones. A
   literate document gets only the full check. The same is true for a change

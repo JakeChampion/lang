@@ -372,15 +372,22 @@ Publish results for each workload rather than a single score across different la
 
 An edit in the body of one function gets a quick check before the full one ([the language server](LSP-INTEGRATION-PLAN.md)).
 The table has the time from the change to the findings of the quick check.
-Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-01).
+Each row has an edit that adds a type error to one of 31 random functions, and the edit that removes it (x86-64, 4 processors, 2027-01-02).
+The server finishes a full check before the next function.
+The first document has only 13 functions that the script can select.
 
 | Document | Lines | Quick check, median | 90% | Most | Full check |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| A generated module | 2,006 | 29 ms | 33 ms | 63 ms | 0.2 s |
-| `compiler/checker.fern` | 73,000 | 740 ms | 788 ms | 1,123 ms | 5 s to 6 s |
+| `internal/testing/e2ecompiler/testdata/lsp/live.fern` | 215 | 9 ms | 11 ms | 15 ms | 0.1 s |
+| `examples/android/files/files.fern` | 5,154 | 126 ms | 180 ms | 444 ms | 5 s |
+| `compiler/semsource.fern` | 12,571 | 78 ms | 100 ms | 162 ms | 10 s |
+| `compiler/checker.fern` | 74,024 | 42 ms | 57 ms | 82 ms | 4 s |
 
-The quick check of `checker.fern` takes 140 ms for a function that reaches few others.
-Half of its functions reach about 2,700 others, and the ownership rules read the bodies of these.
+The quick check reads the bodies of the changed functions and the facts of the other ones.
+Its time thus comes from the size of the whole program, and not from the functions that the changed one reaches.
+`files.fern` imports more modules than `checker.fern`, and the quick check puts the declarations of all modules together for each edit.
+A change of many functions without a full check between them takes longer, because the quick check reads all of them.
+With 31 changed functions, `files.fern` takes 270 ms.
 
 ## Current profile
 

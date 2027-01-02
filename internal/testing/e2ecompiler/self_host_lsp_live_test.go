@@ -20,6 +20,9 @@ import (
 type lspLive struct {
 	lspTalk
 	trace chan string
+	// near counts the quick checks that read only the changed functions and the
+	// facts of the others.
+	near *int
 }
 
 func startLiveLSP(t *testing.T, cmd *exec.Cmd) lspLive {
@@ -34,7 +37,7 @@ func startLiveLSP(t *testing.T, cmd *exec.Cmd) lspLive {
 			trace <- lines.Text()
 		}
 	}()
-	return lspLive{lspTalk: startLSP(t, cmd), trace: trace}
+	return lspLive{lspTalk: startLSP(t, cmd), trace: trace, near: new(int)}
 }
 
 func (l lspLive) traced() string {
@@ -57,6 +60,10 @@ func (l lspLive) checks(m lspMsg, before []placed) (quick, full []placed) {
 	now := before
 	for {
 		kind := l.traced()
+		if kind == "lsp: near" {
+			*l.near++
+			continue
+		}
 		if kind == "lsp: loaded" {
 			continue
 		}
@@ -195,6 +202,107 @@ func TestSelfHostLSPQuickCheckX86_64(t *testing.T) {
 	}
 }
 
+const factsMain = `struct Pair { a: string[], b: string[] }
+
+function first(p: Pair): string[] {
+  p.a
+}
+
+function kept(own p: Pair, n: i32): string[] {
+  if n > 0 {
+    return kept(p, n - 1);
+  }
+  let out = first(p);
+  out.append("x")
+}
+
+function stop(n: i32): i32 {
+  if n > 3 {
+    exit(n);
+  }
+  n
+}
+
+struct Row { cell: string }
+
+function (r: Row) to_string(): string {
+  r.cell
+}
+
+function counted(n: i32): string {
+  if n > 2 {
+    return counted(n - 2);
+  }
+  n.to_string()
+}
+
+function main(): i32 {
+  let p = Pair { a: ["a"], b: ["b"] };
+  print(f"{Row { cell: "c" }.to_string()} {counted(4)}");
+  print(f"{kept(p, 2).len()}");
+  stop(1) - 1
+}
+`
+
+// A quick check takes what it needs of the unchanged functions from the last
+// full check. It reads their bodies when a changed function calls a function
+// that reaches it, and its facts are not the same any more.
+func TestSelfHostLSPNearCheckX86_64(t *testing.T) {
+	s := buildLSPServers(t)
+	uri := fileURI(filepath.Join(t.TempDir(), "main.fern"))
+	talk := startLiveLSP(t, s.selfHost())
+	_, before := talk.checks(lspOpen(uri, factsMain), []placed{})
+	if len(before) != 0 {
+		t.Fatalf("the program has findings: %+v", before)
+	}
+	talk.loaded()
+	with := func(edits ...string) string {
+		text := factsMain
+		for i := 0; i < len(edits); i += 2 {
+			if strings.Count(text, edits[i]) != 1 {
+				t.Fatalf("%q is not in the program once", edits[i])
+			}
+			text = strings.Replace(text, edits[i], edits[i+1], 1)
+		}
+		return text
+	}
+	added := []string{"function main()", "struct More { n: i32 }\n\nfunction main()", "stop(1) - 1", "stop(1) - \"a\""}
+	for _, c := range []struct {
+		name string
+		text string
+		near bool
+		load bool
+	}{
+		{"a caller", with("stop(1) - 1", "stop(1) - 2"), true, false},
+		{"its repair", factsMain, true, false},
+		{"other facts that no other function sees", with("  p.a\n", "  [p.b[0]]\n"), true, false},
+		{"its repair", factsMain, true, false},
+		{"other facts that reach the function itself", with("  p.a\n", "  kept(p, 0)\n"), false, false},
+		{"its repair", factsMain, true, false},
+		{"a call of a method that shares its name", with("counted(n - 2)", "counted(n - 3)"), true, false},
+		{"its repair", factsMain, true, false},
+		{"a struct and an error", with(added...), false, true},
+		{"an edit of a document with an error", with(append(added, "  let out = first(p);", "  let out = first(q);")...), true, false},
+		{"its repair", with(added...), true, false},
+	} {
+		n := *talk.near
+		quick, full := talk.checks(lspChange(uri, c.text), before)
+		if c.load {
+			talk.loaded()
+		} else if !reflect.DeepEqual(quick, full) {
+			t.Errorf("%s: the quick check published %+v\nthe full check      %+v", c.name, quick, full)
+		}
+		if got := *talk.near > n; got != c.near {
+			t.Errorf("%s: the quick check used the facts: %v, want %v", c.name, got, c.near)
+		}
+		t.Logf("%s: %+v", c.name, full)
+		before = full
+	}
+	if code := talk.end(); code != 0 {
+		t.Errorf("exit after shutdown = %d, want 0", code)
+	}
+}
+
 var liveToken = regexp.MustCompile(`[A-Za-z_]\w*|\d+|"[^"]*"|[=!<>]=|&&|\|\||[+\-*/<>]`)
 
 // liveEdit gives a text with one changed line in a body: a word that another
@@ -281,6 +389,9 @@ func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
 			}
 			text, found = good, []placed{}
 		}
+	}
+	if *talk.near < 90 {
+		t.Errorf("%d of 250 edits had a quick check that used the facts, want 90 or more", *talk.near)
 	}
 	if quick < 125 {
 		t.Errorf("%d of 250 edits had a quick check, want 125 or more", quick)

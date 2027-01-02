@@ -85,26 +85,19 @@ function ts_routed_map_roots(): string[] {
   ]
 }
 
-function ts_with_key_roots(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): util.NameIndex {
-  let live = ts_live_type_names(mod, keys, rs, named).live;
+function ts_with_key_roots(mod: ast.Module, t: Table, own w: TsWalk): TsWalk {
+  let live = ts_live_type_names(mod, w);
   for fd in mod.funcs {
     let base = util.base_type_name(fd.receiver_type);
     if ts_key_method(fd) && ts_nominal(mod, base) && live.has(base) {
-      rs = ts_with_root(rs, ts_qualified_root(base, fd.name));
+      w = ts_with_root(t, w, ts_qualified_root(base, fd.name));
     }
   }
-  rs
+  w
 }
 
 function ts_key_method(fd: ast.FuncDecl): bool {
   fd.impl_trait == "Eq" && fd.name == "eq" || fd.impl_trait == "Hash" && (fd.name == "hash" || fd.name == "hash_seeded")
-}
-
-function ts_with_root(rs: util.NameIndex, root: string): util.NameIndex {
-  if rs.has(root) {
-    return rs;
-  }
-  rs.added(root)
 }
 
 function ts_nominal(mod: ast.Module, t: string): bool {
@@ -724,22 +717,21 @@ function ts_method_name_of(e: ast.Expr, own acc: string[]): string[] {
   ts_name_of(e, acc)
 }
 
-function ts_any_held(refs: util.NameIndex, keys: string[]): bool {
-  for k in keys {
-    if refs.has(k) {
-      return true;
+// The functions of a module by the names that keep them, with the tags that
+// stand for any type and the free names that can keep something. A change of
+// a body does not change it.
+pub struct Table { keys: util.NameIndex, rows: i32[], open: util.NameIndex, free: util.NameIndex }
+
+pub function table(mod: ast.Module): Table {
+  let keys: string[] = [];
+  let rows: i32[] = [];
+  for fi in 0..mod.funcs.len() {
+    for k in ts_kept_keys(mod.funcs[fi]) {
+      keys = keys.append(k);
+      rows = rows.append(fi);
     }
   }
-  false
-}
-
-// The kept keys of each function of `mod`.
-function ts_all_kept_keys(mod: ast.Module): string[][] {
-  let keys: string[][] = [];
-  for fd in mod.funcs {
-    keys = keys.append(ts_kept_keys(fd));
-  }
-  keys
+  Table { keys: util.name_index(keys), rows: rows, open: ts_open_tags(mod), free: ts_free_targets(mod) }
 }
 
 // ts_kept_keys are the names whose presence in the root set keeps `fd`.
@@ -775,136 +767,73 @@ function ts_interposed_keys(fd: ast.FuncDecl): string[] {
   [im, ts_call_root(im), ts_arity_root(im, fd.params.len())]
 }
 
-struct TsGrown { rs: util.NameIndex, pending: i32[], named: TsNamed }
+// A walk of the functions that the names `held` keep. `queue` has the kept
+// functions, and `types` what the first ones of them name as a type.
+struct TsWalk { held: util.NameIndex, kept: bool[], queue: i32[], types: string[][] }
 
-// A pending function becomes kept once one of its keys enters the set, so
-// each key wakes the functions that wait on it.
-function ts_grow(mod: ast.Module, kept_keys: string[][], rs0: util.NameIndex, pending0: i32[]): TsGrown {
-  let open = ts_open_tags(mod);
-  let free = ts_free_targets(mod);
-  let rs = rs0;
-  let woken = util.filled(mod.funcs.len(), 0);
-  let queue: i32[] = [];
-  let keys: string[] = [];
-  let waiters: i32[] = [];
-  for fi in pending0 {
-    if ts_any_held(rs, kept_keys[fi]) {
-      woken = woken.with(fi, 1);
-      queue = queue.append(fi);
-    } else {
-      for k in kept_keys[fi] {
-        keys = keys.append(k);
-        waiters = waiters.append(fi);
-      }
-    }
+// `w` with the name `root`, which wakes each function that it keeps.
+function ts_with_root(t: Table, own w: TsWalk, root: string): TsWalk {
+  if w.held.has(root) {
+    return w;
   }
-  let waiting = util.name_index(keys);
-  let named = ts_no_named(mod.funcs.len());
-  let qi = 0;
-  while qi < queue.len() {
-    let fi = queue[qi];
-    let fd = mod.funcs[fi];
-    qi += 1;
-    let refs = ts_func_refs(fd, free);
-    named = TsNamed { done: named.done.with(fi, true), types: named.types.with(fi, refs.types) };
-    for name in ts_widened(refs.names, open, fd) {
-      if rs.has(name) {
-        continue;
-      }
-      rs = util.grown(rs, name);
-      let w = waiting.chain(name);
-      while w >= 0 {
-        if woken[waiters[w]] == 0 && keys[w] == name {
-          woken = woken.with(waiters[w], 1);
-          queue = queue.append(waiters[w]);
-        }
-        w = waiting.next[w];
-      }
+  w = TsWalk { ...w, held: util.grown(w.held, root) };
+  let at = t.keys.chain(root);
+  while at >= 0 {
+    let fi = t.rows[at];
+    if !w.kept[fi] && t.keys.names[at] == root {
+      w = TsWalk { ...w, kept: w.kept.with(fi, true), queue: w.queue.append(fi) };
     }
+    at = t.keys.next[at];
   }
-  let pending: i32[] = [];
-  for fi in pending0 {
-    if woken[fi] == 0 {
-      pending = pending.append(fi);
-    }
-  }
-  TsGrown { rs: rs, pending: pending, named: named }
+  w
 }
 
-// The types that each function names, read once per function.
-struct TsNamed { done: bool[], types: string[][] }
-
-function ts_no_named(n: i32): TsNamed {
-  let types: string[][] = [];
-  for _ in 0..n {
-    types = types.append([]);
+// Reads each kept function that `w` did not read.
+function ts_grow(mod: ast.Module, t: Table, own w: TsWalk): TsWalk {
+  while w.types.len() < w.queue.len() {
+    let fd = mod.funcs[w.queue[w.types.len()]];
+    let refs = ts_func_refs(fd, t.free);
+    w = TsWalk { ...w, types: w.types.append(refs.types) };
+    for name in ts_widened(refs.names, t.open, fd) {
+      w = ts_with_root(t, w, name);
+    }
   }
-  TsNamed { done: __alloc_bool(n), types: types }
+  w
 }
 
-function ts_named_of(own m: TsNamed, mod: ast.Module, fi: i32): TsNamed {
-  if m.done[fi] {
-    return m;
+function ts_reaches_map(mod: ast.Module, w: TsWalk): bool {
+  if w.held.has("map_new") || w.held.has(ts_free_root("map_new")) {
+    return true;
   }
-  TsNamed { done: m.done.with(fi, true), types: m.types.with(fi, ts_named_types(mod.funcs[fi])) }
-}
-
-struct TsReach { reaches: bool, named: TsNamed }
-
-function ts_reaches_map(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsReach {
-  if rs.has("map_new") || rs.has(ts_free_root("map_new")) {
-    return TsReach { reaches: true, named: named };
-  }
-  for fi in 0..mod.funcs.len() {
-    if ts_any_held(rs, keys[fi]) {
-      named = ts_named_of(named, mod, fi);
-      if ts_mentions_map(named.types[fi]) {
-        return TsReach { reaches: true, named: named };
-      }
+  for types in w.types {
+    if ts_mentions_map(types) {
+      return true;
     }
   }
   let owners: string[] = [];
   for st in mod.structs {
     if ts_holds_map(st) {
-      let key = st.name;
-      if st.enum_owner.len() > 0 {
-        key = st.enum_owner;
-      }
-      if util.index_of_str(owners, key) < 0 {
-        owners = owners.append(key);
-      }
+      owners = owners.append(if st.enum_owner.len() > 0 { st.enum_owner } else { st.name });
     }
   }
   if owners.len() == 0 {
-    return TsReach { reaches: false, named: named };
+    return false;
   }
-  let found = ts_live_type_names(mod, keys, rs, named);
-  for o in owners {
-    if found.live.has(o) {
-      return TsReach { reaches: true, named: found.named };
-    }
-  }
-  TsReach { reaches: false, named: found.named }
+  let live = ts_live_type_names(mod, w);
+  owners.any((o: string): bool => live.has(o))
 }
 
-struct TsLive { live: util.NameIndex, named: TsNamed }
-
-function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameIndex, own named: TsNamed): TsLive {
+function ts_live_type_names(mod: ast.Module, w: TsWalk): util.NameIndex {
   let live = util.name_index([]);
-  for fi in 0..mod.funcs.len() {
-    if ts_any_held(rs, keys[fi]) {
-      named = ts_named_of(named, mod, fi);
-      for t in named.types[fi] {
-        live = ts_add_type_words(live, t);
-      }
+  for types in w.types {
+    for t in types {
+      live = ts_add_type_words(live, t);
     }
   }
+  let rs = w.held;
   for st in mod.structs {
     let owner = st.enum_owner;
-    let key = st.name;
-    if owner.len() > 0 {
-      key = owner;
-    }
+    let key = if owner.len() > 0 { owner } else { st.name };
     let named: bool = rs.has(st.name) || rs.has(ts_free_root(st.name))
       || rs.has(owner) || rs.has(ts_free_root(owner));
     if named && !live.has(key) {
@@ -931,7 +860,7 @@ function ts_live_type_names(mod: ast.Module, keys: string[][], rs: util.NameInde
       }
     }
   }
-  TsLive { live: live, named: named }
+  live
 }
 
 function ts_add_type_words(names: util.NameIndex, t: string): util.NameIndex {
@@ -980,14 +909,6 @@ function ts_signature_types(fd: ast.FuncDecl): string[] {
   types
 }
 
-function ts_named_types(fd: ast.FuncDecl): string[] {
-  let types = ts_signature_types(fd);
-  for st in fd.body {
-    types = astwalk.fold_stmt(st, types, ts_expr_types);
-  }
-  types
-}
-
 function ts_expr_types(e: ast.Expr, own acc: string[]): string[] {
   if let ast.ExprLambda(l) = e {
     acc = acc.append(l.ret_type);
@@ -1020,7 +941,7 @@ pub function treeshake(mod: ast.Module): ast.Module {
 }
 
 pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
-  let keep = ts_kept_mask(mod, roots);
+  let keep = ts_kept_mask(mod, table(mod), roots);
   let kept: ast.FuncDecl[] = [];
   for ki in 0..mod.funcs.len() {
     if keep[ki] {
@@ -1034,7 +955,7 @@ pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {
 // function of the program reaches. The module is not typed yet, so a method
 // call keeps each method of its name.
 pub function unreached(mod: ast.Module): bool[] {
-  let keep = ts_kept_mask(mod, program_roots(mod));
+  let keep = ts_kept_mask(mod, table(mod), program_roots(mod));
   let out: bool[] = [];
   for ki in 0..mod.funcs.len() {
     let fd = mod.funcs[ki];
@@ -1043,19 +964,23 @@ pub function unreached(mod: ast.Module): bool[] {
   out
 }
 
-// The functions of `focus` and each function that their bodies reach.
-pub function reached_from(mod: ast.Module, focus: i32[]): bool[] {
-  let open = ts_open_tags(mod);
-  let free = ts_free_targets(mod);
-  let roots: string[] = [];
-  for fi in focus {
-    roots = util.append_all(roots, ts_widened(ts_func_refs(mod.funcs[fi], free).names, open, mod.funcs[fi]));
-  }
-  let keep = ts_kept_mask(mod, roots);
+// The functions of `focus` and each function that their bodies reach. `t` is
+// the table of `mod`.
+pub function reached_from(mod: ast.Module, t: Table, focus: i32[]): bool[] {
+  let keep = ts_kept_mask(mod, t, ts_body_roots(mod, t, focus));
   for fi in focus {
     keep = keep.with(fi, true);
   }
   keep
+}
+
+// The names that the functions `focus` keep.
+function ts_body_roots(mod: ast.Module, t: Table, focus: i32[]): string[] {
+  let roots: string[] = [];
+  for fi in focus {
+    roots = util.append_all(roots, ts_widened(ts_func_refs(mod.funcs[fi], t.free).names, t.open, mod.funcs[fi]));
+  }
+  roots
 }
 
 // A part of a module. `unread` marks the functions that lost their body, and
@@ -1065,7 +990,33 @@ pub struct Part { mod: ast.Module, unread: bool[], given: bool[] }
 // The part of `mod` that a check of the functions `focus` reads. A method of a
 // trait stays without its body, because its type implements the trait.
 pub function part_of(mod: ast.Module, focus: i32[]): Part {
-  let keep = reached_from(mod, focus);
+  part_with(mod, focus, reached_from(mod, table(mod), focus))
+}
+
+// The part of `mod` that a check of the functions `focus` reads when it has the
+// facts of each function that is not `open`, which has no body in `mod`. It
+// reads the bodies of `read`, which has `focus` too. `t` is the table of `mod`.
+pub function near_part(mod: ast.Module, t: Table, focus: i32[], read: i32[], open: bool[]): Part {
+  let keep = reached_from(mod, t, read);
+  let part = part_with(mod, focus, keep);
+  let unread: bool[] = [];
+  for ki in 0..keep.len() {
+    if keep[ki] || mod.funcs[ki].impl_trait.len() > 0 {
+      unread = unread.append(!keep[ki] && open[ki]);
+    }
+  }
+  Part { ...part, unread: unread }
+}
+
+// Whether the functions that the bodies of `focus` name reach a function of
+// `found`.
+pub function callees_reach(mod: ast.Module, focus: i32[], found: i32[]): bool {
+  let t = table(mod);
+  let keep = ts_kept_mask(mod, t, ts_body_roots(mod, t, focus));
+  found.any((fi: i32): bool => keep[fi])
+}
+
+function part_with(mod: ast.Module, focus: i32[], keep: bool[]): Part {
   let funcs: ast.FuncDecl[] = [];
   let unread: bool[] = [];
   let given: bool[] = [];
@@ -1108,7 +1059,7 @@ pub function part_reaches_unread(typed: ast.Module, unread: bool[]): bool {
       read = read.append(ki);
     }
   }
-  let keep = reached_from(typed, read);
+  let keep = reached_from(typed, table(typed), read);
   for ki in 0..unread.len() {
     if unread[ki] && keep[ki] {
       return true;
@@ -1122,7 +1073,7 @@ pub function reaches_any(mod: ast.Module, drop: bool[]): bool {
   if drop.len() == 0 {
     return false;
   }
-  let keep = ts_kept_mask(mod, program_roots(mod));
+  let keep = ts_kept_mask(mod, table(mod), program_roots(mod));
   for ki in 0..drop.len() {
     if drop[ki] && keep[ki] {
       return true;
@@ -1183,7 +1134,7 @@ pub function first_at(mod: ast.Module, keys: util.NameIndex): string {
   ""
 }
 
-function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
+function ts_kept_mask(mod: ast.Module, t: Table, own roots: string[]): bool[] {
   let refs = roots;
   for ei in 0..mod.exports.len() {
     refs = refs.append(mod.exports[ei].func_name);
@@ -1191,40 +1142,29 @@ function ts_kept_mask(mod: ast.Module, own roots: string[]): bool[] {
 
   for di in 0..mod.impls.len() {
     if mod.impls[di].trait_name == "Drop" {
-      let dm = 0;
-      while dm < mod.impls[di].method_names.len() {
-        refs = refs.append(ts_qualified_root(ts_impl_tag("Drop"), mod.impls[di].method_names[dm]));
-        dm += 1;
+      for name in mod.impls[di].method_names {
+        refs = refs.append(ts_qualified_root(ts_impl_tag("Drop"), name));
       }
     }
   }
 
-  for ai in 0..mod.funcs.len() {
-    if mod.funcs[ai].async && mod.funcs[ai].import_iface.len() == 0 {
-      refs = refs.append(mod.funcs[ai].name);
+  for fd in mod.funcs {
+    if fd.async && fd.import_iface.len() == 0 {
+      refs = refs.append(fd.name);
     }
   }
 
-  let pending: i32[] = [];
-  for pi0 in 0..mod.funcs.len() {
-    pending = pending.append(pi0);
+  let none: string[][] = [];
+  let w = TsWalk { held: util.name_index([]), kept: __alloc_bool(mod.funcs.len()), queue: [], types: none };
+  for root in refs {
+    w = ts_with_root(t, w, root);
   }
-
-  let keys = ts_all_kept_keys(mod);
-  let grown = ts_grow(mod, keys, util.name_index(refs), pending);
-  let reach = ts_reaches_map(mod, keys, grown.rs, grown.named);
-  if reach.reaches {
-    let rs0 = grown.rs;
+  w = ts_grow(mod, t, w);
+  if ts_reaches_map(mod, w) {
     for root in ts_routed_map_roots() {
-      rs0 = ts_with_root(rs0, root);
+      w = ts_with_root(t, w, root);
     }
-    grown = ts_grow(mod, keys, ts_with_key_roots(mod, keys, rs0, reach.named), grown.pending);
+    w = ts_grow(mod, t, ts_with_key_roots(mod, t, w));
   }
-  let rs = grown.rs;
-
-  let keep: bool[] = [];
-  for k in keys {
-    keep = keep.append(ts_any_held(rs, k));
-  }
-  keep
+  w.kept
 }
