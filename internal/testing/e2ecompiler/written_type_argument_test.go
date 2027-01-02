@@ -136,6 +136,47 @@ func TestBareEnumPartIsATypeOfItsOwn(t *testing.T) {
 	}
 }
 
+const openReceiverDecls = `enum E[T] { A(T), B }
+struct Box[T] { v: T }
+function (self: Box[T]) put(x: T): i32 { match x { _ => 1 } }
+function (self: Box[T]) or(x: T): T { x }
+function (self: Box[T]) with_v(x: T): Box[T] { Box { v: x } }
+function (self: Box[E[T]]) at(x: T): T { match self.v { A(y) => y, B => x } }
+`
+
+// A struct literal with a bare enum in a field is an open receiver. The
+// arguments or the destination of the method call give it its type arguments.
+func TestLiteralReceiverTakesItsTypeFromTheCall(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	for _, tc := range []struct {
+		body string
+		exit int
+	}{
+		{`Box { v: B }.put(A(3))`, 1},
+		{`Box { v: None }.put(Some(3 as i64))`, 1},
+		{`Box { v: (B, 1) }.put((A("x"), 2))`, 1},
+		{`Box { v: [B] }.put([A(3)])`, 1},
+		{`Box { v: B }.at(7)`, 7},
+		{`Box { v: B }.or(A(4)); 2`, 2},
+		{`match (Box { v: B }.or(A(3))) { A(x) => x, B => 0 }`, 3},
+		{`match (Box { v: None }.or(Some(3))) { Some(x) => x, None => 0 }`, 3},
+		{`let Some(q) = Box { v: None }.or(Some(3)) else { return 9; }; q`, 3},
+		{`let r: E[i64] = Box { v: B }.or(A(3)); match r { A(x) => x as i32, B => 0 }`, 3},
+		{`let r: E[i64] = Box { v: B }.with_v(A(3)).or(B); match r { A(x) => x as i32, B => 6 }`, 6},
+		{`Box { v: B }.with_v(A(3)).put(B)`, 1},
+		{`let x = (Box { v: B }.with_v(A(3))).v; match x { A(y) => y, B => 0 }`, 3},
+		{`let xs = [Box { v: B }.or(A(3))]; xs.len() as i32`, 1},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			checkBothAgree(t, cli, oracle, openReceiverDecls+"function run(): i32 { "+tc.body+" }\n", `let k = run();`, ``)
+			if stderr, code := cli.exitOf(t, openReceiverDecls+"function main(): i32 { "+tc.body+" }\n", "x86-64-linux"); code != tc.exit {
+				t.Errorf("exit %d, want %d\n%s", code, tc.exit, stderr)
+			}
+		})
+	}
+}
+
 // checkBothAgree checks stmt in main with the two checkers. Each one gives the
 // diagnostic want, or accepts the program when want is empty.
 func checkBothAgree(t *testing.T, cli *selfHostCLI, oracle, decls, stmt, want string) {

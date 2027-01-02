@@ -92,7 +92,9 @@ function saved(s: sim.Sim[notes.Model, notes.Msg], f: Fake, name: string): () {
   let Some(dir) = process.variable("NOTES_PNG") else {
     return;
   };
-  let _ = testkit.save_png(sim.picture(s), dir + "/" + name + ".png");
+  let shot = sim.picture(s);
+  let _ = testkit.save_png(shot, dir + "/" + name + ".png");
+  draw.release(shot);
 }
 
 function line(own s: sim.Sim[notes.Model, notes.Msg], x0: i32, y0: i32, x1: i32, y1: i32): sim.Sim[notes.Model, notes.Msg] {
@@ -183,7 +185,7 @@ function test_brush(): test.TestOutcome {
   s = line(s, 200, 600, 700, 900);
   let closed = !sim.says(s, "Green, selected");
   s = line(sim.tap(s, "Marker"), 200, 900, 700, 600);
-  let p = f.page.get().unwrap_or(stage.Scene { strokes: [], live: None, cam: hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 }, d: 1.0, dark: false, moving: false }).strokes;
+  let p = f.page.get().unwrap_or(stage.Scene { strokes: [], live: None, marks: [], cam: hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 }, d: 1.0, dark: false, moving: false }).strokes;
   let told = p.map((k: ink.Stroke): string => f"{k.ink} {k.dots[0].r} {k.kind == ink.Marker}").join("|");
   test.assert_eq(f"{open} {closed} {told}", "true true 3 2.25 false|3 13 true")
 }

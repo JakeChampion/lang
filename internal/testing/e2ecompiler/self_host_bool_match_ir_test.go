@@ -34,6 +34,7 @@ var boolMatchIRCases = []struct {
 
 func TestSelfHostBoolMatchIRX86_64(t *testing.T) {
 	boxedProbes(t)
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
 	src, err := os.ReadFile("../../../compiler/drivers/asm_run.fern")

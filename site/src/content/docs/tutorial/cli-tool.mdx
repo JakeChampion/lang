@@ -188,7 +188,7 @@ On a real command line, `main` reads the flags from `process.arguments()` and th
 from stdin. Save the program as `grep.fern` with this `main` in place of
 the playground's, and add `import "std/io";` and `import "std/process";` at the top:
 
-```fern
+```fern fragment
 function main(): i32 {
     match parse_args(process.arguments()) {
         Err(msg) => { eprint(msg); return 2; },

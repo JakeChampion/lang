@@ -12,6 +12,7 @@ import "./semdead";
 import "./ownership";
 import "./ssabytes";
 import "./passing";
+import "./remark";
 import "./ir";
 import "std/string";
 import "std/option";
@@ -94,7 +95,7 @@ pub struct Inlined { funcs: ssasem.Func[], rewritten: bool[], spliced: bool[], m
 struct Rewrite { f: ssasem.Func, changed: bool }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[], unnamed: bool[], always: bool[], idle: bool[], size: bool, whole: bool, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: bool[], rewrite: bool[], unnamed: bool[], always: bool[], idle: bool[], size: bool, whole: bool, roots: i32[], log: remark.Log): Inlined {
   let ix = util.name_index(names);
   let owners = resource_owners(funcs0);
   let scans = scans_of(funcs0, ix, owners);
@@ -104,6 +105,9 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passin
   let rounds = done.out;
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
+  if log.wants(remark.Inline) {
+    log.add(call_remarks(rounds, sp, rewrite));
+  }
   let gone = spliced_away(sp, ctors, calls, call_counts(done.callees, none_of(rounds.funcs.len())));
   let scalars = scalar_all(without_spliced(rounds, ix, gone, rewrite, unnamed), names, rewrite, unnamed, modes);
   let laid = fields_all(scalars.out, names, rewrite);
@@ -114,6 +118,103 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passin
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
   Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(callees_of_all(out.funcs, ix), none_of(out.funcs.len()))) }
+}
+
+// A remark for each call that a splice replaced, and for each call of a
+// function of the program that stays.
+function call_remarks(out: Inlined, sp: Spliceable, rewrite: bool[]): remark.Remark[] {
+  let rows: remark.Remark[] = [];
+  let sizes = sizes_of(out.funcs);
+  let words = returned_words(out.funcs, sp.ix, sp.owners);
+  for i in 0..out.funcs.len() {
+    if !rewrite[i] {
+      continue;
+    }
+    let f = out.funcs[i];
+    for row in f.source_positions.inlined {
+      rows = rows.append(remark.inlined(f.graph.name, row.name, row.call));
+    }
+    let bodies = closure_bodies(f, sp.ix);
+    for b in f.graph.blocks {
+      for k in 0..b.insts.len() {
+        let ins = b.insts[k];
+        let pos = call_site(f.source_positions, ins, b.insts, k);
+        let j = called(ins, sp.ix);
+        if ins.kind_tag == ssa.CallValueSem && closure_callee(bodies, ins) < 0 {
+          rows = rows.append(call_remark(f, "", CallWhy { reason: "callee-unknown", text: "it goes through a function value, and its function is not known here", data: [] }, pos));
+        } else if j >= 0 && out.funcs[j].graph.blocks.len() > 0 {
+          rows = rows.append(call_remark(f, ins.str, kept_call(out.funcs, sp, sizes, words, i, j), pos));
+        }
+      }
+    }
+  }
+  rows
+}
+
+function call_remark(f: ssasem.Func, callee: string, why: CallWhy, pos: sourcepos.SourcePos): remark.Remark {
+  let data = if callee == "" { why.data } else { util.append_all([remark.Datum { key: "callee", value: callee }], why.data) };
+  let named = if callee == "" { "this call" } else { "`" + remark.source_name(callee) + "`" };
+  remark.remark(remark.Inline, f.graph.name, false, why.reason, named + " is not inlined: " + why.text, data, pos)
+}
+
+struct CallWhy { reason: string, text: string, data: remark.Datum[] }
+
+// Why function i keeps its call of function j. The tests have the order of the
+// splice plan, and the size limit is the largest that j can have with the
+// calls that it has.
+function kept_call(funcs: ssasem.Func[], sp: Spliceable, sizes: i32[], words: Words, i: i32, j: i32): CallWhy {
+  let f = funcs[j];
+  if sp.cycle[j] >= 0 || i == j {
+    return CallWhy { reason: "recursive", text: "it can call itself", data: [] };
+  }
+  if !sp.inlinable[j] {
+    return CallWhy { reason: "not-allowed", text: "`@noinline` or a later pass keeps it", data: [] };
+  }
+  if sp.size && !sp.always[j] && sp.calls[j] > 1 {
+    return CallWhy { reason: "size-build", text: "`-Osize` copies no body that has more than one call", data: [remark.number("calls", sp.calls[j])] };
+  }
+  if lends_view(f) {
+    return CallWhy { reason: "view", text: "it takes or returns a view, whose owner the caller must keep", data: [] };
+  }
+  if !spliceable(f, 2147483647) {
+    return CallWhy { reason: "shape", text: "it has an environment, a jump table, or a loop at its entry", data: [] };
+  }
+  let limit = if sp.always[j] || sp.unnamed[j] && sp.calls[j] == 1 {
+    max_once_insts()
+  } else if sp.unnamed[j] && sp.calls[j] <= max_shared_callers() {
+    if returns_boxes(f) { max_reuse_shared_insts() } else { max_shared_insts() }
+  } else {
+    max_leaf_insts()
+  };
+  let data = [remark.number("size", sizes[j]), remark.number("limit", limit), remark.number("calls", sp.calls[j])];
+  if sizes[j] > limit {
+    return CallWhy { reason: "too-large", text: "it has " + remark.counted(sizes[j], "instruction") + ", and the limit with " + remark.counted(sp.calls[j], "call") + " of it is " + util.i32_to_string(limit), data: data };
+  }
+  if sizes[i] + sizes[j] > max_caller_insts() {
+    return CallWhy { reason: "caller-full", text: "the caller would have more than " + util.i32_to_string(max_caller_insts()) + " instructions", data: [remark.number("size", sizes[j]), remark.number("caller", sizes[i]), remark.number("limit", max_caller_insts())] };
+  }
+  if borrows_word(words, j, funcs, sp.ix, sp.owners) {
+    return CallWhy { reason: "raw-address", text: "it reads through an address, whose owner must outlive the call", data: [] };
+  }
+  if limit == max_leaf_insts() {
+    let op = first_work(f);
+    if op != "" {
+      return CallWhy { reason: "not-a-leaf", text: "a body with " + remark.counted(sp.calls[j], "call") + " must be simple to be copied, and it has a `" + op + "`", data: data.append(remark.Datum { key: "op", value: op }) };
+    }
+  }
+  CallWhy { reason: "result-whole", text: "the caller keeps its whole result, so a copy saves no allocation", data: data }
+}
+
+// The first instruction that keeps f from the leaves, or "".
+function first_work(f: ssasem.Func): string {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if !leaf_step(f, ins) {
+        return if ins.kind_tag == ssa.CallSem { remark.source_name(ins.str) } else { ssa.kind_name(ins.kind_tag) };
+      }
+    }
+  }
+  ""
 }
 
 // The stages of inline_leaves that change only the body of a function. Each
@@ -2436,6 +2537,10 @@ function leaf_body(f: ssasem.Func, ignored: i32): bool {
   leaf_body_limit(f, ignored, max_leaf_insts())
 }
 
+function leaf_step(f: ssasem.Func, ins: ssa.SInst): bool {
+  leaf_kind(ins.kind_tag) || leaf_array_op(f, ins) || leaf_record_build(f, ins) || leaf_record_call(f, ins) || leaf_call(f, ins) || lent_to_kernels(f, ins)
+}
+
 function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
   if f.graph.takes_env && ignored < 0 || many_code_blocks(f.graph) {
     return false;
@@ -2452,7 +2557,7 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
     }
     returns = returns || b.term.kind_tag == ssa.RetTerm;
     for ins in b.insts {
-      if !leaf_kind(ins.kind_tag) && !leaf_array_op(f, ins) && !leaf_record_build(f, ins) && !leaf_record_call(f, ins) && !leaf_call(f, ins) && !lent_to_kernels(f, ins) {
+      if !leaf_step(f, ins) {
         return false;
       }
       if (ins.kind_tag == ssa.RecordGetSem && !measured_field(f, ins) || ins.kind_tag == ssa.VariantGetSem && member_read(f, ins)) && !number_or_index(f, f.values[ins.result]) {

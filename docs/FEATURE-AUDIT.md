@@ -3,6 +3,7 @@
 Status: [tracker] living per-feature, per-backend audit matrix and audit log.
 
 Dated entries preserve their original results. Descriptions of the retired Go emitters and their tests are historical.
+Notes about an "AST path" are historical too. Each backend now reads the IR (`docs/SELFHOST-AST-RETIREMENT.md`).
 
 The `TestRunner*ExamplePasses` interpreter gates named below for suites in
 `selfHostStdTestCases` were deleted on 2026-10-25: the self-host stdtest lane

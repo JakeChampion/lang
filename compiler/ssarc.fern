@@ -18,6 +18,7 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./builtinsigs";
+import "./remark";
 import "./semarrayreport";
 import "./sempair";
 import "./semscalarreturn";
@@ -7408,8 +7409,13 @@ function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex)
   semarrayreport.MapStorage.GuardedReuse
 }
 
-pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, pure: util.NameIndex): semarrayreport.Site[] {
-  let out: semarrayreport.Site[] = [];
+// The remark that the ownership lowering makes for `ins`.
+function storage_row(f: ssasem.Func, ins: ssa.SInst, group: string, what: string, stage: string, reason: string, storage: string): remark.Remark {
+  semarrayreport.decided(semarrayreport.Decision { pass: remark.Reuse, group: group, owner: f.graph.name, plan: what + "; ownership lowering", stage: stage, reason: reason, storage: storage }, sourcepos.at(f.source_positions.values, ins.result))
+}
+
+pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, pure: util.NameIndex): remark.Remark[] {
+  let out: remark.Remark[] = [];
   let idx = ssaunits.step_index(p);
   let planned = ssaunits.with_reuse(f, p, idx, ssasem.dominators(f, p.analysis));
   let links = planned.links;
@@ -7426,7 +7432,7 @@ pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan,
         if why == semarrayreport.MapStorage.GuardedReuse {
           storage = "unique-reuse/shared-copy";
         }
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "map; ownership lowering", reason: semarrayreport.map_storage_tag(why), storage: storage });
+        out = out.append(storage_row(f, ins, semarrayreport.MAPS, "map", ins.str + "@v" + util.i32_to_string(ins.result), semarrayreport.map_storage_tag(why), storage));
       }
       pos += 1;
     }
@@ -7434,8 +7440,8 @@ pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan,
   out
 }
 
-pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
-  let out: semarrayreport.Site[] = [];
+pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): remark.Remark[] {
+  let out: remark.Remark[] = [];
   let idx = ssaunits.step_index(p);
   let planned = ssaunits.with_reuse(f, p, idx, ssasem.dominators(f, p.analysis));
   let links = planned.links;
@@ -7454,7 +7460,7 @@ pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site
         } else if why == semarrayreport.ScaleStorage.BuiltinShadowed {
           storage = "user-call";
         }
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "scale; ownership lowering", reason: semarrayreport.scale_storage_tag(why), storage: storage });
+        out = out.append(storage_row(f, ins, semarrayreport.SCALES, "scale", ins.str + "@v" + util.i32_to_string(ins.result), semarrayreport.scale_storage_tag(why), storage));
       }
       pos += 1;
     }
@@ -7462,16 +7468,16 @@ pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site
   out
 }
 
-pub function append_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
+pub function append_report(f: ssasem.Func, p: ssaunits.Plan): remark.Remark[] {
   update_report(f, p, ssa.AppendSem, "append")
 }
 
-pub function with_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
+pub function with_report(f: ssasem.Func, p: ssaunits.Plan): remark.Remark[] {
   update_report(f, p, ssa.WithSem, "with")
 }
 
-function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, label: string): semarrayreport.Site[] {
-  let out: semarrayreport.Site[] = [];
+function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, label: string): remark.Remark[] {
+  let out: remark.Remark[] = [];
   let idx = ssaunits.step_index(p);
   let q = ssaunits.without_constant_drops(ssaunits.with_reuse(f, p, idx, ssasem.dominators(f, p.analysis)));
   for b in f.graph.blocks {
@@ -7481,7 +7487,7 @@ function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, lab
         let why = append_reason(f, q, at(q, idx, b.id, pos, -1), ins);
         let stage = label + "@v" + util.i32_to_string(ins.result) + " receiver=v" + util.i32_to_string(ins.args[0]) + bound_names(f, ins.args[0]) + append_location(f, ins.result);
         let storage = if kind == ssa.WithSem { semarrayreport.with_storage(why) } else { semarrayreport.append_storage(why) };
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage, plan: label + "; ownership lowering", reason: semarrayreport.update_tag(why), storage: storage });
+        out = out.append(storage_row(f, ins, if kind == ssa.WithSem { semarrayreport.WITHS } else { semarrayreport.APPENDS }, label, stage, semarrayreport.update_tag(why), storage));
       }
       pos += 1;
     }
@@ -7491,8 +7497,8 @@ function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: ssa.InstKind, lab
 
 // A row for each construction of a variant, a record or a tuple in f: the
 // box of a value that the frame drops supplies it, or the allocator does.
-pub function constructor_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site[] {
-  let out: semarrayreport.Site[] = [];
+pub function constructor_report(f: ssasem.Func, p: ssaunits.Plan): remark.Remark[] {
+  let out: remark.Remark[] = [];
   if !p.ok {
     return out;
   }
@@ -7519,7 +7525,7 @@ pub function constructor_report(f: ssasem.Func, p: ssaunits.Plan): semarrayrepor
       } else if ssaunits.recipient_slots(f, q, ins) < 0 {
         why = semarrayreport.Constructor.ShapeUnsupported;
       }
-      out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage + append_location(f, ins.result), plan: "constructor; ownership lowering", reason: semarrayreport.constructor_tag(why), storage: semarrayreport.constructor_storage(why) });
+      out = out.append(storage_row(f, ins, semarrayreport.CONSTRUCTORS, "constructor", stage + append_location(f, ins.result), semarrayreport.constructor_tag(why), semarrayreport.constructor_storage(why)));
     }
   }
   out

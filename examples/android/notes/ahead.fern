@@ -1,0 +1,88 @@
+// The guess of the place of the finger when the display shows a frame. The
+// guess is only on the screen: the page keeps the places that Android gave.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i64";
+import "./ink";
+
+// A place of the finger on the page, and its time on the monotonic clock.
+@derive(cmp.Eq)
+pub struct Mark { x: f64, y: f64, ns: i64 }
+
+// The guess uses the marks of this time before the last one.
+const WINDOW: i64 = 30000000i64;
+
+// The marks that the guess uses are at least this time apart.
+const SPAN: i64 = 8000000i64;
+
+// The time from the draw of a frame to its light.
+const SHOWN: i64 = 20000000i64;
+
+// The guess goes this time after the last mark at most. A longer one is too
+// often wrong at a corner.
+const MOST: i64 = 16000000i64;
+
+// A finger with no new mark for this time does not move.
+const STILL: i64 = 32000000i64;
+
+// The marks with `m` at the end, and with no mark that is too old.
+pub function with_mark(all: Mark[], m: Mark): Mark[] {
+  all.filter((o: Mark): bool => m.ns - o.ns <= WINDOW).append(m)
+}
+
+// The speed and half the acceleration of the values `v` at the time 0, by the
+// method of least squares. It is None for times that are too few.
+function motion(ts: f64[], v: f64[]): Option[(f64, f64)] {
+  let (n, a, b, c, d) = (ts.len() as f64, 0.0, 0.0, 0.0, 0.0);
+  let (p, q, r) = (0.0, 0.0, 0.0);
+  for k in 0..ts.len() {
+    let t = ts[k];
+    a += t;
+    b += t * t;
+    c += t * t * t;
+    d += t * t * t * t;
+    p += v[k];
+    q += v[k] * t;
+    r += v[k] * t * t;
+  }
+  let det = n * (b * d - c * c) - a * (a * d - b * c) + b * (a * c - b * b);
+  if det.abs() < 1.0e-6 {
+    return None;
+  }
+  let speed = n * (q * d - c * r) - p * (a * d - b * c) + b * (a * r - b * q);
+  let half = n * (b * r - q * c) - a * (a * r - q * b) + p * (a * c - b * b);
+  Some((speed / det, half / det))
+}
+
+// The curve from the end of the stroke to the guess at the time `now`, when it
+// is longer than `least`.
+pub function guess(s: ink.Stroke, all: Mark[], now: i64, least: f64): Option[ink.Curve] {
+  if s.dots.len() == 0 || all.len() < 3 {
+    return None;
+  }
+  let last = all[all.len() - 1];
+  if last.ns - all[0].ns < SPAN || now - last.ns > STILL {
+    return None;
+  }
+  let ms = (ns: i64): f64 => ns as f64 / 1000000.0;
+  let ts = all.map((m: Mark): f64 => ms(m.ns - last.ns));
+  let (vx, ax) = motion(ts, all.map((m: Mark): f64 => m.x - last.x))?;
+  let (vy, ay) = motion(ts, all.map((m: Mark): f64 => m.y - last.y))?;
+  let h = ms((now + SHOWN - last.ns).max(0i64).min(MOST));
+  let (dx, dy) = (vx * h + ax * h * h, vy * h + ay * h * h);
+  let far = dx.hypot(dy);
+  // Two marks with almost the same time can give a speed that is too high, so
+  // the guess is not longer than the way at twice the mean speed.
+  let fast = 0.0;
+  for k in 1..all.len() {
+    fast += (all[k].x - all[k - 1].x).hypot(all[k].y - all[k - 1].y);
+  }
+  let most = 2.0 * fast * h / ms(last.ns - all[0].ns);
+  let part = if far > most { most / far } else { 1.0 };
+  if far * part < least {
+    return None;
+  }
+  let a = s.dots[s.dots.len() - 1];
+  Some(ink.Curve { a: a, c: ink.Dot { ...a, x: a.x + vx * h / 2.0 * part, y: a.y + vy * h / 2.0 * part }, b: ink.Dot { ...a, x: a.x + dx * part, y: a.y + dy * part } })
+}

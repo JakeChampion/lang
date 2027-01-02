@@ -399,12 +399,14 @@ function main(): i32 {
 
 ## Run another program
 
-Native targets only — the wasm target rejects `subprocess` at build time
+Native targets only — the wasm target rejects `process.run_text` at build time
 rather than at runtime.
 
 ```fern
+import "std/process";
+
 function main(): i32 {
-    let r = subprocess("git", ["rev-parse", "--short", "HEAD"], "");
+    let r = process.run_text("git", ["rev-parse", "--short", "HEAD"], "");
     if r.exit_code != 0 {
         eprint(r.stderr);
         return r.exit_code;

@@ -8,6 +8,7 @@ import "./rtprofile";
 import "./util";
 import "std/builder";
 import "std/filesystem";
+import "std/option";
 import "std/process";
 import "std/string";
 
@@ -28,7 +29,7 @@ function flag_slots(): i64 {
 // variable can change the code or ask for a report, so it turns the store off.
 pub function opened(s: asmcore.EmitState, kernel: asmcore.Kernel): asmcore.EmitState {
   let sw = s.switches;
-  if s.depth > 0 || s.str_ns != "" || s.split_units || s.retain_prepared || s.log_provider != "" || s.exit_provider != "" || rtprofile.on(s.profile) {
+  if s.depth > 0 || s.remarks.is_some() || s.ssa_report || s.str_ns != "" || s.split_units || s.retain_prepared || s.log_provider != "" || s.exit_provider != "" || rtprofile.on(s.profile) {
     return s;
   }
   if sw.interrupts.len() > 0 || sw.early != "" || sw.secondary != "" || sw.user_mode || sw.ram_size != 0i64 || debug_variable() {
@@ -72,15 +73,17 @@ function debug_variable(): bool {
   false
 }
 
-// Each switch, as text. The line maps and the number of jobs are not here,
-// because a unit that reads a line map is not kept.
+// Each switch, as text. The pattern names each field, so a new switch does not
+// compile until it has a place here. A field with `_` is not in the state that
+// emits a unit (asmcore.runtime_part_state), or turns the store off (opened).
 function switch_text(sw: asmcore.Switches): string {
+  let asmcore.Switches { backtrace, sanitize, sandbox, cover, symbols, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, heap_limit, quarantine, cpu_limit, pie, profile, target, line_maps: _, ram_base, ram_size: _, interrupts: _, early: _, secondary: _, user_mode: _, jobs: _, quick, debug_types: _ } = sw;
   let on = "";
-  for flag in [sw.backtrace, sw.sanitize, sw.sandbox, sw.cover, sw.symbols, sw.optimize, sw.leak_check, sw.rc_free_debug, sw.rc_trace, sw.rc_trace_deep, sw.var_rows, sw.shared, sw.size, sw.harden, sw.pie, sw.quick] {
+  for flag in [backtrace, sanitize, sandbox, cover, symbols, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, pie, quick] {
     on += if flag { "1" } else { "0" };
   }
-  let target = match sw.target { Some(t) => platforms.name(t), None => "" };
-  [on, util.i64_to_string(sw.heap_limit), util.i64_to_string(sw.quarantine), util.i64_to_string(sw.cpu_limit), util.i64_to_string(sw.ram_base), sw.profile, target].join(" ")
+  let build = match target { Some(t) => platforms.name(t), None => "" };
+  [on, util.i64_to_string(heap_limit), util.i64_to_string(quarantine), util.i64_to_string(cpu_limit), util.i64_to_string(ram_base), profile, build].join(" ")
 }
 
 // Whether the unit can be a part of its own: no function of it is in the

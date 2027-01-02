@@ -269,6 +269,11 @@ function quote(s: string): string {
 
 const ORGANIZE_IMPORTS: string = "source.organizeImports";
 
+const TOGGLE_REMARKS: string = "source.remarks";
+
+// The command that shows or hides the remarks of a document.
+pub const REMARKS_COMMAND: string = "fern.remarks";
+
 // The paths of the folders that an `initialize` request names.
 pub function folders(params: json.JsonValue): string[] {
   let uris: string[] = [];
@@ -297,7 +302,7 @@ pub function initialize_result(): string {
     + "\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
     + "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"],\"retriggerCharacters\":[\",\"]},"
     + "\"documentSymbolProvider\":true,\"inlayHintProvider\":true,\"referencesProvider\":true,\"renameProvider\":{\"prepareProvider\":true},"
-    + "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"" + ORGANIZE_IMPORTS + "\"]},\"documentRangeFormattingProvider\":true,"
+    + "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"" + ORGANIZE_IMPORTS + "\",\"" + TOGGLE_REMARKS + "\"]},\"executeCommandProvider\":{\"commands\":[\"" + REMARKS_COMMAND + "\"]},\"documentRangeFormattingProvider\":true,"
     + "\"documentHighlightProvider\":true,\"typeDefinitionProvider\":true,\"implementationProvider\":true,"
     + "\"foldingRangeProvider\":true,\"callHierarchyProvider\":true,\"workspaceSymbolProvider\":true,"
     + "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":" + json_array(types) + ",\"tokenModifiers\":[]},\"full\":true}";
@@ -484,6 +489,22 @@ pub function location(uri: string, range: string): string {
   "{\"uri\":" + quote(uri) + ",\"range\":" + range + "}"
 }
 
+// The document that the command REMARKS_COMMAND names.
+pub function remarks_document(params: json.JsonValue): string {
+  if get_string(params, "command") != REMARKS_COMMAND {
+    return "";
+  }
+  let given = json.get_array(params, "arguments").unwrap_or([]);
+  match given.get(0) {
+    Some(json.JString(uri)) => uri,
+    Some(_) | None => "",
+  }
+}
+
+pub function information(text: string): string {
+  notification("window/showMessage", "{\"type\":3,\"message\":" + quote(text) + "}")
+}
+
 pub function publish_diagnostics(uri: string, diagnostics: string): string {
   notification("textDocument/publishDiagnostics", "{\"uri\":" + quote(uri) + ",\"diagnostics\":" + diagnostics + "}")
 }
@@ -496,21 +517,24 @@ pub function json_array(items: string[]): string {
   }
 }
 
-pub function diagnostic(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string): string {
-  diagnostic_with_related(src, line, col, code, message, warning, data, [])
+@derive(cmp.Eq)
+pub enum Severity { Error, Warning, Information }
+
+function severity_number(s: Severity): string {
+  match s {
+    Error => "1",
+    Warning => "2",
+    Information => "3",
+  }
 }
 
-pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, warning: bool, data: string, related: string[]): string {
+pub function diagnostic_with_related(src: Text, line: i32, col: i32, code: string, message: string, severity: Severity, data: string, related: string[]): string {
   let r = range_json(0, 0, 0, 0);
   if line > 0 {
     r = span_range(src, line, col, 1);
   }
-  let severity = "1";
-  if warning {
-    severity = "2";
-  }
-  let out = "{\"range\":" + r + ",\"severity\":" + severity + ",\"source\":\"fern\"";
-  if util.is_diagnostic_code(code) {
+  let out = "{\"range\":" + r + ",\"severity\":" + severity_number(severity) + ",\"source\":\"fern\"";
+  if severity == Information || util.is_diagnostic_code(code) {
     out = out + ",\"code\":" + quote(code);
   }
   out = out + ",\"message\":" + quote(message);
@@ -548,11 +572,20 @@ function wants(params: json.JsonValue, kind: string): bool {
 }
 
 // The fixes of the diagnostics in `params`, and the action that puts the
-// imports of the document in order, if `imports` has its edits.
-pub function code_actions(params: json.JsonValue, imports: string[]): string {
+// imports of the document in order, if `imports` has its edits. `shown` says
+// if the client has the remarks of the document, and is None for a document
+// that is not open.
+pub function code_actions(params: json.JsonValue, imports: string[], shown: Option[bool]): string {
   let out: string[] = [];
   if imports.len() > 0 && wants(params, ORGANIZE_IMPORTS) {
     out = out.append("{\"title\":\"organize the imports\",\"kind\":\"" + ORGANIZE_IMPORTS + "\",\"edit\":" + workspace_edit([document_uri(params)], [imports]) + "}");
+  }
+  if let Some(on) = shown {
+    if wants(params, TOGGLE_REMARKS) {
+      let title = if on { "hide the optimization remarks" } else { "show the optimization remarks" };
+      let command = "{\"title\":\"" + title + "\",\"command\":\"" + REMARKS_COMMAND + "\",\"arguments\":[" + quote(document_uri(params)) + "]}";
+      out = out.append("{\"title\":\"" + title + "\",\"kind\":\"" + TOGGLE_REMARKS + "\",\"command\":" + command + "}");
+    }
   }
   if !wants(params, "quickfix") {
     return json_array(out);

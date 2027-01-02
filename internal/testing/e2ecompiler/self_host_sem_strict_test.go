@@ -276,7 +276,7 @@ func TestSelfHostSemIRRuntimeHelperRefusal(t *testing.T) {
 			cmd = exec.Command(runner[0], append(append([]string{}, runner[1:]...), driverBin)...)
 		}
 		cmd.Stdin = strings.NewReader(prog)
-		cmd.Env = childEnv()
+		cmd.Env = childEnv("FERN_DEBUG_CHECK_PASSES=1")
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		_ = cmd.Run()
