@@ -1,0 +1,32 @@
+// A generic function that is an argument of a method takes its type arguments
+// from the ones that the method declares, in the order that it declares them.
+import "core/map";
+
+function pair[A, B](a: A, b: B): (A, B) {
+  (a, b)
+}
+
+function (xs: T[]) flip[R, U](y: U, f: (T, U) => R): R {
+  f(xs[0], y)
+}
+
+function (m: Map[K, V]) pick[R, U](k: K, y: U, f: (K, U) => R): R {
+  f(k, y)
+}
+
+struct P[A] { a: A }
+
+function (p: P[A]) with_it[R, U](y: U, f: (A, U) => R): R {
+  f(p.a, y)
+}
+
+function main(): i32 {
+  let w: i32[] = [1];
+  print(w.flip("t", pair).1);
+  print([7, 2].flip(3.5, pair).1.to_string());
+  let m: Map[string, i32] = map_new(4);
+  print(m.pick("k", 9, pair).0);
+  print(P { a: 5 }.with_it("s", pair).1);
+  print(w.flip([1.5], pair).1.len().to_string());
+  0
+}
