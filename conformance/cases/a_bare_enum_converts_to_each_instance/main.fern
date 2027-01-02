@@ -1,0 +1,76 @@
+// A value of an enum with no type arguments holds no value of the type
+// parameter. It converts to each instance, and a join with an instance has the
+// type of the instance.
+enum One[T] { A(T), B }
+
+enum Two[T] { P(T), Q, R }
+
+enum Text[T] { V(T), S(string), N }
+
+enum Chain[T] { Leaf(T), Link(string, Chain[T]), End }
+
+@noinline
+function one(): One {
+  B
+}
+
+@noinline
+function two(last: bool): Two {
+  if last { R } else { Q }
+}
+
+@noinline
+function text(k: i32): Text {
+  if k > 0 { S(f"text {k}") } else { N }
+}
+
+@noinline
+function chain(k: i32): Chain {
+  if k == 0 { End } else { Link(f"link {k}", chain(k - 1)) }
+}
+
+function show_one(x: One[i64]): string {
+  match x { A(v) => f"A {v}", B => "B" }
+}
+
+function show_two(x: Two[string]): string {
+  match x { P(v) => f"P {v}", Q => "Q", R => "R" }
+}
+
+function show_text(x: Text[string]): string {
+  match x { V(v) => f"V {v}", S(v) => f"S {v}", N => "N" }
+}
+
+function show_chain(x: Chain[i64]): string {
+  match x { Leaf(v) => f"leaf {v}", Link(name, rest) => name + ", " + show_chain(rest), End => "end" }
+}
+
+function joined(k: bool, n: i32): () {
+  let typed: One[i64] = A(5);
+  let a = if k { one() } else { typed };
+  print(show_one(a));
+  let b = [one(), typed];
+  print(f"{show_one(b[0])} {show_one(b[1])}");
+  let c = match n { 0 => two(k), _ => P(f"p {n}") };
+  print(show_two(c));
+  let full: Text[string] = V(f"v {n}");
+  let d = if k { text(n) } else { full };
+  print(show_text(d));
+  let e = if k { [text(n)] } else { [full] };
+  print(show_text(e[0]));
+}
+
+function main(): i32 {
+  joined(true, 0);
+  joined(false, 1);
+  joined(true, 2);
+  let q: Two[string] = two(false);
+  print(show_two(q));
+  let held = text(7);
+  let t: Text[string] = held;
+  print(show_text(t));
+  print(match held { V(_) => "V", S(v) => v, N => "N" });
+  let links: Chain[i64] = chain(3);
+  print(show_chain(links));
+  0
+}

@@ -4814,55 +4814,40 @@ function completes_enum(from: typeinfo.Type, to: typeinfo.Type): bool {
   false
 }
 
-function completing_variant(from: typeinfo.Type, to: typeinfo.Type, s: State): i32 {
+// completes is true when each value of the enum from is a value of the enum
+// to, as each value of `E[never]` is one of `E[i64]`. seen holds the pairs of
+// types that enclose this one, so that a recursive enum has an end.
+function completes(from: typeinfo.Type, to: typeinfo.Type, s: State, seen: string[]): bool {
+  let pair = typeinfo.spelling(from) + " " + typeinfo.spelling(to);
+  if util.has_str(seen, pair) {
+    return true;
+  }
   if !semtypes.concrete(to, false) || !completes_enum(enum_origin(from, s), enum_origin(to, s)) {
-    return -1;
+    return false;
   }
   let source = declared_variants(s, from);
   let dest = declared_variants(s, to);
-  if source.len() != dest.len() {
-    return -1;
-  }
-  let chosen: i32 = -1;
-  for i in 0..source.len() {
-    if semrecords.inhabited(source[i]) {
-      if chosen >= 0 || !completable_payloads(source[i].fields, dest[i].fields) {
-        return -1;
-      }
-      chosen = i;
-    }
-  }
-  chosen
-}
-
-function completable_payloads(a: semrecords.Field[], b: semrecords.Field[]): bool {
-  if a.len() != b.len() {
+  if source.len() != dest.len() || !source.any(semrecords.inhabited) {
     return false;
   }
-  for i in 0..a.len() {
-    if !semtypes.equal(a[i].ty, b[i].ty) && !typeinfo.lossless_widen(a[i].ty, b[i].ty) {
+  for i in 0..source.len() {
+    if semrecords.inhabited(source[i]) && !completable_payloads(source[i].fields, dest[i].fields, s, seen.append(pair)) {
       return false;
     }
   }
   true
 }
 
-function complete_variant(v: Value, expected: typeinfo.Type, index: i32): Value {
-  let ids: i32[] = [];
-  let s = v.s;
-  let from_layout = union_layout(s, typeinfo.union_name(s.values[v.id]));
-  let shape = declared_variants(s, s.values[v.id])[index];
-  let dest = declared_variants(s, expected)[index];
-  for i in 0..shape.fields.len() {
-    let part = payload_read(s, v.id, field_types(shape.fields), i, shape.name, from_layout);
-    part = kept_view(unaliased_view(part));
-    if typeinfo.lossless_widen(shape.fields[i].ty, dest.fields[i].ty) {
-      part = define(part.s, ssa.CastSem, [part.id], 0, "", dest.fields[i].ty);
-    }
-    s = part.s;
-    ids = ids.append(part.id);
+function completable_payloads(a: semrecords.Field[], b: semrecords.Field[], s: State, seen: string[]): bool {
+  if a.len() != b.len() {
+    return false;
   }
-  variant_built(s, ids, field_types(dest.fields), dest.name, expected, union_layout(s, typeinfo.union_name(expected)))
+  for i in 0..a.len() {
+    if !semtypes.equal(a[i].ty, b[i].ty) && !typeinfo.lossless_widen(a[i].ty, b[i].ty) && !completes(a[i].ty, b[i].ty, s, seen) {
+      return false;
+    }
+  }
+  true
 }
 
 // The refusal of a value that goes into a `dyn` type and has a type over a type
@@ -4886,9 +4871,8 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   if typeinfo.lossless_widen(s.values[v.id], expected) {
     return define(s, ssa.CastSem, [v.id], 0, "", expected);
   }
-  let completed = completing_variant(s.values[v.id], expected, s);
-  if completed >= 0 {
-    return complete_variant(v, expected, completed);
+  if completes(s.values[v.id], expected, s, []) {
+    return rebuilt(v, expected, []);
   }
   if semtypes.lends_array(s.values[v.id], expected) {
     return define(s, ssa.ArrayLendSem, [v.id], 0, "", expected);
@@ -7704,6 +7688,9 @@ function lent_part(v: Value, expected: typeinfo.Type, seen: string[]): Value {
   if !semrecords.lends_text(from, expected, (t: typeinfo.Type) => option_variants(v.s, t)) && semrecords.lends_text(from, expected, (t: typeinfo.Type) => lent_variants(v.s, t)) {
     return rebuilt(v, expected, seen);
   }
+  if completes(from, expected, v.s, []) {
+    return rebuilt(v, expected, seen);
+  }
   widen(v, expected)
 }
 
@@ -7768,18 +7755,28 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   Value { s: leave(s, before, scope), id: lookup(s, lent_array_name()) }
 }
 
-// Each variant but the last has a test. The values of the arms meet at a phi,
+// Each variant but the last has a test. A variant with a payload of type
+// `never` has no value, so it has no arm. The values of the arms meet at a phi,
 // or each arm returns its value.
 function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[], returns: bool): Value {
   let s = v.s;
   let source = declared_variants(s, s.values[v.id]);
   let dest = declared_variants(s, expected);
+  let live: i32[] = [];
+  for i in 0..source.len() {
+    if semrecords.inhabited(source[i]) {
+      live = live.append(i);
+    }
+  }
+  if live.len() == 1 && !returns {
+    return rebuilt_arm(s, v.id, source[live[0]], dest[live[0]], expected, layout, seen);
+  }
   let join = s.next_block;
   s = State { ...s, next_block: join + 1 };
   let ends: i32[] = [];
   let values: i32[] = [];
-  for i in 0..source.len() {
-    let last = i + 1 == source.len();
+  for i in live {
+    let last = i == live[live.len() - 1];
     let pred = s.cur.id;
     let next = s.next_block;
     if !last {

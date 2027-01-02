@@ -8455,7 +8455,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
             return t_unknown(OPEN_CALL);
           }
           if bts.len() > 0 {
-            bts = mx_arm_types(bts, arms, t_unknown("no destination"), values.scopes);
+            bts = instanced_types(mx_arm_types(bts, arms, t_unknown("no destination"), values.scopes), s);
             let block = ast.is_value_block_origin(lm.origin);
             let fold = vb_arms_fold(bts, arms, s);
             // A value whose branches do not agree has the type of the first one.
@@ -11772,7 +11772,55 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     }
     return t_array(t_unknown(EMPTY_ARRAY_ELEMENT));
   }
-  joined_array_type(a, element_types(a, s), s)
+  joined_array_type(a, instanced_types(element_types(a, s), s), s)
+}
+
+// instanced_types is ts with each enum that has no type arguments at the
+// instance that another type has in the same place, as `E` at `E__i64`.
+function instanced_types(ts: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  if !ts.any(holds_bare_enum) {
+    return ts;
+  }
+  let whole = ts[0];
+  for t in ts {
+    whole = instanced_type(whole, t, s);
+  }
+  ts.map((t: typeinfo.Type) => instanced_type(t, whole, s))
+}
+
+function instanced_type(t: typeinfo.Type, other: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let typeinfo.TypeUnion(a) = t {
+    return if instance_of(typeinfo.union_name(other), a, s) { other } else { t };
+  }
+  if let typeinfo.TypeArray(a) = t {
+    if let typeinfo.TypeArray(b) = other {
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...a, elem: instanced_type(a.elem, b.elem, s) });
+    }
+  }
+  if let typeinfo.TypeTuple(a) = t {
+    if let typeinfo.TypeTuple(b) = other {
+      if a.elements.len() == b.elements.len() {
+        let elements: typeinfo.Type[] = [];
+        for i in 0..a.elements.len() {
+          elements = elements.append(instanced_type(a.elements[i], b.elements[i], s));
+        }
+        return typeinfo.TypeTuple(typeinfo.TypeTuple { elements: elements });
+      }
+    }
+  }
+  t
+}
+
+// instance_of is true when name is an instance of the generic enum of, which
+// has no type arguments.
+function instance_of(name: string, of: typeinfo.TypeUnion, s: Scope): bool {
+  if of.args.len() > 0 || !util.has_mangled_head(name, of.name) {
+    return false;
+  }
+  let Some(sig) = s.lookup_union(name) else {
+    return false;
+  };
+  sig.instance.len() > 0 && typeinfo.union_name(s.resolve_type(sig.instance)) == of.name
 }
 
 function element_types(a: ast.ExprArray, s: Scope): typeinfo.Type[] {
@@ -58174,7 +58222,9 @@ function vb_leaf_stores(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: 
 }
 
 function vb_store_type(body: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  let t = vb_stores_unified(vb_value_stores(body, name, dest, s).stores);
+  let stores = vb_value_stores(body, name, dest, s).stores;
+  let types = instanced_types(stores.map((st: VbStore) => st.t), s);
+  let t = vb_stores_unified(stores.enumerate().map((p: (i32, VbStore)) => VbStore { ...p.1, t: types[p.0] }));
   if is_unknown(t) {
     if let ast.StmtVar(v) = body[0] {
       let u = vb_union_dest(body, name, v.type_name, s);
