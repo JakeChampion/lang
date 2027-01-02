@@ -33,6 +33,7 @@ const unrolledGroupLoops = `@noinline function row_f(t: f64[], y: i32): f64 {
 `
 
 func TestSelfHostUnrolledGroupCheck(t *testing.T) {
+	checksJumpToTraps(t)
 	cli := buildSelfHostCLI(t)
 	program := unrolledGroupLoops + `function main(): i32 {
   if (row_f(fseq(24), 1) != 92.0 || row_f(fseq(16), 0) != 28.0) { return 1; }
