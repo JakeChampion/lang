@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compile every complete Fern program on the docs site.
 
-A ```fern fence counts as a complete program when it imports something and
-defines `main` or `handle`; fragments are skipped. The code of each
+A ```fern fence counts as a complete program when it defines `main` or
+`handle`. A fence whose info string carries `fragment` is skipped: its program
+needs another fence of the page, or a compiler flag. The code of each
 <FernPlayground> live snippet is a complete program too, because the
 playground runs it. A program that imports a
 sibling module by relative path ("./x", "../x") is skipped, since the
@@ -65,7 +66,7 @@ def programs(paths):
         text = open(page, encoding="utf-8").read()
         for m in FENCE.finditer(text):
             info, body = m.group(1), m.group(2)
-            if "import" not in body or not PROGRAM.search(body) or RELATIVE.search(body):
+            if "fragment" in info.split() or not PROGRAM.search(body) or RELATIVE.search(body):
                 continue
             target = re.search(r"\btarget=(\S+)", info)
             where = os.path.relpath(page, ROOT) + ":" + str(text.count("\n", 0, m.start()) + 1)

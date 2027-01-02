@@ -1,0 +1,164 @@
+// The tests of relief.fern: the light and the contour lines of hills with a known
+// form.
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/mvt";
+import "std/option";
+import "std/result";
+import "std/test";
+import "std/webp";
+import "./build";
+import "./camera";
+import "./relief";
+import "./style";
+
+// A tile at the equator, where a pixel of the level 14 has about 4.8 m.
+const PLACE: camera.Tile = camera.Tile { z: 14, x: 8192, y: 8192, copy: 0 };
+
+const PIXEL: f64 = 4.777;
+
+// The picture of the heights that `metres` gives for the pixel x, y.
+function picture(metres: (f64, f64) => f64): u8[] {
+  let pixels: u8[] = [];
+  for y in 0..relief.SIDE {
+    for x in 0..relief.SIDE {
+      let v = ((metres(x as f64 + 0.5, y as f64 + 0.5) + 32768.0) * 256.0).round() as i32;
+      pixels = pixels.append((v >> 16) as u8).append((v >> 8) as u8).append(v as u8).append(255u8);
+    }
+  }
+  webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([])
+}
+
+function file(metres: (f64, f64) => f64): u8[] {
+  relief.file_of(picture(metres), PLACE).unwrap_or([])
+}
+
+function lines(metres: (f64, f64) => f64): relief.Line[] {
+  relief.lines(relief.nodes(relief.heights(picture(metres)).unwrap_or([])), 10)
+}
+
+// A round hill with the top of 105 m at the pixel x, y. It falls 1 m in 2 pixels.
+function hill(x: f64, y: f64): (f64, f64) => f64 {
+  (a: f64, b: f64): f64 => 105.0 - (a - x).hypot(b - y) / 2.0
+}
+
+// A plane that rises by `east` and by `south` metres for each metre.
+function plane(east: f64, south: f64): (f64, f64) => f64 {
+  (x: f64, y: f64): f64 => 500.0 + (x * east + y * south) * PIXEL
+}
+
+// The light of a pixel near the middle and of the pixel in the corner.
+function lights(f: [u8]): string {
+  f"{f[256 * relief.SIDE + 256]} {f[0]}"
+}
+
+function test_heights(): test.TestOutcome {
+  let h = relief.heights(picture((x: f64, _y: f64): f64 => if x < 1.0 { 100.5 } else { -3.25 })).unwrap_or([0, 0]);
+  let small = webp.encode_lossless(webp.Image { width: 2, height: 1, pixels: [128, 0, 0, 255, 128, 0, 0, 255] }).unwrap_or([]);
+  test.assert_eq(f"{h.len()} {h[0]} {h[1]} {relief.heights([1, 2]).is_none()} {relief.heights(small).is_none()}", f"262144 {100 * 256 + 128} {-3 * 256 - 64} true true")
+}
+
+// The light comes from the northwest. A slope to it is the most bright at 45
+// degrees.
+function test_light(): test.TestOutcome {
+  let half = 0.5.sqrt();
+  let to = file(plane(half, half));
+  let from = file(plane(-half, -half));
+  let side = file(plane(half, -half));
+  test.assert_eq(f"{lights(to)}; {lights(from)}; {lights(side)}", "255 255; 1 1; 91 91")
+}
+
+function test_flat(): test.TestOutcome {
+  let f = file((_x: f64, _y: f64): f64 => 12.0);
+  let none = relief.layer(f, 14);
+  test.assert_eq(f"{f.len()} {relief.hilly(f)} {none.features.len()} {relief.file_of([1, 2], PLACE).is_none()}", "1 false 0 true")
+}
+
+// A ring is closed and has its distance from the top.
+function test_rings(): test.TestOutcome {
+  let ls = lines(hill(256.0, 256.0));
+  let said: string[] = [];
+  for l in ls {
+    let n = l.points.len() / 2;
+    let closed = l.points[0] == l.points[2 * n - 2] && l.points[1] == l.points[2 * n - 1];
+    let want = (105 - l.metres) as f64 * 2.0 * 8.0;
+    let good = true;
+    for k in 0..n {
+      let r = (l.points[2 * k] as f64 - 2048.0).hypot(l.points[2 * k + 1] as f64 - 2048.0);
+      good = good && (r - want).abs() < 6.0;
+    }
+    if l.metres >= -20 {
+      said = said.append(f"{l.metres}{if closed && good { "" } else { " bad" }}");
+    }
+  }
+  said = said.filter((s: string): bool => s != "0");
+  test.assert_eq(f"{said.len()} {said.first().unwrap_or("")} {said.last().unwrap_or("")} {said.any((s: string): bool => s.contains("bad"))}", "12 -20 100 false")
+}
+
+// The ends of the lines of `ls` on the side of the tile with the x `x`, in the order
+// of their heights.
+function ends(ls: relief.Line[], x: i32): (i32, i32)[] {
+  let out: (i32, i32)[] = [];
+  for l in ls {
+    let n = l.points.len() / 2;
+    for k in [0, n - 1] {
+      if l.points[2 * k] == x {
+        out = out.append((l.metres, l.points[2 * k + 1]));
+      }
+    }
+  }
+  out
+}
+
+// A line goes on in the next tile at the same place.
+function test_edges(): test.TestOutcome {
+  let left = ends(lines(hill(500.0, 200.0)), 4096);
+  let right = ends(lines(hill(-12.0, 200.0)), 0);
+  let met = 0;
+  for (metres, y) in left {
+    if right.any((e: (i32, i32)): bool => e.0 == metres && (e.1 - y).abs() <= 2) {
+      met += 1;
+    }
+  }
+  test.assert_true(left.len() > 15 && met == left.len() && right.len() == left.len())
+}
+
+// Two hills with a pass between them. Each line has its own way through the pass.
+function test_pass(): test.TestOutcome {
+  let (a, b) = (hill(200.0, 200.0), hill(312.0, 312.0));
+  let ls = lines((x: f64, y: f64): f64 => a(x, y).max(b(x, y)));
+  let high = ls.filter((l: relief.Line): bool => l.metres == 70).len();
+  let low = ls.filter((l: relief.Line): bool => l.metres == 60).len();
+  let wild = lines((x: f64, y: f64): f64 => 100.0 + 9.0 * (if (x as i32 / 2 + y as i32 / 2) % 2 == 0 { 1.0 } else { -1.0 }) * (x / 40.0).sin());
+  test.assert_eq(f"{high} {low} {wild.all((l: relief.Line): bool => l.points.len() >= 4)}", "2 1 true")
+}
+
+function test_fewer(): test.TestOutcome {
+  let straight = relief.fewer([0, 0, 100, 1, 200, 0, 300, 2, 400, 0]);
+  let corner = relief.fewer([0, 0, 100, 0, 200, 0, 200, 100, 200, 200]);
+  test.assert_true(straight == [0, 0, 400, 0] && corner == [0, 0, 200, 0, 200, 200])
+}
+
+// The file gives the tile of the map its two groups of lines, and a thick line has a
+// name.
+function test_tile(): test.TestOutcome {
+  let t = build.tile(file(hill(256.0, 256.0)), style.Contours, 14, "en");
+  let names = t.labels.map((l: build.Label): string => l.text).filter((s: string): bool => s.len() > 1);
+  let wide = t.parts.map((p: build.Part): bool => p.count > 0);
+  let bad = build.tile([1, 2, 3], style.Contours, 14, "en");
+  test.assert_eq(f"{wide == [true, true]} {names.contains("50")} {names.contains("100")} {names.contains("60")} {bad.labels.len()}", "true true true false 0")
+}
+
+function main(): i32 {
+  let r = test.new("map relief");
+  r = r.it("the heights of a picture", test_heights);
+  r = r.it("the light on a slope", test_light);
+  r = r.it("a tile with no hill is small", test_flat);
+  r = r.it("the lines of a round hill are rings", test_rings);
+  r = r.it("a line goes on in the next tile", test_edges);
+  r = r.it("the lines of two hills with a pass", test_pass);
+  r = r.it("a line with fewer points", test_fewer);
+  r = r.it("the groups and the names of the lines", test_tile);
+  r.finish()
+}

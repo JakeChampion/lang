@@ -119,6 +119,13 @@ function main(): i32 {
 `
 
 func TestSelfHostMemberTakeGrowsInPlace(t *testing.T) {
+	checkCopyCounts(t, memberTakeProg, "call 0\nspliced 0\nmethod 0\n")
+}
+
+// checkCopyCounts runs prog, which prints its counts of copies, on each target
+// with and without the sanitizer. It wants the output want and no leak.
+func checkCopyCounts(t *testing.T, prog, want string) {
+	t.Helper()
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
@@ -128,7 +135,7 @@ func TestSelfHostMemberTakeGrowsInPlace(t *testing.T) {
 				if sanitize {
 					flags = append(flags, "-sanitize")
 				}
-				bin := compileCPUProfile(t, cli, memberTakeProg, target, "", flags...)
+				bin := compileCPUProfile(t, cli, prog, target, "", flags...)
 				var cmd *exec.Cmd
 				switch target {
 				case "x86-64-linux":
@@ -144,7 +151,7 @@ func TestSelfHostMemberTakeGrowsInPlace(t *testing.T) {
 				if err := cmd.Run(); err != nil {
 					t.Fatalf("sanitize=%v: %v: stdout %q; stderr %s", sanitize, err, &stdout, &stderr)
 				}
-				if want := "call 0\nspliced 0\nmethod 0\n"; stdout.String() != want {
+				if stdout.String() != want {
 					t.Errorf("sanitize=%v: printed %q, want %q", sanitize, stdout.String(), want)
 				}
 				if sanitize {

@@ -821,6 +821,13 @@ The lowering still collects the writes of each loop in a walk of its body.
 The register allocator still reads the range of each value.
 The `loop_depth` dimension of `scripts/scale-bench` gates this cost.
 
+### The end of a build (2027-01-02)
+
+The last command of a process calls `exit` while the module and its IR are live (`fern.leave`), so the compiler does not release them.
+An APK build compiles more than one time in one process, so each of its compiles releases its memory.
+In one self-build for `x86-64-linux`, the `write` phase goes from 540 ms to 110 ms, and the output is the same.
+In a `-check` of the compiler, the last releases go from 0.30 s to 0.12 s.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.
