@@ -1,0 +1,84 @@
+import "./ssa";
+import "./ssasem";
+import "./semtypes";
+import "./typeinfo";
+import "./util";
+
+// A function value calls one function when each closure of its type names that
+// function and has no captures.
+
+// `names[i]` is the one function that a value of the type `types[i]` calls, or
+// "" when there are more of them or it has captures.
+pub struct Callees { types: semtypes.TypeIndex, names: string[] }
+
+// What the closures of the functions of `live` call. The runtime calls each
+// function of `roots`, and it can give any function to a parameter there.
+pub function callees(funcs: ssasem.Func[], live: bool[], roots: bool[]): Callees {
+  let out = Callees { types: semtypes.no_types(), names: [] };
+  for i in 0..funcs.len() {
+    if roots[i] {
+      for t in funcs[i].params {
+        if ssasem.is_func(t) {
+          out = with_callee(out, t, "");
+        }
+      }
+    }
+    if !live[i] {
+      continue;
+    }
+    for b in funcs[i].graph.blocks {
+      for ins in b.insts {
+        if ins.kind_tag == ssa.ClosureNewSem {
+          out = with_callee(out, funcs[i].values[ins.result], if ins.args.len() == 0 { ins.str } else { "" });
+        }
+      }
+    }
+  }
+  out
+}
+
+function with_callee(own c: Callees, t: typeinfo.Type, name: string): Callees {
+  let at = c.types.find(t);
+  if at < 0 {
+    return Callees { types: semtypes.with_type(c.types, t), names: c.names.append(name) };
+  }
+  if c.names[at] == name { c } else { Callees { ...c, names: c.names.with(at, "") } }
+}
+
+pub struct Named { f: ssasem.Func, changed: bool }
+
+// `f` with the closure of the one callee at each call of a function value that
+// has one. `contracts` holds the functions that a closure can name.
+pub function named(c: Callees, contracts: ssasem.Calls, f: ssasem.Func): Named {
+  let out = f;
+  for bi in 0..f.graph.blocks.len() {
+    let insts: ssa.SInst[] = [];
+    let moved = false;
+    for ins in f.graph.blocks[bi].insts {
+      let at = if ins.kind_tag == ssa.CallValueSem { callee(c, contracts, f.values[ins.args[0]]) } else { -1 };
+      if at < 0 {
+        insts = insts.append(ins);
+        continue;
+      }
+      let g = out.graph;
+      let to = contracts.list[at];
+      insts = insts.append(ssa.SInst { ...ins, kind_tag: ssa.ClosureNewSem, result: g.nvals, args: [], imm: 0, str: to.name });
+      insts = insts.append(ssa.SInst { ...ins, args: ins.args.with(0, g.nvals) });
+      out = ssasem.Func { ...out, graph: ssa.SFunc { ...g, nvals: g.nvals + 1 }, values: out.values.append(f.values[ins.args[0]]), calls: out.calls.with_contract(to) };
+      moved = true;
+    }
+    if moved {
+      let g = out.graph;
+      out = ssasem.Func { ...out, graph: ssa.SFunc { ...g, blocks: g.blocks.with(bi, ssa.SBlock { ...g.blocks[bi], insts: insts }) } };
+    }
+  }
+  Named { f: out, changed: out.graph.nvals != f.graph.nvals }
+}
+
+// The contract of the one function that a value of the type `t` calls, or -1.
+// A function that the splices gave other parameters keeps its indirect call.
+function callee(c: Callees, contracts: ssasem.Calls, t: typeinfo.Type): i32 {
+  let k = c.types.find(t);
+  let at = if k >= 0 && c.names[k] != "" { contracts.find(c.names[k]) } else { -1 };
+  if at >= 0 && semtypes.equal(ssasem.closure_type(contracts.list[at]), t) { at } else { -1 }
+}

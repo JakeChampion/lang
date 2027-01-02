@@ -20,6 +20,7 @@ import "./typeinfo";
 import "./dynbox";
 import "./monomorph";
 import "./semdyn";
+import "./semcallee";
 import "./semtypes";
 import "./semrecords";
 import "./ssa";
@@ -11221,6 +11222,9 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "unique-loops", unique_loops(all));
     all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
     all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
+    if opts.whole {
+      all = checked_rows(ck, "settle-function", settled_functions(all, names, mod, builtins.names));
+    }
     all = prune_dead_constructions(all, names, opts.stack_phi_joins);
     all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
     table = split_contracts(table, all, names);
@@ -11409,6 +11413,39 @@ function settled_dyns(all: Produced[], names: string[]): Produced[] {
     let p = all[i];
     if bodies[i] != "" && p.func.dyns.len() > 0 && optbisect.allowed_by(sw, "settle-dyn", names[i]) {
       let r = semdyn.settled(program, p.func);
+      if r.changed {
+        p = Produced { ...p, func: r.f, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  out
+}
+
+// The module with the function of each function value that can call only one. It
+// runs after the splices: a helper that they then take makes its callers small
+// enough for more of them, and each early return gets its own copy of the
+// releases.
+function settled_functions(all: Produced[], names: string[], mod: ast.Module, lowered: util.NameIndex): Produced[] {
+  let funcs: ssasem.Func[] = [];
+  let live: bool[] = [];
+  let contracts = ssasem.no_calls();
+  for i in 0..all.len() {
+    let p = all[i];
+    let body = p.ok && !p.template && !p.bodyless;
+    funcs = funcs.append(p.func);
+    live = live.append(body && !p.idle);
+    if body {
+      contracts = contracts.added(ssasem.Contract { name: names[i], params: p.func.params, modes: p.modes, result: p.func.result });
+    }
+  }
+  let callees = semcallee.callees(funcs, live, reach_roots(all, names, mod));
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for i in 0..all.len() {
+    let p = all[i];
+    if live[i] && body_runs(p, names[i], lowered) && optbisect.allowed_by(sw, "settle-function", names[i]) {
+      let r = semcallee.named(callees, contracts, p.func);
       if r.changed {
         p = Produced { ...p, func: r.f, analysis: None };
       }
@@ -11826,7 +11863,6 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   let funcs: ssasem.Func[] = [];
   let usable: bool[] = [];
   let blocked: bool[] = [];
-  let entries: bool[] = [];
   let open: bool[] = [];
   let sw = optbisect.switches();
   let keys = decl_keys(mod.funcs);
@@ -11837,9 +11873,8 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
     funcs = funcs.append(p.func);
     usable = usable.append(p.ok && !p.template && !p.bodyless);
     blocked = blocked.append(!p.ok && !p.template && !p.bodyless && !p.dropped);
-    entries = entries.append(i < mod.funcs.len() && entry_decl(mod.funcs[i], mod));
   }
-  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, entries, mod), open);
+  let r = semreach.reach(funcs, names, usable, blocked, reach_roots(all, names, mod), open);
   if !r.ok {
     return all;
   }
@@ -11920,14 +11955,14 @@ pub function late_candidates(mod: ast.Module, names: string[], opts: BuildOpts):
   out
 }
 
-function reach_roots(all: Produced[], names: string[], entries: bool[], mod: ast.Module): bool[] {
+function reach_roots(all: Produced[], names: string[], mod: ast.Module): bool[] {
   let named = util.name_index(outside_names(all, mod));
   let roots: bool[] = [];
   let templates: string[] = [];
   let drops = drop_methods(mod);
   let i = 0;
   while i < all.len() {
-    let root = entries[i] || named.has(names[i]) || flatten.is_runtime_helper_name(names[i]);
+    let root = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod) || named.has(names[i]) || flatten.is_runtime_helper_name(names[i]);
     if i < mod.funcs.len() && (root || rooted_method(mod.funcs[i], drops)) {
       root = true;
       templates = templates.append(all[i].key);
