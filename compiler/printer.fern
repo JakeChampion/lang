@@ -3181,7 +3181,7 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
     if fd.ret_own {
       out += "own ";
     }
-    out += fd.ret_type;
+    out += ast.result_spelling(fd);
   }
   if fd.import_iface.len() > 0 {
     return (out + ";\n", pf);

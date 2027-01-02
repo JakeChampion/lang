@@ -1,0 +1,47 @@
+// The field of a generic call that only literals bind acts as its literal.
+struct Box[T] {
+  v: T,
+}
+
+function mk[T](a: T): Box[T] {
+  Box { v: a }
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function same[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  let f: f64 = 1.5;
+  print(f + mk(2).v);
+  print(mk(7).v / f);
+  print(f + mk(2).v + mk(3).v);
+  print(f + id(2) + id(3));
+  print(mk(2).v > f);
+  f += mk(4).v;
+  print(f);
+  let w: f32 = 0.5;
+  print(w * mk(3).v);
+  let g = 2.5;
+  print(g - mk(1).v);
+  print(g < id(3));
+  print(mk(3).v == g);
+  let s = same(mk(2).v, 1.5);
+  print(s);
+  let k = 250;
+  let t = (mk(k).v, 1);
+  let m: u8 = t.0;
+  print(m);
+  let xs = [mk(k).v, 5];
+  let ys: u8[] = xs;
+  print(ys[0] - ys[1]);
+  let q: u8 = 200;
+  let sum: u8 = q + id(50) + mk(5).v;
+  print(sum);
+  print(f + (if q > 100 { id(2) } else { 1 }) + id([3])[0]);
+  0
+}

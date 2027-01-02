@@ -261,7 +261,8 @@ pub struct EnvRow { fn_ty: typeinfo.Type, env_ty: typeinfo.Type }
 
 pub struct Contract { name: string, params: typeinfo.Type[], modes: passing.Mode[], result: typeinfo.Type }
 
-pub struct Contracts { list: Contract[], names: util.NameIndex, envs: Contract[] }
+// `noret` holds the names of the functions with the result `never`.
+pub struct Contracts { list: Contract[], names: util.NameIndex, envs: Contract[], noret: util.NameIndex }
 
 pub function same_contract(a: Contract, b: Contract): bool {
   if a.modes.len() != b.modes.len() || !semtypes.equal_list(a.params, b.params) || !semtypes.equal(a.result, b.result) {
@@ -288,7 +289,7 @@ pub function contracts_of(list: Contract[]): Contracts {
       envs = envs.append(c);
     }
   }
-  Contracts { list: list, names: util.name_index(names), envs: envs }
+  Contracts { list: list, names: util.name_index(names), envs: envs, noret: util.name_index([]) }
 }
 
 pub function find_contract(table: Contracts, name: string): i32 {
@@ -2955,6 +2956,10 @@ pub function send_body_name(t: typeinfo.Type): string {
 
 pub function is_send_part(name: string): bool {
   name.starts_with("__sem_sendpart_") || name.starts_with("__sem_sendbody_")
+}
+
+pub function is_seen_helper(name: string): bool {
+  name.starts_with("__sem_seen_")
 }
 
 // The table of boxes that one send has copied, so a box it reaches twice has

@@ -141,7 +141,7 @@ func printFunc(b *strings.Builder, fn *ast.FuncDecl) {
 	if fn.ReturnType != nil {
 		b.WriteString(": ")
 		b.WriteString(ast.OwnedResultPrefix(fn.ReturnType, fn.ReturnOwn))
-		b.WriteString(printType(fn.ReturnType))
+		b.WriteString(printType(fn.WrittenResult()))
 	}
 	if fn.ImportIface != "" {
 		b.WriteString(";\n")
@@ -581,6 +581,8 @@ func printType(t ast.Type) string {
 		return "bool"
 	case ast.VoidType:
 		return "()"
+	case ast.NeverType:
+		return "never"
 	case ast.StringType:
 		return "string"
 	case ast.CharType:

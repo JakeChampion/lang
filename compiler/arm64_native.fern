@@ -1,6 +1,8 @@
 import "./sysreg";
 import "./util";
 import "./gas";
+import "./elf";
+import "./framewalk";
 import "./macsign";
 import "std/builder";
 import "std/string";
@@ -6961,6 +6963,8 @@ pub struct Arm64GasProg {
   bss_offs: i32[],
   unknown: string[],
   cfi: gas.CfiState,
+  // The places of the .fern_frame directives.
+  records: i32[],
 }
 
 function arm64_gas_prog_new(): Arm64GasProg {
@@ -6974,6 +6978,7 @@ function arm64_gas_prog_new(): Arm64GasProg {
     bss_size: 0, bss_names: [], bss_offs: [],
     unknown: [],
     cfi: gas.cfi_new(cfi_profile_arm64()),
+    records: [],
   }
 }
 
@@ -7738,7 +7743,7 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
 }
 
 pub function arm64_gas_program(src: string): Arm64GasProg {
-  arm64_gas_program_words(src, [], -1)
+  arm64_gas_program_words(src, [], -1, false)
 }
 
 // A label before the colon, in the section the line is in; numeric labels
@@ -8097,7 +8102,8 @@ function arm64_gas_branch_line(own a: Arm64Asm, nl_cnt: Arm64NumericLabels, mnem
 // A conditional branch reaches 1 MiB. A forward one whose target is farther is
 // found when the labels resolve, so the program is assembled again with that
 // branch in its long form, until each branch reaches its target.
-pub function arm64_gas_program_words(src: string, words: u8[], origin: i32): Arm64GasProg {
+// With `helpers`, a function that has no CFI directives gets unwind data.
+pub function arm64_gas_program_words(src: string, words: u8[], origin: i32, helpers: bool): Arm64GasProg {
   let p = arm64_gas_program_pass(src, words, origin, false, []);
   let far: i32[] = [];
   while p.asm.far_next.len() > 0 {
@@ -8106,7 +8112,172 @@ pub function arm64_gas_program_words(src: string, words: u8[], origin: i32): Arm
     }
     p = arm64_gas_program_pass(src, words, origin, true, far);
   }
-  p
+  if helpers { Arm64GasProg { ...p, cfi: arm64_helper_frames(p) } } else { p }
+}
+
+// The unwind data of `p`, with that of each function that has no directives.
+function arm64_helper_frames(p: Arm64GasProg): gas.CfiState {
+  let a = p.asm;
+  let cfi = p.cfi;
+  let ends = util.minus_ones(a.text.len() / 4 + 1);
+  for k in 0..cfi.fde_start.len() {
+    ends = ends.with(cfi.fde_start[k] / 4, k);
+  }
+  let (names, offs, sizes) = elf.elf_func_symbols(a.lab_names, a.lab_offs, [], arm64_code_len(p));
+  for i in 0..names.len() {
+    if sizes[i] > 0 && ends[offs[i] / 4] < 0 {
+      cfi = arm64_helper_frame(cfi, a.text, names[i], offs[i], offs[i] + sizes[i], util.has_i32(p.records, offs[i]));
+    }
+  }
+  cfi
+}
+
+function arm64_helper_frame(own cfi: gas.CfiState, text: u8[], name: string, lo: i32, hi: i32, record: bool): gas.CfiState {
+  let walk = framewalk.start(true, framewalk.FrameRegs { sp: 31, fp: 29, entry: 0, ra: 30 }, (hi - lo) / 4);
+  let started = walk.function_label(cfi, name, lo);
+  walk = started.walk;
+  cfi = started.cfi;
+  if record {
+    walk = walk.recorded();
+  }
+  for k in 0..(hi - lo) / 4 {
+    let at = lo + 4 * k;
+    let w = gas.words_i32(text, at);
+    if k > 0 {
+      walk = walk.inner_label(k);
+    }
+    if walk.due() {
+      let settled = walk.settled(cfi, at);
+      walk = settled.walk;
+      cfi = settled.cfi;
+    }
+    let target = arm64_jump_words(w);
+    if target != 0 {
+      walk = walk.jump(k + target);
+      continue;
+    }
+    if (w >> 26 & 63) == 37 {
+      walk = walk.called(k + arm64_field(w, 0, 26));
+      continue;
+    }
+    walk = arm64_walk_word(walk, w);
+    if walk.entering() {
+      let pair = (w >> 25 & 127) == 84 && (w >> 22 & 1) == 0;
+      if pair && (w >> 5 & 31) == 31 {
+        let slot = if (w >> 23 & 1) == 1 { 0 } else { arm64_field(w, 15, 7) * 8 };
+        cfi = walk.saved(cfi, arm64_saved_reg(w & 31), slot, at + 4);
+        cfi = walk.saved(cfi, arm64_saved_reg(w >> 10 & 31), slot + 8, at + 4);
+      }
+      let first = pair || walk.fp >= 0;
+      walk = walk.past(first);
+    }
+  }
+  walk.closed(cfi, hi).cfi
+}
+
+// A callee keeps the value of x19 to x28.
+function arm64_saved_reg(r: i32): i32 {
+  if r >= 19 && r <= 28 { r } else { -1 }
+}
+
+// The signed field of `n` bits at bit `at`.
+function arm64_field(w: i32, at: i32, n: i32): i32 {
+  w << 32 - at - n >> 32 - n
+}
+
+// The distance in words to the target of a jump, or 0 for an instruction that is
+// no jump.
+function arm64_jump_words(w: i32): i32 {
+  let top = w >> 24 & 255;
+  if top >> 2 == 5 {
+    return arm64_field(w, 0, 26);
+  }
+  if top == 84 || (top & 126) == 52 {
+    return arm64_field(w, 5, 19);
+  }
+  if (top & 126) == 54 {
+    return arm64_field(w, 5, 14);
+  }
+  0
+}
+
+// The frame after the instruction `w`, which is not a jump.
+function arm64_walk_word(own walk: framewalk.FrameWalk, w: i32): framewalk.FrameWalk {
+  let (rd, rn) = (w & 31, w >> 5 & 31);
+  let top = w >> 24 & 255;
+  // add and sub with an immediate.
+  if top == 145 || top == 209 {
+    let imm = (w >> 10 & 4095) << (if (w >> 22 & 1) == 1 { 12 } else { 0 });
+    let n = if top == 145 { imm } else { -imm };
+    if rn == 31 && rd == 31 {
+      return walk.moved(-n);
+    }
+    if rn == 31 && rd == 29 {
+      return walk.framed(n);
+    }
+    if rn == 29 && rd == 31 {
+      return walk.at_frame(n);
+    }
+    return if rd == 31 { walk.lost() } else { walk };
+  }
+  // add and sub with an extended register, and and with an immediate.
+  if (top == 139 || top == 203) && (w >> 21 & 1) == 1 && rd == 31 || top == 146 && rd == 31 {
+    return walk.lost();
+  }
+  if rn != 31 {
+    return if arm64_loads(w, 29) { walk.unframed() } else { walk };
+  }
+  if (top & 62) == 40 {
+    let size = if top >> 6 == 2 { 8 } else if (top & 4) != 0 { 4 << (top >> 6) } else { 4 };
+    return arm64_walk_access(walk, w, arm64_field(w, 15, 7) * size, w >> 23 & 3);
+  }
+  if (top & 63) == 57 && top >> 6 == 3 {
+    return arm64_walk_access(walk, w, (w >> 10 & 4095) * 8, 2);
+  }
+  if (top & 59) == 56 && (w >> 21 & 1) == 0 {
+    return arm64_walk_access(walk, w, arm64_field(w, 12, 9), w >> 10 & 3);
+  }
+  walk
+}
+
+// A load or a store at the stack pointer. `n` is its offset, and `mode` is 1
+// when the base changes after the access, 3 when it changes before, else 2.
+function arm64_walk_access(own walk: framewalk.FrameWalk, w: i32, n: i32, mode: i32): framewalk.FrameWalk {
+  if mode == 3 {
+    walk = walk.moved(-n);
+  }
+  let at = if mode == 2 || mode == 0 { n } else { 0 };
+  let load = (w >> 22 & 1) == 1;
+  let whole = (w >> 24 & 4) == 0;
+  let pair = (w >> 24 & 62) == 40;
+  if whole && load {
+    if arm64_loads(w, 30) {
+      walk = walk.unlinked(if pair && (w & 31) != 30 { at + 8 } else { at });
+    }
+    if arm64_loads(w, 29) {
+      walk = walk.unframed();
+    }
+  } else if whole && (w & 31) == 30 {
+    walk = walk.linked(at);
+  } else if whole && pair && (w >> 10 & 31) == 30 {
+    walk = walk.linked(at + 8);
+  }
+  if mode == 1 {
+    walk = walk.moved(-n);
+  }
+  walk
+}
+
+// True when `w` loads the general register `r`.
+function arm64_loads(w: i32, r: i32): bool {
+  let top = w >> 24 & 255;
+  if (w >> 22 & 1) == 0 || (top & 4) != 0 {
+    return false;
+  }
+  if (top & 62) == 40 {
+    return (w & 31) == r || (w >> 10 & 31) == r;
+  }
+  ((top & 63) == 57 || (top & 63) == 56) && (w & 31) == r
 }
 
 function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bool, far: i32[]): Arm64GasProg {
@@ -8200,6 +8371,8 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
         a = arm64_loc_row(a, line);
       } else if line.starts_with(".fern_inline ") {
         a = Arm64Asm { ...a, inlines: a.inlines.append(slice_unchecked(line, 13, line.len()).to_owned()) };
+      } else if line == ".fern_frame" {
+        p = Arm64GasProg { ...p, records: p.records.append(a.code.len()) };
       } else if line.starts_with(".fern_var ") {
         a = Arm64Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
       } else if line.starts_with(".file ") {

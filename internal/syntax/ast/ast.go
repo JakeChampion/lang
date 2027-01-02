@@ -892,6 +892,14 @@ func (f *FuncType) String() string {
 	return out + f.Result.String()
 }
 
+// WrittenResult is the result type of fn as the source spells it.
+func (fn *FuncDecl) WrittenResult() Type {
+	if fn.Never {
+		return NeverType{}
+	}
+	return fn.ReturnType
+}
+
 // OwnedResultPrefix avoids repeating the owned WIT handle qualifier.
 func OwnedResultPrefix(t Type, own bool) string {
 	if h, ok := t.(HandleType); ok && !h.Borrowed {
@@ -2204,7 +2212,10 @@ type FuncDecl struct {
 	ReturnType        Type
 	ReturnOwn         bool
 	ReturnUnannotated bool
-	Body              *Block
+	// Never is the result `never`: the function does not return. ReturnType
+	// is VoidType.
+	Never bool
+	Body  *Block
 	// ImportIface is CallbackIface for @callback(ImportWITName).
 	ImportIface   string
 	ImportWITName string

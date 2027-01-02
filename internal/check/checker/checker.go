@@ -59,6 +59,8 @@ type Info struct {
 	FuncSigs          map[string]*ast.FuncType
 	OwnFuncs          map[string][]bool
 	TypeHoldsNoHandle func(ast.Type) bool
+	// Never holds the functions with the result `never`.
+	Never map[string]bool
 	// LocalCallees holds each direct call whose callee is a local.
 	LocalCallees    map[*ast.Call]bool
 	Structs         map[string]*ast.StructDecl
@@ -2748,6 +2750,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		c.info.FuncSigs[fn.Name] = &ast.FuncType{Params: params, ParamOwn: ast.OwnFlags(owns, len(params)), Result: fn.ReturnType, ResultOwn: fn.ReturnOwn}
 		delete(c.builtinFuncs, fn.Name)
+		if fn.Never {
+			if c.info.Never == nil {
+				c.info.Never = map[string]bool{}
+			}
+			c.info.Never[fn.Name] = true
+		}
 		if fn.AssocConst {
 			c.info.AssocConsts[fn.Name] = true
 		}
@@ -3576,6 +3584,18 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 	return declOK, methodCand{}
 }
 
+// callsFuncField reports whether `v.f()` calls the field f of a struct, where
+// the declaration named f is an associated function. A value has no such member,
+// so it does not hide the field.
+func (c *checker) callsFuncField(typeName, name, mangled string) bool {
+	sd := c.info.Structs[typeName]
+	if sd == nil || !strings.HasPrefix(mangled, "__assoc_") {
+		return false
+	}
+	_, callable := structFieldDeclType(sd, name).(*ast.FuncType)
+	return callable
+}
+
 // errAssocOnValue refuses `v.f()` where f is an associated function of v's
 // type: only a first parameter named `self` makes an impl function a method.
 func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
@@ -4059,6 +4079,30 @@ func inferredType(n ast.Node, t *ast.Type) bool {
 		return !x.WasAnnotated
 	case *ast.Lambda:
 		return t == &x.ReturnType && x.ReturnUnannotated
+	}
+	return false
+}
+
+// constParamArg reports a type argument of the call n that a const parameter
+// of one of takers takes. It is not a type, and constArgDiags has its
+// diagnostics.
+func constParamArg(takers map[string]*ast.FuncDecl, n ast.Node, t *ast.Type) bool {
+	call, ok := n.(*ast.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fn := takers[id.Name]
+	if fn == nil {
+		return false
+	}
+	for i, tp := range fn.TypeParams {
+		if i < len(call.TypeArgs) && t == &call.TypeArgs[i] {
+			return slices.Contains(fn.ConstParams, tp)
+		}
 	}
 	return false
 }
@@ -6862,16 +6906,7 @@ func (c *checker) resolveTypesInBlock(b *ast.Block, params map[string]bool) {
 }
 
 func (c *checker) blockDiverges(b *ast.Block) bool {
-	return c.blockLeaves(b, nil)
-}
-
-// blockLeaves is blockDiverges where a call to a function noReturn names
-// also leaves.
-func (c *checker) blockLeaves(b *ast.Block, noReturn map[string]bool) bool {
-	if b == nil || len(b.Stmts) == 0 {
-		return false
-	}
-	return c.stmtLeaves(b.Stmts[len(b.Stmts)-1], noReturn)
+	return b != nil && c.stmtsDiverge(b.Stmts)
 }
 
 func letElseDivergentArm(m *ast.Match, i int) bool {
@@ -6928,15 +6963,11 @@ func loopCanBreak(body ast.Stmt, label string) bool {
 }
 
 func (c *checker) stmtDiverges(s ast.Stmt) bool {
-	return c.stmtLeaves(s, nil)
-}
-
-func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 	switch x := s.(type) {
 	case *ast.Return, *ast.Break, *ast.Continue:
 		return true
 	case *ast.ExprStmt:
-		return c.info.callNeverReturns(x.Expr, noReturn)
+		return c.info.callNeverReturns(x.Expr)
 	case *ast.Loop:
 		return !loopCanBreak(x.Body, x.Label)
 	case *ast.While:
@@ -6945,24 +6976,24 @@ func (c *checker) stmtLeaves(s ast.Stmt, noReturn map[string]bool) bool {
 		}
 		return false
 	case *ast.Block:
-		return c.blockLeaves(x, noReturn)
+		return c.blockDiverges(x)
 	case *ast.If:
 		if lit, ok := x.Cond.(*ast.BoolLit); ok {
 			if lit.Value {
-				return c.stmtLeaves(x.Then, noReturn)
+				return c.stmtDiverges(x.Then)
 			}
-			return x.Else != nil && c.stmtLeaves(x.Else, noReturn)
+			return x.Else != nil && c.stmtDiverges(x.Else)
 		}
 		if x.Else == nil {
 			return false
 		}
-		return c.stmtLeaves(x.Then, noReturn) && c.stmtLeaves(x.Else, noReturn)
+		return c.stmtDiverges(x.Then) && c.stmtDiverges(x.Else)
 	case *ast.Match:
 		for i, arm := range x.Arms {
 			if letElseDivergentArm(x, i) {
 				continue
 			}
-			if !c.blockLeaves(arm.Body, noReturn) {
+			if !c.blockDiverges(arm.Body) {
 				return false
 			}
 		}
@@ -6983,7 +7014,7 @@ func (c *checker) stmtExits(s ast.Stmt) bool {
 	case *ast.Return:
 		return true
 	case *ast.ExprStmt:
-		return c.info.callNeverReturns(x.Expr, nil)
+		return c.info.callNeverReturns(x.Expr)
 	case *ast.Block:
 		return c.funcBodyExits(x)
 	case *ast.If:
@@ -7308,10 +7339,10 @@ func withSelf(params map[string]bool, more ...string) map[string]bool {
 }
 
 func (c *checker) validateKnownTypes(prog *ast.Program) {
-	withConsts := map[string]*ast.FuncDecl{}
+	constTakers := map[string]*ast.FuncDecl{}
 	for _, fn := range prog.Funcs {
-		if len(fn.ConstParams) > 0 {
-			withConsts[fn.Name] = fn
+		if fn.Receiver == nil && len(fn.ConstParams) > 0 {
+			constTakers[fn.Name] = fn
 		}
 	}
 	for _, fn := range prog.Funcs {
@@ -7338,10 +7369,7 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, pos ast.Position) {
-					if *t == nil {
-						return
-					}
-					if constArgSlot(withConsts, n, t) {
+					if *t == nil || constParamArg(constTakers, n, t) {
 						return
 					}
 					if inferredType(n, t) {
@@ -7652,6 +7680,8 @@ func (c *checker) unknownTypeHint(name string) string {
 		return fmt.Sprintf(" (`%s` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn %s`)", demangle(name), demangle(name))
 	}
 	switch name {
+	case "never":
+		return " (`never` is only the result of a function that is not a method and not nested)"
 	case "int", "long":
 		return " (did you mean `i32`?)"
 	case "uint":
@@ -11368,6 +11398,25 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
+	if fn.Never && fn.Body != nil && (c.givesResult(fn.Body) || !c.funcBodyExits(fn.Body)) {
+		c.errfCode(fn.P, "E052", "%q has the result type never, but it can return", c.funcDisplayName(fn))
+	}
+}
+
+// givesResult reports a return statement in b whose value is not a call that
+// never returns.
+func (c *checker) givesResult(b *ast.Block) bool {
+	found := false
+	ast.Walk(b, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.Return:
+			found = found || !c.info.callNeverReturns(x.Value)
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		}
+		return !found
+	})
+	return found
 }
 
 func declArgs(params []string, args []ast.Type) map[string]ast.Type {
@@ -11688,9 +11737,8 @@ func settledBesideLiteral(a, b ast.Type) (ast.Type, bool) {
 }
 
 // callNeverReturns reports a call that never returns: one that resolved to
-// the builtin exit, or a direct call of a name noReturn holds that no local
-// takes.
-func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
+// the builtin exit, or a direct call of a function with the result `never`.
+func (info *Info) callNeverReturns(e ast.Expr) bool {
 	call, ok := e.(*ast.Call)
 	if !ok || info == nil {
 		return false
@@ -11699,7 +11747,7 @@ func (info *Info) callNeverReturns(e ast.Expr, noReturn map[string]bool) bool {
 		return true
 	}
 	id, ok := call.Callee.(*ast.Ident)
-	return ok && !id.Builtin && !info.LocalCallees[call] && noReturn[id.Name]
+	return ok && !id.Builtin && !info.LocalCallees[call] && info.Never[id.Name]
 }
 
 func (c *checker) ownedExprDiverges(e ast.Expr) bool {
@@ -11719,7 +11767,7 @@ func (c *checker) ownedExprDiverges(e ast.Expr) bool {
 		}
 		return true
 	}
-	return c.info.callNeverReturns(e, nil)
+	return c.info.callNeverReturns(e)
 }
 
 func (c *checker) checkBlock(b *ast.Block, parent *scope) {
@@ -15192,29 +15240,6 @@ func (c *checker) noTypeParams(n *ast.Call, callee string) {
 	}
 }
 
-// constArgSlot reports whether t is the type argument that the call n gives to
-// a const parameter. It is no type, and constArgDiags examines it.
-func constArgSlot(generics map[string]*ast.FuncDecl, n ast.Node, t *ast.Type) bool {
-	call, ok := n.(*ast.Call)
-	if !ok {
-		return false
-	}
-	id, ok := call.Callee.(*ast.Ident)
-	if !ok {
-		return false
-	}
-	fn := generics[id.Name]
-	if fn == nil {
-		return false
-	}
-	for i := range call.TypeArgs {
-		if t == &call.TypeArgs[i] {
-			return i < len(fn.TypeParams) && slices.Contains(fn.ConstParams, fn.TypeParams[i])
-		}
-	}
-	return false
-}
-
 // calleeLabel names the function id that the call n calls, with the receiver
 // type of a method.
 func calleeLabel(n *ast.Call, id *ast.Ident) string {
@@ -16758,7 +16783,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else if len(takers) > 1 {
 					c.errAmbiguousMethod(fa.FieldPos, typeName, fa.Field, c.info.methodCands(typeName, fa.Field, takers))
 				}
-				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
+				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && !c.callsFuncField(typeName, fa.Field, mangled) && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
 					if strings.HasPrefix(mangled, "__assoc_") {
 						c.errAssocOnValue(fa.P, typeName, fa.Field)
 						for _, arg := range n.Args {
@@ -17138,8 +17163,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
-				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, sub, destSub), onlyParamNames(declaredFt, i), s)
+				fh := c.funcHint(declaredFt, i, genericFn, c.integerBindings(n.Args[:i], declaredFt, hintSub, sub, destSub), destSub)
+				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, c.integerBindings(n.Args[:i], declaredFt, sub, sub, destSub), destSub), onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
@@ -17546,11 +17571,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
-			c.settleFloat(n.Right, lt.(ast.FloatType))
+			c.floatLiteralOperand(n.Right, lt.(ast.FloatType))
 			rt = lt
 		}
 		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
-			c.settleFloat(n.Left, rt.(ast.FloatType))
+			c.floatLiteralOperand(n.Left, rt.(ast.FloatType))
 			lt = rt
 		}
 		if isOpenProj(lt) || isOpenProj(rt) {
@@ -20596,6 +20621,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			// The read takes hf only while the elements of the array are open.
 			c.settleLitRead(x, hf)
 			c.settleReadArray(x, hf)
+			c.settleGenericCallByHint(x, hf)
 			c.settleWholeElement(x, hf)
 		}
 	}
@@ -20703,15 +20729,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			return
 		}
 		// A call that only integer literals bind acts as its literals, so it becomes such a float call.
-		if parts, k := c.literalCallArgs(x); k >= 0 && !isFloat(x.TypeArgs[k]) {
-			for _, p := range parts {
-				c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
-					if len(rest) == 0 {
-						c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
-					}
-				})
-			}
-			x.TypeArgs[k] = ast.FloatType{Width: 64}
+		if c.promoteIntLiteralCall(x) {
 			return
 		}
 		if c.promoteLiteralCallArgs(x) || c.promoteLiteralParts(x, t) {
@@ -20781,6 +20799,8 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			}
 			if slices.ContainsFunc(root.TypeArgs, openComposite) {
 				c.promoteCallArgs(root)
+			} else if isFloat(t) && c.intLiteralCallPart(x) {
+				c.promoteIntLiteralCall(x)
 			}
 		case *ast.ArrayLit:
 			// A read of an array literal has the literals of its elements. An
@@ -20794,6 +20814,24 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			c.promoteReadParts(x, t)
 		}
 	}
+}
+
+// promoteIntLiteralCall makes the generic call that e is, or that e reads a
+// part of, a float call when only integer literals bind its type parameter.
+func (c *checker) promoteIntLiteralCall(e ast.Expr) bool {
+	call, parts, k := c.literalReadArgs(e)
+	if k < 0 || isFloat(call.TypeArgs[k]) {
+		return false
+	}
+	for _, p := range parts {
+		c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
+			if len(rest) == 0 {
+				c.promoteIntLiterals(e, ast.FloatType{Polymorphic: true})
+			}
+		})
+	}
+	call.TypeArgs[k] = ast.FloatType{Width: 64}
+	return true
 }
 
 // promoteReadParts makes each integer literal that the read e of a composite
@@ -22953,7 +22991,42 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 // that reads no literal local.
 func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
-	return ok && n.Polymorphic && c.intLiteralTree(e)
+	return ok && n.Polymorphic && (c.intLiteralTree(e) || c.intLiteralCallPart(e))
+}
+
+// floatLiteralOperand makes the integer literal operand e a float beside a
+// float literal local. A part of a call keeps its width open, as the local does.
+func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
+	if c.intLiteralTree(e) {
+		c.settleFloat(e, t)
+	} else {
+		c.promoteIntLiterals(e, t)
+	}
+}
+
+// intLiteralCallPart reports whether e reads a part of a generic call whose
+// arguments are all integer literals, such as `mk(2).v`.
+func (c *checker) intLiteralCallPart(e ast.Expr) bool {
+	if u, ok := e.(*ast.Unary); ok {
+		return u.Op == "-" && c.intLiteralCallPart(u.Operand)
+	}
+	call, _, _ := c.genericCallProjection(readRoot(e))
+	return call != nil && len(call.Args) > 0 && !slices.ContainsFunc(call.Args, func(a ast.Expr) bool {
+		return !c.intLiteralLeaves(a)
+	})
+}
+
+// intLiteralLeaves is intLiteralTree that also takes a composite literal and
+// a part of a call, when each of their leaves is an integer literal.
+func (c *checker) intLiteralLeaves(e ast.Expr) bool {
+	other := func(part ast.Expr) bool { return !c.intLiteralLeaves(part) }
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		return len(x.Elems) > 0 && !slices.ContainsFunc(x.Elems, other)
+	case *ast.TupleLit:
+		return !slices.ContainsFunc(x.Elems, other)
+	}
+	return c.intLiteralTree(e) || c.intLiteralCallPart(e)
 }
 
 // operandLabel names the type an open integer operand takes by default.
