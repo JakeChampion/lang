@@ -112,8 +112,9 @@ function (m: Map[string, i32]) goi(k: string, fallback: i32): i32 { if (m.contai
 		{"map-recv-contains", `import "core/map";
 function (m: Map[string, i32]) cv(target: i32): bool { for v in m.values() { if (v == target) { return true; } } return false; } function main(): i32 { let m: Map[string, i32] = map_new(8); m = m.insert("a", 10); m = m.insert("b", 20); let r: i32 = 0; if (m.cv(20)) { r = r + 1; } if (m.cv(99)) { r = r + 100; } return r; }`, 1},
 		{"opt-array-payload", `function pick(o: Option[string[]], fallback: i32): i32 { match (o) { Some(xs) => { let n = xs.len(); let more = xs.append("z"); return n * 10 + more.len(); }, None => { return fallback; } } return 0; } function main(): i32 { let a: string[] = []; a = a.append("p"); a = a.append("q"); let hit = pick(Some(a), 0); let miss = pick(None, 7); return hit + miss; }`, 30},
-		{"module-url", `import "std/url";
-function up(s: string): Option[url.Url] { if (s.len() == 0) { return None; } let u: url.Url = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" }; u = url.Url { ...u, scheme: "http" }; u = url.Url { ...u, host: s, port: 80 }; return Some(u); } function main(): i32 { match (up("example.com")) { Some(u) => { return u.scheme.len() + u.host.len() + u.port; }, None => { return 999; } } return 0; }`, 95},
+		{"module-url", `import "std/option";
+import "std/url";
+function up(s: string): Option[url.Url] { if (s.len() == 0) { return None; } let u: url.Url = url.Url { scheme: "", host: "", port: None, path: "", query: "", fragment: "" }; u = url.Url { ...u, scheme: "http" }; u = url.Url { ...u, host: s, port: Some(80) }; return Some(u); } function main(): i32 { match (up("example.com")) { Some(u) => { return u.scheme.len() + u.host.len() + u.port.unwrap_or(0); }, None => { return 999; } } return 0; }`, 95},
 		{"user-struct-url-beside-std-url", `import "std/url";
 struct Url { n: i32 } struct BytesWriter { n: i32 } function main(): i32 { let u: Url = Url { n: 3 }; let w = BytesWriter { n: 4 }; match (url.parse("http://ab/")) { Ok(p) => { return u.n + w.n + p.host.len(); }, Err(_) => { return 99; } } return 0; }`, 9},
 		{"with-loop", `function main(): i32 { let a = [0, 0, 0, 0]; let i = 0; while (i < 4) { a = a.with(i, i * i); i = i + 1; } return a[0] + a[1] + a[2] + a[3]; }`, 14},

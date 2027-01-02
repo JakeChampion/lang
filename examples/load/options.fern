@@ -6,6 +6,7 @@ import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/time";
+import "std/option";
 import "std/url";
 import "std/utf8";
 import "./fields";
@@ -826,7 +827,7 @@ function absolute(raw: string): Result[Origin, string] {
     return Err(f"{raw} has no host");
   }
   let scheme = u.scheme.to_ascii_lower();
-  let port = if u.port != 0 { u.port } else { default_port(scheme) };
+  let port = u.port.unwrap_or(default_port(scheme));
   if port == 0 {
     return Err(f"{raw} has no port");
   }
