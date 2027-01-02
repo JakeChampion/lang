@@ -1518,3 +1518,60 @@ function main(): i32 {
 		t.Fatalf("mutants of f: want only the doubled release, refuted:\n%s", out)
 	}
 }
+
+// Each update reuses the record that the update before it made. The walk of
+// the token of one update must end at that update, so four times the updates
+// may take eight times the memory. Walks to the end of the function take 15.
+func TestSelfHostRcCertifyRecordUpdatesTakeLinearMemory(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	emit := regexp.MustCompile(`(?m)^emit +\S+ +\S+ +\S+ +(\S+)$`)
+	heap := func(updates int) float64 {
+		var b strings.Builder
+		b.WriteString(`struct E { a: i32[], n: i32 }
+struct W { e: E, f: E, k: i32 }
+
+@noinline function mark(own w: W, d: i32): W {
+  if d > 0 {
+    return mark(w, d - 1);
+  }
+  W { ...w, k: w.k + 1 }
+}
+
+@noinline function step(own w: W, i: i32): W {
+  let c = mark(w, i);
+  let t = c.e.a[0] + c.f.a[0];
+`)
+		for i := range updates {
+			fmt.Fprintf(&b, "  if t == %d { t += 1; c = W { ...c, e: E { ...c.e, n: t } }; }\n", i)
+		}
+		b.WriteString(`  W { ...c, k: t }
+}
+
+function main(): i32 {
+  step(W { e: E { a: [1], n: 1 }, f: E { a: [1], n: 1 }, k: 0 }, 1).k
+}
+`)
+		src := filepath.Join(t.TempDir(), "main.fern")
+		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := runX86_64Bin(cli.runner, cli.bin, "-target", "x86-64-linux", "-jobs", "1", "-phase-report",
+			"-emit", "asm", "-o", filepath.Join(t.TempDir(), "out.s"), src, cli.stdlib)
+		cmd.Env = append(os.Environ(), "FERN_RC_CERTIFY_MEMO=0")
+		out, err := cmd.CombinedOutput()
+		m := emit.FindStringSubmatch(string(out))
+		if err != nil || m == nil {
+			t.Fatalf("compile of %d updates: %v\n%s", updates, err, out)
+		}
+		mb, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mb
+	}
+	short, long := heap(60), heap(240)
+	t.Logf("60 updates: %.1f MB, 240 updates: %.1f MB", short, long)
+	if long > 8*short {
+		t.Errorf("60 updates take %.1f MB and 240 take %.1f MB: the memory grows faster than the count", short, long)
+	}
+}
