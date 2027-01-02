@@ -67822,7 +67822,9 @@ function open_local_bind(stmt: ast.Stmt, s: Scope): Scope {
     if v.type_name.len() == 0 && !ast.destructures(v) && !ast.var_binds_itself(v) {
       let held = literal_marked(v.init, s);
       if holds_poly_literal(held) && !value_leaf_any(v.init, wide_int_tree) {
-        return Scope { ...s.bind(v.name, held), lit_locals: s.lit_locals.added(v.name) };
+        let b = s.bind(v.name, held);
+        let id = b.step_id(StepUntypedInt, v.name, held);
+        return Scope { ...b, lit_locals: util.grown(b.lit_locals, v.name), id: id };
       }
     }
   }
