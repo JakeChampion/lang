@@ -19011,7 +19011,7 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return c.readsIntLitLocal(x.Left) || c.readsIntLitLocal(x.Right)
 	case *ast.BlockExpr:
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
-	case *ast.FieldAccess, *ast.Index:
+	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && len(locals) > 0 && c.readsLiteralPart(e)
 	case *ast.Call:
@@ -19774,14 +19774,8 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		return
 	}
 	if to, ok := e.(*ast.TryOp); ok {
-		if src, ok := to.SrcEnum.(ast.EnumType); ok {
-			if wrapped, ok := c.tryEnumWithOk(src, hint); ok {
-				c.settleNumeric(to.Inner, wrapped)
-			}
-		}
-		if to.Type == nil || isPolymorphicNumeric(to.Type) {
-			to.Type = hint
-		}
+		c.settleTried(to, hint)
+		return
 	}
 	if fa, ok := e.(*ast.FieldAccess); ok {
 		if hn, ok := hint.(ast.NumberType); ok && !hn.Polymorphic {
@@ -20015,6 +20009,18 @@ func (c *checker) settlePart(e ast.Expr, hint ast.Type, branch bool) {
 	c.settleNumeric(e, hint)
 }
 
+// settleTried settles the operand of `?` at the enum whose payload is hint.
+func (c *checker) settleTried(e *ast.TryOp, hint ast.Type) {
+	if src, ok := e.SrcEnum.(ast.EnumType); ok {
+		if wrapped, ok := c.tryEnumWithOk(src, hint); ok {
+			c.settleNumeric(e.Inner, wrapped)
+		}
+	}
+	if e.Type == nil || isPolymorphicNumeric(e.Type) {
+		e.Type = hint
+	}
+}
+
 func (c *checker) settleInt(e ast.Expr, hn ast.NumberType) {
 	c.settleIntSigned(e, hn, false)
 }
@@ -20084,6 +20090,8 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 			c.fixLitLocal(ll, hn, x.P)
 		}
 		c.settleGenericCallByHint(x, hn)
+	case *ast.TryOp:
+		c.settleTried(x, hn)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
 			c.fixLitLocal(ll, hn, x.P)
@@ -20140,13 +20148,15 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 	}
 }
 
-// readTarget is the value that the index or the field read e reads from.
+// readTarget is the value that the index, the field read or the `?` e reads from.
 func readTarget(e ast.Expr) ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
 		return x.Array
 	case *ast.FieldAccess:
 		return x.Target
+	case *ast.TryOp:
+		return x.Inner
 	}
 	return nil
 }
@@ -20446,6 +20456,8 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 			c.fixLitFloat(ll, hf)
 		}
 		c.settleGenericCallByHint(x, hf)
+	case *ast.TryOp:
+		c.settleTried(x, hf)
 	case *ast.FieldAccess:
 		if ll := c.litFloatFields[x]; ll != nil {
 			c.fixLitFloat(ll, hf)
@@ -20631,6 +20643,8 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
 		}
+	case *ast.TryOp:
+		c.promoteReadParts(x, t)
 	case *ast.FieldAccess, *ast.Index:
 		// A field or an element of the result of a generic call has the
 		// literals of the arguments of the call.
@@ -20681,6 +20695,8 @@ func readRoot(e ast.Expr) ast.Expr {
 				return e
 			}
 			e = x.Array
+		case *ast.TryOp:
+			e = x.Inner
 		default:
 			return e
 		}
@@ -20817,6 +20833,10 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		}
 	case *ast.Unary:
 		return c.postSettleType(x.Operand, prior)
+	case *ast.TryOp:
+		if payload := c.declaredPayload(c.postSettleType(x.Inner, x.SrcEnum)); payload != nil {
+			return payload
+		}
 	case *ast.ArrayLit:
 		if x.ElemType != nil && !c.failedExprs[x] {
 			return ast.ArrayType{Elem: c.settledElemType(x)}
@@ -22265,7 +22285,7 @@ func (c *checker) openNumericArg(e ast.Expr) bool {
 		return len(leaves) > 0 && !slices.ContainsFunc(leaves, func(leaf ast.Expr) bool {
 			return leaf == e || !c.openNumericArg(leaf)
 		})
-	case *ast.FieldAccess, *ast.Index:
+	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		if c.openCallRead(x) {
 			return true
 		}
@@ -22333,8 +22353,27 @@ func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, a
 		if at, ok := t.(ast.ArrayType); ok {
 			return call, fn, at.Elem
 		}
+	case *ast.TryOp:
+		call, fn, t := c.genericCallProjection(x.Inner)
+		if payload := c.declaredPayload(t); call != nil && payload != nil {
+			return call, fn, payload
+		}
 	}
 	return nil, nil, nil
+}
+
+// declaredPayload is the type that `?` reads from a value of the type t, or nil.
+func (c *checker) declaredPayload(t ast.Type) ast.Type {
+	et, ok := t.(ast.EnumType)
+	if !ok {
+		return nil
+	}
+	shape, ok := c.info.TryShapes[et.Name]
+	if !ok {
+		return nil
+	}
+	payload, _ := c.tryPayloadType(et, shape.Ok)
+	return payload
 }
 
 func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
@@ -22394,6 +22433,9 @@ func (c *checker) partOfWhole(e ast.Expr) ast.Type {
 	}
 	if fa, ok := e.(*ast.FieldAccess); ok {
 		return c.declaredFieldType(whole, fa.Field)
+	}
+	if _, ok := e.(*ast.TryOp); ok {
+		return c.declaredPayload(whole)
 	}
 	if at, ok := whole.(ast.ArrayType); ok {
 		return at.Elem
@@ -22593,7 +22635,7 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 		}
 	case *ast.BlockExpr:
 		return c.unsettledIntLitExceeds(x.Tail, false, t)
-	case *ast.Call, *ast.FieldAccess, *ast.Index:
+	case *ast.Call, *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
 			if step, ok := x.(*ast.Call); ok && litStepRoot(step) != x {

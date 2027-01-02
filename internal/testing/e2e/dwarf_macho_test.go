@@ -17,7 +17,7 @@ const machoDwarfSrc = `@noinline function helper(x: i32): i32 {
 }
 function main(): i32 {
     let a: i32 = helper(20);
-    return a + f(41) + pick([1, 2, 3], 2) - 3;
+    return a + f(a) + pick([1, 2, 3], 2) - 3;
 }
 @noinline function f(n: i32): i32 {
     let m: i32 = n + 1;

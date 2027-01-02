@@ -2423,19 +2423,33 @@ function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: bool):
   None
 }
 
+// try_operand_type is the type of the operand of a `?` at the type expected. A
+// part that the operand leaves open, as `Ok([])` does, has the type of the
+// place or of the result of the body.
+function try_operand_type(operand: ast.Expr, s: State, expected: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeUnion(own) = checked(operand, s) else {
+    return typeinfo.unchecked();
+  };
+  let typeinfo.TypeUnion(result) = s.result else {
+    return typeinfo.unchecked();
+  };
+  if own.name != result.name || own.args.len() != result.args.len() || own.args.len() == 0 {
+    return typeinfo.unchecked();
+  }
+  let given = result.args.with(0, expected);
+  let args: typeinfo.Type[] = [];
+  for i in 0..own.args.len() {
+    args = args.append(if semtypes.concrete(own.args[i], false) { own.args[i] } else { given[i] });
+  }
+  let want = typeinfo.TypeUnion(typeinfo.TypeUnion { ...own, args: args });
+  if semtypes.concrete(want, false) { want } else { typeinfo.unchecked() }
+}
+
 function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if s.replaying {
     return refused(s, "`?` inside a defer action (E079)");
   }
-  let want = typeinfo.unchecked();
-  if let ast.ExprCall(c) = u.operand {
-    if let ast.ExprIdent(cn) = c.callee {
-      if cn.name == "Some" && semtypes.concrete(expected, false) {
-        want = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [expected] });
-      }
-    }
-  }
-  let v = expr(u.operand, s, want);
+  let v = expr(u.operand, s, try_operand_type(u.operand, s, expected));
   s = v.s;
   if !s.ok {
     return v;
