@@ -161,6 +161,7 @@ var stdlibModuleReach = map[string]string{
 	"std/array":                               "",
 	"std/async":                               "log,mmio,now,pollable,privileged,reactor,tcp,uring",
 	"std/async/park":                          "",
+	"std/atomic":                              "atomics",
 	"std/audio/aac":                           "",
 	"std/audio/aac/bits":                      "",
 	"std/audio/aac/config":                    "",

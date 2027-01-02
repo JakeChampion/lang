@@ -244,8 +244,8 @@ var Forms = []FormGroup{
 	{"ldxr ldaxr ldar stlr", both("r, [X, ?#0:0]")},
 	{"ldxrb ldaxrb ldxrh ldaxrh ldarb ldarh stlrb stlrh", []string{"w, [X, ?#0:0]"}},
 	{"stxr stlxr", []string{"w, w, [X, ?#0:0]", "w, x, [X, ?#0:0]"}},
-	{"stxrb stlxrb stxrh stlxrh swpb swpab swplb swpalb", []string{"w, w, [X, ?#0:0]"}},
-	{"swp swpa swpl swpal ldaddal casal", both("r, r, [X, ?#0:0]")},
+	{"stxrb stlxrb stxrh stlxrh " + strings.Join(LSEMnemonics("b", "h"), " "), []string{"w, w, [X, ?#0:0]"}},
+	{strings.Join(LSEMnemonics(""), " "), both("r, r, [X, ?#0:0]")},
 
 	{"fadd fsub fmul fdiv fmin fmax", slices.Concat([]string{"s, s, s", "d, d, d"}, each(arrHF, "v.T, v.T, v.T"))},
 	{"fnmul fminnm fmaxnm", []string{"s, s, s", "d, d, d"}},

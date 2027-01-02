@@ -1,4 +1,5 @@
 import "./ast";
+import "./atomics";
 import "./literals";
 import "./util";
 import "./lexer";
@@ -1371,7 +1372,25 @@ function device_sig(name: string): DeviceSig {
   if builtinsigs.port_intrinsic(name) {
     return port_sig(name);
   }
+  if atomics.intrinsic(name) {
+    return atomic_sig(name);
+  }
   access_sig(name)
+}
+
+// An atomic intrinsic takes its form and then the address and the values. A
+// fence takes its form alone.
+function atomic_sig(name: string): DeviceSig {
+  let access = atomics.access(name).unwrap_or(atomics.Fence);
+  let params = [typeinfo.t_string()];
+  if access != atomics.Fence {
+    params = params.append(typeinfo.t_usize());
+  }
+  for i in 0..atomics.values(access) {
+    params = params.append(typeinfo.t_i64());
+  }
+  let quiet = access == atomics.Fence || access == atomics.Store;
+  DeviceSig { params: params, result: if quiet { typeinfo.t_void() } else { typeinfo.t_i64() } }
 }
 
 // A cache or TLB op of one address takes the address.
@@ -1383,17 +1402,8 @@ function privileged_sig(name: string): DeviceSig {
   if name == "__boot_info" || name == "__irq_pending" || name == "__secondary_entry" {
     return DeviceSig { params: [], result: typeinfo.t_usize() };
   }
-  if name == "__user_run" || name == "__atomic_load_acquire" {
+  if name == "__user_run" {
     return DeviceSig { params: [typeinfo.t_usize()], result: w };
-  }
-  if name == "__atomic_store_release" {
-    return DeviceSig { params: [typeinfo.t_usize(), w], result: typeinfo.t_void() };
-  }
-  if name == "__atomic_fetch_add" {
-    return DeviceSig { params: [typeinfo.t_usize(), w], result: w };
-  }
-  if name == "__atomic_cas" {
-    return DeviceSig { params: [typeinfo.t_usize(), w, w], result: w };
   }
   if name == "__sysreg_read" {
     return DeviceSig { params: [typeinfo.t_string()], result: w };
@@ -1498,6 +1508,23 @@ function sysreg_name_diags(name: string, c: ast.ExprCall): util.Diag[] {
     }
   }
   [dg_at("E038", "argument 1 to \"" + name + "\": the register is a string literal that names a system register that permits the access", expr_line(c.args[0]), expr_col(c.args[0]))]
+}
+
+// The form of an atomic intrinsic is a string literal that the intrinsic
+// permits.
+function atomic_form_diags(name: string, c: ast.ExprCall): util.Diag[] {
+  let Some(access) = atomics.access(name) else {
+    return [];
+  };
+  if c.args.len() == 0 {
+    return [];
+  }
+  if let ast.ExprString(lit) = c.args[0] {
+    if atomics.permitted(name, lit.value).is_some() {
+      return [];
+    }
+  }
+  [dg_at("E038", "argument 1 to \"" + name + "\": " + atomics.wanted(access), expr_line(c.args[0]), expr_col(c.args[0]))]
 }
 
 function lane_index_diags(name: string, c: ast.ExprCall): util.Diag[] {
@@ -17548,7 +17575,7 @@ function is_unsafe_builtin_method(key: string, field: string): bool {
 // are in byte order, so a binary search finds a name.
 const UNSAFE_INTRINSICS: string[] = [
   "__account_entry", "__alloc", "__alloc_reuse", "__alloc_u8_uninit", "__arr_set_len",
-  "__atomic_cas", "__atomic_fetch_add", "__atomic_load_acquire", "__atomic_store_release",
+  "__atomic_add", "__atomic_and", "__atomic_cas", "__atomic_load", "__atomic_or", "__atomic_store", "__atomic_swap",
   "__bytes_data", "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32",
   "__c_call1_f64", "__c_call2", "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32",
   "__c_call3_f64", "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5", "__c_call5_f32",
@@ -24418,6 +24445,7 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
         out = util.append_diags(out, callable_arg_diags(c, constructor_sig(c, id, s), s));
         out = util.append_diags(out, lane_index_diags(id.name, c));
         out = util.append_diags(out, sysreg_name_diags(id.name, c));
+        out = util.append_diags(out, atomic_form_diags(id.name, c));
         out = util.append_diags(out, display_arg_diags(c, s));
         if is_display_builtin(id.name) && c.args.len() != 1 {
           out = out.append(dg_at("E004", util.arity_message(call_subject(c), 1, c.args.len(), "argument"), c.line, c.col));
@@ -31584,8 +31612,8 @@ function is_registered_intrinsic(name: string): bool {
 const REGISTERED_INTRINSICS: string[] = [
   "__abs_f64", "__account_entry", "__aes_ctr32", "__aes_dec_blocks", "__aes_expand_key", "__aes_gcm_open_into", "__aes_gcm_seal_into", "__alloc",
   "__alloc_bool", "__alloc_f32", "__alloc_f64", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_len", "__alloc_reuse", "__alloc_u16", "__alloc_u8",
-  "__alloc_u8_uninit", "__arr_push_shared_bytes", "__arr_push_shared_count", "__arr_set_len", "__ascii_run", "__atomic_cas", "__atomic_fetch_add",
-  "__atomic_load_acquire", "__atomic_store_release", "__attend_dots", "__attend_sums", "__bf16_rows", "__block_rows", "__boot_info", "__breakpoint", "__bsd_sum", "__bsd_sum_bytes", "__bytes_data", "__bytes_into",
+  "__alloc_u8_uninit", "__arr_push_shared_bytes", "__arr_push_shared_count", "__arr_set_len", "__ascii_run", "__atomic_add", "__atomic_and", "__atomic_cas", "__atomic_fence",
+  "__atomic_load", "__atomic_or", "__atomic_store", "__atomic_swap", "__attend_dots", "__attend_sums", "__bf16_rows", "__block_rows", "__boot_info", "__breakpoint", "__bsd_sum", "__bsd_sum_bytes", "__bytes_data", "__bytes_into",
   "__bytes_owned", "__bytes_range", "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64", "__c_call2",
   "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64", "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5",
   "__c_call5_f32", "__c_call5_f64", "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv", "__cache_clean", "__cache_flush", "__cache_sync_code",

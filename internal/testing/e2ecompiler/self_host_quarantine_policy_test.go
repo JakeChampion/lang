@@ -222,8 +222,8 @@ var unwrittenReads = []unwrittenCase{
 
 // The atomics of the native targets.
 var unwrittenAtomics = []unwrittenCase{
-	{"atomic", "__store_u8(p, 7)", "__atomic_load_acquire(p + 40)", ""},
-	{"written-by-atomic", "__atomic_store_release(p + 40, 5i64)", "__atomic_load_acquire(p + 40)", "5"},
+	{"atomic", "__store_u8(p, 7)", "__atomic_load(\"64.acquire\", p + 40)", ""},
+	{"written-by-atomic", "__atomic_store(\"64.release\", p + 40, 5i64)", "__atomic_load(\"64.acquire\", p + 40)", "5"},
 }
 
 // A read of an element of an array after the release of the array.
@@ -706,10 +706,10 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 				const waf = "fern-sanitizer: write-after-free (a quarantined block was written)"
 				const raf = "fern-sanitizer: use-after-free (a released block was read)"
 				for _, tc := range []struct{ op, report string }{
-					{"__atomic_load_acquire(p + 40)", raf},
-					{"__atomic_store_release(p + 40, 1i64)", waf},
-					{"__atomic_fetch_add(p + 40, 1i64)", waf},
-					{"__atomic_cas(p + 40, 0i64, 1i64)", waf},
+					{"__atomic_load(\"64.acquire\", p + 40)", raf},
+					{"__atomic_store(\"64.release\", p + 40, 1i64)", waf},
+					{"__atomic_add(\"64.seqcst\", p + 40, 1i64)", waf},
+					{"__atomic_cas(\"64.seqcst\", p + 40, 0i64, 1i64)", waf},
 				} {
 					src := strings.Replace(quarantineBulkSrc, "BULK", tc.op, 1)
 					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
@@ -721,7 +721,7 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 						t.Fatalf("%s, release build: exit %d, printed %q\n%s", tc.op, plain.code, plain.stdout, plain.stderr)
 					}
 				}
-				live := strings.Replace(quarantineBulkSrc, "BULK", "__atomic_store_release(q + 40, 5i64);\n    __atomic_fetch_add(q + 40, 1i64);\n    __atomic_cas(q + 40, 6i64, 7i64);\n    __atomic_load_acquire(q + 40)", 1)
+				live := strings.Replace(quarantineBulkSrc, "BULK", "__atomic_store(\"64.release\", q + 40, 5i64);\n    __atomic_add(\"64.seqcst\", q + 40, 1i64);\n    __atomic_cas(\"64.seqcst\", q + 40, 6i64, 7i64);\n    __atomic_load(\"64.acquire\", q + 40)", 1)
 				r := quarantineBuild(t, cli, qemu, target, live, []string{"-sanitize"})
 				if r.code != 0 || strings.TrimSpace(r.stdout) != "survived" || strings.Contains(r.stderr, "fern-sanitizer") {
 					t.Fatalf("atomics on a live block: exit %d, want a clean run\n%s%s", r.code, r.stdout, r.stderr)

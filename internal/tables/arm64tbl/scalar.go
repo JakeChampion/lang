@@ -228,15 +228,10 @@ var Scalar = []Family{
 			{Mnemonic: "sxtl", Word: 4, Probe: "sxtl v0.8h, v1.8b"}, {Mnemonic: "sxtl2", Word: 6, Probe: "sxtl2 v0.4s, v1.8h"},
 			{Mnemonic: "uxtl", Word: 5, Probe: "uxtl v0.2d, v1.2s"}, {Mnemonic: "uxtl2", Word: 7, Probe: "uxtl2 v0.8h, v1.16b"},
 		}},
-	{Name: "swap", Feature: LSE, Doc: "the LSE swap: plain, acquire, release and both, word or doubleword by register and byte by suffix",
-		Probe: "%s x2, x0, [x1]",
-		Ops: []ScalarOp{{Mnemonic: "swp"}, {Mnemonic: "swpa"}, {Mnemonic: "swpl"}, {Mnemonic: "swpal", Probe: "swpal w2, w0, [x1]"},
-			{Mnemonic: "swpb", Probe: "swpb w2, w0, [x1]"}, {Mnemonic: "swpab", Probe: "swpab w2, w0, [x1]"},
-			{Mnemonic: "swplb", Probe: "swplb w2, w0, [x1]"}, {Mnemonic: "swpalb", Probe: "swpalb w2, w0, [x1]"}}},
 	{Name: "landing", Feature: BTI, Doc: "a branch target identification landing pad: c for calls, j for jumps",
 		Probe: "%s c", Ops: []ScalarOp{{Mnemonic: "bti", Hint: true}}},
-	{Name: "lse", Feature: LSE, Doc: "the LSE acquire-release add and compare-and-swap, word or doubleword by register",
-		Probe: "%s x2, x0, [x1]", Ops: []ScalarOp{{Mnemonic: "ldaddal"}, {Mnemonic: "casal"}}},
+	{Name: "lse", Feature: LSE, Doc: "the LSE swap, add, bit clear, bit set and compare-and-swap: plain, acquire, release and both, word or doubleword by register, byte and halfword by suffix",
+		Probe: "%s x2, x0, [x1]", Ops: lseOps()},
 	{Name: "crc", Feature: CRC32, Doc: "the reflected IEEE CRC-32 steps; the operand width follows the suffix",
 		Probe: "%s w0, w1, w2", Base: "arm64_crc_base",
 		Ops: []ScalarOp{
@@ -257,3 +252,27 @@ var scalarIndex = func() map[string][2]int {
 	}
 	return m
 }()
+
+// LSEMnemonics is each LSE mnemonic that ends in one of sizes.
+func LSEMnemonics(sizes ...string) []string {
+	var out []string
+	for _, op := range []string{"cas", "swp", "ldadd", "ldclr", "ldset"} {
+		for _, order := range []string{"", "a", "l", "al"} {
+			for _, size := range sizes {
+				out = append(out, op+order+size)
+			}
+		}
+	}
+	return out
+}
+
+func lseOps() []ScalarOp {
+	var ops []ScalarOp
+	for _, m := range LSEMnemonics("") {
+		ops = append(ops, ScalarOp{Mnemonic: m})
+	}
+	for _, m := range LSEMnemonics("b", "h") {
+		ops = append(ops, ScalarOp{Mnemonic: m, Probe: m + " w2, w0, [x1]"})
+	}
+	return ops
+}

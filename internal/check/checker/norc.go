@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
+	"github.com/jakechampion/lang/internal/syntax/atomics"
 )
 
 // noRCIntrinsics are the intrinsics that a @norc function may call. Each takes
@@ -21,7 +22,7 @@ var noRCIntrinsics = map[string]bool{
 	"__mem_store8": true, "__mem_store16": true, "__mem_store32": true, "__mem_store64": true,
 	"__fence": true, "__wfi": true, "__hvc": true, "__smc": true, "__boot_info": true, "__sysreg_read": true, "__sysreg_write": true,
 	"__cache_clean": true, "__cache_flush": true, "__cache_sync_code": true, "__tlb_flush": true,
-	"__atomic_load_acquire": true, "__atomic_store_release": true, "__atomic_fetch_add": true, "__atomic_cas": true, "__secondary_entry": true, "__user_run": true, "__tlb_flush_all": true, "__breakpoint": true,
+	"__atomic_add": true, "__atomic_and": true, "__atomic_cas": true, "__atomic_fence": true, "__atomic_load": true, "__atomic_or": true, "__atomic_store": true, "__atomic_swap": true, "__secondary_entry": true, "__user_run": true, "__tlb_flush_all": true, "__breakpoint": true,
 	"__irq_mask": true, "__irq_unmask": true, "__irq_wait": true, "__irq_pending": true,
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__clz32": true, "__clz64": true, "__ctz32": true, "__ctz64": true,
@@ -60,6 +61,28 @@ func noRCScalar(t ast.Type) bool {
 	return t != nil && noRCScalars[t.String()]
 }
 
+// noRCWords has the name of each struct that is one integer: it has one field,
+// and a value of it is the value of that field. Such a struct has no heap box,
+// so the rule reads it as a scalar. compiler/norc.fern's word_structs() holds
+// the same rule.
+func (c *checker) noRCWords(prog *ast.Program) map[string]bool {
+	words := map[string]bool{}
+	for _, sd := range prog.Structs {
+		if len(sd.Fields) != 1 || sd.Secret || len(sd.TypeParams) > 0 || sd.Generic != "" || c.hasDropImpl(sd.Name) {
+			continue
+		}
+		switch sd.Fields[0].Type.String() {
+		case "i32", "u32", "i64", "u64", "usize":
+			words[sd.Name] = true
+		}
+	}
+	return words
+}
+
+func (c *checker) noRCWord(t ast.Type) bool {
+	return noRCScalar(t) || t != nil && c.noRCWordStructs[t.String()]
+}
+
 const (
 	noRCForText = "may not use a `for` loop that iterates a value; use a range or `while`"
 	noRCArmText = "may not use a `match` arm that is not a literal or `_`"
@@ -68,8 +91,8 @@ const (
 // noRCMethodKey is the key of a method of a scalar, or "" for each other
 // function. The receiver is the first parameter of a method that the checker
 // registered.
-func noRCMethodKey(fn *ast.FuncDecl) string {
-	if !strings.HasPrefix(fn.Name, "__method_") || len(fn.Params) == 0 || !noRCScalar(fn.Params[0].Type) {
+func (c *checker) noRCMethodKey(fn *ast.FuncDecl) string {
+	if !strings.HasPrefix(fn.Name, "__method_") || len(fn.Params) == 0 || !c.noRCWord(fn.Params[0].Type) {
 		return ""
 	}
 	return fn.Params[0].Type.String() + "." + fn.MethodSimpleName
@@ -79,10 +102,10 @@ func noRCMethodKey(fn *ast.FuncDecl) string {
 // Two modules can give one scalar a method with one name, so a key with a
 // declaration that has no mark is not in the result. compiler/norc.fern's
 // scalar_methods() holds the same rule.
-func noRCMethods(prog *ast.Program) map[string]bool {
+func (c *checker) noRCMethods(prog *ast.Program) map[string]bool {
 	methods := map[string]bool{}
 	for _, fn := range prog.Funcs {
-		if key := noRCMethodKey(fn); key != "" {
+		if key := c.noRCMethodKey(fn); key != "" {
 			if known, ok := methods[key]; !ok || known {
 				methods[key] = fn.NoRC
 			}
@@ -182,6 +205,7 @@ func (c *checker) checkSecondaryFunctions(prog *ast.Program) {
 // a scalar, or a call to a function that is not @norc. Such a function
 // allocates nothing and does no RC operation.
 func (c *checker) checkNoRCFunctions(prog *ast.Program) {
+	c.noRCWordStructs = c.noRCWords(prog)
 	callable := map[string]bool{}
 	for k := range noRCIntrinsics {
 		callable[k] = true
@@ -192,7 +216,7 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 		if fn.NoRC {
 			callable[fn.Name] = true
 			if noRCScalarTuple(fn.ReturnType) {
-				tuples[noRCKey(fn)] = true
+				tuples[c.noRCKey(fn)] = true
 			}
 			any = true
 		}
@@ -203,21 +227,21 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 	if !any {
 		return
 	}
-	methods := noRCMethods(prog)
+	methods := c.noRCMethods(prog)
 	var fns []*ast.FuncDecl
 	calls := map[string][]string{}
 	for _, fn := range prog.Funcs {
 		if fn.NoRC {
 			fns = append(fns, fn)
-			calls[noRCKey(fn)] = c.checkNoRC(fn, callable, methods, tuples)
+			calls[c.noRCKey(fn)] = c.checkNoRC(fn, callable, methods, tuples)
 		}
 	}
 	c.checkInterruptRecursion(fns, calls)
 }
 
 // noRCKey names fn in the calls that checkNoRC returns.
-func noRCKey(fn *ast.FuncDecl) string {
-	if key := noRCMethodKey(fn); key != "" {
+func (c *checker) noRCKey(fn *ast.FuncDecl) string {
+	if key := c.noRCMethodKey(fn); key != "" {
 		return key
 	}
 	return fn.Name
@@ -244,11 +268,11 @@ func (c *checker) checkInterruptRecursion(fns []*ast.FuncDecl, calls map[string]
 		if handler.Interrupt == "" {
 			continue
 		}
-		from := reached(noRCKey(handler))
-		from[noRCKey(handler)] = true
+		from := reached(c.noRCKey(handler))
+		from[c.noRCKey(handler)] = true
 		var first *ast.FuncDecl
 		for _, fn := range fns {
-			key := noRCKey(fn)
+			key := c.noRCKey(fn)
 			if from[key] && reached(key)[key] && (first == nil || fn.P.Line < first.P.Line || fn.P.Line == first.P.Line && fn.P.Col < first.P.Col) {
 				first = fn
 			}
@@ -309,16 +333,16 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 		c.errfCode(p, "E102", "`@%s` function %q %s", attr, name, fmt.Sprintf(format, args...))
 	}
 	method := fn.Receiver != nil || fn.MethodRecv != ""
-	if len(fn.TypeParams) > 0 || method && noRCMethodKey(fn) == "" {
+	if len(fn.TypeParams) > 0 || method && c.noRCMethodKey(fn) == "" {
 		bad(fn.P, "must be a plain function or a method of a scalar, and not generic")
 		return nil
 	}
 	for _, p := range fn.Params {
-		if !noRCScalar(p.Type) {
+		if !c.noRCWord(p.Type) {
 			bad(p.NamePos, "takes %q of type %s, which is not a scalar", p.Name, p.Type)
 		}
 	}
-	if fn.ReturnType != nil && fn.ReturnType.String() != "()" && !noRCScalar(fn.ReturnType) && !noRCScalarTuple(fn.ReturnType) {
+	if fn.ReturnType != nil && fn.ReturnType.String() != "()" && !c.noRCWord(fn.ReturnType) && !noRCScalarTuple(fn.ReturnType) {
 		bad(fn.P, "returns %s, which is not a scalar or a tuple of two to four scalars", fn.ReturnType)
 	}
 	if fn.Body == nil {
@@ -345,7 +369,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 			apart[x.Value] = true
 			returned[x.Value] = true
 		case *ast.Var:
-			if x.WasAnnotated && !noRCScalar(x.Type) {
+			if x.WasAnnotated && !c.noRCWord(x.Type) {
 				bad(x.P, "declares %q of type %s, which is not a scalar", x.Name, x.Type)
 			}
 		case *ast.Block:
@@ -384,11 +408,11 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 				return false
 			}
 		case *ast.Ident:
-			if t := c.noRCIdentTypes[x]; t != nil && !noRCScalar(t) {
+			if t := c.noRCIdentTypes[x]; t != nil && !c.noRCWord(t) {
 				bad(x.P, "uses %q of type %s, which is not a scalar", x.Name, t)
 			}
 		case *ast.CastExpr:
-			if !noRCScalar(x.Target) {
+			if !c.noRCWord(x.Target) {
 				bad(x.P, "casts to %s, which is not a scalar", x.Target)
 			}
 		case *ast.Call:
@@ -398,8 +422,9 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 				}
 				calls = append(calls, id.Name)
 				for i, arg := range x.Args {
-					// The register of a system-register intrinsic is a literal that the instruction encodes.
-					if i == 0 && (id.Name == "__sysreg_read" || id.Name == "__sysreg_write") {
+					// The register of a system-register intrinsic and the form of
+					// an atomic one are literals that the instruction encodes.
+					if i == 0 && (id.Name == "__sysreg_read" || id.Name == "__sysreg_write" || atomics.Intrinsic(id.Name)) {
 						continue
 					}
 					ast.Walk(arg, visit)
@@ -433,8 +458,10 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 			bad(x.P, "may not use a map literal")
 			return false
 		case *ast.StructLit:
-			bad(x.P, "may not use a struct literal")
-			return false
+			if x.Base != nil || !c.noRCWordStructs[x.TypeName] {
+				bad(x.P, "may not use a struct literal")
+				return false
+			}
 		case *ast.TupleLit:
 			if !returned[x] {
 				bad(x.P, "may not use a tuple")
@@ -444,8 +471,11 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[stri
 			bad(x.P, "may not use a closure")
 			return false
 		case *ast.FieldAccess:
-			bad(x.P, "may not use a field access")
-			return false
+			id, ok := x.Target.(*ast.Ident)
+			if !ok || c.noRCIdentTypes[id] == nil || !c.noRCWordStructs[c.noRCIdentTypes[id].String()] {
+				bad(x.P, "may not use a field access")
+				return false
+			}
 		case *ast.Index:
 			// constfold puts the literal of a constant in the place of its name.
 			if lit, ok := x.Array.(*ast.ArrayLit); !ok || !lit.Const || !noRCScalar(lit.ElemType) {

@@ -677,13 +677,13 @@ function apply(block: usize, event: i64): () {
 @norc
 function drain(block: usize): () {
   unsafe {
-    let read = __atomic_load_acquire(block + Header.c_offset_read());
-    let write = __atomic_load_acquire(block + Header.c_offset_write());
+    let read = __atomic_load("64.acquire", block + Header.c_offset_read());
+    let write = __atomic_load("64.acquire", block + Header.c_offset_write());
     while read < write {
       apply(block, __load_i64(ring(block) + (read % RING) as usize * 8));
       read += 1i64;
     }
-    __atomic_store_release(block + Header.c_offset_read(), read);
+    __atomic_store("64.release", block + Header.c_offset_read(), read);
   }
 }
 
@@ -692,12 +692,12 @@ function drain(block: usize): () {
 @norc
 pub function send(block: usize, event: i64): bool {
   unsafe {
-    let write = __atomic_load_acquire(block + Header.c_offset_write());
-    if write - __atomic_load_acquire(block + Header.c_offset_read()) >= RING {
+    let write = __atomic_load("64.acquire", block + Header.c_offset_write());
+    if write - __atomic_load("64.acquire", block + Header.c_offset_read()) >= RING {
       return false;
     }
     __store_i64(ring(block) + (write % RING) as usize * 8, event);
-    __atomic_store_release(block + Header.c_offset_write(), write + 1i64);
+    __atomic_store("64.release", block + Header.c_offset_write(), write + 1i64);
     return true;
   }
 }

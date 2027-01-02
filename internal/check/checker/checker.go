@@ -17,6 +17,7 @@ import (
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/stdlib"
 	"github.com/jakechampion/lang/internal/syntax/ast"
+	"github.com/jakechampion/lang/internal/syntax/atomics"
 	"github.com/jakechampion/lang/internal/syntax/diag"
 )
 
@@ -2571,10 +2572,13 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 	c.info.FuncSigs["__irq_pending"] = &ast.FuncType{Params: []ast.Type{}, Result: usizeT}
 	c.info.FuncSigs["__user_run"] = &ast.FuncType{Params: []ast.Type{usizeT}, Result: i64T}
-	c.info.FuncSigs["__atomic_load_acquire"] = &ast.FuncType{Params: []ast.Type{usizeT}, Result: i64T}
-	c.info.FuncSigs["__atomic_store_release"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T}, Result: ast.VoidType{}}
-	c.info.FuncSigs["__atomic_fetch_add"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T}, Result: i64T}
-	c.info.FuncSigs["__atomic_cas"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T, i64T}, Result: i64T}
+	for _, name := range []string{"__atomic_swap", "__atomic_add", "__atomic_and", "__atomic_or"} {
+		c.info.FuncSigs[name] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T}, Result: i64T}
+	}
+	c.info.FuncSigs["__atomic_load"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT}, Result: i64T}
+	c.info.FuncSigs["__atomic_store"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T}, Result: ast.VoidType{}}
+	c.info.FuncSigs["__atomic_cas"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T, i64T}, Result: i64T}
+	c.info.FuncSigs["__atomic_fence"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}}, Result: ast.VoidType{}}
 	for _, name := range []string{"__hvc", "__smc"} {
 		c.info.FuncSigs[name] = &ast.FuncType{Params: []ast.Type{i64T, i64T, i64T, i64T}, Result: i64T}
 	}
@@ -6543,6 +6547,8 @@ type checker struct {
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
+	// noRCWordStructs holds the name of each struct that is one integer.
+	noRCWordStructs map[string]bool
 	// litTypes holds the type each struct literal checked to.
 	litTypes map[*ast.StructLit]ast.Type
 	// ownLitTypes holds the type of each generic struct literal with no destination.
@@ -11037,7 +11043,7 @@ var UnsafeIntrinsics = map[string]bool{
 	"__mem_store8": true, "__mem_store16": true, "__mem_store32": true, "__mem_store64": true,
 	"__hvc": true, "__smc": true, "__sysreg_read": true, "__sysreg_write": true,
 	"__cache_clean": true, "__cache_flush": true, "__cache_sync_code": true, "__user_run": true,
-	"__atomic_load_acquire": true, "__atomic_store_release": true, "__atomic_fetch_add": true, "__atomic_cas": true,
+	"__atomic_add": true, "__atomic_and": true, "__atomic_cas": true, "__atomic_load": true, "__atomic_or": true, "__atomic_store": true, "__atomic_swap": true,
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__memcpy": true, "__memset": true, "__str_bytes": true, "__bytes_data": true, "__account_entry": true,
 	"string_from_bytes_unchecked": true, "string_from_bytes_range_unchecked": true, "share_unchecked": true, "map_file_unchecked": true,
@@ -16290,6 +16296,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.markAddressArgs(n, s)
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
+		c.atomicFormArg(n)
 		delete(c.info.IntrinsicCalls, n)
 		callExpected := c.expectedType
 		if callExpected == nil {
@@ -23632,6 +23639,21 @@ func (c *checker) sysregNameArg(n *ast.Call) {
 		return
 	}
 	c.errfCode(n.Args[0].Pos(), "E038", "argument 1 to %q: the register is a string literal that names a system register that permits the access", id.Name)
+}
+
+// atomicFormArg requires the form of an atomic intrinsic to be a string
+// literal that the intrinsic permits.
+func (c *checker) atomicFormArg(n *ast.Call) {
+	id, ok := n.Callee.(*ast.Ident)
+	if !ok || len(n.Args) == 0 || !atomics.Intrinsic(id.Name) {
+		return
+	}
+	if lit, ok := n.Args[0].(*ast.StringLit); ok {
+		if _, ok := atomics.Permitted(id.Name, lit.Value); ok {
+			return
+		}
+	}
+	c.errfCode(n.Args[0].Pos(), "E038", "argument 1 to %q: %s", id.Name, atomics.Wanted(id.Name))
 }
 
 func (c *checker) laneIndexArg(n *ast.Call) {

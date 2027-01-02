@@ -941,7 +941,7 @@ pub function san_owner_message(): string {
 }
 
 // Under -sanitize on a host an atomic access checks that its address is a
-// multiple of 8. arm64 faults on a misaligned atomic, and x86-64 splits the lock.
+// multiple of its width. arm64 faults on a misaligned atomic, and x86-64 splits the lock.
 pub function san_atomic_check(s: EmitState): bool {
   s.sanitize && process_entry(s)
 }
@@ -963,7 +963,7 @@ pub const SAN_RELEASED: i32 = 1;
 pub const SAN_FRESH: i32 = 2;
 
 pub function san_misaligned_message(): string {
-  "fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)"
+  "fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of its size)"
 }
 
 pub function backtrace_on(): bool {
@@ -985,7 +985,7 @@ pub function leak_check_on(): bool {
   envflag.on("FERN_LEAKCHECK")
 }
 
-pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, line_files: string[], optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, line_rows: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool, debug_types: string[] }
+pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, line_files: string[], optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, line_rows: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool, debug_types: string[], shared_memory: bool }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -1012,7 +1012,7 @@ pub function env_switches(): Switches {
 
 // off_switches has each switch off, and does not read the environment.
 pub function off_switches(): Switches {
-  Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, line_files: [], optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, line_rows: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false, debug_types: [] }
+  Switches { backtrace: false, sanitize: false, sandbox: false, cover: false, symbols: false, line_files: [], optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, line_rows: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false, debug_types: [], shared_memory: false }
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {

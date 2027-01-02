@@ -73,16 +73,16 @@ function memory_effects(t: ir.OpKind): i32 {
 }
 
 function ordered_effects(t: ir.OpKind): i32 {
-  if t == ir.AtomicLoadAcquireKind || t == ir.MmioLoadKind {
+  if t == ir.AtomicLoadKind || t == ir.MmioLoadKind {
     return READS | ORDERS;
   }
-  if t == ir.AtomicStoreReleaseKind || t == ir.MmioStoreKind {
+  if t == ir.AtomicStoreKind || t == ir.MmioStoreKind {
     return WRITES | ORDERS;
   }
-  if t == ir.AtomicFetchAddKind || t == ir.AtomicCasKind {
+  if let ir.AtomicSwapKind | ir.AtomicAddKind | ir.AtomicAndKind | ir.AtomicOrKind | ir.AtomicCasKind = t {
     return READS | WRITES | ORDERS;
   }
-  if t == ir.FenceKind { ORDERS } else { -1 }
+  if t == ir.FenceKind || t == ir.AtomicFenceKind { ORDERS } else { -1 }
 }
 
 function call_effects(o: ir.Op): i32 {

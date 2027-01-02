@@ -75,7 +75,7 @@ func watbinOperands(name string) []string {
 		return []string{" 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 31"}
 	case strings.Contains(name, "_lane"):
 		return []string{" 0", " 1"}
-	case strings.Contains(name, ".load"), strings.Contains(name, ".store"):
+	case strings.Contains(name, ".load"), strings.Contains(name, ".store"), strings.Contains(name, ".rmw"):
 		return []string{"", " offset=8", " offset=70000"}
 	}
 	return []string{""}

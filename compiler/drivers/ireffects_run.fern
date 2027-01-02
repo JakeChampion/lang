@@ -20,7 +20,7 @@ function store(at: i32): ir.Op[] {
 }
 
 function atomic(kind: string): ir.Op {
-  ir.Op { ...word(0), kind_tag: ir.kind_named(kind).unwrap_or(ir.NoKind) }
+  ir.op_atomic(ir.kind_named(kind).unwrap_or(ir.NoKind), "64.seqcst")
 }
 
 function join(parts: ir.Op[][]): ir.Op[] {
@@ -37,8 +37,8 @@ const LOST: string = "drop an effect";
 
 function memory_cases(): Case[] {
   let two = join([store(8), call("f")]);
-  let release: ir.Op[] = [word(8), ir.op_const_i64(1i64), atomic("atomic_store_release"), ir.op_drop()];
-  let acquire: ir.Op[] = [word(16), atomic("atomic_load_acquire"), ir.op_drop()];
+  let release: ir.Op[] = [word(8), ir.op_const_i64(1i64), atomic("atomic_store"), ir.op_drop()];
+  let acquire: ir.Op[] = [word(16), atomic("atomic_load"), ir.op_drop()];
   let access: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_arr_get(32), ir.op_drop()];
   let proved: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_arr_get_nc(32), ir.op_drop()];
   [
@@ -50,7 +50,7 @@ function memory_cases(): Case[] {
     Case { name: "a lost call", before: two, after: store(8), why: LOST },
     Case { name: "a lost store", before: two, after: call("f"), why: "the passes " + REPEAT },
     Case { name: "atomics in their order", before: join([release, acquire]), after: join([release, acquire]), why: "" },
-    Case { name: "atomics out of order", before: join([release, acquire]), after: join([acquire, release]), why: "op 1 (atomic_load_acquire): the passes " + REPEAT },
+    Case { name: "atomics out of order", before: join([release, acquire]), after: join([acquire, release]), why: "op 1 (atomic_load): the passes " + REPEAT },
     Case { name: "a read that no access orders", before: join([[word(8), ir.op_load_i32(), ir.op_drop()], two]), after: two, why: "" },
     Case { name: "an access with a proof", before: proved, after: [], why: "" },
     Case { name: "a lost bounds check", before: access, after: [], why: LOST },
@@ -122,8 +122,10 @@ function table_agrees(): bool {
     Effect { op: ir.op_arr_get_nc(32), bits: ireffects.READS },
     Effect { op: ir.op_arr_set(32), bits: ireffects.WRITES | ireffects.TRAPS },
     Effect { op: ir.op_raw_alloc(), bits: ireffects.ALLOCATES | ireffects.WRITES | ireffects.TRAPS },
-    Effect { op: atomic("atomic_load_acquire"), bits: ireffects.READS | ireffects.ORDERS },
-    Effect { op: atomic("atomic_store_release"), bits: ireffects.WRITES | ireffects.ORDERS },
+    Effect { op: atomic("atomic_load"), bits: ireffects.READS | ireffects.ORDERS },
+    Effect { op: atomic("atomic_store"), bits: ireffects.WRITES | ireffects.ORDERS },
+    Effect { op: atomic("atomic_fence"), bits: ireffects.ORDERS },
+    Effect { op: atomic("atomic_add"), bits: ireffects.READS | ireffects.WRITES | ireffects.ORDERS },
     Effect { op: atomic("atomic_cas"), bits: ireffects.READS | ireffects.WRITES | ireffects.ORDERS },
     Effect { op: ir.op_call_direct("__fern_rc_is_unique", 1), bits: ireffects.READS },
     Effect { op: ir.op_call_direct("__fern_rc_inc", 1), bits: ireffects.READS | ireffects.WRITES | ireffects.COUNTS },

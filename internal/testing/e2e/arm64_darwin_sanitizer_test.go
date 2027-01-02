@@ -47,18 +47,18 @@ func TestArm64DarwinSanitize(t *testing.T) {
 			wantStderr: []string{"fern-sanitizer: use-after-free (touched a quarantined block)", "backtrace:"},
 		},
 		{name: "use_after_free_silent_without_sanitize", src: sanStaleTouchSrc, sanitize: false, wantExit: 0},
-		{name: "aligned_atomics_are_silent", src: darwinAtomicSrc(0, "__atomic_cas(q, 0i64, 1i64)"), sanitize: true, wantExit: 0, census: true},
+		{name: "aligned_atomics_are_silent", src: darwinAtomicSrc(0, "__atomic_cas(\"64.seqcst\", q, 0i64, 1i64)"), sanitize: true, wantExit: 0, census: true},
 	}
 	for name, call := range map[string]string{
-		"load":      "__atomic_load_acquire(q)",
-		"store":     "__atomic_store_release(q, 1i64)",
-		"fetch_add": "__atomic_fetch_add(q, 1i64)",
-		"cas":       "__atomic_cas(q, 0i64, 1i64)",
+		"load":      "__atomic_load(\"64.acquire\", q)",
+		"store":     "__atomic_store(\"64.release\", q, 1i64)",
+		"fetch_add": "__atomic_add(\"64.seqcst\", q, 1i64)",
+		"cas":       "__atomic_cas(\"64.seqcst\", q, 0i64, 1i64)",
 	} {
 		cases = append(cases, darwinSanCase{
 			name: "misaligned_atomic_" + name + "_reported", src: darwinAtomicSrc(4, call), sanitize: true,
 			wantExit:   e2eharness.ExitSanitizer,
-			wantStderr: []string{"fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)", "backtrace:"},
+			wantStderr: []string{"fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of its size)", "backtrace:"},
 		})
 	}
 	for _, c := range cases {

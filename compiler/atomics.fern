@@ -1,0 +1,148 @@
+// The atomic intrinsics and the form of each. The first argument of an atomic
+// intrinsic is a string literal with the width of the word in bits and the
+// memory order, as in `__atomic_load("32.acquire", p)`. A fence accesses no
+// word, so its literal is the order alone. The literal is a part of the op,
+// because it selects the instruction.
+import "./util";
+import "core/cmp";
+import "std/option";
+import "std/string";
+
+@derive(cmp.Eq)
+pub enum Order { Relaxed, Acquire, Release, SeqCst }
+
+@derive(cmp.Eq)
+pub enum Width { W8, W16, W32, W64 }
+
+@derive(cmp.Eq)
+pub enum Access { Load, Store, Swap, Add, And, Or, Cas, Fence }
+
+pub struct Form { width: Width, order: Order }
+
+const FENCE: string = "__atomic_fence";
+
+// The access of an intrinsic. The op of an intrinsic has its name without the
+// `__`. Each one but the store and the fence gives the word that it read, with
+// zeros above its width.
+pub function access(name: string): Option[Access] {
+  match name {
+    "__atomic_load" => Some(Load),
+    "__atomic_store" => Some(Store),
+    "__atomic_swap" => Some(Swap),
+    "__atomic_add" => Some(Add),
+    "__atomic_and" => Some(And),
+    "__atomic_or" => Some(Or),
+    "__atomic_cas" => Some(Cas),
+    FENCE => Some(Fence),
+    _ => None,
+  }
+}
+
+pub function intrinsic(name: string): bool {
+  name.starts_with("__atomic_") && access(name).is_some()
+}
+
+// The values that the access takes after its form and the address.
+pub function values(a: Access): i32 {
+  match a {
+    Load | Fence => 0,
+    Store | Swap | Add | And | Or => 1,
+    Cas => 2,
+  }
+}
+
+pub function bits(f: Form): i32 {
+  match f.width {
+    W8 => 8,
+    W16 => 16,
+    W32 => 32,
+    W64 => 64,
+  }
+}
+
+// The form of a sequentially consistent access of 64 bits.
+pub function word(): Form {
+  Form { width: W64, order: SeqCst }
+}
+
+function order_named(text: string): Option[Order] {
+  match text {
+    "relaxed" => Some(Relaxed),
+    "acquire" => Some(Acquire),
+    "release" => Some(Release),
+    "seqcst" => Some(SeqCst),
+    _ => None,
+  }
+}
+
+function width_named(text: string): Option[Width] {
+  match text {
+    "8" => Some(W8),
+    "16" => Some(W16),
+    "32" => Some(W32),
+    "64" => Some(W64),
+    _ => None,
+  }
+}
+
+// The form in the literal `text`. A fence has no width, so its text is the
+// order alone.
+pub function form(text: string): Option[Form] {
+  let dot = util.index_of_sub(text, ".");
+  let Some(order) = order_named(slice_unchecked(text, dot + 1, text.len()).to_owned()) else {
+    return None;
+  };
+  if dot < 0 {
+    return Some(Form { width: W64, order: order });
+  }
+  let Some(width) = width_named(slice_unchecked(text, 0, dot).to_owned()) else {
+    return None;
+  };
+  Some(Form { width: width, order: order })
+}
+
+// The form of the literal `text` when the intrinsic `name` permits it. A load
+// stores nothing, so it has no release order, and a store has no acquire order.
+pub function permitted(name: string, text: string): Option[Form] {
+  let Some(f) = form(text) else {
+    return None;
+  };
+  let Some(a) = access(name) else {
+    return None;
+  };
+  let refused = match a {
+    Load => f.order == Release,
+    Store => f.order == Acquire,
+    Fence => f.order == Relaxed,
+    Swap | Add | And | Or | Cas => false,
+  };
+  if refused || a == Fence != util.index_of_sub(text, ".") < 0 { None } else { Some(f) }
+}
+
+// What the first argument of the access can be.
+pub function wanted(a: Access): string {
+  let orders = match a {
+    Load => "relaxed, acquire or seqcst",
+    Store => "relaxed, release or seqcst",
+    Fence => "acquire, release or seqcst",
+    Swap | Add | And | Or | Cas => "relaxed, acquire, release or seqcst",
+  };
+  if a == Fence { "the form is a string literal with the order " + orders } else { "the form is a string literal with the width 8, 16, 32 or 64, a dot, and the order " + orders }
+}
+
+// An atomic access orders the accesses before it or after it.
+pub function acquires(f: Form): bool {
+  f.order == Acquire || f.order == SeqCst
+}
+
+pub function releases(f: Form): bool {
+  f.order == Release || f.order == SeqCst
+}
+
+// The access and the form of the host call `dev_atomic_add:32.acquire` of the
+// lift.
+pub function lifted(call: string): (Access, Form) {
+  let colon = util.index_of_sub(call, ":");
+  let name = "__" + slice_unchecked(call, 4, colon).to_owned();
+  (access(name).unwrap_or(Fence), form(slice_unchecked(call, colon + 1, call.len()).to_owned()).unwrap_or(word()))
+}
