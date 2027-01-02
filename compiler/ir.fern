@@ -5954,13 +5954,10 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
 function licm_sites(ops: Op[], totals: SlotUse): i32[] {
   let out = __alloc_i32(ops.len() + 1);
   let fixed = licm_loads_fixed(ops, totals);
-  let n = 0;
   for i in 0..ops.len() {
     let t = ops[i].kind_tag;
-    if t == StrLenKind || t == StrDataKind || t == StoreLocalKind && licm_computed_once(ops, totals, fixed, i) {
-      n += 1;
-    }
-    out = out.with(i + 1, n);
+    let site = t == StrLenKind || t == StrDataKind || t == StoreLocalKind && licm_computed_once(ops, totals, fixed, i);
+    out = out.with(i + 1, out[i] + (if site { 1 } else { 0 }));
   }
   out
 }

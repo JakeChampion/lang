@@ -7294,9 +7294,12 @@ pub function loop_nest(f: SFunc, at: i32[], order: i32[]): LoopNest {
     place = place.with(order[i], i);
   }
   // The blocks that no path reaches are last in the order.
-  let reached = 0;
-  while reached < n && (reached == 0 || f.blocks[order[reached]].preds.any((id: i32): bool => place[at[id]] < reached)) {
-    reached += 1;
+  let reached = n;
+  for i in 1..n {
+    if !f.blocks[order[i]].preds.any((id: i32): bool => place[at[id]] < i) {
+      reached = i;
+      break;
+    }
   }
   let header = util.minus_ones(n);
   let heads = __alloc_bool(n);
@@ -13374,17 +13377,12 @@ function loop_entry(blocks: SBlock[], preds: i32[][], latch: i32[], entry: i32[]
   pre
 }
 
-// The number of instructions before each block that `holds` is true for.
+// The number of blocks before each block with an instruction that `holds` is
+// true for.
 function counts_before(blocks: SBlock[], holds: (SInst) => bool): i32[] {
   let out = __alloc_i32(blocks.len() + 1);
-  let n = 0;
   for bi in 0..blocks.len() {
-    for ins in blocks[bi].insts {
-      if holds(ins) {
-        n += 1;
-      }
-    }
-    out = out.with(bi + 1, n);
+    out = out.with(bi + 1, out[bi] + (if blocks[bi].insts.any(holds) { 1 } else { 0 }));
   }
   out
 }
