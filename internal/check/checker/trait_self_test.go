@@ -75,3 +75,28 @@ function main(): i32 { let s = Self; return 0; }`
 		t.Errorf("Self outside an impl: want E001, got %v", err)
 	}
 }
+
+func TestLambdaInATraitDefaultTakesTheMethodOfItsTrait(t *testing.T) {
+	src := `trait A { function (self: Self) scale(): i32; }
+trait B {
+  function (self: Self) scale(): i32;
+  function (self: Self) twice(): i32 { let f = () => { let g = () => self.scale(); g() }; f() * 2 }
+}
+struct P { v: i32 }
+impl A for P { function (self: Self) scale(): i32 { self.v } }
+impl B for P { function (self: Self) scale(): i32 { self.v + 1 } }
+function main(): i32 { P { v: 3 }.twice() }`
+	if err := checkSource(t, src); err != nil {
+		t.Errorf("a lambda in a default must take the method of the trait: %v", err)
+	}
+}
+
+func TestConstArgumentInsideATypeArgumentOfACall(t *testing.T) {
+	src := `struct Buf[const N: i32] { v: i32 }
+function size[T](): i32 { 1 }
+function twice[const N: i32](): i32 { size[Buf[N]]() + size[Buf[5]]() }
+function main(): i32 { twice[3]() }`
+	if err := checkSource(t, src); err != nil {
+		t.Errorf("a nested type argument must accept a const argument: %v", err)
+	}
+}

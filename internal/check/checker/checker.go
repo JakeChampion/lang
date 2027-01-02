@@ -18026,6 +18026,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if prev != nil {
 			synth.SourceModule = prev.SourceModule
+			synth.TraitDefault, synth.MethodRecv = prev.TraitDefault, prev.MethodRecv
 		}
 		n.Synthetic = synth
 		c.current = synth
