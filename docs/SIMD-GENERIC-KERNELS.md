@@ -606,7 +606,7 @@ seven ops. The width of an op is the width of a lane of its first value.
 | `vinarrowu` | `__T_narrow_u(a, b)` of a signed type | the same, with each lane held to the limits of the unsigned narrow lane |
 | `viswizzle` | `__u8x16_swizzle(a, i)` | byte `i[k]` of `a` in lane `k`, or 0 for an index above 15 |
 
-Lanes of 8 and 16 bits have the two widens. Lanes of 16 and 32 bits have
+Lanes of 8, 16 and 32 bits have the two widens. Lanes of 16 and 32 bits have
 the narrows. `__T_narrow` of an unsigned type has no IR op of its own. The
 lowering holds each lane to the largest number of the narrow lane with
 `viminu`, and that number has no sign bit, so `vinarrowu` gives the result.

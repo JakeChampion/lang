@@ -73,9 +73,10 @@ func TestAndroidMapHierarchy(t *testing.T) {
 
 // gpu_test.fern draws the map with Mesa: the sea, the land and the names, a
 // dark map that leans, the marks, the map after the system took the memory, the
-// line of a trip, the light on a hill, and photos with a road on them.
+// line of a trip, the light on a hill, photos with a road and houses on them, and
+// a building with its walls.
 func TestAndroidMapGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/map/gpu_test.fern", "111111111")
+	runGLCheck(t, "examples/android/map/gpu_test.fern", "1111111111")
 }
 
 // fern -apk builds the map from the [android] table of its fern.toml: the

@@ -174,7 +174,7 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 		for i := range td.Methods {
 			method := &td.Methods[i]
 			if method.Body != nil {
-				foldFunc(&ast.FuncDecl{P: method.P, Params: method.Params, Body: method.Body, SourceModule: td.SourceModule})
+				foldFunc(&ast.FuncDecl{P: method.P, TypeParams: slices.Concat(td.TypeParams, method.TypeParams), Params: method.Params, Body: method.Body, SourceModule: td.SourceModule})
 			}
 		}
 	}

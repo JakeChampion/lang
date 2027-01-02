@@ -30,8 +30,9 @@ pub struct Source { world: Option[archive.MapFile], regions: archive.MapFile[] }
 // A tile that is ready, and the number of the last frame that used it.
 struct Kept { ready: paint.Ready, used: i64 }
 
-// The programs and the letters, which the GPU keeps for one context.
-struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes, square: mesh.Mesh }
+// The programs and the letters, which the GPU keeps for one context. `space` is for the
+// buildings, from the first time that they show.
+struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes, square: mesh.Mesh, space: Option[gl.Space] }
 
 // The points of the trip, and its line on the GPU.
 struct Way { points: i32[], line: Option[line.Line] }
@@ -141,6 +142,9 @@ pub function trim(st: Stage): () {
     t.letters.close();
     marks.free(t.shapes);
     mesh.free(t.square);
+    if let Some(room) = t.space {
+      gl.free_space(room);
+    }
   }
   st.show.set(Show { ...s, tools: None, memory: names.memory(), busy: true });
 }
@@ -468,7 +472,7 @@ function (own s: Show) equipped(st: Stage, fresh: bool): Show {
     return out;
   }
   match (mesh.painter(), letters.letters(st.fonts())) {
-    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes(), square: paint.square() }) },
+    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes(), square: paint.square(), space: None }) },
     _ => out,
   }
 }
@@ -496,19 +500,45 @@ pub function draw_map(st: Stage, c: gl.Canvas, l: look.Look, fresh: bool): () {
   st.show.set(next.painted(c, l, scene, ms, st.find).evicted(BUDGET));
 }
 
-// Draws the tiles and then the names.
+// The space with the size of the window.
+function sized(s: Option[gl.Space], v: camera.View): Option[gl.Space] {
+  if let Some(old) = s {
+    let t = old.picture();
+    if t.width == v.width && t.height == v.height {
+      return s;
+    }
+    gl.free_space(old);
+  }
+  gl.space(v.width, v.height)
+}
+
+// Draws the tiles, the buildings over the line of the trip, and then the names.
 function (own s: Show) painted(c: gl.Canvas, l: look.Look, scene: Scene, ms: f64, find: (i32, i32) => fonts.Found[]): Show {
   let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let Some(t) = tools else {
     return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0, way: way };
   };
-  let Tools { mesh, letters, shapes, square } = t;
-  paint.frame(c, mesh, paint.View { cam: l.cam, view: l.view, dark: l.dark, ground: l.ground, density: l.density }, scene.streets, scene.hills, scene.photos, square);
+  let Tools { mesh, letters, shapes, square, space } = t;
+  let v = paint.View { cam: l.cam, view: l.view, dark: l.dark, ground: l.ground, density: l.density };
+  let part = paint.grown(v, scene.photos);
+  let raised = part > 0.0 && scene.streets.any((s: paint.Shown): bool => s.from.plots.len() > 0);
+  if raised {
+    space = sized(space, l.view);
+    if let Some(room) = space {
+      paint.raise(c, mesh, v, scene.streets, part, room);
+    }
+  }
+  paint.frame(c, mesh, v, scene.streets, scene.hills, scene.photos, square);
   if let Some(trip) = way.line {
     line.paint(c, mesh, trip, l.cam, l.view, l.density);
+  }
+  if let Some(room) = space {
+    if raised {
+      paint.over(c, mesh, room, way.line.is_some());
+    }
   }
   let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, scene.streets.concat(scene.hills), l.night(), l.density, ms.min(50.0), find);
   ls.draw(c, batch);
   marks.draw_all(c, mesh, shapes, l.marks, l.cam, l.view, l.density);
-  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes, square: square }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
+  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes, square: square, space: space }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
 }

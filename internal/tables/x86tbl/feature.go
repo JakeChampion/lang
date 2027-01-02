@@ -93,7 +93,7 @@ var Outside = []OutsideOp{
 		"vpsrlw", "vpsubb", "vpsubd", "vpsubq", "vpsubsb", "vpsubsw", "vpsubusb", "vpsubusw", "vpsubw",
 		"vpunpckhbw", "vpunpckhdq", "vpunpckhqdq", "vpunpckhwd", "vpunpcklbw", "vpunpckldq",
 		"vpunpcklqdq", "vpunpcklwd", "vpxor", "vpmovmskb", "vpmovsxbw", "vpmovsxwd", "vpmovzxbw",
-		"vpmovzxwd", "vphaddd",
+		"vpmovzxwd", "vpmovsxdq", "vpmovzxdq", "vphaddd",
 	}, Feature: AVX, YMM: AVX2},
 }
 

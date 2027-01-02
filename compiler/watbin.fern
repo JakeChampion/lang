@@ -698,6 +698,10 @@ function simd_int_fixed(op: string): i32 {
     "i32x4.extend_low_i16x8_u" => 169,
     "i32x4.extend_high_i16x8_u" => 170,
     "i32x4.dot_i16x8_s" => 186,
+    "i64x2.extend_low_i32x4_s" => 199,
+    "i64x2.extend_high_i32x4_s" => 200,
+    "i64x2.extend_low_i32x4_u" => 201,
+    "i64x2.extend_high_i32x4_u" => 202,
     _ => -1,
   }
 }

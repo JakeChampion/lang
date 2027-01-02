@@ -828,6 +828,22 @@ An APK build compiles more than one time in one process, so each of its compiles
 In one self-build for `x86-64-linux`, the `write` phase goes from 540 ms to 110 ms, and the output is the same.
 In a `-check` of the compiler, the last releases go from 0.30 s to 0.12 s.
 
+### The x86-64 assembler (2027-01-02)
+
+The relaxation of branches copies the passes of GNU as. A self-build takes 388 passes.
+Each pass read each marked branch again, and each read touched about 12 arrays.
+One record of eight words now holds the facts of a branch or a pad.
+A branch that waits for less growth before it has a limit, and no pass reads it before that.
+The reads go from 8.69 million to 2.84 million, and the relaxation goes from 489 ms to 113 ms.
+
+One self-build of `compiler/fern.fern` for `x86-64-linux` at main `dc16a551a1`, the median of three pairs:
+
+| Phase | Before ms | After ms |
+| --- | --: | --: |
+| `link` | 1,518 | 1,017 |
+
+The output is the same. Two trials gave no gain: a first pass that does not read the record of a later target, and buffers with their full size from the start.
+
 ## Priorities
 
 1. Remove repeated graph analysis and allocation in ownership certification.

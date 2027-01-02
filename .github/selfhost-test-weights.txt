@@ -973,6 +973,7 @@ TestSelfHostLoopIndexCopy 9
 TestSelfHostLoopInvariantHoist 3
 TestSelfHostLoopRecordParam 2
 TestSelfHostLoopReuseIRX86_64 2
+TestSelfHostLoopVectorsAgainstTheInterpreter 50
 TestSelfHostLoopVersioning 12
 TestSelfHostLowerResultAlignmentContracts 24
 TestSelfHostLoweredUnitSignatureGate 22

@@ -1,3 +1,4 @@
+import "std/option";
 import "std/test";
 import "std/http";
 import "std/stream";
@@ -139,18 +140,18 @@ function test_body_text_ignores_a_partial_walk(): test.TestOutcome {
 function test_body_len_ignores_a_partial_walk(): test.TestOutcome {
   let req = parsed("hello world");
   let (line, rest) = req.body_stream().read_line();
-  test.assert_eq(req.body_len(), 11)
+  test.assert_true(req.body_len() == Some(11))
 }
 
 function test_body_bytes_matches_body_len(): test.TestOutcome {
   let req = parsed("hello");
-  test.assert_eq(req.body_bytes().len(), req.body_len())
+  test.assert_true(Some(req.body_bytes().len()) == req.body_len())
 }
 
 function test_bodyless_request_reads_empty(): test.TestOutcome {
   match http.parse_request("GET / HTTP/1.0\r\n\r\n") {
     Ok(req) => {
-      return test.assert_eq(body_text(req) + "/" + req.body_len().to_string(), "/0");
+      return test.assert_eq(body_text(req) + "/" + req.body_len().unwrap_or(-1).to_string(), "/0");
     },
     Err(_) => {
       return test.fail("well-formed request wrongly rejected");
@@ -293,7 +294,7 @@ function test_sourced_body_text_drains(): test.TestOutcome {
 function test_sourced_body_len_is_declared(): test.TestOutcome {
   let declared = sourced(scripted(["hel", "lo"]), "5").body_len();
   let chunked = sourced(scripted(["hel", "lo"]), "").body_len();
-  test.assert_eq(declared.to_string() + "," + chunked.to_string(), "5,-1")
+  test.assert_true(declared == Some(5) && chunked.is_none())
 }
 
 function test_sourced_fault_is_ended_early(): test.TestOutcome {

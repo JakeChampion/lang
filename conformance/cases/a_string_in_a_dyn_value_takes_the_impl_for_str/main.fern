@@ -1,0 +1,58 @@
+// An impl for str serves a string in a dyn value. A dyn type with only a string
+// has a direct call of it, and a dyn type with a struct also has a test.
+import "std/i32";
+
+trait Size {
+  function (self: Self) size(): i32;
+}
+
+struct P { a: str }
+
+impl Size for P {
+  function (self: P) size(): i32 {
+    self.a.len()
+  }
+}
+
+impl Size for str {
+  function (self: str) size(): i32 {
+    self.len() + 100
+  }
+}
+
+trait Name {
+  function (self: Self) name(prefix: string): string;
+}
+
+impl Name for str {
+  function (self: str) name(prefix: string): string {
+    prefix + self
+  }
+}
+
+impl Name for P {
+  function (self: P) name(prefix: string): string {
+    prefix + "P"
+  }
+}
+
+@noinline
+function size_of(n: i32): i32 {
+  let d: dyn Size = P { a: "q" };
+  if n != 0 {
+    d = "abc" + n.to_string();
+  }
+  d.size()
+}
+
+@noinline
+function named(s: string): dyn Name {
+  s + "!"
+}
+
+function main(): i32 {
+  print(size_of(3));
+  print(size_of(0));
+  print(named("x").name("the "));
+  0
+}

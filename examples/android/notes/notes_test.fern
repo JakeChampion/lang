@@ -19,6 +19,7 @@ import "./doc";
 import "./hand";
 import "./ink";
 import "./notes";
+import "./pace";
 import "./paper";
 import "./send";
 import "./shelf";
@@ -71,6 +72,7 @@ function device(f: Fake): notes.Device {
       f.shared.set(f"{f.shared.get()}{p.dir}{p.name} {p.mime} {p.bytes.len() > 500};");
       true
     },
+    speed: (): pace.Speed => if f.away.get() { pace.NoTimes } else { pace.Line(pace.Told { frames: 240, late: 41.25, worst: 58.0, left: 25.25, rate: 240 }) },
   }
 }
 
@@ -297,6 +299,18 @@ function test_share(): test.TestOutcome {
   test.assert_eq(f"{first} [{none}] {page} {f.shared.get()}", "true [] Pictures/Fern Notes/Note.png image/png true; Documents/Fern Notes/Note.pdf application/pdf true;")
 }
 
+// The delay of the line, and a phone that does not tell it.
+function test_delay(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f, 1000), "New note");
+  s = sim.tap(sim.tap(s, "Color and size"), "How late is the line?");
+  saved(s, f, "ui-delay");
+  let told = sim.shows(s, "41.3 ms") && sim.shows(s, "240 in a second");
+  f.away.set(true);
+  s = sim.tap(sim.tap(sim.tap(s, "Done"), "Color and size"), "How late is the line?");
+  test.assert_eq(f"{told} {sim.texts(s).join(" ").contains("This phone does not tell when it shows a frame.")}", "true true")
+}
+
 // Android does not take the file, and then it does.
 function test_share_again(): test.TestOutcome {
   let f = fake();
@@ -367,6 +381,7 @@ function main(): i32 {
   r = r.it("select, move, copy and delete", test_select);
   r = r.it("share a note", test_share);
   r = r.it("share again", test_share_again);
+  r = r.it("the delay of the line", test_delay);
   r = r.it("a full disk", test_full);
   r = r.it("a wide dark screen", test_wide);
   r = r.it("pictures in the other theme", test_theme);

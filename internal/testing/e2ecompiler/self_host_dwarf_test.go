@@ -224,6 +224,44 @@ func TestSelfHostDWARFLineTable(t *testing.T) {
 	}
 }
 
+// The test and the start of a range loop have the line of its `for`.
+func TestSelfHostDWARFRangeLoopLine(t *testing.T) {
+	cli := newStrictCLI(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "prog.fern")
+	prog := `@noinline
+function total(xs: i32[]): i32 {
+  let t = 1;
+
+  for i in 0..xs.len() {
+    t = t * 3 + xs[i];
+  }
+  t
+}
+
+function main(): i32 {
+  total([1, 2])
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		out := filepath.Join(dir, target)
+		if o, err := runX86_64Bin(cli.runner, cli.bin, "-g", "-target", target, "-o", out, src, cli.stdlib).CombinedOutput(); err != nil {
+			t.Fatalf("fern -target %s: %v\n%s", target, err, o)
+		}
+		subs, rows := dwarfSubprograms(t, out)
+		seen := map[int]bool{}
+		for _, le := range rowsIn(t, subs, rows, "total") {
+			seen[le.Line] = true
+		}
+		if !seen[5] || !seen[6] {
+			t.Errorf("%s: the loop has no rows for the lines 5 and 6, it has %v", target, seen)
+		}
+	}
+}
+
 func TestSelfHostDWARFMultiFile(t *testing.T) {
 	cli := newStrictCLI(t)
 	dir := t.TempDir()

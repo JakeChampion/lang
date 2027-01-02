@@ -1,18 +1,20 @@
 # Android GPU meshes
 
-This module draws triangles from memory of the GPU on a canvas of `std/android/gl`. It draws the polygons and the lines that `std/tessellate` makes, for example the tiles of a map.
+This module draws triangles from memory of the GPU on a canvas of `std/android/gl`. It draws the polygons, the lines and the blocks that `std/tessellate` makes, for example the tiles of a map.
 
 ## Model
 
 A `Mesh` has vertices and triangles in the memory of the GPU. The app sends them one time, and each frame then draws them at a different place, with a different size or with a different turn. Thus a frame costs the CPU a few calls for each mesh.
 
-A `Painter` has the four programs that draw: `fill` draws polygons, `line` draws lines, `shade` draws light and shade, and `picture` draws a texture. `begin` starts the draws of a painter, and `finish` gives the canvas its own state again.
+A `Painter` has the five programs that draw: `fill` draws polygons, `line` draws lines, `shade` draws light and shade, `picture` draws a texture, and `block` draws blocks. `begin` starts the draws of a painter, and `finish` gives the canvas its own state again.
 
 A matrix of 16 numbers puts the units of a mesh on the window. It is in the order of OpenGL: column after column. The result has the place -1 to 1 from the left to the right and from the bottom to the top. `flat` makes the matrix for a move, a size and a turn.
 
 `line` gives a line its width in pixels, so the width does not change with the size of the mesh. Its edges are smooth over one pixel. The edges of a polygon are not smooth, so an app draws a thin line of the same colour around a polygon that needs it.
 
 `shade` puts a texture with one number for each pixel over polygons, for example the light on the hills of a map. The number 128 of 255 changes nothing. A smaller number adds one colour, and a larger number adds another colour. `picture` puts a texture over polygons, for example the photo of a part of the earth.
+
+`block` draws the walls and the roofs of blocks in a `Space` of `std/android/gl`, where a near block hides a far one. `enter` and `leave` go around these draws, before `begin`. `all_of` then puts the picture of the space on the whole window. A wall has more light when it faces the top left corner of the mesh. Its foot is a little darker than its top. A low roof is a little darker than a high one, so that two roofs are not one shape.
 
 A `Bounds` is a rectangle in the units of the mesh. Nothing shows outside it. A tile of a map has shapes that go past its edge. With the bounds of the tile, each pixel belongs to one tile only.
 
@@ -119,6 +121,10 @@ const SHADE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision hig
 
 const PICTURE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform float u_alpha;\nuniform vec4 u_bounds;\nuniform float u_scale;\nuniform sampler2D u_picture;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  gl_FragColor = texture2D(u_picture, v_at * u_scale) * (u_alpha * on.x * on.y);\n}\n";
 
+const BLOCK_VERTEX: string = "attribute vec3 a_pos;\nattribute vec2 a_face;\nuniform mat4 u_matrix;\nuniform vec4 u_roof;\nuniform vec4 u_bright;\nuniform vec4 u_dim;\nvarying vec4 v_color;\nvoid main() {\n  gl_Position = u_matrix * vec4(a_pos, 1.0);\n  vec2 face = a_face / 127.0;\n  float light = 0.5 - 0.5 * dot(face, vec2(0.6, 0.8));\n  float foot = 0.88 + 0.12 * clamp(a_pos.z / 24.0, 0.0, 1.0);\n  vec4 wall = vec4(mix(u_dim, u_bright, light).rgb * foot, 1.0);\n  vec4 roof = vec4(u_roof.rgb * (0.94 + 0.06 * clamp(a_pos.z / 80.0, 0.0, 1.0)), 1.0);\n  v_color = dot(face, face) > 0.25 ? wall : roof;\n}\n";
+
+const BLOCK_FRAGMENT: string = "precision mediump float;\nvarying vec4 v_color;\nvoid main() {\n  gl_FragColor = v_color;\n}\n";
+
 const LINE_VERTEX: string = "attribute vec2 a_pos;\nattribute vec2 a_way;\nattribute float a_along;\nattribute vec2 a_side;\nuniform mat4 u_matrix;\nuniform vec3 u_width;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  v_at = a_pos + a_way * u_width.x;\n  v_tag = vec3(a_along, a_side / 127.0);\n  gl_Position = u_matrix * vec4(v_at, 0.0, 1.0);\n  v_px = u_width.y * u_width.z / gl_Position.w;\n}\n";
 
 const LINE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nuniform vec3 u_dash;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  float a = clamp((1.0 - length(v_tag.yz)) * v_px, 0.0, 1.0);\n  if (u_dash.y > 0.0) {\n    float t = mod(v_tag.x, u_dash.y);\n    a *= clamp(min(t, u_dash.x - t) * u_dash.z + 0.5, 0.0, 1.0);\n  }\n  gl_FragColor = u_color * (a * on.x * on.y);\n}\n";
@@ -172,6 +178,11 @@ pub function polygons(points: [i32], indices: [i32]): Mesh {
   mesh(words, indices, 4)
 }
 
+// The mesh of the blocks of `tessellate.raise`.
+pub function blocks(b: tessellate.Blocks): Mesh {
+  mesh(b.vertices, b.indices, 8)
+}
+
 // The mesh of the lines of `tessellate.stroke`.
 pub function lines(l: tessellate.Lines): Mesh {
   mesh(l.vertices, l.indices, 12)
@@ -204,8 +215,14 @@ struct PicturePlaces { program: i32, matrix: i32, alpha: i32, bounds: i32, scale
 
 struct LinePlaces { program: i32, matrix: i32, color: i32, bounds: i32, width: i32, dash: i32 }
 
-// The programs that draw meshes.
-pub opaque struct Painter { fill: FillPlaces, line: LinePlaces, shade: ShadePlaces, picture: PicturePlaces }
+struct BlockPlaces { program: i32, matrix: i32, roof: i32, bright: i32, dim: i32 }
+
+// The programs that draw meshes, and the square that `all_of` draws.
+pub opaque struct Painter { fill: FillPlaces, line: LinePlaces, shade: ShadePlaces, picture: PicturePlaces, block: BlockPlaces, square: Mesh }
+
+// The colours of blocks: the roofs, the walls with the most light, and those with the
+// least. The colours have no alpha.
+pub struct Tone { roof: i32, bright: i32, dim: i32 }
 
 // A rectangle in the units of a mesh. A point at x1 or y1 is outside it.
 pub struct Bounds { x0: f64, y0: f64, x1: f64, y1: f64 }
@@ -228,20 +245,26 @@ pub function painter(): Option[Painter] {
   let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_along", "a_side"]);
   let s = gl.program(FILL_VERTEX, SHADE_FRAGMENT, ["a_pos"]);
   let t = gl.program(FILL_VERTEX, PICTURE_FRAGMENT, ["a_pos"]);
-  if f == 0 || l == 0 || s == 0 || t == 0 {
+  let b = gl.program(BLOCK_VERTEX, BLOCK_FRAGMENT, ["a_pos", "a_face"]);
+  if f == 0 || l == 0 || s == 0 || t == 0 || b == 0 {
     // 0 is not a program, and its delete does nothing.
     gl_delete_program(f);
     gl_delete_program(l);
     gl_delete_program(s);
     gl_delete_program(t);
+    gl_delete_program(b);
     return None;
   }
   let fill = FillPlaces { program: f, matrix: gl.uniform(f, "u_matrix"), color: gl.uniform(f, "u_color"), bounds: gl.uniform(f, "u_bounds") };
   let line = LinePlaces { program: l, matrix: gl.uniform(l, "u_matrix"), color: gl.uniform(l, "u_color"), bounds: gl.uniform(l, "u_bounds"), width: gl.uniform(l, "u_width"), dash: gl.uniform(l, "u_dash") };
   let shade = ShadePlaces { program: s, matrix: gl.uniform(s, "u_matrix"), dark: gl.uniform(s, "u_dark"), bright: gl.uniform(s, "u_bright"), bounds: gl.uniform(s, "u_bounds"), scale: gl.uniform(s, "u_scale") };
   let picture = PicturePlaces { program: t, matrix: gl.uniform(t, "u_matrix"), alpha: gl.uniform(t, "u_alpha"), bounds: gl.uniform(t, "u_bounds"), scale: gl.uniform(t, "u_scale") };
-  Some(Painter { fill: fill, line: line, shade: shade, picture: picture })
+  let block = BlockPlaces { program: b, matrix: gl.uniform(b, "u_matrix"), roof: gl.uniform(b, "u_roof"), bright: gl.uniform(b, "u_bright"), dim: gl.uniform(b, "u_dim") };
+  Some(Painter { fill: fill, line: line, shade: shade, picture: picture, block: block, square: polygons([0, 0, WHOLE, 0, WHOLE, WHOLE, 0, WHOLE], [0, 1, 2, 0, 2, 3]) })
 }
+
+// The side of the square of a painter.
+const WHOLE: i32 = 4096;
 
 // Frees the programs.
 pub function (p: Painter) close(): () {
@@ -249,6 +272,8 @@ pub function (p: Painter) close(): () {
   gl_delete_program(p.line.program);
   gl_delete_program(p.shade.program);
   gl_delete_program(p.picture.program);
+  gl_delete_program(p.block.program);
+  free(p.square);
 }
 
 // Starts draws on the whole canvas.
@@ -257,14 +282,31 @@ pub function (p: Painter) begin(c: gl.Canvas): () {
   gl_enable_attrib(1);
 }
 
+// Empties the space, and starts draws of blocks in it.
+pub function (p: Painter) enter(s: gl.Space): () {
+  s.enter();
+  gl_enable_attrib(1);
+}
+
+// Ends the draws in the space, and gives the canvas its state again.
+pub function (p: Painter) leave(c: gl.Canvas, s: gl.Space): () {
+  loose();
+  c.leave(s);
+}
+
 // Gives the canvas its state again.
 pub function (p: Painter) finish(c: gl.Canvas): () {
+  loose();
+  c.resume();
+}
+
+// Binds no buffer and no place of a vertex.
+function loose(): () {
   gl_disable_attrib(1);
   gl_disable_attrib(2);
   gl_disable_attrib(3);
   gl_bind_buffer(ARRAY, 0);
   gl_bind_buffer(ELEMENTS, 0);
-  c.resume();
 }
 
 // All the triangles of a mesh.
@@ -357,6 +399,30 @@ pub function (p: Painter) picture(m: Mesh, at: Part, t: gl.Texture, side: f64, m
   gl_uniform1f(p.picture.scale, (1.0 / side) as f32);
   gl_bind_texture(TEXTURE, t.id);
   places_only(m);
+  draw(m, at);
+}
+
+// Draws the picture of a space on the whole window.
+pub function (p: Painter) all_of(s: gl.Space, alpha: f64): () {
+  let side = WHOLE as f64;
+  let k = 2.0 / side;
+  p.picture(p.square, p.square.all(), s.picture(), side, [k, 0.0, 0.0, 0.0, 0.0, k, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, -1.0, 0.0, 1.0], Bounds { x0: 0.0, y0: 0.0, x1: 2.0 * side, y1: 2.0 * side }, alpha);
+}
+
+// Draws the part `at` of a mesh of blocks in a space. The third column of the matrix is
+// for the height.
+pub function (p: Painter) block(m: Mesh, at: Part, matrix: [f64], t: Tone): () {
+  if at.count <= 0 || m.count == 0 {
+    return;
+  }
+  gl_use_program(p.block.program);
+  set_matrix(p.block.matrix, matrix);
+  set_color(p.block.roof, t.roof, 1.0);
+  set_color(p.block.bright, t.bright, 1.0);
+  set_color(p.block.dim, t.dim, 1.0);
+  gl_bind_buffer(ARRAY, m.vertices);
+  gl_attrib_pointer(0, 3, SHORT, 0, m.stride, 0 as usize);
+  gl_attrib_pointer(1, 2, BYTE, 0, m.stride, 6 as usize);
   draw(m, at);
 }
 

@@ -1,5 +1,6 @@
 // The triangles and the labels of a tile, from the bytes of its archive. This
 // module calls no function of Android, so a test can build a tile on the host.
+import "core/cmp";
 import "std/array";
 import "std/f64";
 import "std/i32";
@@ -13,6 +14,10 @@ import "./style";
 // The triangles from the index `from`.
 pub struct Part { from: i32, count: i32 }
 
+// The buildings of one cell of a tile: their triangles, the rectangle around them, and the
+// largest height.
+pub struct Plot { place: i32, part: Part, x0: i32, y0: i32, x1: i32, y1: i32, high: i32 }
+
 // The place of a label: a point, or the line that it goes along.
 pub enum Where { At(i32, i32), Along(i32[]) }
 
@@ -23,9 +28,10 @@ pub struct Label { text: string, letters: i32, role: Role, rank: i32, where_: Wh
 
 pub enum Role { Country, Region, City, Village, Water, Street, Height, Spot }
 
-// `points` and `solid` are the polygons, and `lines` the lines. `parts` has the
-// triangles of each group of the style.
-pub struct Built { points: i32[], solid: i32[], lines: tessellate.Lines, parts: Part[], labels: Label[] }
+// `points` and `solid` are the polygons, and `lines` the lines. `blocks` has the walls and
+// the roofs of the buildings, with their heights in metres, and `plots` the places of them.
+// `parts` has the triangles of each group of the style.
+pub struct Built { points: i32[], solid: i32[], lines: tessellate.Lines, blocks: tessellate.Blocks, plots: Plot[], parts: Part[], labels: Label[] }
 
 // The features of the layer that `from` names.
 function members(l: mvt.Layer, from: style.Source): mvt.Feature[] {
@@ -89,9 +95,26 @@ function scaled(f: mvt.Feature, extent: i32): i32[] {
   if extent == most { f.points } else { f.points.map((p: i32): i32 => (p as i64 * (most as i64) / (extent as i64)).max(-32768i64).min(32767i64) as i32) }
 }
 
+// The level of the first tiles that have the height of a building.
+const TALL: i32 = 14;
+
+// The height of a building with no height in the tile.
+const USUAL: i32 = 5;
+
+// The heights of the foot and of the roof of a building, in metres. They are 0 for the
+// outline of a building that has each of its parts as a building too.
+function heights(l: mvt.Layer, f: mvt.Feature): (i32, i32) {
+  if let Some(mvt.Flag(true)) = l.value(f, "hide_3d") {
+    return (0, 0);
+  }
+  let of = (a: string, b: string): i32 => if l.value(f, a).is_some() { number(l, f, a) } else { number(l, f, b) };
+  let high = of("render_height", "height");
+  (of("render_min_height", "min_height").max(0), if high <= 0 { USUAL } else { high })
+}
+
 // Adds the polygons of `fs` to the tile.
 function (own b: Built) with_solids(fs: mvt.Feature[], extent: i32): Built {
-  let Built { points, solid, lines, parts, labels } = b;
+  let Built { points, solid, lines, blocks, plots, parts, labels } = b;
   for f in fs {
     if let mvt.Polygons = f.shape {
       let at = points.len() / 2;
@@ -102,13 +125,114 @@ function (own b: Built) with_solids(fs: mvt.Feature[], extent: i32): Built {
       }
     }
   }
-  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+  Built { points: points, solid: solid, lines: lines, blocks: blocks, plots: plots, parts: parts, labels: labels }
+}
+
+// The count of the cells across a tile. The map draws only the cells that the window shows.
+const CELLS: i32 = 8;
+
+// The points of the buildings that one step adds, at least. A tile of a large city has more
+// than 30000.
+const PIECE: i32 = 5000;
+
+// A building: its feature, its first ring there, and its cell.
+struct House { feature: i32, ring: i32, cell: i32 }
+
+// The buildings of a layer, in the order of their cells.
+function houses(l: mvt.Layer): House[] {
+  let all: House[] = [];
+  let cell = (v: i32): i32 => (v * CELLS / l.extent).max(0).min(CELLS - 1);
+  for i in 0..l.features.len() {
+    let f = l.features[i];
+    if let mvt.Polygons = f.shape {
+      for k in 0..f.parts() {
+        if k == 0 || f.ring_area(k) > 0i64 {
+          let p = f.part(k).0;
+          all = all.append(House { feature: i, ring: k, cell: cell(f.points[2 * p + 1]) * CELLS + cell(f.points[2 * p]) });
+        }
+      }
+    }
+  }
+  cmp.sort_by(all, (a: House, b: House): i32 => a.cell - b.cell)
+}
+
+// The polygon of `f` that starts with the ring `from`, with its holes.
+function polygon(f: mvt.Feature, from: i32): mvt.Feature {
+  let to = from + 1;
+  while to < f.parts() && f.ring_area(to) <= 0i64 {
+    to += 1;
+  }
+  if from == 0 && to == f.parts() {
+    return f;
+  }
+  let first = f.part(from).0;
+  mvt.Feature { ...f, points: f.points.slice(2 * first, 2 * f.part(to - 1).1), starts: f.starts.slice(from, to).map((s: i32): i32 => s - first) }
+}
+
+// The cell with one more building, whose points are `ps`. The blocks of the tile have
+// `count` indexes with it.
+function (c: Plot) around(ps: [i32], high: i32, count: i32): Plot {
+  let (x0, y0, x1, y1) = (c.x0, c.y0, c.x1, c.y1);
+  for i in 0..ps.len() / 2 {
+    x0 = x0.min(ps[2 * i]);
+    y0 = y0.min(ps[2 * i + 1]);
+    x1 = x1.max(ps[2 * i]);
+    y1 = y1.max(ps[2 * i + 1]);
+  }
+  Plot { place: c.place, part: Part { from: c.part.from, count: count - c.part.from }, x0: x0, y0: y0, x1: x1, y1: y1, high: c.high.max(high) }
+}
+
+// Adds the next buildings of `hs` to the tile, from the index `next`, and gives the index
+// after them. With `tall`, they get walls and roofs too.
+function (own b: Built) with_houses(l: mvt.Layer, hs: House[], next: i32, tall: bool): (Built, i32) {
+  let Built { points, solid, lines, blocks, plots, parts, labels } = b;
+  let (left, n) = (PIECE, next);
+  // The first step makes the part of the group, and the others make it longer.
+  let from = if next == 0 { solid.len() } else { parts[parts.len() - 1].from };
+  while n < hs.len() && left > 0 {
+    let h = hs[n];
+    let f = polygon(l.features[h.feature], h.ring);
+    let ps = scaled(f, l.extent);
+    let (at, first) = (points.len() / 2, solid.len());
+    solid = tessellate.fill(solid, ps, f.starts, at);
+    let (low, high) = if tall { heights(l, f) } else { (0, 0) };
+    if high > low {
+      let start = blocks.indices.len();
+      blocks = tessellate.raise(blocks, ps, f.starts, solid[first:], at, low, high);
+      let last = plots.len() - 1;
+      if last >= 0 && plots[last].place == h.cell {
+        plots = plots.with(last, plots[last].around(ps, high, blocks.indices.len()));
+      } else {
+        let none = Plot { place: h.cell, part: Part { from: start, count: 0 }, x0: 32767, y0: 32767, x1: -32768, y1: -32768, high: 0 };
+        plots = plots.append(none.around(ps, high, blocks.indices.len()));
+      }
+    }
+    for p in ps {
+      points = points.append(p);
+    }
+    left -= ps.len() / 2;
+    n += 1;
+  }
+  let part = Part { from: from, count: solid.len() - from };
+  if next == 0 {
+    parts = parts.append(part);
+  } else {
+    parts = parts.with(parts.len() - 1, part);
+  }
+  return (Built { points: points, solid: solid, lines: lines, blocks: blocks, plots: plots, parts: parts, labels: labels }, n);
+}
+
+// The tile with the triangles from `from` as the part of one more group.
+function (own b: Built) with_part(shape: style.Shape, from: i32): Built {
+  let to = b.size_of(shape);
+  let Built { points, solid, lines, blocks, plots, parts, labels } = b;
+  Built { points: points, solid: solid, lines: lines, blocks: blocks, plots: plots, parts: parts.append(Part { from: from, count: to - from }), labels: labels }
 }
 
 // Adds the lines of `fs` to the tile, or with `edges` the outlines of its
 // polygons.
 function (own b: Built) with_lines(fs: mvt.Feature[], extent: i32, edges: bool): Built {
-  let Built { points, solid, lines, parts, labels } = b;
+  let Built { points, solid, lines, blocks, plots, parts, labels } = b;
   let (join, cap) = if edges { (tessellate.Miter, tessellate.Butt) } else { (tessellate.Round, tessellate.RoundEnd) };
   for f in fs {
     let wanted = match f.shape {
@@ -124,7 +248,7 @@ function (own b: Built) with_lines(fs: mvt.Feature[], extent: i32, edges: bool):
       }
     }
   }
-  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+  Built { points: points, solid: solid, lines: lines, blocks: blocks, plots: plots, parts: parts, labels: labels }
 }
 
 // Adds a group to the tile. A tile of the level `z` can have no feature of it.
@@ -135,22 +259,20 @@ function (own b: Built) with_group(g: style.Group, layers: mvt.Layer[], z: i32):
     if let Some(l) = layers.find((l: mvt.Layer): bool => l.name == s.layer) {
       if z >= g.low {
         out = match g.shape {
-          style.Solid => out.with_solids(members(l, s), l.extent),
+          style.Solid | style.Tall => out.with_solids(members(l, s), l.extent),
           style.Edge => out.with_lines(members(l, s), l.extent, true),
           style.Way => out.with_lines(members(l, s), l.extent, false),
         };
       }
     }
   }
-  let to = out.size_of(g.shape);
-  let Built { points, solid, lines, parts, labels } = out;
-  Built { points: points, solid: solid, lines: lines, parts: parts.append(Part { from: from, count: to - from }), labels: labels }
+  out.with_part(g.shape, from)
 }
 
 // The count of the indexes of the triangles with the shape.
 function (b: Built) size_of(shape: style.Shape): i32 {
   match shape {
-    style.Solid => b.solid.len(),
+    style.Solid | style.Tall => b.solid.len(),
     style.Edge | style.Way => b.lines.indices.len(),
   }
 }
@@ -245,7 +367,7 @@ function along(text: string, letters: i32, role: Role, rank: i32, ps: i32[]): La
 
 // Adds the names of a layer.
 function (own b: Built) with_names(l: mvt.Layer, tag: string): Built {
-  let Built { points, solid, lines, parts, labels } = b;
+  let Built { points, solid, lines, blocks, plots, parts, labels } = b;
   for f in l.features {
     let text = name_of(l, f, tag);
     if text != "" && f.points.len() > 0 {
@@ -267,19 +389,21 @@ function (own b: Built) with_names(l: mvt.Layer, tag: string): Built {
       }
     }
   }
-  Built { points: points, solid: solid, lines: lines, parts: parts, labels: labels }
+  Built { points: points, solid: solid, lines: lines, blocks: blocks, plots: plots, parts: parts, labels: labels }
 }
 
 // The bytes that the triangles need on the GPU.
 pub function size(b: Built): i64 {
-  2i64 * (b.points.len() as i64) + 4i64 * ((b.solid.len() + b.lines.vertices.len() + b.lines.indices.len()) as i64)
+  2i64 * (b.points.len() as i64) + 4i64 * ((b.solid.len() + b.lines.vertices.len() + b.lines.indices.len() + b.blocks.vertices.len() + b.blocks.indices.len()) as i64)
 }
 
 // A tile that is not complete. Each group of the style is one step, and then
-// the names of each layer are one. So a frame can make a part of a large tile.
+// the names of each layer are one. The buildings have more steps when there are many. So a
+// frame can make a part of a large tile. `houses` has the buildings of such a group, and
+// `next` is the index of the next one.
 // `picture` has the bytes of a texture: the light of each pixel of a tile with hills, or
 // the blocks of a photo.
-pub struct Job { layers: mvt.Layer[], form: style.Form, groups: style.Group[], built: Built, done: i32, picture: u8[] }
+pub struct Job { layers: mvt.Layer[], form: style.Form, groups: style.Group[], built: Built, done: i32, houses: House[], next: i32, picture: u8[] }
 
 // A tile of OpenMapTiles has the water and no land, so the land is the whole tile
 // below the water.
@@ -305,7 +429,7 @@ pub function start(data: u8[], form: style.Form, z: i32): own Job {
     style.Contours => ([relief.layer(data, z)], if relief.hilly(data) { data } else { [] }),
     style.Photo => ([], data),
   };
-  Job { layers: all, form: form, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), parts: [], labels: [] }, done: 0, picture: picture }
+  Job { layers: all, form: form, groups: style.groups(form), built: Built { points: [], solid: [], lines: tessellate.no_lines(), blocks: tessellate.no_blocks(), plots: [], parts: [], labels: [] }, done: 0, houses: [], next: 0, picture: picture }
 }
 
 pub function (j: Job) complete(): bool {
@@ -315,9 +439,20 @@ pub function (j: Job) complete(): bool {
 // Does one step of a tile of the level `z`. The names are in the language
 // `tag`.
 pub function (own j: Job) step(z: i32, tag: string): own Job {
-  let Job { layers, form, groups, built, done, picture } = j;
+  let Job { layers, form, groups, built, done, houses: hs, next, picture } = j;
+  if done < groups.len() && groups[done].shape == style.Tall {
+    let g = groups[done];
+    if let Some(l) = layers.find((l: mvt.Layer): bool => z >= g.low && g.from.any((s: style.Source): bool => s.layer == l.name)) {
+      if next == 0 {
+        hs = houses(l);
+      }
+      let (out, n) = built.with_houses(l, hs, next, z >= TALL);
+      let all = n == hs.len();
+      return Job { layers: layers, form: form, groups: groups, built: out, done: if all { done + 1 } else { done }, houses: hs, next: if all { 0 } else { n }, picture: picture };
+    }
+  }
   let out = if done < groups.len() { built.with_group(groups[done], layers, z) } else { built.with_names(layers[done - groups.len()], tag) };
-  Job { layers: layers, form: form, groups: groups, built: out, done: done + 1, picture: picture }
+  Job { layers: layers, form: form, groups: groups, built: out, done: done + 1, houses: hs, next: next, picture: picture }
 }
 
 // The complete tile of the level `z` from its bytes.

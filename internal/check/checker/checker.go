@@ -21227,7 +21227,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ll.width
 		}
 		if step, _ := c.builtinStep(x); step != nil && holdsPolymorphicNumeric(prior) {
-			return ast.ArrayType{Elem: step.TypeArgs[0]}
+			if t := (ast.ArrayType{Elem: step.TypeArgs[0]}); readTakes(prior, t) {
+				return t
+			}
 		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {
@@ -22593,7 +22595,7 @@ func (c *checker) floatJoinedLabels(call *ast.Call, fn *ast.FuncDecl, i int, sub
 	want := maps.Clone(sub)
 	for _, tp := range fn.TypeParams {
 		parts, ok := typeParamArgParts(fn, call, tp)
-		if !ok || sub[tp] == nil {
+		if !ok || sub[tp] == nil || c.writtenParams[tp] {
 			continue
 		}
 		for _, path := range numberPaths(sub[tp], nil) {
@@ -23540,7 +23542,7 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 	if lt.Kind == ast.LaneSigned && lt.Width < 64 {
 		verbs = append(verbs, "abs")
 	}
-	if lt.Width <= 16 {
+	if lt.Width <= 32 {
 		verbs = append(verbs, "widen_lo", "widen_hi")
 	}
 	if lt.Width == 8 && lt.Kind == ast.LaneUnsigned {

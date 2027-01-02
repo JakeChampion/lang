@@ -822,6 +822,8 @@ pub struct X86Asm {
   lab_names: string[],
   lab_secs: gas.Section[],
   lab_offs: i32[],
+  // The number of branches and pads in .text before each text label.
+  lab_events: i32[],
   files: string[],
   loc_offs: i32[],
   loc_files: i32[],
@@ -842,8 +844,8 @@ pub struct X86Asm {
   fixes: u8[],
   relaxing: bool,
   brq: builder.Builder,
-  br_offs: i32[],
-  br_hi: i32[],
+  // The branches of a finished pass, as `brq` has them.
+  brs: u8[],
   br_names: string[],
   fix_tail_offs: i32[],
   fix_tail_bytes: i32[],
@@ -852,17 +854,16 @@ pub struct X86Asm {
   pads: i32[],
   // The largest alignment that the text or the read-only data asks for.
   ro_align: i32,
-  pad_labels: i32[],
   pad_marks: i32[],
 }
 
 function x86_asm_new(): X86Asm {
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_events: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), brs: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_marks: [] }
 }
 
 function x86_asm_new_prepared(labs: GasLabels): X86Asm {
   let n = labs.names.len() + labs.nids;
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_events: __alloc_i32(n), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), brs: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_marks: [] }
 }
 
 pub function x86_eh_frame(a: X86Asm, text_vaddr: i64, eh_vaddr: i64): i32[] {
@@ -924,6 +925,7 @@ function x86_add_label(own a: X86Asm, name: string, sec: gas.Section, off: i32):
   a = X86Asm { ...a, lab_names: a.lab_names.append(name) };
   a = X86Asm { ...a, lab_secs: a.lab_secs.append(sec) };
   a = X86Asm { ...a, lab_offs: a.lab_offs.append(off) };
+  a = X86Asm { ...a, lab_events: a.lab_events.append(0) };
   a = X86Asm { ...a, lab_next: a.lab_next.append(-1) };
   if prev < 0 {
     a = X86Asm { ...a, lab_head: a.lab_head.with(b, at) };
@@ -950,11 +952,7 @@ function x86_label_at(own a: X86Asm, name: string, idx: i32): X86Asm {
   }
   let off = a.code.len();
   a = x86_place_label(a, idx, gas.TextSection, off);
-  let n = a.pads.len();
-  if n > 0 && a.pads[n - 5] + a.pads[n - 4] == off {
-    a = X86Asm { ...a, pad_labels: a.pad_labels.append(idx).append(n / 5 - 1) };
-  }
-  a
+  X86Asm { ...a, lab_events: a.lab_events.with(idx, x86_br_count(a) + a.pads.len() / 5) }
 }
 
 function x86_rodata_label(own a: X86Asm, name: string, sec: gas.Section): X86Asm {
@@ -1175,36 +1173,7 @@ function x86_br_count(a: X86Asm): i32 {
   if a.brq.len() > 0 {
     return a.brq.len() / 8;
   }
-  a.br_offs.len()
-}
-
-function x86_br_idx(a: X86Asm, k: i32): i32 {
-  if (a.br_hi[k] & 2) != 0 {
-    return -1;
-  }
-  a.br_hi[k] >> 2
-}
-
-function x86_br_name(a: X86Asm, k: i32): string {
-  if (a.br_hi[k] & 2) != 0 {
-    return a.br_names[a.br_hi[k] >> 2];
-  }
-  ""
-}
-
-struct LeSplit { lo: i32[], hi: i32[] }
-
-function x86_le32_split(b: u8[]): LeSplit {
-  let lo: i32[] = [];
-  let hi: i32[] = [];
-  let i = 0;
-  let n = b.len() - 7;
-  while i < n {
-    lo = lo.append(b[i] as i32 | b[i + 1] as i32 << 8 | b[i + 2] as i32 << 16 | b[i + 3] as i32 << 24);
-    hi = hi.append(b[i + 4] as i32 | b[i + 5] as i32 << 8 | b[i + 6] as i32 << 16 | b[i + 7] as i32 << 24);
-    i += 8;
-  }
-  LeSplit { lo: lo, hi: hi }
+  a.brs.len() / 8
 }
 
 function x86_branch_record(own a: X86Asm, at: i32, name: string, idx: i32, short: bool): X86Asm {
@@ -1477,8 +1446,8 @@ function x86_take(own a: X86Asm): X86Asm {
     a = X86Asm { ...a, fixes: fq };
   }
   if a.brq.len() > 0 {
-    let bq = x86_le32_split(a.brq.take_bytes());
-    a = X86Asm { ...a, br_offs: bq.lo, br_hi: bq.hi };
+    let bq = a.brq.take_bytes();
+    a = X86Asm { ...a, brs: bq };
   }
   a
 }
@@ -3495,6 +3464,12 @@ function x86_vex_extend_op(mnem: string): i32 {
   }
   if mnem == "vpmovsxwd" {
     return 35;
+  }
+  if mnem == "vpmovsxdq" {
+    return 37;
+  }
+  if mnem == "vpmovzxdq" {
+    return 53;
   }
   if mnem == "vpmovzxbw" {
     return 48;
@@ -5935,12 +5910,12 @@ pub function x86_gas_assemble_words_unlinked(src: string, words: u8[], helpers: 
   let labs = x86_gas_label_table(pl, prog.nids);
   pl = x86_gas_link_labels(pl, labs);
   prog = GasText { ...prog, lines: pl };
-  let a = x86_gas_assemble_pass_prepared(prog, labs, words, helpers);
+  let a = x86_gas_assemble_pass_prepared(prog, src, labs, words, helpers);
   for name in labs.twice {
     a = x86_gas_bad(a, "label " + name + " defined twice");
   }
   let plan = x86_relax_settle(a);
-  if x86_plan_long(plan) {
+  if plan.long {
     a = x86_relax_apply(a, plan);
   }
   x86_fold_relro(x86_fold_ro(a))
@@ -5953,315 +5928,165 @@ pub function x86_code_len(a: X86Asm): i32 {
   a.text.len()
 }
 
-struct RelaxLayout { ev: i32[], start: i32[], size: i32[], grow: i32[], pads_before: i32[], br_ev: i32[], pad_ev: i32[] }
+// One record of EV_WIDTH words for each branch and each pad of .text, in the
+// order of the text.
+const EV_WIDTH: i32 = 8;
 
-function x86_relax_layout(a: X86Asm): RelaxLayout {
-  let nb = x86_br_count(a);
-  let np = a.pads.len() / 5;
-  let ev: i32[] = [];
-  let start: i32[] = [];
-  let size: i32[] = [];
-  let grow: i32[] = [];
-  let pads_before: i32[] = [0];
-  let br_ev: i32[] = [];
-  let pad_ev: i32[] = [];
-  let k = 0;
-  let p = 0;
-  let pads = 0;
-  while k < nb || p < np {
-    if p < np && (k >= nb || a.pads[p * 5 + 4] <= k) {
-      pad_ev = pad_ev.append(ev.len());
-      ev = ev.append(-(p + 1));
-      start = start.append(a.pads[p * 5]);
-      size = size.append(a.pads[p * 5 + 1]);
-      pads += 1;
-      p += 1;
+// The place in the text before relaxation.
+const EV_START: i32 = 0;
+
+// The growth of the text up to the end of the event.
+const EV_CUM: i32 = 1;
+
+// 0 for a pad. For a short branch, the growth of its long form, plus
+// EV_PAD_BETWEEN when a pad lies between the branch and a later target. For a
+// long branch, minus that value.
+const EV_KIND: i32 = 2;
+
+// The event whose place the target of a branch reads, or -1. For a pad, its
+// alignment.
+const EV_DEP: i32 = 3;
+
+// The place of the target of a branch before relaxation. For a pad, the
+// largest size it can have, or -1.
+const EV_FIXED: i32 = 4;
+
+// The pass that last judged a branch, or EV_WAITS. For a pad, its size before relaxation.
+const EV_JUDGED: i32 = 5;
+
+// The place of a branch when it was last judged, or the limit of a waiting
+// branch. For a pad, its size.
+const EV_JUDGED_AT: i32 = 6;
+
+// 1 plus the first branch whose target reads the place of this event, or 0.
+const EV_USER: i32 = 7;
+
+const EV_PAD_BETWEEN: i32 = 8;
+
+const EV_WAITS: i32 = -2;
+
+// One record of WAIT_WIDTH words for each 64 events, about the branches in
+// them that wait. After those records, one for each 64 of them, which has
+// WAIT_MOST only.
+const WAIT_WIDTH: i32 = 4;
+
+// No limit is larger than this value. It is 0 when no branch waits.
+const WAIT_MOST: i32 = 0;
+
+// The growth that each limit in the record of an event leaves out.
+const WAIT_ADDED: i32 = 1;
+
+// No branch reads the place of an event after this one.
+const WAIT_LAST: i32 = 2;
+
+// `next_user` has, for each branch, 1 plus the next branch whose target reads
+// the same event, or 0. `long` is true when a branch is long.
+struct RelaxEvents { ev: i32[], next_user: i32[], n: i32, long: bool }
+
+// A branch to a name with no place in .text is long from the start.
+function x86_relax_events(a: X86Asm): RelaxEvents {
+  let k = x86_br_count(a);
+  let p = a.pads.len() / 5;
+  let n = k + p;
+  let ev = __alloc_i32(n * EV_WIDTH);
+  let next_user = __alloc_i32(n);
+  let long = false;
+  let next_pad = n;
+  let i = n - 1;
+  while i >= 0 {
+    let r = i * EV_WIDTH;
+    if p > 0 && a.pads[p * 5 - 1] == k {
+      p -= 1;
+      let q = p * 5;
+      ev = ev.with(r + EV_START, a.pads[q]);
+      ev = ev.with(r + EV_DEP, a.pads[q + 2]);
+      ev = ev.with(r + EV_FIXED, a.pads[q + 3]);
+      ev = ev.with(r + EV_JUDGED, a.pads[q + 1]);
+      ev = ev.with(r + EV_JUDGED_AT, a.pads[q + 1]);
+      next_pad = i;
     } else {
-      let g = 4;
-      if a.text[a.br_offs[k] - 1] as i32 == 235 {
-        g = 3;
-      }
-      br_ev = br_ev.append(ev.len());
-      ev = ev.append(k);
-      start = start.append(a.br_offs[k] - 1);
-      size = size.append(2);
-      grow = grow.append(g);
-      k += 1;
-    }
-    pads_before = pads_before.append(pads);
-  }
-  RelaxLayout { ev: ev, start: start, size: size, grow: grow, pads_before: pads_before, br_ev: br_ev, pad_ev: pad_ev }
-}
-
-struct RelaxTargets { off: i32[], before: i32[], pad: i32[] }
-
-// For each label index, 1 plus the pad of the label, or 0 for a label with no
-// pad. The last pad of a label wins.
-function x86_pad_of_label(a: X86Asm): i32[] {
-  let top = 0;
-  let j = 0;
-  while j < a.pad_labels.len() {
-    if a.pad_labels[j] >= top {
-      top = a.pad_labels[j] + 1;
-    }
-    j += 2;
-  }
-  let out = __alloc_i32(top);
-  j = 0;
-  while j < a.pad_labels.len() {
-    out = out.with(a.pad_labels[j], a.pad_labels[j + 1] + 1);
-    j += 2;
-  }
-  out
-}
-
-function x86_relax_targets(a: X86Asm, l: RelaxLayout): RelaxTargets {
-  let off_s: i32[] = [];
-  let before: i32[] = [];
-  let pad: i32[] = [];
-  let pad_of = x86_pad_of_label(a);
-  for k in 0..a.br_offs.len() {
-    let idx = x86_br_idx(a, k);
-    let name = x86_br_name(a, k);
-    let off = x86_label_target(a, name, idx);
-    if idx < 0 {
-      idx = x86_label_idx(a, name);
-    }
-    let bound: i32 = -1;
-    if idx >= 0 && idx < pad_of.len() && pad_of[idx] > 0 {
-      bound = l.pad_ev[pad_of[idx] - 1];
-    }
-    off_s = off_s.append(off);
-    before = before.append(x86_events_near(l.start, off, l.br_ev[k]));
-    pad = pad.append(bound);
-  }
-  RelaxTargets { off: off_s, before: before, pad: pad }
-}
-
-function x86_events_before(starts: i32[], off: i32): i32 {
-  let lo = 0;
-  let hi = starts.len();
-  while lo < hi {
-    let mid: i32 = (lo + hi) / 2;
-    if starts[mid] < off {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  lo
-}
-
-function x86_relax_fresh(n: i32, short: bool[]): RelaxPass {
-  RelaxPass { new_start: __alloc_i32(n), new_size: __alloc_i32(n), prefix: __alloc_i32(n), short: short }
-}
-
-struct RelaxPass { new_start: i32[], new_size: i32[], prefix: i32[], short: bool[] }
-
-function x86_relax_settle(a: X86Asm): RelaxPlan {
-  let l = x86_relax_layout(a);
-  let t = x86_relax_targets(a, l);
-  let n = l.ev.len();
-  let short: bool[] = [];
-  let nb = a.br_offs.len();
-  for k in 0..nb {
-    short = short.append(t.off[k] >= 0);
-  }
-  let r = x86_relax_rounds(a, l, t, x86_relax_lay(a, l, x86_relax_fresh(n, short)));
-  if r.settled {
-    return RelaxPlan { l: l, st: r.st };
-  }
-  let longs: bool[] = [];
-  for k in 0..nb {
-    longs = longs.append(false);
-  }
-  RelaxPlan { l: l, st: x86_relax_lay(a, l, x86_relax_fresh(n, longs)) }
-}
-
-struct RelaxPlan { l: RelaxLayout, st: RelaxPass }
-
-function x86_plan_long(p: RelaxPlan): bool {
-  for s in p.st.short {
-    if !s {
-      return true;
-    }
-  }
-  false
-}
-
-function x86_relax_apply(own a: X86Asm, p: RelaxPlan): X86Asm {
-  let l = p.l;
-  let st = p.st;
-  let n = l.ev.len();
-  let text = a.text;
-  a = X86Asm { ...a, text: [] };
-  let out = builder.new(text.len() + 64);
-  let pos = 0;
-  for i in 0..n {
-    let s = l.start[i];
-    out.push_bytes_range(text, pos, s);
-    let e = l.ev[i];
-    if e < 0 {
-      util.push_bytes(out, x86_nop_pad([], st.new_size[i]));
-      pos = s + l.size[i];
-    } else {
-      if st.short[e] {
-        out.push_bytes_range(text, s, s + 2);
-      } else if text[s] as i32 == 235 {
-        util.push_bytes(out, x86_jmp_rel32([], 0));
+      k -= 1;
+      let start = gas.words_i32(a.brs, k * 8) - 1;
+      let hi = gas.words_i32(a.brs, k * 8 + 4);
+      let idx = if (hi & 2) != 0 { x86_label_idx(a, a.br_names[hi >> 2]) } else { hi >> 2 };
+      let off = x86_label_off_at(a, idx);
+      let kind = if a.text[start] as i32 == 235 { 3 } else { 4 };
+      let dep: i32 = -1;
+      if off < 0 {
+        kind = -kind;
+        long = true;
       } else {
-        util.push_bytes(out, x86_jcc_rel32([], text[s] as i32 & 15, 0));
-      }
-      pos = s + 2;
-    }
-  }
-  out.push_bytes_range(text, pos, text.len());
-  let code = out.take_bytes();
-  let fq = a.fixes;
-  a = X86Asm { ...a, fixes: [] };
-  let nq = builder.new(fq.len() + 8);
-  let j = 0;
-  let k = 0;
-  let f = 0;
-  let nf = fq.len();
-  while f < nf {
-    let po = fq[f] as i32 | fq[f + 1] as i32 << 8 | fq[f + 2] as i32 << 16 | fq[f + 3] as i32 << 24;
-    let hi = fq[f + 4] as i32 | fq[f + 5] as i32 << 8 | fq[f + 6] as i32 << 16 | fq[f + 7] as i32 << 24;
-    if (hi & 1) != 0 {
-      while a.br_offs[k] != po {
-        k += 1;
-      }
-      let ei = l.br_ev[k];
-      po = st.new_start[ei] + 1;
-      if !st.short[k] {
-        hi -= 1;
-        if text[l.start[ei]] as i32 != 235 {
-          po += 1;
+        dep = a.lab_events[idx] - 1;
+        if next_pad <= dep {
+          kind += EV_PAD_BETWEEN;
         }
       }
-    } else {
-      while j < n && l.start[j] < po {
-        j += 1;
+      ev = ev.with(r + EV_START, start);
+      ev = ev.with(r + EV_KIND, kind);
+      ev = ev.with(r + EV_DEP, dep);
+      ev = ev.with(r + EV_FIXED, off);
+      ev = ev.with(r + EV_JUDGED, -1);
+      if dep >= 0 {
+        let u = dep * EV_WIDTH + EV_USER;
+        next_user = next_user.with(i, ev[u]);
+        ev = ev.with(u, i + 1);
       }
-      po += x86_relax_shift(st, j);
     }
-    nq.push_u64((hi as i64 << 32 | po as i64 & 4294967295i64) as u64);
-    f += 8;
+    i -= 1;
   }
-  let fixes = nq.take_bytes();
-  let tails: i32[] = [];
-  j = 0;
-  for t in a.fix_tail_offs {
-    while j < n && l.start[j] < t {
-      j += 1;
-    }
-    tails = tails.append(t + x86_relax_shift(st, j));
-  }
-  let abs_offs: i32[] = [];
-  j = 0;
-  for t in a.afix_offs {
-    while j < n && l.start[j] < t {
-      j += 1;
-    }
-    abs_offs = abs_offs.append(t + x86_relax_shift(st, j));
-  }
-  let offs = a.lab_offs;
-  a = X86Asm { ...a, lab_offs: [] };
-  let li = 0;
-  j = 0;
-  while li < offs.len() {
-    if a.lab_secs[li] == gas.TextSection && offs[li] >= 0 {
-      j = x86_events_near(l.start, offs[li], j);
-      offs = offs.with(li, offs[li] + x86_relax_shift(st, j));
-    }
-    li += 1;
-  }
-  let pl = 0;
-  while pl < a.pad_labels.len() {
-    let pe = l.pad_ev[a.pad_labels[pl + 1]];
-    offs = offs.with(a.pad_labels[pl], st.new_start[pe] + st.new_size[pe]);
-    pl += 2;
-  }
-  let cfi = a.cfi;
-  let moved = gas.CfiState {
-    ...cfi,
-    rule_off: x86_relax_moved(cfi.rule_off, l, st, a.pad_marks, 1),
-    fde_start: x86_relax_moved(cfi.fde_start, l, st, a.pad_marks, 2),
-    fde_end: x86_relax_moved(cfi.fde_end, l, st, a.pad_marks, 3),
-  };
-  let locs = x86_relax_moved(a.loc_offs, l, st, a.pad_marks, 0);
-  X86Asm { ...a, text: code, fixes: fixes, fix_tail_offs: tails, afix_offs: abs_offs, lab_offs: offs, loc_offs: locs, cfi: moved }
+  let e = RelaxEvents { ev: ev, next_user: next_user, n: n, long: long };
+  if long { x86_relax_lay(e) } else { e }
 }
 
-function x86_events_near(starts: i32[], off: i32, j: i32): i32 {
-  for k in 0..8 {
-    if j > 0 && starts[j - 1] >= off {
-      j -= 1;
-    } else if j < starts.len() && starts[j] < off {
-      j += 1;
-    } else {
-      return j;
-    }
-  }
-  x86_events_before(starts, off)
-}
-
-function x86_relax_shift(st: RelaxPass, j: i32): i32 {
+// The growth of the text up to event j, without the event.
+function x86_relax_shift(ev: i32[], j: i32): i32 {
   if j == 0 {
     return 0;
   }
-  st.prefix[j - 1]
+  ev[(j - 1) * EV_WIDTH + EV_CUM]
 }
 
-function x86_relax_moved(xs: i32[], l: RelaxLayout, st: RelaxPass, marks: i32[], cat: i32): i32[] {
-  let out: i32[] = [];
-  let n = l.ev.len();
-  let j = 0;
-  for i in 0..xs.len() {
-    while j < n && x86_relax_before(l, marks, cat, j, xs[i], i) {
-      j += 1;
-    }
-    out = out.append(xs[i] + x86_relax_shift(st, j));
-  }
-  out
-}
-
-function x86_relax_before(l: RelaxLayout, marks: i32[], cat: i32, j: i32, x: i32, i: i32): bool {
-  let e = l.ev[j];
-  if e < 0 {
-    return marks[(-e - 1) * 4 + cat] <= i;
-  }
-  l.start[j] < x
-}
-
-function x86_relax_lay(a: X86Asm, l: RelaxLayout, own st: RelaxPass): RelaxPass {
-  let new_start = st.new_start;
-  let new_size = st.new_size;
-  let prefix = st.prefix;
+// Gives each event its place from the sizes of the branches.
+function x86_relax_lay(own e: RelaxEvents): RelaxEvents {
+  let n = e.n;
+  let next_user = e.next_user;
+  let long = e.long;
+  let ev = e.ev;
   let cum = 0;
-  for i in 0..l.ev.len() {
-    let at = l.start[i] + cum;
-    let size = x86_relax_size(a, l, st.short, l.ev[i], at);
-    new_start = new_start.with(i, at);
-    new_size = new_size.with(i, size);
-    cum = cum + size - l.size[i];
-    prefix = prefix.with(i, cum);
+  for i in 0..n {
+    let r = i * EV_WIDTH;
+    let kind = ev[r + EV_KIND];
+    if kind == 0 {
+      let size = x86_pad_width(ev[r + EV_START] + cum, ev[r + EV_DEP], ev[r + EV_FIXED]);
+      ev = ev.with(r + EV_JUDGED_AT, size);
+      cum += size - ev[r + EV_JUDGED];
+    } else if kind < 0 {
+      cum += -kind & 7;
+    }
+    ev = ev.with(r + EV_CUM, cum);
   }
-  RelaxPass { new_start: new_start, new_size: new_size, prefix: prefix, short: st.short }
+  RelaxEvents { ev: ev, next_user: next_user, n: n, long: long }
 }
 
-function x86_relax_size(a: X86Asm, l: RelaxLayout, short: bool[], e: i32, at: i32): i32 {
-  if e < 0 {
-    let p = -e - 1;
-    return x86_pad_width(at, a.pads[p * 5 + 2], a.pads[p * 5 + 3]);
+function x86_relax_settle(a: X86Asm): RelaxEvents {
+  let r = x86_relax_rounds(x86_relax_events(a), x86_relax_period(a));
+  if r.settled {
+    return r.events;
   }
-  if short[e] {
-    return 2;
+  let e = r.events;
+  let ev = e.ev;
+  let next_user = e.next_user;
+  let n = e.n;
+  for i in 0..n {
+    let k = i * EV_WIDTH + EV_KIND;
+    if ev[k] > 0 {
+      ev = ev.with(k, -ev[k]);
+    }
   }
-  2 + l.grow[e]
+  x86_relax_lay(RelaxEvents { ev: ev, next_user: next_user, n: n, long: true })
 }
 
-struct RelaxRounds { st: RelaxPass, settled: bool }
+struct RelaxRounds { events: RelaxEvents, settled: bool }
 
 // The passes of relax_frag in gas, each from the start of the text to its
 // end. A pass makes a short branch long when its target is out of range. The
@@ -6272,25 +6097,32 @@ struct RelaxRounds { st: RelaxPass, settled: bool }
 //
 // When a run moves the rest of the text by a multiple of each alignment, no
 // pad after it changes size. The pass then records the move, stops the run,
-// and marks the short branches that cross that point.
-function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: RelaxPass): RelaxRounds {
-  let n = l.ev.len();
-  let d = x86_relax_deps(l, t);
-  let users = x86_relax_users(l, d);
-  let period = x86_relax_period(a);
-  let short = st.short;
-  let size = st.new_size;
-  let stored = st.prefix;
+// and marks the short branches that cross that point. The growth of an event
+// leaves out the recorded moves until the last pass ends.
+//
+// A forward branch with a pad before its target compares its own new place with
+// the old place of the target. So a target that is too far is in range or behind
+// the branch while the pass has much growth before the branch. Such a branch
+// waits: no pass visits it until that growth is less than its limit, which is
+// its distance less 127.
+function x86_relax_rounds(own e: RelaxEvents, period: i32): RelaxRounds {
+  let n = e.n;
+  let next_user = e.next_user;
+  let long = e.long;
+  let ev = e.ev;
   let moves = RelaxMoves { at: [], sum: [] };
-  // The pass that last judged each branch, and its place then.
-  let judged = util.filled(l.br_ev.len(), -1);
-  let judged_at = __alloc_i32(l.br_ev.len());
-  let now = __alloc_i64(n / 64 + 1);
-  for i in l.br_ev {
-    now = x86_bit_set(now, i);
+  let words = x86_bit_words(n);
+  let waits = __alloc_i32((words + (words >> 6) + 1) * WAIT_WIDTH);
+  // No branch that waits reads the place of an event more words after it.
+  let span = 0;
+  let now = x86_bits(n);
+  for i in 0..n {
+    if ev[i * EV_WIDTH + EV_KIND] != 0 {
+      now = x86_bit_set(now, i, n);
+    }
   }
   for iter in 0..n + 2 {
-    let next = __alloc_i64(n / 64 + 1);
+    let next = x86_bits(n);
     let changed = false;
     let fresh = RelaxMoves { at: [], sum: [] };
     // The total of the moves that this pass recorded. `last` is the event
@@ -6300,16 +6132,46 @@ function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: Re
     let last = -1;
     let last_old = 0;
     let last_drift = 0;
-    let i = x86_bit_next(now, 0, n);
+    // The last word whose branches that wait this pass compared with `shifted`.
+    let checked = -1;
+    let i = 0;
     // The number of moves at event i or before it.
     let c = 0;
-    while i < n {
+    while true {
+      let from = i;
+      i = x86_bit_next(now, i, n);
+      while checked < x86_min(i, n - 1) >> 6 {
+        checked += 1;
+        if (checked & 63) == 0 {
+          let g = words + (checked >> 6);
+          if waits[g * WAIT_WIDTH + WAIT_MOST] > shifted {
+            waits = x86_waits_gathered(waits, words, g);
+          } else if checked + 63 <= x86_min(i, n - 1) >> 6 {
+            checked += 63;
+            continue;
+          }
+        }
+        let w = checked * WAIT_WIDTH;
+        if waits[w + WAIT_MOST] > shifted {
+          let due = x86_relax_due(ev, n, checked, from, waits[w + WAIT_ADDED], shifted);
+          waits = waits.with(w + WAIT_MOST, due.most);
+          waits = waits.with(w + WAIT_LAST, due.last);
+          if due.bits != 0i64 {
+            now = x86_bit_set(now, (checked << 6) + __ctz64(due.bits as u64), n);
+            now = now.with(checked, now[checked] | due.bits);
+          }
+          i = x86_bit_next(now, x86_max(from, checked << 6), n);
+        }
+      }
+      if i >= n {
+        break;
+      }
       c = x86_moves_upto(moves, c, i);
       let cum = 0;
       if i > 0 {
-        cum = stored[i - 1] + x86_moves_total(moves, x86_moves_upto(moves, c, i - 1)) + shifted;
+        cum = x86_relax_shift(ev, i) + x86_moves_total(moves, x86_moves_upto(moves, c, i - 1)) + shifted;
       }
-      // `base` is the place of the last event as the last pass left it.
+      // `base` is the growth before event i as the last pass left it.
       let base = cum - shifted;
       if i - 1 == last {
         cum -= last_drift;
@@ -6318,48 +6180,92 @@ function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: Re
       let going = true;
       while going {
         c = x86_moves_upto(moves, c, i);
-        let at = l.start[i] + cum;
-        let e = l.ev[i];
-        if e >= 0 && short[e] {
+        let r = i * EV_WIDTH;
+        let at = ev[r + EV_START] + cum;
+        let kind = ev[r + EV_KIND];
+        if kind > 0 {
           let stretch = cum - base;
-          let target = x86_relax_target(d, stored, moves, c, fresh, e, i, shifted);
+          let dep = ev[r + EV_DEP];
+          let target = x86_relax_target(ev, moves, c, fresh, r, i, shifted);
           let seen = target;
-          if d.dep[e] >= i {
-            seen = target - shifted + x86_relax_carried(l, stretch, d.dep[e] + 1, i);
+          let held = false;
+          if dep >= i {
+            let carried = stretch;
+            if kind >= EV_PAD_BETWEEN && stretch >= 0 {
+              carried = 0;
+            }
+            seen = target - shifted + carried;
+            // A forward branch keeps its size for this pass when the pass grew
+            // the code before it, a pad lies between it and its target, and the
+            // target without that growth is behind it. relax_frag in gas does
+            // the same.
+            held = kind >= EV_PAD_BETWEEN && stretch > 0 && seen <= at;
           }
-          if x86_relax_far(seen - (at + 2)) && !x86_relax_held(l, d, e, i, stretch, seen, at) {
-            short = short.with(e, false);
+          if x86_relax_far(seen - (at + 2)) && !held {
+            kind = -kind;
+            ev = ev.with(r + EV_KIND, kind);
             changed = true;
           } else {
             // A branch that stays short is judged again only when it is out
             // of range of the place that its target has now.
-            judged = judged.with(e, iter);
-            judged_at = judged_at.with(e, at);
-            if x86_relax_far(target - (at + 2)) {
-              next = x86_bit_set(next, i);
+            let limit = target - (at + 2) - 127;
+            if dep > i && kind >= EV_PAD_BETWEEN && limit > 0 {
+              let w = (i >> 6) * WAIT_WIDTH;
+              ev = ev.with(r + EV_JUDGED, EV_WAITS);
+              ev = ev.with(r + EV_JUDGED_AT, limit - waits[w + WAIT_ADDED]);
+              waits = x86_waits_raised(waits, words, i >> 6, limit);
+              if dep > waits[w + WAIT_LAST] {
+                waits = waits.with(w + WAIT_LAST, dep);
+              }
+              if (dep >> 6) - (i >> 6) > span {
+                span = (dep >> 6) - (i >> 6);
+              }
+            } else {
+              ev = ev.with(r + EV_JUDGED, iter);
+              ev = ev.with(r + EV_JUDGED_AT, at);
+              if x86_relax_far(target - (at + 2)) {
+                next = x86_bit_set(next, i, n);
+              }
             }
           }
         }
-        let sz = x86_relax_size(a, l, short, e, at);
-        let moved = x86_moves_total(moves, c) + shifted;
-        let was = stored[i] + moved;
-        base = was - shifted;
-        cum = cum + sz - l.size[i];
-        if size[i] != sz {
-          size = size.with(i, sz);
+        if kind == 0 {
+          let size = x86_pad_width(at, ev[r + EV_DEP], ev[r + EV_FIXED]);
+          ev = ev.with(r + EV_JUDGED_AT, size);
+          cum += size - ev[r + EV_JUDGED];
+        } else if kind < 0 {
+          cum += -kind & 7;
         }
+        let moved = x86_moves_total(moves, c) + shifted;
+        let was = ev[r + EV_CUM] + moved;
+        base = was - shifted;
         if cum != was {
-          stored = stored.with(i, cum - moved);
-          for u in users.first[i]..users.first[i + 1] {
-            let src = users.src[u];
-            let k = l.ev[src];
-            if !short[k] {
+          ev = ev.with(r + EV_CUM, cum - moved);
+          let u = ev[r + EV_USER];
+          let before = -1;
+          while u > 0 {
+            let src = u - 1;
+            let q = src * EV_WIDTH;
+            u = next_user[src];
+            if ev[q + EV_KIND] < 0 {
+              // A long branch stays long, so it leaves the list.
+              if before < 0 {
+                ev = ev.with(r + EV_USER, u);
+              } else {
+                next_user = next_user.with(before, u);
+              }
               continue;
             }
-            if src > i {
-              now = x86_bit_set(now, src);
-            } else if judged[k] != iter || x86_relax_far(d.fixed[k] + cum - (judged_at[k] + 2)) {
-              next = x86_bit_set(next, src);
+            before = src;
+            if ev[q + EV_JUDGED] == EV_WAITS {
+              let limit = ev[q + EV_JUDGED_AT] + cum - was;
+              ev = ev.with(q + EV_JUDGED_AT, limit);
+              limit += waits[(src >> 6) * WAIT_WIDTH + WAIT_ADDED];
+              waits = x86_waits_raised(waits, words, src >> 6, limit);
+            } else if src > i {
+              now = x86_bit_set(now, src, n);
+            } else if ev[q + EV_JUDGED] != iter || x86_relax_far(ev[q + EV_FIXED] + cum - (ev[q + EV_JUDGED_AT] + 2)) {
+              next = x86_bit_set(next, src, n);
             }
           }
         }
@@ -6373,86 +6279,231 @@ function x86_relax_rounds(a: X86Asm, l: RelaxLayout, t: RelaxTargets, own st: Re
           last = i - 1;
           last_old = base;
           last_drift = drift;
-          let cross = x86_relax_cross(l, d, short, stored, moves, c, fresh, i, drift, now, next);
+          let cross = x86_relax_cross(ev, n, moves, c, fresh, i, drift, now, next);
           now = cross.now;
           next = cross.next;
+          if drift > 0 {
+            waits = x86_waits_moved(waits, words, i, drift, span);
+          } else {
+            checked = (i >> 6) - 1;
+          }
           going = false;
         }
       }
-      i = x86_bit_next(now, i, n);
     }
     moves = x86_moves_merge(moves, fresh);
     if !changed {
-      return RelaxRounds { st: x86_relax_settled(l, short, size, stored, moves), settled: true };
+      return RelaxRounds { events: x86_relax_moved_events(ev, next_user, n, long, moves), settled: true };
     }
+    long = true;
     now = next;
   }
-  RelaxRounds { st: x86_relax_settled(l, short, size, stored, moves), settled: false }
+  RelaxRounds { events: x86_relax_moved_events(ev, next_user, n, long, moves), settled: false }
 }
 
-function x86_relax_settled(l: RelaxLayout, short: bool[], size: i32[], stored: i32[], moves: RelaxMoves): RelaxPass {
-  let n = l.ev.len();
-  let new_start = __alloc_i32(n);
-  let prefix = __alloc_i32(n);
-  let c = 0;
-  let cum = 0;
-  for i in 0..n {
-    new_start = new_start.with(i, l.start[i] + cum);
-    c = x86_moves_upto(moves, c, i);
-    cum = stored[i] + x86_moves_total(moves, c);
-    prefix = prefix.with(i, cum);
+function x86_max(a: i32, b: i32): i32 {
+  if a > b { a } else { b }
+}
+
+function x86_min(a: i32, b: i32): i32 {
+  if a < b { a } else { b }
+}
+
+// Makes sure that the record of word w, and the record of its group, permit
+// `limit`.
+function x86_waits_raised(own waits: i32[], words: i32, w: i32, limit: i32): i32[] {
+  let r = w * WAIT_WIDTH + WAIT_MOST;
+  if limit <= waits[r] {
+    return waits;
   }
-  RelaxPass { new_start: new_start, new_size: size, prefix: prefix, short: short }
+  let g = (words + (w >> 6)) * WAIT_WIDTH + WAIT_MOST;
+  if limit > waits[g] {
+    waits = waits.with(g, limit);
+  }
+  waits.with(r, limit)
 }
 
-// For each branch, the event whose place its target reads, or -1, and the
-// place of the target when that event has not moved.
-struct RelaxDeps { dep: i32[], fixed: i32[] }
+// Gives record g, which is the one of a group, the largest limit in the group.
+function x86_waits_gathered(own waits: i32[], words: i32, g: i32): i32[] {
+  let first = g - words << 6;
+  let most = 0;
+  for w in first..x86_min(words, first + 64) {
+    most = x86_max(most, waits[w * WAIT_WIDTH + WAIT_MOST]);
+  }
+  waits.with(g * WAIT_WIDTH + WAIT_MOST, most)
+}
 
-function x86_relax_deps(l: RelaxLayout, t: RelaxTargets): RelaxDeps {
-  let nb = l.br_ev.len();
-  let dep = __alloc_i32(nb);
-  let fixed = __alloc_i32(nb);
-  for k in 0..nb {
-    let b = t.pad[k];
-    if b >= 0 {
-      dep = dep.with(k, b);
-      fixed = fixed.with(k, l.start[b] + l.size[b]);
+struct RelaxDue { bits: i64, most: i32, last: i32 }
+
+// The branches in word w of the events that wait and whose limit is more than
+// `shifted`, and the new values of the record of the word. The pass visits each
+// of them from event `from` on, and the visit puts its limit in the record.
+function x86_relax_due(ev: i32[], n: i32, w: i32, from: i32, added: i32, shifted: i32): RelaxDue {
+  let bits = 0i64;
+  let most = 0;
+  let last = 0;
+  let at = w << 6;
+  for i in at..if n - at < 64 { n } else { at + 64 } {
+    let r = i * EV_WIDTH;
+    if ev[r + EV_KIND] <= 0 || ev[r + EV_JUDGED] != EV_WAITS {
+      continue;
+    }
+    let limit = ev[r + EV_JUDGED_AT] + added;
+    if limit > shifted && i >= from {
+      bits |= 1i64 << (i & 63) as i64;
     } else {
-      dep = dep.with(k, t.before[k] - 1);
-      fixed = fixed.with(k, t.off[k]);
+      most = x86_max(most, limit);
+      last = x86_max(last, ev[r + EV_DEP]);
     }
   }
-  RelaxDeps { dep: dep, fixed: fixed }
+  RelaxDue { bits: bits, most: most, last: last }
 }
 
-// For each event, the branches whose target reads its place: the event
-// index of each branch, grouped by the event its target reads.
-struct RelaxUsers { first: i32[], src: i32[] }
+// Adds a move of `drift` at event x to the limit of each word that has a
+// branch whose target can be after the move.
+function x86_waits_moved(own waits: i32[], words: i32, x: i32, drift: i32, span: i32): i32[] {
+  let w = x >> 6;
+  let first = x86_max(0, w - span);
+  while w >= first {
+    let r = w * WAIT_WIDTH;
+    if waits[r + WAIT_LAST] >= x {
+      let most = waits[r + WAIT_MOST] + drift;
+      waits = x86_waits_raised(waits, words, w, most);
+      waits = waits.with(r + WAIT_ADDED, waits[r + WAIT_ADDED] + drift);
+    }
+    w -= 1;
+  }
+  waits
+}
 
-function x86_relax_users(l: RelaxLayout, d: RelaxDeps): RelaxUsers {
-  let n = l.ev.len();
-  let nb = l.br_ev.len();
-  let first = __alloc_i32(n + 1);
-  for k in 0..nb {
-    let r = d.dep[k];
-    if r >= 0 {
-      first = first.with(r + 1, first[r + 1] + 1);
-    }
-  }
+// Adds the recorded moves to the growth of each event.
+function x86_relax_moved_events(own ev: i32[], own next_user: i32[], n: i32, long: bool, moves: RelaxMoves): RelaxEvents {
+  let c = 0;
   for i in 0..n {
-    first = first.with(i + 1, first[i + 1] + first[i]);
+    c = x86_moves_upto(moves, c, i);
+    let r = i * EV_WIDTH + EV_CUM;
+    ev = ev.with(r, ev[r] + x86_moves_total(moves, c));
   }
-  let fill = first;
-  let src = __alloc_i32(first[n]);
-  for k in 0..nb {
-    let r = d.dep[k];
-    if r >= 0 {
-      src = src.with(fill[r], l.br_ev[k]);
-      fill = fill.with(r, fill[r] + 1);
+  RelaxEvents { ev: ev, next_user: next_user, n: n, long: long }
+}
+
+// Writes the text with the sizes that relaxation gave the branches and pads,
+// and moves each place that `a` records.
+function x86_relax_apply(own a: X86Asm, e: RelaxEvents): X86Asm {
+  let ev = e.ev;
+  let n = e.n;
+  let text = a.text;
+  a = X86Asm { ...a, text: [] };
+  let out = builder.new(text.len() + 64 + x86_relax_shift(ev, n));
+  let pos = 0;
+  for i in 0..n {
+    let r = i * EV_WIDTH;
+    let s = ev[r + EV_START];
+    let kind = ev[r + EV_KIND];
+    if kind > 0 {
+      continue;
+    }
+    out.push_bytes_range(text, pos, s);
+    if kind == 0 {
+      util.push_bytes(out, x86_nop_pad([], ev[r + EV_JUDGED_AT]));
+      pos = s + ev[r + EV_JUDGED];
+      continue;
+    }
+    if text[s] as i32 == 235 {
+      out.push_byte(233);
+    } else {
+      out.push_byte(15);
+      out.push_byte(128 | text[s] as i32 & 15);
+    }
+    for z in 0..4 {
+      out.push_byte(0);
+    }
+    pos = s + 2;
+  }
+  out.push_bytes_range(text, pos, text.len());
+  let code = out.take_bytes();
+  let fq = a.fixes;
+  a = X86Asm { ...a, fixes: [] };
+  let nq = builder.new(fq.len() + 8);
+  let j = 0;
+  let f = 0;
+  let nf = fq.len();
+  while f < nf {
+    let po = gas.words_i32(fq, f);
+    let hi = gas.words_i32(fq, f + 4);
+    while j < n && ev[j * EV_WIDTH + EV_START] < po {
+      j += 1;
+    }
+    // A fixup of one byte is the one of the branch at event j - 1.
+    if (hi & 1) != 0 {
+      let kind = ev[(j - 1) * EV_WIDTH + EV_KIND];
+      if kind < 0 {
+        hi -= 1;
+        po += (-kind & 7) - 3;
+      }
+      po += x86_relax_shift(ev, j - 1);
+    } else {
+      po += x86_relax_shift(ev, j);
+    }
+    nq.push_u64((hi as i64 << 32 | po as i64 & 4294967295i64) as u64);
+    f += 8;
+  }
+  let fixes = nq.take_bytes();
+  let offs = a.lab_offs;
+  a = X86Asm { ...a, lab_offs: [] };
+  for li in 0..offs.len() {
+    if a.lab_secs[li] == gas.TextSection && offs[li] >= 0 {
+      offs = offs.with(li, offs[li] + x86_relax_shift(ev, a.lab_events[li]));
     }
   }
-  RelaxUsers { first: first, src: src }
+  let cfi = a.cfi;
+  let moved = gas.CfiState {
+    ...cfi,
+    rule_off: x86_relax_marked(cfi.rule_off, e, a.pad_marks, 1),
+    fde_start: x86_relax_marked(cfi.fde_start, e, a.pad_marks, 2),
+    fde_end: x86_relax_marked(cfi.fde_end, e, a.pad_marks, 3),
+  };
+  X86Asm {
+    ...a,
+    text: code, fixes: fixes, lab_offs: offs, cfi: moved,
+    fix_tail_offs: x86_relax_places(a.fix_tail_offs, e), afix_offs: x86_relax_places(a.afix_offs, e),
+    loc_offs: x86_relax_marked(a.loc_offs, e, a.pad_marks, 0),
+  }
+}
+
+// The new places of bytes of the text, which are in rising order.
+function x86_relax_places(own xs: i32[], e: RelaxEvents): i32[] {
+  let j = 0;
+  for i in 0..xs.len() {
+    while j < e.n && e.ev[j * EV_WIDTH + EV_START] < xs[i] {
+      j += 1;
+    }
+    xs = xs.with(i, xs[i] + x86_relax_shift(e.ev, j));
+  }
+  xs
+}
+
+// The new places of the rows of category `cat`, which are in rising order. A
+// row at the place of a pad is after it when the mark of the pad says so.
+function x86_relax_marked(own xs: i32[], e: RelaxEvents, marks: i32[], cat: i32): i32[] {
+  let j = 0;
+  let pad = 0;
+  for i in 0..xs.len() {
+    while j < e.n {
+      let r = j * EV_WIDTH;
+      if e.ev[r + EV_KIND] == 0 {
+        if marks[pad * 4 + cat] > i {
+          break;
+        }
+        pad += 1;
+      } else if e.ev[r + EV_START] >= xs[i] {
+        break;
+      }
+      j += 1;
+    }
+    xs = xs.with(i, xs[i] + x86_relax_shift(e.ev, j));
+  }
+  xs
 }
 
 // The least common multiple of the alignments, or 0 when it is too large.
@@ -6480,11 +6531,12 @@ function x86_relax_period(a: X86Asm): i32 {
 struct RelaxCross { now: i64[], next: i64[] }
 
 // The place of event j before the move of `drift` at event x.
-function x86_relax_at(l: RelaxLayout, stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, j: i32, x: i32, drift: i32): i32 {
+function x86_relax_at(ev: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, j: i32, x: i32, drift: i32): i32 {
+  let start = ev[j * EV_WIDTH + EV_START];
   if j == 0 {
-    return l.start[0];
+    return start;
   }
-  let at = l.start[j] + stored[j - 1] + x86_moved(moves, c, fresh, j - 1);
+  let at = start + x86_relax_shift(ev, j) + x86_moved(moves, c, fresh, j - 1);
   if j > x {
     at -= drift;
   }
@@ -6496,24 +6548,23 @@ function x86_relax_at(l: RelaxLayout, stored: i32[], moves: RelaxMoves, c: i32, 
 // before x whose target is at or after it in the next pass. A short branch that
 // no mark holds is in range, so it lies within 160 bytes of x. Only the growth
 // of this pass, at most `drift`, has moved it away since it was judged.
-function x86_relax_cross(l: RelaxLayout, d: RelaxDeps, short: bool[], stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, x: i32, drift: i32, own now: i64[], own next: i64[]): RelaxCross {
-  let n = l.ev.len();
-  let edge = x86_relax_at(l, stored, moves, c, fresh, x, x, drift);
+function x86_relax_cross(ev: i32[], n: i32, moves: RelaxMoves, c: i32, fresh: RelaxMoves, x: i32, drift: i32, own now: i64[], own next: i64[]): RelaxCross {
+  let edge = x86_relax_at(ev, moves, c, fresh, x, x, drift);
   let j = x - 1;
-  while j >= 0 && edge - x86_relax_at(l, stored, moves, c, fresh, j, x, drift) <= 160 + drift {
-    let e = l.ev[j];
-    if e >= 0 && short[e] && d.dep[e] >= x - 1 {
-      next = x86_bit_set(next, j);
+  while j >= 0 && edge - x86_relax_at(ev, moves, c, fresh, j, x, drift) <= 160 + drift {
+    let r = j * EV_WIDTH;
+    if ev[r + EV_KIND] > 0 && ev[r + EV_DEP] >= x - 1 && ev[r + EV_JUDGED] != EV_WAITS {
+      next = x86_bit_set(next, j, n);
     }
     j -= 1;
   }
   for q in x..n {
-    if x86_relax_at(l, stored, moves, c, fresh, q, x, drift) - edge > 160 {
+    if x86_relax_at(ev, moves, c, fresh, q, x, drift) - edge > 160 {
       break;
     }
-    let e = l.ev[q];
-    if e >= 0 && short[e] && d.dep[e] < x {
-      now = x86_bit_set(now, q);
+    let r = q * EV_WIDTH;
+    if ev[r + EV_KIND] > 0 && ev[r + EV_DEP] < x {
+      now = x86_bit_set(now, q, n);
     }
   }
   RelaxCross { now: now, next: next }
@@ -6566,95 +6617,95 @@ function x86_moves_push(own m: RelaxMoves, x: i32, v: i32): RelaxMoves {
   RelaxMoves { at: m.at.append(x), sum: m.sum.append(total) }
 }
 
-function x86_moves_merge(m: RelaxMoves, f: RelaxMoves): RelaxMoves {
-  let at: i32[] = [];
-  let sum: i32[] = [];
-  let a = 0;
-  let b = 0;
-  let total = 0;
-  while a < m.at.len() || b < f.at.len() {
-    let x = 0;
-    if b >= f.at.len() || a < m.at.len() && m.at[a] <= f.at[b] {
-      x = m.at[a];
-    } else {
-      x = f.at[b];
-    }
-    if a < m.at.len() && m.at[a] == x {
-      total += m.sum[a] - x86_moves_total(m, a);
-      a += 1;
-    }
-    if b < f.at.len() && f.at[b] == x {
-      total += f.sum[b] - x86_moves_total(f, b);
-      b += 1;
-    }
+// The moves of `m` and of the later pass `f`. Two moves can be at one event.
+function x86_moves_merge(own m: RelaxMoves, f: RelaxMoves): RelaxMoves {
+  let at = m.at;
+  let sum = m.sum;
+  let a = at.len();
+  let b = f.at.len();
+  for x in f.at {
     at = at.append(x);
-    sum = sum.append(total);
+    sum = sum.append(0);
+  }
+  while b > 0 {
+    let to = a + b - 1;
+    let old = if a > 0 { sum[a - 1] } else { 0 };
+    sum = sum.with(to, old + f.sum[b - 1]);
+    if a > 0 && at[a - 1] > f.at[b - 1] {
+      a -= 1;
+      at = at.with(to, at[a]);
+    } else {
+      b -= 1;
+      at = at.with(to, f.at[b]);
+    }
   }
   RelaxMoves { at: at, sum: sum }
 }
 
-function x86_bit_set(own bits: i64[], i: i32): i64[] {
+// A set of events below n: one bit for each event, then one bit for each word
+// of those bits that is not 0.
+function x86_bits(n: i32): i64[] {
+  let words = x86_bit_words(n);
+  __alloc_i64(words + (words >> 6) + 1)
+}
+
+function x86_bit_words(n: i32): i32 {
+  (n >> 6) + 1
+}
+
+function x86_bit_set(own bits: i64[], i: i32, n: i32): i64[] {
   let w = i >> 6;
+  let s = x86_bit_words(n) + (w >> 6);
+  bits = bits.with(s, bits[s] | 1i64 << (w & 63) as i64);
   bits.with(w, bits[w] | 1i64 << (i & 63) as i64)
 }
 
 // The first set bit at `from` or after it, or n.
 function x86_bit_next(bits: i64[], from: i32, n: i32): i32 {
-  let w = from >> 6;
-  if w >= bits.len() {
+  if from >= n {
     return n;
   }
+  let w = from >> 6;
   let word = bits[w] & -1i64 << (from & 63) as i64;
-  while word == 0i64 {
+  if word == 0i64 {
     w += 1;
-    if w >= bits.len() {
+    let s = x86_bit_words(n) + (w >> 6);
+    if s >= bits.len() {
       return n;
     }
+    let some = bits[s] & -1i64 << (w & 63) as i64;
+    while some == 0i64 {
+      s += 1;
+      if s >= bits.len() {
+        return n;
+      }
+      some = bits[s];
+    }
+    w = (s - x86_bit_words(n) << 6) + __ctz64(some as u64);
     word = bits[w];
   }
-  let i = (w << 6) + __ctz64(word as u64);
-  if i > n {
-    return n;
-  }
-  i
+  (w << 6) + __ctz64(word as u64)
 }
 
-// The place of the target of branch k after the growth of this pass up to
-// event i. relax_frag in gas sees a target at or after event i in the place
-// that the last pass gave it, plus the growth of this pass when no pad lies
-// between.
-function x86_relax_target(d: RelaxDeps, stored: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, k: i32, i: i32, shifted: i32): i32 {
-  let r = d.dep[k];
-  if r < 0 {
-    return d.fixed[k];
+// The place of the target of the branch at event i, whose record starts at r,
+// after the growth of this pass up to event i. relax_frag in gas sees a target
+// at or after event i in the place that the last pass gave it, plus the growth
+// of this pass when no pad lies between.
+function x86_relax_target(ev: i32[], moves: RelaxMoves, c: i32, fresh: RelaxMoves, r: i32, i: i32, shifted: i32): i32 {
+  let dep = ev[r + EV_DEP];
+  let fixed = ev[r + EV_FIXED];
+  if dep < 0 {
+    return fixed;
   }
-  let place = d.fixed[k] + stored[r] + x86_moves_total(moves, x86_moves_upto(moves, c, r));
-  if r < i {
-    return place + x86_moves_before(fresh, r);
+  let place = fixed + ev[dep * EV_WIDTH + EV_CUM] + x86_moves_total(moves, x86_moves_upto(moves, c, dep));
+  if dep < i {
+    return place + x86_moves_before(fresh, dep);
   }
   place + shifted
 }
 
 function x86_relax_far(disp: i32): bool {
   disp < -128 || disp > 127
-}
-
-// A forward branch keeps its size for this pass when the pass grew the code
-// before it, an alignment pad lies between it and its target, and the target
-// without that growth is behind it. relax_frag in gas does the same.
-function x86_relax_held(l: RelaxLayout, d: RelaxDeps, k: i32, i: i32, stretch: i32, seen: i32, at: i32): bool {
-  let r = d.dep[k];
-  if stretch <= 0 || seen > at || r < i {
-    return false;
-  }
-  l.pads_before[r + 1] != l.pads_before[i]
-}
-
-function x86_relax_carried(l: RelaxLayout, stretch: i32, j: i32, i: i32): i32 {
-  if stretch < 0 || l.pads_before[j] == l.pads_before[i] {
-    return stretch;
-  }
-  0
 }
 
 // The operand form of an instruction, which selects its encoder.
@@ -6744,7 +6795,9 @@ struct GasLine {
   ref_idx: i32,
 }
 
-struct GasText { ops: GasEntry[], args: i32[], lines: GasLine[], named: string[], nids: i32 }
+// `named` has the start and the end in the source of each name that a record
+// refers to.
+struct GasText { ops: GasEntry[], args: i32[], lines: GasLine[], named: i32[], nids: i32 }
 
 struct GasLabels {
   names: string[],
@@ -6866,16 +6919,8 @@ function x86_mnem_added(ix: MnemIndex, mnem: string): MnemIndex {
 
 struct LineMemo { keys: string[], head: i32[], next: i32[], at: i32[] }
 
-function x86_line_bucket(s: str): i32 {
-  let h = 0;
-  for i in 0..s.len() {
-    h = h * 131 + s[i] as i32 & 8388607;
-  }
-  h % 4093
-}
-
 function x86_line_memo_lookup(m: LineMemo, raw: str): i32 {
-  let i = m.head[x86_line_bucket(raw)];
+  let i = m.head[util.hash_bucket(raw, m.head.len())];
   while i >= 0 {
     if m.keys[i] == raw {
       return i;
@@ -6886,7 +6931,7 @@ function x86_line_memo_lookup(m: LineMemo, raw: str): i32 {
 }
 
 function x86_line_memo_added(own m: LineMemo, raw: str, li: i32): LineMemo {
-  let b = x86_line_bucket(raw);
+  let b = util.hash_bucket(raw, m.head.len());
   let at = m.keys.len();
   let prev = m.head[b];
   m = LineMemo { ...m, keys: m.keys.append(raw + ""), head: m.head.with(b, at), next: m.next.append(prev), at: m.at.append(li) };
@@ -7143,19 +7188,25 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
   let ops: GasEntry[] = [];
   let args: i32[] = [];
   let out: GasLine[] = [];
-  let named: string[] = [];
+  let named: i32[] = [];
   let nids = 0;
   let base = 0;
   let seen = MnemIndex { names: [], head: gas.empty_buckets(), next: [] };
   let verdicts: MnemVerdict[] = [];
-  let memo = LineMemo { keys: [], head: gas.empty_buckets(), next: [], at: [] };
+  // A large program has one line to keep for each few hundred bytes.
+  let memo = LineMemo { keys: [], head: util.minus_ones(gas.label_buckets() + src.len() / 256), next: [], at: [] };
   let n = src.len();
   let pos = 0;
   let wi = 0;
   let run_at: i32 = -1;
   let run_end = 0;
   while pos <= n {
-    if pos < n && src[pos] == 1 && wi < words.len() && wi + 1 + words[wi] as i32 <= words.len() {
+    // The first byte of a record line says what the line is.
+    let rec: u8 = 0;
+    if pos < n {
+      rec = src[pos];
+    }
+    if rec == 1 && wi < words.len() && wi + 1 + words[wi] as i32 <= words.len() {
       if run_at < 0 {
         run_at = wi;
       }
@@ -7169,21 +7220,21 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
       args = args.append(run_at).append(run_end);
       run_at = -1;
     }
-    if pos < n && src[pos] == 1 {
+    if rec == 1 {
       ops = ops.append(BytesEntry);
       args = args.append(-1).append(0);
       pos += 2;
       continue;
     }
-    if pos < n && (src[pos] == 7 || src[pos] == 8) {
+    if rec == 7 || rec == 8 {
       let nl7 = __memchr(src, 10, pos);
       if nl7 < 0 {
         nl7 = n;
       }
       if wi < words.len() && wi + 1 + words[wi] as i32 <= words.len() {
-        ops = ops.append(if src[pos] == 7 { NamedRelEntry } else { NamedAbsEntry });
+        ops = ops.append(if rec == 7 { NamedRelEntry } else { NamedAbsEntry });
         args = args.append(wi).append(named.len());
-        named = named.append(slice_unchecked(src, pos + 1, nl7).to_owned());
+        named = named.append(pos + 1).append(nl7);
         wi = wi + 1 + words[wi] as i32;
       } else {
         ops = ops.append(BytesEntry);
@@ -7192,20 +7243,20 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
       pos = nl7 + 1;
       continue;
     }
-    if pos < n && src[pos] == 16 {
+    if rec == 16 {
       let end16 = __memchr(src, 10, pos);
       base = util.digits_to_i32(slice_unchecked(src, pos + 1, end16).to_owned());
       pos = end16 + 1;
       continue;
     }
-    if pos < n && (src[pos] == 4 || src[pos] == 5 || src[pos] == 6) {
+    if rec >= 4 && rec <= 6 {
       if wi + 8 > words.len() {
         ops = ops.append(BytesEntry);
         args = args.append(-1).append(0);
-      } else if src[pos] == 6 {
+      } else if rec == 6 {
         ops = ops.append(CfiEntry);
         args = args.append(wi).append(0);
-      } else if src[pos] == 4 {
+      } else if rec == 4 {
         let lid = base + gas.words_i32(words, wi);
         if lid >= nids {
           nids = lid + 1;
@@ -7228,11 +7279,7 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
     pos = nl + 1;
     let line = "";
     let label = "";
-    let mark: u8 = 0;
-    if raw.len() > 0 {
-      mark = raw[0];
-    }
-    if mark == 3 {
+    if rec == 3 {
       line = slice_unchecked(raw, 1, raw.len()).to_owned();
     } else {
       let mi0 = x86_line_memo_lookup(memo, raw);
@@ -7250,15 +7297,15 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
       if lv.len() == 0 {
         continue;
       }
-      line = lv + "";
-      let colon = util.index_of_sub(line, ":");
+      let colon = __memchr(lv, 58, 0);
       if colon > 0 {
-        let before = slice_unchecked(line, 0, colon);
-        if util.index_of_sub(before, " ") < 0 && util.index_of_sub(before, "(") < 0 && x86_gas_top_comma(before) < 0 {
-          label = before + "";
-          line = slice_unchecked(line, colon + 1, line.len()).trim();
+        let before = slice_unchecked(lv, 0, colon);
+        if __memchr(before, 32, 0) < 0 && __memchr(before, 40, 0) < 0 && x86_gas_top_comma(before) < 0 {
+          label = before.to_owned();
+          lv = slice_unchecked(lv, colon + 1, lv.len()).trim();
         }
       }
+      line = lv.to_owned();
     }
     if label.len() == 0 && line.len() == 0 {
       continue;
@@ -7388,7 +7435,7 @@ function x86_gas_values(line: string): string[] {
   x86_gas_split_ops(slice_unchecked(line, start, line.len()).trim())
 }
 
-function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u8[], helpers: bool): X86Asm {
+function x86_gas_assemble_pass_prepared(prog: GasText, src: string, labs: GasLabels, words: u8[], helpers: bool): X86Asm {
   let a = x86_asm_new_prepared(labs);
   let cfi = gas.cfi_new(cfi_profile_x86());
   let walk = framewalk.start(helpers, framewalk.FrameRegs { sp: 7, fp: 6, entry: 8, ra: 16 }, labs.names.len() + labs.nids);
@@ -7444,17 +7491,17 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       continue;
     }
     if op == NamedRelEntry {
-      let name = prog.named[oy];
+      let name = slice_unchecked(src, prog.named[oy], prog.named[oy + 1]);
       let target = x86_gas_label_lookup(labs, name);
       a = x86_gas_bytes(a, words, ox, ox + 1 + words[ox] as i32);
-      a = x86_queue_rel32_at(a, name, target);
+      a = x86_queue_rel32_at(a, if target < 0 { name.to_owned() } else { "" }, target);
       if util.is_inner_label(name) && (words[ox + 1] == 233u8 || words[ox + 1] == 15u8 && (words[ox + 2] & 240u8) == 128u8) {
         walk = walk.jump(target);
       }
       continue;
     }
     if op == NamedAbsEntry {
-      let name = prog.named[oy];
+      let name = slice_unchecked(src, prog.named[oy], prog.named[oy + 1]);
       a = x86_gas_bytes(a, words, ox, ox + 1 + words[ox] as i32);
       a = x86_queue_abs32_at(a, name, x86_gas_label_lookup(labs, name));
       continue;

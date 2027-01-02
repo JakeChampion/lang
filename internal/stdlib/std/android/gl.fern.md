@@ -32,6 +32,8 @@ An app with more than one canvas on a context calls `make_current` before step 1
 
 `begin_layer` sends the draws that follow to a layer of the size of the window, and `end_layer` sends them to the window again. `begin_layer` gives the canvas with the layer, which the first call makes, so a canvas that draws no layer has none. `draw_layer` then draws the layer with one alpha. A group of images that overlap fades as one image in this way, with no image showing through the images over it.
 
+A `Space` is a picture with a depth for each pixel, so a near shape hides a far one in any order of the draws. `enter` empties it and sends the draws that follow to it, and `leave` sends them to the window again. Its `picture` is a texture, which the app then draws with one alpha. The draws of the space come before the draws of the frame. A change of the target in a frame is slow on the GPU of a phone.
+
 An app can draw with its own OpenGL ES calls on the context of the canvas, for example a simulation that runs in its own shaders. The context is OpenGL ES 3 where the device has it, and OpenGL ES 2 on other devices. The app makes its calls between two draws of the canvas, and then calls `resume`. `resume` gives the canvas the OpenGL ES state that its draws need. `examples/android/fluid` draws in this way.
 
 `program` makes a program from two shaders, and `uniform` finds a uniform of it. `std/android/mesh` draws triangles with its own programs.
@@ -244,6 +246,24 @@ function gl_viewport(x: i32, y: i32, width: i32, height: i32): ();
 
 @import("libGLESv2.so", "glScissor")
 function gl_scissor(x: i32, y: i32, width: i32, height: i32): ();
+
+@import("libGLESv2.so", "glGenRenderbuffers")
+function gl_gen_renderbuffers(n: i32, out: usize): ();
+
+@import("libGLESv2.so", "glDeleteRenderbuffers")
+function gl_delete_renderbuffers(n: i32, ids: usize): ();
+
+@import("libGLESv2.so", "glBindRenderbuffer")
+function gl_bind_renderbuffer(target: i32, id: i32): ();
+
+@import("libGLESv2.so", "glRenderbufferStorage")
+function gl_renderbuffer_storage(target: i32, format: i32, width: i32, height: i32): ();
+
+@import("libGLESv2.so", "glFramebufferRenderbuffer")
+function gl_framebuffer_renderbuffer(target: i32, attachment: i32, kind: i32, id: i32): ();
+
+@import("libGLESv2.so", "glInvalidateFramebuffer")
+function gl_invalidate_framebuffer(target: i32, count: i32, attachments: usize): ();
 
 @import("libGLESv2.so", "glEnable")
 function gl_enable(cap: i32): ();
@@ -743,15 +763,8 @@ function (c: Canvas) with_layer(): Canvas {
     return c;
   }
   let tex = blank(c.width, c.height);
-  let fb = 0;
-  unsafe {
-    let out: usize = __alloc(8);
-    gl_gen_framebuffers(1, out);
-    fb = __load_i32(out);
-    __free(out, 8);
-  }
-  gl_bind_framebuffer(GL_FRAMEBUFFER, fb);
-  gl_framebuffer_texture(GL_FRAMEBUFFER, 36064, GL_TEXTURE_2D, tex.id, 0);
+  let fb = one_id(gl_gen_framebuffers);
+  aimed_at(fb, tex);
   if gl_framebuffer_status(GL_FRAMEBUFFER) != 36053 {
     free(tex);
     delete_framebuffer(fb);
@@ -760,6 +773,93 @@ function (c: Canvas) with_layer(): Canvas {
   }
   gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
   Canvas { ...c, layer: tex, framebuffer: fb }
+}
+
+// The framebuffer `fb` with the texture `t`, as the target of the draws.
+function aimed_at(fb: i32, t: Texture): () {
+  gl_bind_framebuffer(GL_FRAMEBUFFER, fb);
+  gl_framebuffer_texture(GL_FRAMEBUFFER, 36064, GL_TEXTURE_2D, t.id, 0);
+}
+
+// The id that `make` gives.
+function one_id(make: (i32, usize) => ()): i32 {
+  unsafe {
+    let out: usize = __alloc(8);
+    make(1, out);
+    let id = __load_i32(out);
+    __free(out, 8);
+    id
+  }
+}
+
+// A picture with a depth for each pixel.
+pub opaque struct Space { picture: Texture, frame: i32, depth: i32 }
+
+const GL_RENDERBUFFER: i32 = 36161;
+
+const GL_DEPTH_ATTACHMENT: i32 = 36096;
+
+const GL_DEPTH_TEST: i32 = 2929;
+
+// An empty space, or None when the GPU cannot make it. It needs OpenGL ES 3.
+pub function space(width: i32, height: i32): Option[Space] {
+  if width <= 0 || height <= 0 || version() < 3 {
+    return None;
+  }
+  let s = Space { picture: blank(width, height), frame: one_id(gl_gen_framebuffers), depth: one_id(gl_gen_renderbuffers) };
+  gl_bind_renderbuffer(GL_RENDERBUFFER, s.depth);
+  // 24 bits for each depth.
+  gl_renderbuffer_storage(GL_RENDERBUFFER, 33190, width, height);
+  aimed_at(s.frame, s.picture);
+  gl_framebuffer_renderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s.depth);
+  let good = gl_framebuffer_status(GL_FRAMEBUFFER) == 36053;
+  gl_bind_framebuffer(GL_FRAMEBUFFER, 0);
+  if !good {
+    free_space(s);
+    return None;
+  }
+  Some(s)
+}
+
+pub function free_space(s: Space): () {
+  delete_framebuffer(s.frame);
+  unsafe {
+    let ids: usize = __alloc(8);
+    __store_i32(ids, s.depth);
+    gl_delete_renderbuffers(1, ids);
+    __free(ids, 8);
+  }
+  free(s.picture);
+}
+
+// The picture of the space. Its first row is the lowest one.
+pub function (s: Space) picture(): Texture {
+  s.picture
+}
+
+// Empties the space, and sends the draws that follow to it. The depth goes from -1 for
+// the nearest to 1.
+pub function (s: Space) enter(): () {
+  gl_bind_framebuffer(GL_FRAMEBUFFER, s.frame);
+  gl_viewport(0, 0, s.picture.width, s.picture.height);
+  gl_disable(GL_SCISSOR_TEST);
+  gl_disable(GL_BLEND);
+  gl_enable(GL_DEPTH_TEST);
+  gl_clear_color(0.0 as f32, 0.0 as f32, 0.0 as f32, 0.0 as f32);
+  gl_clear(16384 | 256);
+}
+
+// Sends the draws that follow to the window again. The picture stays, and the depths do
+// not, so the GPU does not write them to the memory.
+pub function (c: Canvas) leave(s: Space): () {
+  unsafe {
+    let all: usize = __alloc(8);
+    __store_i32(all, GL_DEPTH_ATTACHMENT);
+    gl_invalidate_framebuffer(GL_FRAMEBUFFER, 1, all);
+    __free(all, 8);
+  }
+  gl_disable(GL_DEPTH_TEST);
+  c.resume();
 }
 
 // Gives the quad program the corners at `quad`, for the window and for the

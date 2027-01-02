@@ -317,7 +317,7 @@ function main(): i32 {
         Ok(req) => {
             if (req.method != "GET") { return 1; }
             if (req.path != "/hello?name=world") { return 2; }
-            if (req.body_len() != 0) { return 3; }
+            if (req.body_len() != Some(0)) { return 3; }
             return 42;
         },
         Err(_) => { return 99; }

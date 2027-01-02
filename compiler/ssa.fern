@@ -98,7 +98,9 @@ pub enum InstKind {
   FrameAreaIns,
   // A string equality with a literal of at most INLINE_EQ_MAX bytes. args[0]
   // is the other string and str is the text of the literal. The emitters test
-  // it inline, with no call (literal_eqs).
+  // it inline, with no call (literal_eqs). imm is the place of the literal in
+  // the string: 0 for all of it, TEXT_AT_END for its end, and k + 1 for the
+  // bytes from k.
   LitEqIns,
   // An LdSumIns whose index counts elements of the size of its mark.
   LdScaledIns,
@@ -1928,7 +1930,7 @@ pub function shared_lane_addresses(f: SFunc): SFunc {
         // the address. A group of bytes uses the last one only.
         let sum = indexes[g];
         if !bytes {
-          insts = insts.append(SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ConstIntIns, result: nvals, args: [], imm: if wide == 8 { 3 } else { 2 }, str: "", counted: false });
+          insts = insts.append(SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ConstIntIns, result: nvals, args: [], imm: lane_index_shift(ins.imm), str: "", counted: false });
           insts = insts.append(binary_inst(nvals + 1, [indexes[g], nvals], 64, ir.ShlKind));
           sum = nvals + 1;
         }
@@ -6529,29 +6531,60 @@ function literal_texts(f: SFunc): Literals {
   Literals { text: text, len: len, sized: [] }
 }
 
+// The imm of a LitEqIns that tests the last bytes of its string.
+const TEXT_AT_END: i32 = -1;
+
 // Each string equality with a literal of at most INLINE_EQ_MAX bytes becomes
-// a LitEqIns. It reads only the other string, so the literal has no reader
-// when the compare was its only one, and it is no call.
+// a LitEqIns, and so does a `starts_with` or `ends_with` of such a literal. It
+// reads only the other string, so the literal has no reader when the compare
+// was its only one, and it is no call.
 pub function literal_eqs(f: SFunc): SFunc {
-  if !has_call_eq(f) {
+  let parts = has_mismatch(f);
+  if !parts && !has_call_eq(f) {
     return f;
   }
   let l = literal_texts(f);
   let blocks = f.blocks;
   let changed = false;
+  let defs: SInst[] = [];
+  let uses: i32[] = [];
+  if parts {
+    defs = inst_defs(f);
+    uses = use_counts(f);
+  }
   for bi in 0..blocks.len() {
     let insts = blocks[bi].insts;
     let here = false;
+    let gone: i32[] = [];
     for k in 0..insts.len() {
       let ins = insts[k];
+      if is_mismatch(ins) {
+        let test = literal_part_test(ins, insts, k, uses, defs, l);
+        if test >= 0 {
+          let at = literal_place(ins, defs, l);
+          insts = insts.with(k, SInst { ...insts[test], kind_tag: LitEqIns, ir_kind: ins.ir_kind, args: [ins.args[0]], str: l.text[ins.args[2]], imm: at });
+          gone = gone.append(test);
+          here = true;
+        }
+        continue;
+      }
       if !call_eq(ins) {
         continue;
       }
       let lit = literal_side(l.len, ins);
       if lit >= 0 && l.len[ins.args[lit]] <= INLINE_EQ_MAX {
-        insts = insts.with(k, SInst { ...ins, kind_tag: LitEqIns, args: [ins.args[1 - lit]], str: l.text[ins.args[lit]] });
+        insts = insts.with(k, SInst { ...ins, kind_tag: LitEqIns, args: [ins.args[1 - lit]], str: l.text[ins.args[lit]], imm: 0 });
         here = true;
       }
+    }
+    if gone.len() > 0 {
+      let kept: SInst[] = [];
+      for k in 0..insts.len() {
+        if !gone.contains(k) {
+          kept = kept.append(insts[k]);
+        }
+      }
+      insts = kept;
     }
     if here {
       blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
@@ -6560,6 +6593,59 @@ pub function literal_eqs(f: SFunc): SFunc {
   }
   if changed { prune_dead(SFunc { ...f, blocks: blocks }) } else { f }
 }
+
+function is_mismatch(ins: SInst): bool {
+  ins.kind_tag == FlatOpIns && ins.str == "mismatch" && ins.args.len() == 5
+}
+
+function has_mismatch(f: SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if is_mismatch(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// The position in insts of the test `m == n`, where the mismatch m at position
+// k compares all n bytes of a literal with a part of the string that
+// literal_place gives. -1 when insts has no such test, or m has another reader.
+function literal_part_test(m: SInst, insts: SInst[], k: i32, uses: i32[], defs: SInst[], l: Literals): i32 {
+  let n = l.len[m.args[2]];
+  if n < 1 || n > INLINE_EQ_MAX || uses[m.result] != 1 || !is_const(defs, m.args[3], 0i64) || !is_const(defs, m.args[4], n as i64) || literal_place(m, defs, l) == 0 {
+    return -1;
+  }
+  for i in k + 1..insts.len() {
+    let c = insts[i];
+    if c.args.contains(m.result) {
+      let whole = c.kind_tag == BinaryIns && c.ir_kind == ir.EqKind && c.imm == 0 && c.args.len() == 2;
+      return if whole && (is_const(defs, c.args[1], n as i64) || is_const(defs, c.args[0], n as i64)) { i } else { -1 };
+    }
+  }
+  -1
+}
+
+// The imm of the LitEqIns for the mismatch m, or 0 when the place of the
+// literal is not known. A place past the end of the string is not equal. A
+// string that is too short for a literal at its end is not equal too, because
+// the kernel then compares fewer bytes.
+function literal_place(m: SInst, defs: SInst[], l: Literals): i32 {
+  let n = l.len[m.args[2]];
+  let at = copy_source(defs, m.args[1]);
+  if at.kind_tag == ConstIntIns {
+    return if at.imm >= 0 && at.imm <= MAX_TEXT_PLACE { at.imm + 1 } else { 0 };
+  }
+  if signed_extension(at) {
+    at = copy_source(defs, at.args[0]);
+  }
+  let from_end = at.kind_tag == BinaryIns && at.ir_kind == ir.SubKind && at.args.len() == 2 && is_len_of(defs, at.args[0], m.args[0]) && is_const(defs, at.args[1], n as i64);
+  if from_end { TEXT_AT_END } else { 0 }
+}
+
+// A length test of up to this many bytes and a literal is an immediate on arm64.
+const MAX_TEXT_PLACE: i32 = 4000;
 
 function has_call_eq(f: SFunc): bool {
   for blk in f.blocks {
@@ -6574,7 +6660,8 @@ function has_call_eq(f: SFunc): bool {
 
 // A compare is sized when its block has one predecessor, and that predecessor
 // enters it only when `str_len(x) == n` holds, with x the operand that is no
-// literal and n the length of the literal.
+// literal and n the length of the literal. For a literal that is a part of x,
+// `str_len(x) >= n` is enough, with n the end of the literal in x.
 function sized_eqs(f: SFunc, len: i32[]): bool[] {
   let sized = __alloc_bool(f.nvals);
   let at: i32[] = [];
@@ -6596,6 +6683,13 @@ function sized_eqs(f: SFunc, len: i32[]): bool[] {
         defs = inst_defs(f);
       }
       let p = position_of(at, blk.preds[0]);
+      if ins.kind_tag == LitEqIns && ins.imm != 0 {
+        let least = (if ins.imm > 0 { ins.imm - 1 } else { 0 }) + ins.str.len();
+        if p >= 0 && least_length_guard(defs, f.blocks[p].term, blk.id, ins.args[0], least) {
+          sized = sized.with(ins.result, true);
+        }
+        continue;
+      }
       let n = if ins.kind_tag == LitEqIns { ins.str.len() } else { len[ins.args[lit]] };
       if p >= 0 && length_guard(defs, f.blocks[p].term, blk.id, ins.args[1 - lit], n) {
         sized = sized.with(ins.result, true);
@@ -6632,6 +6726,23 @@ function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): bool {
   is_len_of(defs, c.args[0], x) && is_const(defs, c.args[1], wanted) || is_len_of(defs, c.args[1], x) && is_const(defs, c.args[0], wanted)
 }
 
+// Whether `t` reaches block `id` only when `str_len(x) >= n`.
+function least_length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): bool {
+  if t.kind_tag != BrIfTerm || t.t == t.f || id != t.t && id != t.f {
+    return false;
+  }
+  let c = copy_source(defs, t.cond);
+  if c.kind_tag != BinaryIns || c.imm != 0 || c.args.len() != 2 {
+    return false;
+  }
+  let holds = id == t.t;
+  let wanted = n as i64;
+  if is_len_of(defs, c.args[0], x) && is_const(defs, c.args[1], wanted) {
+    return c.ir_kind == (if holds { ir.GeSKind } else { ir.LtSKind });
+  }
+  is_const(defs, c.args[0], wanted) && is_len_of(defs, c.args[1], x) && c.ir_kind == (if holds { ir.LeSKind } else { ir.GtSKind })
+}
+
 function is_len_of(defs: SInst[], v: i32, x: i32): bool {
   let d = copy_source(defs, v);
   d.kind_tag == LdAtIns && d.imm == 8 && d.args.len() == 1 && copy_root(defs, d.args[0]) == copy_root(defs, x)
@@ -6640,20 +6751,41 @@ function is_len_of(defs: SInst[], v: i32, x: i32): bool {
 // A string compare with a literal operand. `other` is the position (0 or 1)
 // of the operand that is no literal, or -1 when neither operand is one.
 // `sized` is set when a branch has already tested the length of `other`.
-pub struct EqLiteral { other: i32, text: string, sized: bool }
+// `place` is the imm of a LitEqIns.
+pub struct EqLiteral { other: i32, text: string, sized: bool, place: i32 }
+
+// True when the literal is a part of the other string, which can be longer.
+pub function (l: EqLiteral) is_part(): bool {
+  l.place != 0
+}
+
+// True when the literal is at the end of the other string.
+pub function (l: EqLiteral) at_end(): bool {
+  l.place == TEXT_AT_END
+}
+
+// The length that the other string has, or the least one when is_part is true.
+pub function (l: EqLiteral) needed_len(): i32 {
+  l.offset() + l.text.len()
+}
+
+// The offset of the literal in the other string, which at_end does not have.
+pub function (l: EqLiteral) offset(): i32 {
+  if l.place > 0 { l.place - 1 } else { 0 }
+}
 
 pub function eq_literal(l: Literals, ins: SInst): EqLiteral {
   let sized = l.sized[ins.result];
   if ins.kind_tag == LitEqIns {
-    return EqLiteral { other: 0, text: ins.str, sized: sized };
+    return EqLiteral { other: 0, text: ins.str, sized: sized, place: ins.imm };
   }
   if l.len[ins.args[1]] >= 0 {
-    return EqLiteral { other: 0, text: l.text[ins.args[1]], sized: sized };
+    return EqLiteral { other: 0, text: l.text[ins.args[1]], sized: sized, place: 0 };
   }
   if l.len[ins.args[0]] >= 0 {
-    return EqLiteral { other: 1, text: l.text[ins.args[0]], sized: sized };
+    return EqLiteral { other: 1, text: l.text[ins.args[0]], sized: sized, place: 0 };
   }
-  EqLiteral { other: -1, text: "", sized: false }
+  EqLiteral { other: -1, text: "", sized: false, place: 0 }
 }
 
 // A literal of up to this many bytes is compared inline, with no call.
@@ -7520,6 +7652,37 @@ function same_operand(a: i32, b: i32, defs: SInst[]): bool {
   let da = defs[a];
   let db = defs[b];
   da.kind_tag == db.kind_tag && (da.kind_tag == ConstIntIns || da.kind_tag == ConstI64Ins) && da.imm == db.imm && da.str == db.str
+}
+
+// A load of the length of a string literal becomes a constant. An inlined
+// method such as `starts_with` reads the length of its literal argument.
+pub function literal_lengths(f: SFunc): SFunc {
+  if !f.blocks.any((b: SBlock): bool => b.insts.any((i: SInst): bool => i.kind_tag == StrLitIns)) {
+    return f;
+  }
+  let defs = inst_defs(f);
+  let blocks = f.blocks;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let edited = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if ins.kind_tag != LdAtIns || ins.imm != 8 || ins.args.len() != 1 || ins.result < 0 {
+        continue;
+      }
+      let d = copy_source(defs, ins.args[0]);
+      if d.kind_tag == StrLitIns {
+        insts = insts.with(k, constant_inst(ins.result, d.str.len() as i64));
+        edited = true;
+      }
+    }
+    if edited {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+      changed = true;
+    }
+  }
+  if changed { SFunc { ...f, blocks: blocks } } else { f }
 }
 
 // An integer operation of constants becomes a constant. The emitters do not
@@ -12061,7 +12224,7 @@ pub function zero_extended_indices(f: SFunc): SFunc {
   let at_index = __alloc_i32(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
-      if is_element_access(ins.kind_tag) && ins.args.len() >= 2 && ins.args[1] >= 0 && ins.args[1] < f.nvals {
+      if (is_element_access(ins.kind_tag) || lane_group(ins)) && ins.args.len() >= 2 && ins.args[1] >= 0 && ins.args[1] < f.nvals {
         at_index = at_index.with(ins.args[1], at_index[ins.args[1]] + 1);
       }
     }
@@ -12567,12 +12730,85 @@ function lane_group_store(ins: SInst): bool {
   ins.kind_tag == LaneStoreIns && ins.ir_kind == ir.VsetKind && ins.args.len() == 3
 }
 
+// A read or a write of the lanes of an array at an index.
+function lane_group(ins: SInst): bool {
+  lane_group_store(ins) || ins.kind_tag == BinaryIns && ins.ir_kind == ir.VgetKind && ins.args.len() == 2
+}
+
 // A read or a write of the lanes of an array that checks its index.
 function lanes_checked(ins: SInst): bool {
-  if ins.str.ends_with(":unchecked") || ins.str.ends_with(":unchecked:bytes") {
-    return false;
+  lane_group(ins) && !lanes_unchecked(ins.str)
+}
+
+function lanes_unchecked(mark: string): bool {
+  mark.ends_with(":unchecked") || mark.ends_with(":unchecked:bytes")
+}
+
+// The bytes that the mark `+N` adds to the address of a read or a write of
+// lanes, or 0.
+pub function lane_offset(mark: string): i32 {
+  let n = 0;
+  if !mark.starts_with("+") {
+    return n;
   }
-  lane_group_store(ins) || ins.kind_tag == BinaryIns && ins.ir_kind == ir.VgetKind && ins.args.len() == 2
+  for i in 1..mark.len() {
+    if mark[i] < b'0' || mark[i] > b'9' {
+      break;
+    }
+    n = n * 10 + (mark[i] - b'0') as i32;
+  }
+  n
+}
+
+// The unchecked reads and writes of lanes of one block whose indexes are one
+// value plus constants use one index, and each has its distance in its
+// address. Each such index is in the range of its array, so the indexes
+// differ by the difference of their constants. A backend whose loads and
+// stores take two registers and an offset in one address calls this.
+pub function shared_lane_indexes(f: SFunc): SFunc {
+  if !f.blocks.any((b: SBlock): bool => b.insts.any(lane_group)) {
+    return f;
+  }
+  let defs = inst_defs(f);
+  let blocks: SBlock[] = [];
+  let changed = false;
+  for blk in f.blocks {
+    // One entry for each group: the root, the constant and the index of its
+    // first access.
+    let roots: i32[] = [];
+    let firsts: i64[] = [];
+    let indexes: i32[] = [];
+    let insts: SInst[] = [];
+    let touched = false;
+    for ins in blk.insts {
+      if !lane_group(ins) || !lanes_unchecked(ins.str) || lane_shared(ins.str) || ins.str.starts_with("+") {
+        insts = insts.append(ins);
+        continue;
+      }
+      let at = lane_index(defs, ins.args[1]);
+      let g = -1;
+      for j in 0..roots.len() {
+        let far = at.plus - firsts[j];
+        if roots[j] == at.root && far >= 0i64 && far <= LANE_REACH {
+          g = j;
+        }
+      }
+      if g < 0 {
+        roots = roots.append(at.root);
+        firsts = firsts.append(at.plus);
+        indexes = indexes.append(ins.args[1]);
+        insts = insts.append(ins);
+        continue;
+      }
+      let wide = if ins.str.ends_with(":bytes") { 1 } else { ins.imm / 8 };
+      let far = (at.plus - firsts[g]) as i32 * wide;
+      insts = insts.append(SInst { ...ins, args: ins.args.with(1, indexes[g]), str: if far == 0 { ins.str } else { "+" + util.i32_to_string(far) + ins.str } });
+      touched = touched || ins.args[1] != indexes[g];
+    }
+    changed = changed || touched;
+    blocks = blocks.append(if touched { SBlock { ...blk, insts: insts } } else { blk });
+  }
+  if changed { zero_extended_indices(prune_dead(SFunc { ...f, blocks: blocks })) } else { f }
 }
 
 // The number of elements that a read or a write of lanes touches.
@@ -14902,27 +15138,51 @@ function counter_step(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32
   false
 }
 
-// n when `v` is the length of an array minus the constant n, or 0. A length
-// is not negative, so the difference does not wrap.
-function length_less(f: SFunc, def_b: i32[], def_k: i32[], v: i32): i32 {
+// How far `v` is below the largest i32: n when `v` is a length of an array or
+// a value above 0, minus the constant n. Such a difference does not wrap. A
+// test that leads to the block `b` shows that the value is above 0. The
+// result is 0 for each other value.
+function headroom(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, b: i32): i32 {
   let d = def_at(f, def_b, def_k, v);
   if signed_extension(d) {
     d = def_at(f, def_b, def_k, d.args[0]);
+  }
+  if d.kind_tag == ConstIntIns {
+    return 2147483647 - (if d.imm > 0 { d.imm } else { 0 });
   }
   if d.kind_tag != BinaryIns || d.ir_kind != ir.SubKind || d.imm == 64 || d.args.len() != 2 {
     return 0;
   }
   let n = def_at(f, def_b, def_k, d.args[1]);
-  if n.kind_tag != ConstIntIns || n.imm < 0 || !array_length(def_at(f, def_b, def_k, d.args[0])) {
+  if n.kind_tag != ConstIntIns || n.imm < 0 || !array_length(def_at(f, def_b, def_k, d.args[0])) && !positive(f, clock, heads, def_b, def_k, d.args[0], b) {
     return 0;
   }
   n.imm
 }
 
+// Each path to the block `b` takes the edge of a test on which `v` is above a
+// constant that is 0 or more.
+function positive(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, b: i32): bool {
+  if v < 0 || v >= heads.first.len() {
+    return false;
+  }
+  let row = heads.first[v];
+  while row >= 0 {
+    let c = def_at(f, def_b, def_k, f.blocks[heads.block[row]].term.cond);
+    let other = def_at(f, def_b, def_k, c.args[if c.args[0] == v { 1 } else { 0 }]);
+    let way = if compares_below(c, v, ir.GtSKind, ir.LtSKind) { heads.yes[row] } else if compares_below(c, v, ir.LeSKind, ir.GeSKind) { heads.no[row] } else { -1 };
+    if way >= 0 && other.kind_tag == ConstIntIns && other.imm >= 0 && on_each_path(clock, way, b) {
+      return true;
+    }
+    row = heads.next[row];
+  }
+  false
+}
+
 // Some branch on a signed compare of `v` reaches block `d` only on the edge
 // where `v` is below (or above) the other operand by `step` or more. The
-// other operand can be a length minus a constant, and the sum can then go up
-// to that length.
+// other operand can be below the largest i32 itself, and the sum can then go
+// up to that number.
 function tested(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: bool, step: i32): bool {
   if v < 0 || v >= heads.first.len() {
     return false;
@@ -14955,7 +15215,7 @@ function tested(f: SFunc, clock: DomClock, heads: CompareHeads, def_b: i32[], de
       continue;
     }
     if below && step > room {
-      room += length_less(f, def_b, def_k, c.args[if c.args[0] == v { 1 } else { 0 }]);
+      room += headroom(f, clock, heads, def_b, def_k, c.args[if c.args[0] == v { 1 } else { 0 }], d);
     }
     if step <= room && under {
       return true;

@@ -10,10 +10,11 @@ import (
 func HTTPContentLengthProbe() string {
 	var src strings.Builder
 	src.WriteString(`import "std/http";
+import "std/option";
 function parsed_length(value: string, body: string): i32 {
     let wire: string = "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: " + value + "\r\n\r\n" + body;
     match (http.parse_request(wire)) {
-        Ok(req) => { return req.body_len(); },
+        Ok(req) => { return req.body_len().unwrap_or(-1); },
         Err(_) => { return -1; }
     }
 }

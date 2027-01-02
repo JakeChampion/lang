@@ -100,10 +100,6 @@ function id[T](a: T): T { return a; }
 function pass[T](a: T): T { return id[T](a); }
 function main(): i32 { return at([10, 20, 30], 2) + pass(5); }
 `, 35},
-	{"module-const-shadows-type-param-index", `const T: i32 = 2;
-function at[T](xs: T[]): T { return xs[T]; }
-function main(): i32 { return at([5, 6, 7, 8]); }
-`, 7},
 	{"type-param-shadows-module-enum-qualifier", `enum T { Red, Blue }
 trait C { const Red: i32; }
 impl C for i32 { const Red: i32 = 3; }

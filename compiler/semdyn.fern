@@ -200,6 +200,16 @@ pub function settled(p: Program, f: ssasem.Func): Redirected {
   Redirected { f: out, changed: f.dyns.len() > 0 }
 }
 
+// Can an arm that takes `param` get a value of the type `held`? An arm for
+// `str` takes a view of the string that the value holds.
+function arm_takes(held: typeinfo.Type, param: typeinfo.Type): bool {
+  semtypes.equal(held, param) || views_text(held, param)
+}
+
+function views_text(held: typeinfo.Type, param: typeinfo.Type): bool {
+  ssasem.is_string(held) && ssasem.is_view(param)
+}
+
 struct Settled { f: ssasem.Func, insts: ssa.SInst[] }
 
 function settled_call(p: Program, f: ssasem.Func, call: ssa.SInst): Settled {
@@ -208,7 +218,7 @@ function settled_call(p: Program, f: ssasem.Func, call: ssa.SInst): Settled {
   let kept: string[] = [];
   for name in arms {
     let at = p.ix.find(name);
-    if at < 0 || ssasem.has_type(held, p.funcs[at].params[0]) {
+    if at < 0 || held.any((t: typeinfo.Type): bool => arm_takes(t, p.funcs[at].params[0])) {
       kept = kept.append(name);
     }
   }
@@ -218,8 +228,14 @@ function settled_call(p: Program, f: ssasem.Func, call: ssa.SInst): Settled {
     let g = f.graph;
     let narrowed = ssa.SInst { ...call, kind_tag: ssa.DynAsSem, result: g.nvals, args: [call.args[0]], str: shape };
     let direct = ssasem.Contract { name: kept[0], params: p.funcs[at].params, modes: p.modes[at], result: p.funcs[at].result };
-    let out = ssasem.Func { ...f, graph: ssa.SFunc { ...g, nvals: g.nvals + 1 }, values: f.values.append(held[0]), calls: f.calls.with_contract(direct) };
-    return Settled { f: out, insts: [narrowed, ssa.SInst { ...call, args: call.args.with(0, g.nvals), str: kept[0] }] };
+    let values = f.values.append(held[0]);
+    let insts = [narrowed];
+    if views_text(held[0], direct.params[0]) {
+      insts = insts.append(ssa.SInst { ...call, kind_tag: ssa.StrAsSem, result: values.len(), args: [g.nvals], str: "" });
+      values = values.append(direct.params[0]);
+    }
+    let out = ssasem.Func { ...f, graph: ssa.SFunc { ...g, nvals: values.len() }, values: values, calls: f.calls.with_contract(direct) };
+    return Settled { f: out, insts: insts.append(ssa.SInst { ...call, args: call.args.with(0, values.len() - 1), str: kept[0] }) };
   }
   if kept.len() == 0 || kept.len() == arms.len() {
     return Settled { f: f, insts: [call] };

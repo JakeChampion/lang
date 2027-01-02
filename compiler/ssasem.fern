@@ -317,6 +317,26 @@ pub function no_calls(): Calls {
   Calls { list: [], names: util.name_index([]) }
 }
 
+// The contract of the lane builtin `name`.
+pub function lane_contract(name: string): Contract {
+  let params = typeinfo.lane_builtin_params(name);
+  let modes: passing.Mode[] = [];
+  for p in params {
+    modes = modes.append(lane_param_mode(name, modes.len()));
+  }
+  Contract { name: name, params: params, modes: modes, result: typeinfo.lane_builtin_result(name) }
+}
+
+function lane_param_mode(name: string, at: i32): passing.Mode {
+  if at == 0 && typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name)) {
+    return passing.Counted;
+  }
+  if at == 0 && typeinfo.is_lane_array_read(typeinfo.lane_builtin_verb(name)) {
+    return passing.Borrow;
+  }
+  passing.Value
+}
+
 pub function calls_of(list: Contract[]): Calls {
   let names: string[] = [];
   for c in list {
@@ -3459,8 +3479,18 @@ function casts_descriptor(from: typeinfo.Type, to: typeinfo.Type): bool {
   semtypes.is_fd_handle(from) && is_i32(to) || is_u64(from) && semtypes.is_socket(to)
 }
 
+// Two types of integer lanes of one width. The cast changes no bit.
+function casts_lanes(from: typeinfo.Type, to: typeinfo.Type): bool {
+  if let typeinfo.TypeLanes(a) = from {
+    if let typeinfo.TypeLanes(b) = to {
+      return a.width == b.width && a.kind != typeinfo.FloatLane && b.kind != typeinfo.FloatLane;
+    }
+  }
+  false
+}
+
 pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): bool {
-  if reinterprets(from, to) || bit_of_word(from, to) {
+  if reinterprets(from, to) || bit_of_word(from, to) || casts_lanes(from, to) {
     return true;
   }
   if casts_descriptor(from, to) {
@@ -3494,7 +3524,7 @@ function cast_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.args.len() != 1 {
     return "cast arity";
   }
-  if !converts_as_integer(result) && !is_bool(result) && !is_float(result) && !reference(result) && !semtypes.is_resource_handle(result) && !semtypes.is_socket(result) {
+  if !converts_as_integer(result) && !is_bool(result) && !is_float(result) && !reference(result) && !typeinfo.is_lanes(result) && !semtypes.is_resource_handle(result) && !semtypes.is_socket(result) {
     return "cast result type";
   }
   if !cast_admits(f.values[ins.args[0]], result) {

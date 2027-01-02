@@ -15,6 +15,7 @@ import "./ahead";
 import "./doc";
 import "./hand";
 import "./ink";
+import "./pace";
 import "./paper";
 
 // What the window shows. `moving` tells that the zoom can change with the
@@ -49,7 +50,8 @@ struct Up { layer: Layer, held: hand.Held }
 // go away for a moment when the finger lets them go.
 struct Show { scene: Option[Scene], now: Option[Layer], last: Option[Layer], up: Option[Up], live: Live, busy: bool }
 
-pub struct Stage { show: Cell[Show], clock: () => i64 }
+// `pace` has the delay of the lines that the display showed.
+pub struct Stage { show: Cell[Show], clock: () => i64, pace: Cell[pace.Pace] }
 
 function no_live(): Live {
   Live { done: 0, covers: map_new(8), shown: [], tip: [] }
@@ -60,7 +62,7 @@ function empty(): own Show {
 }
 
 pub function new(clock: () => i64): Stage {
-  Stage { show: cell_new(empty()), clock: clock }
+  Stage { show: cell_new(empty()), clock: clock, pace: cell_new(pace.new()) }
 }
 
 // The window needs one more frame, because a tile is not ready or because the
@@ -353,6 +355,22 @@ function inked(l: Layer, was: Live, c: Scene, next: Option[ink.Curve]): Live {
   Live { done: s.settled(), covers: covers, shown: shown, tip: tip }
 }
 
+// Notes the frame that `canvas` shows next, when the line moves in it.
+function timed(st: Stage, canvas: gl.Canvas, c: Scene, guessed: bool): () {
+  let p = st.pace.replace(pace.new()).read((f: i64): i64 => canvas.frame_times(f).shown_ns);
+  let now = st.clock();
+  let n = c.marks.len();
+  if c.live.is_some() && n > 0 && !ahead.still(c.marks[n - 1], now) {
+    p = p.drew(canvas.next_frame(), c.marks, if guessed { ahead.reach(c.marks[n - 1], now) } else { 0i64 });
+  }
+  st.pace.set(p);
+}
+
+// How late the last lines were.
+pub function speed(st: Stage): pace.Speed {
+  st.pace.get().told()
+}
+
 // Draws one frame. `fresh` is true for a context that the stage did not see
 // yet: it has no texture of the one before.
 pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
@@ -429,6 +447,7 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
     put(canvas, u.layer, over(c, u.held));
   }
   framed(canvas, c);
+  timed(st, canvas, c, next.is_some());
   st.show.set(Show { scene: Some(c), now: Some(l), last: last, up: up, live: live, busy: left || next.is_some() });
 }
 

@@ -103,6 +103,20 @@ The app keeps the place of the camera and the view of the map for its next start
 The button `Map view` opens a sheet with three views: `Map`, `Terrain` and `Satellite`.
 The app asks for the heights and for the photos only when you select their view.
 
+### Buildings
+
+Each building has its height when the map leans, from the zoom 15. Move two fingers up to
+lean the map. The map leans during a drive too.
+
+- The heights are in the map tiles. A building with no height in the tile gets 5 m.
+- The light comes from the northwest, and the foot of a wall is darker than its top.
+- The buildings are see-through when the map has a trip, so that they do not hide its line.
+
+The app draws only the buildings near the window. In the City of London, the tiles of the
+window have up to 235,000 triangles of buildings. A frame draws 18,000 to 34,000 of them.
+One step of a tile takes less than 2 ms on a desktop computer. The time of a frame on a phone is not
+measured.
+
 ### Terrain
 
 The terrain view has light and shade on the hills, and contour lines with their heights:
@@ -128,7 +142,8 @@ The satellite view has photos of the earth below thin roads, borders and names:
 - For some countries, such as Switzerland, they come from an aircraft and show single
   cars.
 - The app uses the last photo of a place for the deeper zooms. The roads and the names
-  stay sharp.
+  stay sharp. When the photo has too little detail for the zoom, the app draws the
+  houses on it.
 - The photos are darker in the dark map.
 
 A worker changes each photo to the ETC2 format of `std/etc2`. The GPU reads this format

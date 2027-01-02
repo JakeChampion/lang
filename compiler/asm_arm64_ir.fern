@@ -2787,7 +2787,7 @@ function ssa_vint_shape(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], s: asmcore.
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
   if let ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind = b {
-    if w != 8 && w != 16 {
+    if w != 8 && w != 16 && w != 32 {
       ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
     }
     return ssa_fput(reg_of, ins.result, d, s.write(arm64_lane_widen(b, w, a, d)));
@@ -4105,13 +4105,23 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
     let last = if flags && nbytes == lit.text.len() { chunks.len() - 1 } else { chunks.len() };
     if lit.text.len() < 4096 && !sized {
       s = ssa_ldst(s, true, "x6", other, 8);
-      s = ssa_cmp_imm(s, "x6", lit.text.len());
+      s = ssa_cmp_imm(s, "x6", lit.needed_len());
       if last >= 0 {
-        s = ssa_bcond(s, arm64_native.IfNe, ne);
+        s = ssa_bcond(s, if lit.is_part() { arm64_native.IfLt } else { arm64_native.IfNe }, ne);
       }
     }
-    if nbytes > 0 {
+    if lit.at_end() {
+      if sized {
+        s = ssa_ldst(s, true, "x6", other, 8);
+      }
+      s = ssa_ldst0(s, true, "x7", other);
+      s = ssa_addsub_rr(s, false, "x6", "x6", "x7");
+      s = ssa_addsub_imm(s, true, "x6", "x6", lit.text.len());
+    } else if nbytes > 0 {
       s = ssa_ldst0(s, true, "x6", other);
+      if lit.offset() > 0 {
+        s = ssa_addsub_imm(s, false, "x6", "x6", lit.offset());
+      }
     }
     // Each load zero-extends into x7, so x7 holds the bytes of one compare.
     for k in 0..chunks.len() {

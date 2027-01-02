@@ -1,0 +1,55 @@
+// A local with the value of an open generic call takes the type of its first
+// use. The plain struct or enum beside the open part has no part to give.
+
+struct Fault { at: i32 }
+
+enum Cause { Early, Late(i32) }
+
+function fault[T](at: i32): Result[T, Fault] {
+  Err(Fault { at: at })
+}
+
+function cause[T](at: i32): Result[T, Cause] {
+  if at < 0 { Err(Cause.Early) } else { Err(Cause.Late(at)) }
+}
+
+function half(n: i32): Result[i32, Fault] {
+  let none = fault(n);
+  if n % 2 != 0 {
+    return none;
+  }
+  Ok(n / 2)
+}
+
+function third(n: i32): Result[string, Cause] {
+  let none = cause(n);
+  if n % 3 != 0 {
+    return none;
+  }
+  Ok(f"{n / 3}")
+}
+
+function main(): i32 {
+  for n in -1..4 {
+    match half(n) {
+      Ok(h) => {
+        print(f"half {h}");
+      },
+      Err(e) => {
+        print(f"odd {e.at}");
+      }
+    }
+    match third(n) {
+      Ok(h) => {
+        print(f"third {h}");
+      },
+      Err(Early()) => {
+        print("early");
+      },
+      Err(Late(at)) => {
+        print(f"late {at}");
+      }
+    }
+  }
+  0
+}

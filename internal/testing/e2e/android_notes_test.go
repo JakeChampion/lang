@@ -24,6 +24,11 @@ func TestAndroidNotesAhead(t *testing.T) {
 	runAppSuite(t, notesApp, "ahead_test.fern")
 }
 
+// pace_test.fern checks the delay of the line from the times of the frames.
+func TestAndroidNotesPace(t *testing.T) {
+	runAppSuite(t, notesApp, "pace_test.fern")
+}
+
 // hand_test.fern checks what a finger, two fingers, a pen, its eraser end and
 // the palm of a hand do on a page.
 func TestAndroidNotesHand(t *testing.T) {

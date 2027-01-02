@@ -270,7 +270,7 @@ Of an animation, it gives the first picture. `size_of(file)` gives the size from
 
 `std/pmtiles.open(read, most)` opens a PMTiles archive of map tiles. `Archive.tile(read, z, x, y)` gives the bytes of one tile, and it reads only the parts of the file that it needs.
 `std/mvt.decode(tile)` gives the layers of a Mapbox Vector Tile: the points, the lines and the polygons, with their attributes.
-`std/tessellate` changes polygons and lines into triangles for a GPU. `fill` cuts polygons with holes, and `stroke` gives lines whose width a shader sets.
+`std/tessellate` changes polygons, lines and blocks into triangles for a GPU. `fill` cuts polygons with holes, `stroke` gives lines whose width a shader sets, and `raise` gives the walls and the roof of a polygon with a height.
 
 `std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.
 `Profile.srgb(numbers)` gives the sRGB levels of a colour of the profile, and `Profile.table()` gives a table that changes the bytes of a picture.
