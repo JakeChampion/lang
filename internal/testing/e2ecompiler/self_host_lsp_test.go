@@ -389,6 +389,9 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 				CodeActionProvider     struct {
 					CodeActionKinds []string `json:"codeActionKinds"`
 				} `json:"codeActionProvider"`
+				ExecuteCommandProvider struct {
+					Commands []string `json:"commands"`
+				} `json:"executeCommandProvider"`
 				ReferencesProvider bool `json:"referencesProvider"`
 				RenameProvider     struct {
 					PrepareProvider bool `json:"prepareProvider"`
@@ -418,8 +421,8 @@ func TestSelfHostLSPLifecycleX86_64(t *testing.T) {
 		if !c.DocumentRangeFormattingProvider || !c.DocumentHighlightProvider || !c.TypeDefinitionProvider || !c.ImplementationProvider || !c.FoldingRangeProvider || !c.CallHierarchyProvider || !c.WorkspaceSymbolProvider {
 			t.Errorf("initialize result = %+v, want range formatting, highlights, type definition, implementation, folds, call hierarchy and workspace symbols", got)
 		}
-		if !reflect.DeepEqual(c.CodeActionProvider.CodeActionKinds, []string{"quickfix", "source.organizeImports"}) || !c.ReferencesProvider || !c.RenameProvider.PrepareProvider || c.SemanticTokensProvider == nil || !c.SemanticTokensProvider.Full {
-			t.Errorf("initialize result = %+v, want code actions, references, rename and full semantic tokens", got)
+		if !reflect.DeepEqual(c.CodeActionProvider.CodeActionKinds, []string{"quickfix", "source.organizeImports", "source.remarks"}) || !reflect.DeepEqual(c.ExecuteCommandProvider.Commands, []string{"fern.remarks"}) || !c.ReferencesProvider || !c.RenameProvider.PrepareProvider || c.SemanticTokensProvider == nil || !c.SemanticTokensProvider.Full {
+			t.Errorf("initialize result = %+v, want code actions, the command fern.remarks, references, rename and full semantic tokens", got)
 		}
 		if c.CompletionProvider == nil || !reflect.DeepEqual(c.CompletionProvider.TriggerCharacters, []string{"."}) {
 			t.Errorf("completionProvider = %+v, want triggered by `.`", c.CompletionProvider)

@@ -1,0 +1,52 @@
+import "./remark";
+import "./sourcepos";
+import "./ssa";
+import "./util";
+import "core/cmp";
+
+// A remark for each value of f that the allocator keeps in the frame.
+pub function spills(name: string, f: ssa.SFunc, a: ssa.Alloc, entry: sourcepos.SourcePos, values: sourcepos.SourcePos[], costs: ssa.SpillCosts): remark.Remark[] {
+  let out: remark.Remark[] = [];
+  if entry.line == 0 || ssa.spill_count(a.reg_of) == 0 {
+    return out;
+  }
+  let weights = ssa.value_weights(f, costs);
+  let calls = calls_before(f, a);
+  for b in f.blocks {
+    let pos = entry;
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      let v = ins.result;
+      if sourcepos.at(values, v).line > 0 {
+        pos = values[v];
+      }
+      if v < 0 || v >= a.reg_of.len() || a.reg_of[v] >= -1 {
+        continue;
+      }
+      let crossed = calls[a.hi[v].max(0).min(calls.len() - 1)] - calls[(a.lo[v] + 1).max(0).min(calls.len() - 1)];
+      let data = [remark.number("cost", weights[v]), remark.number("calls", crossed.max(0))];
+      let why = if crossed > 0 { "calls" } else { "pressure" };
+      let text = if crossed > 0 {
+        "a value from here stays in memory: it is live across " + remark.counted(crossed, "call") + ", and the registers that a call keeps have other values"
+      } else {
+        "a value from here stays in memory: more values are live than the registers can hold"
+      };
+      out = out.append(remark.remark(remark.Registers, name, false, why, text, data, pos));
+    }
+  }
+  out
+}
+
+// The calls that change each caller register, before each position.
+function calls_before(f: ssa.SFunc, a: ssa.Alloc): i32[] {
+  let out = [0];
+  for b in f.blocks {
+    for ins in b.insts {
+      let at = out.len() - 1;
+      let hard = ssa.inst_is_call(ins) && (at >= a.cold.len() || a.cold[at] == ssa.HardCall);
+      out = out.append(out[at] + (if hard { 1 } else { 0 }));
+    }
+    out = out.append(out[out.len() - 1]);
+  }
+  out
+}

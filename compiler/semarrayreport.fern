@@ -1,8 +1,109 @@
+import "./remark";
+import "./sourcepos";
 import "./util";
 import "core/cmp";
+import "std/array";
+import "std/string";
 
-// A decision about one operation, as text. `reason` is a tag of its report.
-pub struct Site { owner: string, stage: string, plan: string, reason: string, storage: string }
+// The groups of the array report.
+pub const FUSION: string = "typed semantic fusion";
+
+pub const RESERVES: string = "counted append capacity";
+
+pub const KERNELS: string = "ndarray kernels";
+
+pub const MAPS: string = "map storage";
+
+pub const SCALES: string = "scale storage";
+
+pub const APPENDS: string = "append storage";
+
+pub const WITHS: string = "with storage";
+
+pub const CONSTRUCTORS: string = "constructor storage";
+
+// The passes whose remarks the array report shows.
+pub function passes(): remark.Pass[] {
+  [remark.Fusion, remark.Kernels, remark.Reuse]
+}
+
+pub struct Decision { pass: remark.Pass, group: string, owner: string, plan: string, stage: string, reason: string, storage: string }
+
+pub function decided(d: Decision, at: sourcepos.SourcePos): remark.Remark {
+  let done = d.storage != "copy" && d.storage != "fresh" && d.storage != "append" && d.storage != "scalar-combinator" && d.storage != "combinator-buffer" && !d.plan.ends_with("; not fused");
+  let data = [remark.Datum { key: "storage", value: d.storage }];
+  remark.Remark { ...remark.remark(d.pass, d.owner, done, d.reason, what(d) + ": " + reason_text(d.reason), data, at), group: d.group, plan: d.plan, stage: d.stage, storage: d.storage }
+}
+
+function what(d: Decision): string {
+  if d.group == RESERVES { "append in a loop" } else { d.plan.split(";")[0] }
+}
+
+// The reasons of the array report, and what each one means.
+const REASONS: (string, string)[] = [
+  ("fused", "the steps run in one loop, with no array between them"),
+  ("no-producer", "no step before it makes an array that only this step reads"),
+  ("intermediate-shared", "other code also reads this array"),
+  ("control-flow-boundary", "a branch is between the steps"),
+  ("effect-boundary", "code between the steps has an effect"),
+  ("element-fn-unresolved", "the function of each element is not known here"),
+  ("element-fn-effectful", "the function of each element has an effect"),
+  ("element-fn-may-abort", "the function of each element can stop the program"),
+  ("element-fn-captures", "the function of each element captures a value"),
+  ("non-scalar", "the elements are not numbers"),
+  ("result-escapes", "the function returns the array"),
+  ("no-reduction-sink", "no step after it reduces the array to one value"),
+  ("operator-outside-algebra", "the compiler has no rule that fuses this step"),
+  ("disabled", "a switch turns the pass off"),
+  ("reserved", "the buffer gets its full size before the loop"),
+  ("array-observed", "the loop reads the array that it builds"),
+  ("budget", "the function has too many loops to examine"),
+  ("zero-filled", "the buffer is cleared, and the loop is gone"),
+  ("appended-after", "code after the loop also appends"),
+  ("scalar-filled", "the buffer is filled with one value, and the loop is gone"),
+  ("reference-filled", "the buffer is filled with one reference, and the loop is gone"),
+  ("guarded-reuse", "the result takes the buffer of the array when nothing else holds it"),
+  ("reuse-disabled", "a switch turns the reuse off"),
+  ("shape-unsupported", "the compiler has no rule for this shape"),
+  ("borrow-linked-result", "the result refers to the array"),
+  ("receiver-not-consumed-param", "the caller keeps the array"),
+  ("receiver-still-live", "later code reads the old value"),
+  ("receiver-supplied", "the array already goes to other code"),
+  ("receiver-borrowed", "the frame only borrows the value, so a count decides at run time"),
+  ("receiver-retained", "the old value is held in a second place"),
+  ("aliased-arguments", "two arguments are the same array"),
+  ("builtin-shadowed", "the program declares a function with the name of the kernel"),
+  ("sole-owner", "nothing else holds the value, so it changes in place"),
+  ("guarded", "a count decides at run time if it changes in place"),
+  ("field-grow", "the value is a field of a record, and it grows there"),
+  ("borrow-linked", "the value refers to another one, so a count decides at run time"),
+  ("reuse", "the new value takes the memory of a value that ends here"),
+  ("static", "the value is constant data"),
+  ("no-donor", "no value of the same size ends here, so this allocates"),
+  ("scale-kernel", "a vector kernel does the work"),
+  ("outer-mul-kernel", "a vector kernel does the work"),
+  ("inner-mul-add-kernel", "a vector kernel does the work"),
+  ("layout-unknown", "the layout of the array is not known"),
+  ("layout-strided", "the elements are not next to each other"),
+  ("layout-row-major", "the array has rows, and the kernel takes one packed run"),
+  ("element-not-literal-scale", "the function of each element is not a product with a constant"),
+  ("constructor-unavailable", "the kernel cannot make the result array"),
+  ("unsupported-operation", "no kernel does this operation"),
+  ("unsupported-element-type", "no kernel takes this element type"),
+  ("element-not-binary-multiply", "the first function is not a product"),
+  ("element-not-binary-add", "the second function is not a sum"),
+];
+
+// What a reason of the array report means. A reason that two groups share has
+// one meaning.
+function reason_text(reason: string): string {
+  for (tag, text) in REASONS {
+    if tag == reason {
+      return text;
+    }
+  }
+  reason
+}
 
 @derive(cmp.Eq)
 pub enum Sink { Off, Stderr, Stdout }
@@ -250,12 +351,14 @@ pub function constructor_storage(reason: Constructor): string {
   }
 }
 
-pub function render[R](kind: string, reasons: R[], tag: (R) => string, sites: Site[]): string {
-  let out = "array report: primary Fern compiler, " + kind + "\n";
+// The rows of `group`, and the number of rows with each reason.
+pub function render[R](group: string, reasons: R[], tag: (R) => string, rows: remark.Remark[]): string {
+  let out = "array report: primary Fern compiler, " + group + "\n";
+  let sites = rows.filter((r: remark.Remark): bool => r.group == group);
   for site in sites {
     out = out + site.owner + ": " + site.plan + "\n  stage=" + site.stage + " reason=" + site.reason + " storage=" + site.storage + "\n";
   }
-  out = out + kind + " decisions: " + util.i32_to_string(sites.len()) + "\n";
+  out = out + group + " decisions: " + util.i32_to_string(sites.len()) + "\n";
   for reason in reasons {
     let name = tag(reason);
     let count = 0;

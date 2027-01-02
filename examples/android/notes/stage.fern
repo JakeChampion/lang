@@ -11,13 +11,15 @@ import "std/f64";
 import "std/i32";
 import "std/i64";
 import "std/option";
+import "./ahead";
 import "./hand";
 import "./ink";
 import "./paper";
 
 // What the window shows. `moving` tells that the zoom can change with the
-// next frame.
-pub struct Scene { strokes: ink.Stroke[], live: Option[ink.Stroke], cam: hand.Cam, d: f64, dark: bool, moving: bool }
+// next frame. `marks` has the last places of the finger that draws the line
+// `live`.
+pub struct Scene { strokes: ink.Stroke[], live: Option[ink.Stroke], marks: ahead.Mark[], cam: hand.Cam, d: f64, dark: bool, moving: bool }
 
 // The side of a tile in pixels.
 const SIDE: i32 = 256;
@@ -34,7 +36,7 @@ struct Layer { scale: f64, tiles: Map[i64, Tile] }
 
 // The line that the touch draws. `done` is the count of its curves that are on
 // the covers of the tiles. `shown` has the tiles whose texture has a part of
-// the line, and `tip` has those with its end.
+// the line, and `tip` has those with its end and the guess after it.
 struct Live { done: i32, covers: Map[i64, u8[]], shown: i64[], tip: i64[] }
 
 // `last` is the layer of the scale before, which shows until the layer `now`
@@ -55,7 +57,8 @@ pub function new(clock: () => i64): Stage {
   Stage { show: cell_new(empty()), clock: clock }
 }
 
-// The window needs one more frame, because a tile is not ready.
+// The window needs one more frame, because a tile is not ready or because the
+// guess goes away when the finger stops.
 pub function busy(st: Stage): bool {
   st.show.get().busy
 }
@@ -246,8 +249,8 @@ function cover_of(k: i64, scale: f64, cov: Option[u8[]]): ink.Cover {
   }
 }
 
-// Puts the live line on the textures of its tiles.
-function inked(l: Layer, was: Live, c: Scene): Live {
+// Puts the live line and the guess `next` on the textures of its tiles.
+function inked(l: Layer, was: Live, c: Scene, next: Option[ink.Curve]): Live {
   let none: i64[] = [];
   let Some(s) = c.live else {
     for k in was.shown {
@@ -271,7 +274,8 @@ function inked(l: Layer, was: Live, c: Scene): Live {
     }
   }
   let tip = none;
-  for at in below(s.tip().box(), l.scale) {
+  let end = next.map_or(s.tip().box(), (g: ink.Curve): ink.Box => s.tip().box().join(g.box()));
+  for at in below(end, l.scale) {
     if l.tiles.get(at).is_some() {
       tip = tip.append(at);
       fresh = with_key(fresh, at);
@@ -285,6 +289,9 @@ function inked(l: Layer, was: Live, c: Scene): Live {
       let m = cover_of(at, l.scale, covers.get(at));
       if tip.contains(at) {
         m = m.draw(s.tip());
+        if let Some(g) = next {
+          m = m.draw(g);
+        }
       }
       f.mask(0, 0, SIDE, SIDE, m.cov, paper.color(s.ink, s.kind, c.dark));
       let _ = t.tex.update(f);
@@ -338,7 +345,8 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
     // The line goes on the new tiles from its start.
     live = Live { ...no_live(), shown: live.shown };
   }
-  live = inked(l, live, c);
+  let next = c.live.and_then((s: ink.Stroke): Option[ink.Curve] => ahead.guess(s, c.marks, st.clock(), 1.0 / l.scale));
+  live = inked(l, live, c, next);
   if !left {
     free(last);
     last = None;
@@ -347,7 +355,7 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
     put(canvas, old, c);
   }
   put(canvas, l, c);
-  st.show.set(Show { scene: Some(c), now: Some(l), last: last, live: live, busy: left });
+  st.show.set(Show { scene: Some(c), now: Some(l), last: last, live: live, busy: left || next.is_some() });
 }
 
 // The page for one frame of the app: the painter, and the drawer of the page.

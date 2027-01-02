@@ -456,9 +456,26 @@ pub function fill_with_diags(raw: ast.Module): (ast.Module, util.Diag[]) {
   let mod = fda_fold_default_consts(raw);
   let decl_diags = fda_decl_diags(mod);
   if decl_diags.len() > 0 {
-    return (raw, decl_diags);
+    // The declarations keep their defaults, because a second fill reports them.
+    let (filled, diags) = fda_fill(without_refused(mod), marked);
+    let funcs: ast.FuncDecl[] = [];
+    for i in 0..mod.funcs.len() {
+      funcs = funcs.append(ast.FuncDecl { ...filled.funcs[i], params: mod.funcs[i].params });
+    }
+    return (ast.Module { ...filled, funcs: funcs }, util.append_diags(decl_diags, diags));
   }
   fda_fill(mod, marked)
+}
+
+// `mod` with no default that fda_decl_diags refuses. A call that needs such a
+// default lacks an argument, and each other call gets its defaults.
+function without_refused(mod: ast.Module): ast.Module {
+  let funcs: ast.FuncDecl[] = [];
+  for fd in mod.funcs {
+    let params = fd.params.map((p: ast.ParamDecl): ast.ParamDecl => if let Some(value) = p.default_value { if default_nonconst_reason(value).1 { ast.ParamDecl { ...p, default_value: None } } else { p } } else { p });
+    funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
+  }
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function fda_fill(mod: ast.Module, marked: bool[]): (ast.Module, util.Diag[]) {

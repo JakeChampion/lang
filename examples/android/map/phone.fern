@@ -20,11 +20,12 @@ function dir(): string {
 }
 
 // What the phone has and what the app told it. `drawn` counts the frames that the
-// app asked for, and `map_on` is true while the map shows. A phone has no internet when it has no `cloud` and no `servers`.
-pub struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32], cloud: Option[cloud.Cloud], servers: journey.Servers, drawn: Cell[i32], lookup: lookup.Servers, map_on: Cell[bool], languages: string[] }
+// app asked for, and `map_on` is true while the map shows. A phone has no internet when it has no `cloud` and no `servers`. `geocodes` is true for a phone with an
+// address service, and `questions` has what the app asked it.
+pub struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32], cloud: Option[cloud.Cloud], servers: journey.Servers, drawn: Cell[i32], lookup: lookup.Servers, map_on: Cell[bool], languages: string[], geocodes: bool, questions: Cell[string] }
 
 pub function phone(): Phone {
-  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0), cloud: None, servers: journey.OFFLINE, drawn: cell_new(0), lookup: lookup.OFFLINE, map_on: cell_new(false), languages: ["de-CH"] }
+  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0), cloud: None, servers: journey.OFFLINE, drawn: cell_new(0), lookup: lookup.OFFLINE, map_on: cell_new(false), languages: ["de-CH"], geocodes: false, questions: cell_new("") }
 }
 
 pub function device(p: Phone): map.Device {
@@ -44,6 +45,14 @@ pub function device(p: Phone): map.Device {
     cloud: p.cloud,
     servers: p.servers,
     lookup: p.lookup,
+    address: (text: string, near: Option[lookup.Area]): Option[i32] => {
+      if !p.geocodes {
+        return None;
+      }
+      let area = near.map((b: lookup.Area): string => f" in {b.latitude.to_string_prec(1)} {b.longitude.to_string_prec(1)}").unwrap_or("");
+      p.questions.set(p.questions.get() + text + area + ";");
+      Some(p.questions.get().split(";").len())
+    },
     languages: p.languages,
     clock: (seconds: i32): string => f"12:{10 + seconds / 60}",
     again: (): () => p.drawn.set(p.drawn.get() + 1),

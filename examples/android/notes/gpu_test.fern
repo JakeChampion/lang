@@ -9,6 +9,7 @@ import "std/clock";
 import "std/f64";
 import "std/i32";
 import "std/option";
+import "./ahead";
 import "./hand";
 import "./ink";
 import "./paper";
@@ -35,7 +36,7 @@ function wave(y: f64, kind: ink.Kind, n: i32, color: i32): ink.Stroke {
 }
 
 function scene(strokes: ink.Stroke[], live: Option[ink.Stroke], cam: hand.Cam, dark: bool): stage.Scene {
-  stage.Scene { strokes: strokes, live: live, cam: cam, d: 2.625, dark: dark, moving: false }
+  stage.Scene { strokes: strokes, live: live, marks: [], cam: cam, d: 2.625, dark: dark, moving: false }
 }
 
 // The picture when each tile is ready.
@@ -76,7 +77,9 @@ function same(a: draw.Frame, b: draw.Frame, name: string): bool {
 }
 
 function checks(c: gl.Canvas): bool[] {
-  let st = stage.new((): i64 => clock.monotonic_nanos());
+  let later = cell_new(0i64);
+  let now = (): i64 => clock.monotonic_nanos() + later.get();
+  let st = stage.new(now);
   let home = hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 };
   let (a, b, m) = (wave(60.0, ink.Pen, 60, 0), wave(140.0, ink.Pen, 200, 4), wave(100.0, ink.Marker, 40, 2));
   let out: bool[] = [];
@@ -93,8 +96,24 @@ function checks(c: gl.Canvas): bool[] {
     }
   }
   let drawn = scene([a, m], Some(live), home, false);
-  stage.show(st, drawn, []);
-  out = out.append(same(picture(st, c, "live"), whole(drawn), "live"));
+  // The guess goes down from the end of the line. It is not there when the
+  // finger stops.
+  let end = live.dots[live.dots.len() - 1];
+  let marks: ahead.Mark[] = [];
+  for k in 0..4 {
+    let back = (3 - k) as f64;
+    marks = ahead.with_mark(marks, ahead.Mark { x: end.x, y: end.y - back * 16.0, ns: now() - (3 - k) as i64 * 8000000i64 });
+  }
+  stage.show(st, stage.Scene { ...drawn, marks: marks }, []);
+  c.clear(draw.rgb(255, 0, 255));
+  stage.paint(st, c, false);
+  let guessed = c.read();
+  saved(guessed, "guessed");
+  let (px, py) = ((end.x * 2.625) as i32, ((end.y + 20.0) * 2.625) as i32);
+  let there = guessed.pixel(px, py) != paper.sheet(false) && stage.busy(st);
+  draw.release(guessed);
+  later.set(100000000i64);
+  out = out.append(same(picture(st, c, "live"), whole(drawn), "live") && there);
   // The line ends, and the page has it.
   let kept = scene([a, m, live], None, home, false);
   stage.show(st, kept, [hand.Drew(live)]);

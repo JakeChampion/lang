@@ -463,7 +463,7 @@ func TestSelfHostLSPCodeActionX86_64(t *testing.T) {
 			req := lspMsg{"id": 2, "method": "textDocument/codeAction", "params": lspMsg{
 				"textDocument": lspMsg{"uri": uri},
 				"range":        w.fix.Range,
-				"context":      lspMsg{"diagnostics": []json.RawMessage{diag}},
+				"context":      lspMsg{"diagnostics": []json.RawMessage{diag}, "only": []string{"quickfix"}},
 			}}
 			frames, _ := runLSP(t, s.selfHost(), session(req))
 			var actions []struct {
