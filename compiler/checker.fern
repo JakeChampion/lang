@@ -49260,9 +49260,10 @@ struct Annot { type_name: string, line: i32, col: i32 }
 // The annotations of each function in focus, by its index in mod.funcs.
 function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   let out: Annot[][] = [];
+  let takers = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.receiver_type.len() == 0 && fd.all_type_params.any((tp: string) => typevars.is_const_tparam(fd, tp)));
   for fd in mod.funcs {
     if in_focus(focus, fd) {
-      out = out.append(collect_annots(fd.body));
+      out = out.append(collect_annots(fd.body, takers));
     } else {
       let none: Annot[] = [];
       out = out.append(none);
@@ -49271,12 +49272,46 @@ function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   out
 }
 
-function collect_annots(stmts: ast.Stmt[]): Annot[] {
+// takers are the functions with a const parameter. The argument of a const
+// parameter is not a type, so const_arg_diags alone reads it.
+function collect_annots(stmts: ast.Stmt[], takers: ast.FuncDecl[]): Annot[] {
+  function annot_of(e: ast.Expr, own acc: Annot[]): Annot[] {
+    if let Some(types) = args_beside_consts(e, takers) {
+      return util.append_all(acc, types);
+    }
+    annot_of_expr(e, acc)
+  }
   let acc: Annot[] = [];
   for stmt in stmts {
-    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, annot_of_expr, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, annot_of, astwalk.descend_all);
   }
   acc
+}
+
+// The type arguments that the call e of one of takers gives to type parameters.
+function args_beside_consts(e: ast.Expr, takers: ast.FuncDecl[]): Option[Annot[]] {
+  if takers.len() == 0 {
+    return None;
+  }
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  let ast.ExprIdent(id) = c.callee else {
+    return None;
+  };
+  for fd in takers {
+    if fd.name == id.name {
+      let types = type_args_of_call(e, []);
+      let out: Annot[] = [];
+      for i in 0..types.len() {
+        if i >= fd.all_type_params.len() || !typevars.is_const_tparam(fd, fd.all_type_params[i]) {
+          out = out.append(types[i]);
+        }
+      }
+      return Some(out);
+    }
+  }
+  None
 }
 
 function annot_of_stmt(st: ast.Stmt, own acc: Annot[]): Annot[] {

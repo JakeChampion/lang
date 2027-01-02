@@ -21,8 +21,9 @@ func TestSelfHostSemanticHandleTty(t *testing.T) {
 	copySelfHostDriver(t, dir, "fern.fern")
 	fernBin := buildSelfHostBin(t, gcc, dir, "fern.fern", "fern")
 
-	// The command line gives a program the open calls only through std/filesystem.
-	program := `import "std/filesystem";` + "\n" + strings.ReplaceAll(selfHostHandleTtySource, "open_reader_with(", "filesystem.reader_with(")
+	// The command line gives a program these calls only through the library.
+	program := "import \"std/filesystem\";\nimport \"std/process\";\n" +
+		strings.NewReplacer("open_reader_with(", "filesystem.reader_with(", "args()", "process.arguments()").Replace(selfHostHandleTtySource)
 	src := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)

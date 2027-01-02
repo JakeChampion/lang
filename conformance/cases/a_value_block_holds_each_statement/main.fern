@@ -1,0 +1,118 @@
+// A block that gives a value takes an `assert` and a `todo` as statements. A
+// `todo`, or a loop that has no way out but a return, ends the block.
+function checked(n: i32): string {
+  let text = if n > 0 {
+    assert(n < 100);
+    assert(n != 50, "not fifty");
+    "n" + n.to_string()
+  } else {
+    "none"
+  };
+  text + "."
+}
+
+function planned(c: bool): string {
+  if c {
+    "done"
+  } else {
+    todo;
+  }
+}
+
+function planned_match(n: i32): i32 {
+  let v = match n {
+    1 => 10,
+    2 => {
+      todo("two");
+    },
+    _ => {
+      todo;
+    },
+  };
+  v + 1
+}
+
+function first_power(above: i32): string {
+  let seen: string[] = [];
+  let p = 1;
+  let text = if above < 0 {
+    "negative"
+  } else {
+    loop {
+      seen = seen.append(p.to_string());
+      if p > above {
+        return seen.len().to_string() + ":" + seen[seen.len() - 1];
+      }
+      p *= 2;
+    }
+  };
+  text + "!"
+}
+
+function labelled(words: string[], want: string): i32 {
+  let at = match words.len() {
+    0 => -1,
+    _ => {
+      let i = 0;
+      outer: while true {
+        for w in words {
+          if w == want {
+            return i;
+          }
+          i += 1;
+          if i > 9 {
+            return -2;
+          }
+          if w.len() == 1 {
+            continue outer;
+          }
+        }
+      }
+    },
+  };
+  at * 100
+}
+
+function in_a_loop(): string {
+  let out = "";
+  for i in 0..5 {
+    let word = if i == 3 {
+      out = out + "|";
+      continue;
+    } else {
+      assert(i != 3);
+      i.to_string()
+    };
+    out = out + word;
+  }
+  out
+}
+
+function no_way_out(c: bool): string {
+  let held = "held " + c.to_string();
+  let more = if c {
+    held + " more"
+  } else {
+    loop {}
+  };
+  more + held
+}
+
+function plain(n: i32): i32 {
+  {
+    assert(n > 0);
+    n * 2
+  }
+}
+
+function main(): i32 {
+  print(checked(7) + checked(0));
+  print(planned(true));
+  print(planned_match(1).to_string());
+  print(first_power(20) + " " + first_power(-1));
+  print(labelled(["ab", "cd"], "cd").to_string() + " " + labelled(["a"], "z").to_string() + " " + labelled([], "z").to_string());
+  print(in_a_loop());
+  print(no_way_out(true));
+  print(plain(21).to_string());
+  0
+}

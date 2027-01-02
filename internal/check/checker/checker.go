@@ -4075,6 +4075,30 @@ func inferredType(n ast.Node, t *ast.Type) bool {
 	return false
 }
 
+// constParamArg reports a type argument of the call n that a const parameter
+// of one of takers takes. It is not a type, and constArgDiags has its
+// diagnostics.
+func constParamArg(takers map[string]*ast.FuncDecl, n ast.Node, t *ast.Type) bool {
+	call, ok := n.(*ast.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fn := takers[id.Name]
+	if fn == nil {
+		return false
+	}
+	for i, tp := range fn.TypeParams {
+		if i < len(call.TypeArgs) && t == &call.TypeArgs[i] {
+			return slices.Contains(fn.ConstParams, tp)
+		}
+	}
+	return false
+}
+
 func forEachDeclaredType(n ast.Node, visit func(t *ast.Type, pos ast.Position)) {
 	switch x := n.(type) {
 	case *ast.Var:
@@ -7320,6 +7344,12 @@ func withSelf(params map[string]bool, more ...string) map[string]bool {
 }
 
 func (c *checker) validateKnownTypes(prog *ast.Program) {
+	constTakers := map[string]*ast.FuncDecl{}
+	for _, fn := range prog.Funcs {
+		if fn.Receiver == nil && len(fn.ConstParams) > 0 {
+			constTakers[fn.Name] = fn
+		}
+	}
 	for _, fn := range prog.Funcs {
 		params := typeParamSet(fn.TypeParams)
 		if fn.ImplWritten != nil || fn.ImplTrait != "" || fn.TraitDefault != "" {
@@ -7344,7 +7374,7 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, pos ast.Position) {
-					if *t == nil {
+					if *t == nil || constParamArg(constTakers, n, t) {
 						return
 					}
 					if inferredType(n, t) {

@@ -2950,11 +2950,11 @@ function branch_stmt_start(p: Par): bool {
   false
 }
 
-// The statements end in a jump on every path: a return, a break, a continue, a
-// `todo` or a loop with no test. A call never counts, as only the scopes tell which
-// function a name calls.
+// The statements end in a jump on every path: a return, a break or a continue.
+// A call, a loop or a `todo` never counts, as the checker tells which of them
+// end the path.
 pub function branch_stmts_diverge(stmts: ast.Stmt[]): bool {
-  matchdesugar.stmts_exit(stmts, true)
+  matchdesugar.stmts_exit(stmts)
 }
 
 function branch_dead_tail(stmts: ast.Stmt[]): ast.Expr {
