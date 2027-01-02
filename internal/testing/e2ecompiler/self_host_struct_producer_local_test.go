@@ -152,6 +152,7 @@ function main(): i32 { let t: i32 = 0; let i: i32 = 0; while (i < 100) { t = t +
 }
 
 func TestSelfHostStructProducerLocalX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

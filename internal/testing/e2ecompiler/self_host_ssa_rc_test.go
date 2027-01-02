@@ -331,7 +331,7 @@ function main(): i32 {
     let enumGraph = ssa.SFunc { name: "enum", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let wideEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] },
-        semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() };
+        semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), bare: false, id: 0, needs: semrecords.unknown_needs() };
     let wideEnumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.records_of([wideSchema]), enums: semrecords.enums_of([wideEnum]), calls: ssasem.no_calls() };
     let wideEnumPlan = ssaunits.plan(wideEnumFunc, [passing.Borrow], ssaunits.no_view());
     if (!wideEnumPlan.ok) { eprint(wideEnumPlan.why); return 13; }
@@ -340,7 +340,7 @@ function main(): i32 {
         semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wide }] }] };
     let walkableEnumFunc = ssasem.Func { ...wideEnumFunc, enums: semrecords.enums_of([walkableEnum]) };
     if (!legacy_lower(ssarc.lower(walkableEnumFunc, [passing.Borrow], ssaunits.plan(walkableEnumFunc, [passing.Borrow], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 59; }
-    let arrayEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() };
+    let arrayEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), bare: false, id: 0, needs: semrecords.unknown_needs() };
     let enumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.no_records(), enums: semrecords.enums_of([arrayEnum]), calls: ssasem.no_calls() };
     let enumPlan = ssaunits.plan(enumFunc, [passing.Borrow], ssaunits.no_view());
     if (!enumPlan.ok) { eprint(enumPlan.why); return 15; }
@@ -979,7 +979,7 @@ function main(): i32 {
     // A variant resolves within its own enum: two enums declare W here, and
     // the by-name answer is the first-declared one's, whose payload is narrow.
     let spanTy: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Span", args: [] });
-    let spanEnum = semrecords.Enum { views: false, nests_func: false, ty: spanTy, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: i64ty }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() };
+    let spanEnum = semrecords.Enum { views: false, nests_func: false, ty: spanTy, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: i64ty }] }], layout: semrecords.OwnVariants, names: semrecords.no_names(), bare: false, id: 0, needs: semrecords.unknown_needs() };
     let spanGraph = ssa.SFunc { name: "mkspan", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
             ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
@@ -1188,7 +1188,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
             ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.MapGetSem, result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let optEnum = semrecords.Enum { views: false, nests_func: false, ty: optI32Ty, variants: [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "__ev", ty: i32ty }] },
-        semrecords.Variant { name: "None", fields: [] }], layout: semrecords.BuiltinSum, names: semrecords.no_names(), id: 0, needs: semrecords.unknown_needs() };
+        semrecords.Variant { name: "None", fields: [] }], layout: semrecords.BuiltinSum, names: semrecords.no_names(), bare: false, id: 0, needs: semrecords.unknown_needs() };
     let getMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: getGraph, values: [intMapTy, i32ty, optI32Ty], params: [intMapTy, i32ty], result: optI32Ty, records: semrecords.no_records(), enums: semrecords.enums_of([optEnum]), calls: ssasem.no_calls() };
     let getPlan = ssaunits.plan(getMap, [passing.Counted, passing.Value], ssaunits.no_view());
     if (!getPlan.ok) { eprint(getPlan.why); return 184; }
@@ -1311,7 +1311,7 @@ function main(): i32 {
     // a carried one is held on every path into a block and spent or freed
     // before the function leaves.
     let tok = token_func(false);
-    let tplan = ssaunits.plan(tok, [passing.Value], ssaunits.no_view());
+    let tplan = ssaunits.without_frame_boxes(ssaunits.plan(tok, [passing.Value], ssaunits.no_view()));
     let tp = ssaunits.with_reuse(tok, tplan, ssaunits.step_index(tplan), ssadeps.dominates(tok.graph));
     if (!tp.ok) { eprint(tp.why); return 250; }
     let tpr: ssaunits.ReusePairs = tp.reuse.pairs[0];
@@ -1323,7 +1323,7 @@ function main(): i32 {
     if (!token_refused(tok, tp, ssaunits.ReusePairs { ...tpr, selfs: tpr.selfs.with(5, 3) }, "a construction reads the box it builds in")) { return 256; }
     if (!token_refused(tok, tp, ssaunits.ReusePairs { ...tpr, builds: tpr.builds.with(4, 0 - 1) }, "a token taken in a block is spent by no construction in it")) { return 257; }
     let split = token_func(true);
-    let splan = ssaunits.plan(split, [passing.Value], ssaunits.no_view());
+    let splan = ssaunits.without_frame_boxes(ssaunits.plan(split, [passing.Value], ssaunits.no_view()));
     let sp = ssaunits.with_reuse(split, splan, ssaunits.step_index(splan), ssadeps.dominates(split.graph));
     if (!sp.ok) { eprint(sp.why); return 258; }
     let sc: ssaunits.Carry = sp.reuse.carry;

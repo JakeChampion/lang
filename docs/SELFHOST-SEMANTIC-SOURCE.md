@@ -100,6 +100,12 @@ Unsupported constructs refuse the whole function with a reason.
     variant-layout enum's is the null word, which is no variant.
     Neither makes its type opaque. An option- or member-layout enum's
     zero is a real variant, so it still does.
+  - After the first run, `semdyn.settled` keeps only the types that a reached
+    function makes a `dyn` value from. A call loses the arm of each other
+    type. When one type is left, the call is a narrowing and a direct call,
+    and the splices can take the callee. The verifier accepts a narrowing with
+    no test when the `dyn` type has no other type. `optbisect` names the
+    decision `settle-dyn`.
   - A parameter starts with no value, and each reached call joins its
     argument into it. A root has any value in each parameter. So has a
     function that something other than a direct call names: a function

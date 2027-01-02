@@ -3009,15 +3009,11 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 			}
 		}
 	}
-	if t.Kind == lexer.Ident && t.Text == "assert" && p.i+1 < len(p.tokens) {
-		if nx := p.tokens[p.i+1]; nx.Kind == lexer.Punct && nx.Text == "(" {
-			return p.parseAssert()
-		}
+	if p.assertAt() {
+		return p.parseAssert()
 	}
-	if t.Kind == lexer.Ident && t.Text == "todo" && p.i+1 < len(p.tokens) {
-		if nx := p.tokens[p.i+1]; nx.Kind == lexer.Punct && (nx.Text == "(" || nx.Text == ";") {
-			return p.parseTodo()
-		}
+	if p.todoAt() {
+		return p.parseTodo()
 	}
 	if t.Kind == lexer.Keyword {
 		switch t.Text {
@@ -3063,6 +3059,20 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 	}
 	return &ast.ExprStmt{P: e.Pos(), Expr: e}, nil
 }
+
+// wordBefore reports whether the next tokens are the name word and one of marks.
+func (p *parser) wordBefore(word string, marks ...string) bool {
+	t := p.peek()
+	if t.Kind != lexer.Ident || t.Text != word || p.i+1 >= len(p.tokens) {
+		return false
+	}
+	nx := p.tokens[p.i+1]
+	return nx.Kind == lexer.Punct && slices.Contains(marks, nx.Text)
+}
+
+func (p *parser) assertAt() bool { return p.wordBefore("assert", "(") }
+
+func (p *parser) todoAt() bool { return p.wordBefore("todo", "(", ";") }
 
 func (p *parser) parseIf() (ast.Stmt, error) {
 	kw := p.advance()
@@ -3586,7 +3596,8 @@ func (p *parser) valuelessBranchTail() (ast.Stmt, bool) {
 	p.strictSemi = true
 	s, err := p.parseStmt()
 	p.strictSemi = strict
-	if err == nil && len(p.errors) == nErr && p.match(lexer.Punct, "}") {
+	// With no value in a branch, the item is complete whatever token comes next.
+	if err == nil && len(p.errors) == nErr {
 		return s, true
 	}
 	p.i = mark
@@ -3639,7 +3650,7 @@ func (p *parser) matchArmsBraced() bool {
 
 func (p *parser) branchStmtStart() bool {
 	t := p.peek()
-	if t.Kind == lexer.Punct && t.Text == "{" || p.unsafeBlockAt() {
+	if t.Kind == lexer.Punct && t.Text == "{" || p.unsafeBlockAt() || p.assertAt() || p.todoAt() {
 		return true
 	}
 	if t.Kind == lexer.Ident && p.i+2 < len(p.tokens) {
@@ -5699,8 +5710,8 @@ func structLitTypeName(e ast.Expr) (string, ast.Position, bool) {
 	case *ast.Ident:
 		return x.Name, x.P, true
 	case *ast.FieldAccess:
-		if id, ok := x.Target.(*ast.Ident); ok && !isNumericSelector(x.Field) {
-			return id.Name + "." + x.Field, id.P, true
+		if name, pos, ok := structLitTypeName(x.Target); ok && !isNumericSelector(x.Field) {
+			return name + "." + x.Field, pos, true
 		}
 	}
 	return "", ast.Position{}, false

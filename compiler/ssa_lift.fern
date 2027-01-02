@@ -535,23 +535,21 @@ function lift_prod_store(op: ir.Op, lv: LiftVals): LiftVals {
 // word, which holds its tag again for the debug information of an enum.
 function lift_prod_make(op: ir.Op, lv: LiftVals): Option[LiftVals] {
   let kind = op.kind_tag;
-  if ir.frame_struct(op) {
-    return Some(lift_block_make(-1, op.i32_imm, 0, op.str, "box", lv));
-  }
+  let frame = ir.frame_box(op);
   if kind == ir.StructMakeKind {
-    return Some(lift_block_make(box_words(op.i32_imm) - 1, op.i32_imm, 0, op.str, "box", lv));
+    return Some(lift_block_make(box_words(op.i32_imm) - 1, op.i32_imm, 0, op.str, "box", frame, lv));
   }
   if kind == ir.ArrMakeKind && op.i32_imm == 0 {
     return Some(lift_empty_arr(lv));
   }
   if kind == ir.ArrMakeKind && packed_mark(op) != "" {
-    return Some(lift_packed_make(op.i32_imm, op.width / 8, packed_mark(op), lv));
+    return Some(lift_packed_make(op.i32_imm, op.width / 8, packed_mark(op), frame, lv));
   }
   if kind == ir.ArrMakeKind {
-    return Some(lift_box_make(op.i32_imm, op.i32_imm, 8, "", lv));
+    return Some(lift_block_make(op.i32_imm, op.i32_imm, 8, "", "", frame, lv));
   }
   if kind == ir.TupleMakeKind {
-    return Some(lift_block_make(if op.i32_imm > 0 { op.i32_imm - 1 } else { 0 }, op.i32_imm, 0, "", "box", lv));
+    return Some(lift_block_make(if op.i32_imm > 0 { op.i32_imm - 1 } else { 0 }, op.i32_imm, 0, "", "box", false, lv));
   }
   if kind == ir.OptMakeKind {
     return Some(lift_opt_make_prod(op.i32_imm, lv));
@@ -701,13 +699,39 @@ function lift_variant_index_prod(op: ir.Op, lv: LiftVals): LiftVals {
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {
-  lift_block_make(cap, n, first, shape, "", lv)
+  lift_block_make(cap, n, first, shape, "", false, lv)
+}
+
+// The values that new_box defines: the box first.
+function box_values(frame: bool): i32 {
+  if frame { 5 } else { 1 }
+}
+
+// The value `box` is a box of `words` words on the heap, or in the frame after
+// one word that holds an immortal count.
+function new_box(own insts: ssa.SInst[], box: i32, words: i32, kind: string, frame: bool): ssa.SInst[] {
+  if !frame {
+    return insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: words - 1, str: kind, counted: false });
+  }
+  let area = box + 1;
+  let word = box + 2;
+  let immortal = box + 3;
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.FrameAreaIns, result: area, args: [], imm: 1 + words, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: word, args: [], imm: 64, str: "8", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.AddKind, kind_tag: ssa.BinaryIns, result: box, args: [area, word], imm: 64, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: immortal, args: [], imm: 64, str: "-1", counted: false });
+  insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: box + 4, args: [area, immortal], imm: 0, str: "", counted: false })
+}
+
+// Writes the length `n` of the array `box`, with the values `at` and `at + 1`.
+function array_length(own insts: ssa.SInst[], at: i32, box: i32, n: i32): ssa.SInst[] {
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: at, args: [], imm: n, str: "", counted: false });
+  insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: at + 1, args: [box, at], imm: 0, str: "", counted: false })
 }
 
 // kind is "box" for a record or a tuple, which keeps no array capacity, and
-// empty for an array. A cap below 0 puts a record in the frame, after one
-// word that holds an immortal count.
-function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: string, lv: LiftVals): LiftVals {
+// empty for an array.
+function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: string, frame: bool, lv: LiftVals): LiftVals {
   if lv.stack.len() < n {
     return LiftVals { ...lv, ok: false };
   }
@@ -719,23 +743,13 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
   }
   let stack = lv.stack;
   stack = stack.truncate(stack.len() - n);
-  let nvals = lv.nvals;
-  let box = nvals;
-  nvals += 1;
+  let box = lv.nvals;
   let insts = lv.insts;
-  if cap < 0 {
-    let area = nvals;
-    let word = nvals + 1;
-    let immortal = nvals + 2;
-    let stored = nvals + 3;
-    nvals += 4;
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.FrameAreaIns, result: area, args: [], imm: 1 + box_words(n), str: "", counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: word, args: [], imm: 64, str: "8", counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.AddKind, kind_tag: ssa.BinaryIns, result: box, args: [area, word], imm: 64, str: "", counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: immortal, args: [], imm: 64, str: "-1", counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: stored, args: [area, immortal], imm: 0, str: "", counted: false });
-  } else {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: cap, str: kind, counted: false });
+  insts = new_box(insts, box, cap + 1, kind, frame);
+  let nvals = box + box_values(frame);
+  if frame && kind != "box" {
+    insts = array_length(insts, nvals, box, n);
+    nvals += 2;
   }
   if shape.len() > 0 {
     let sh = nvals;
@@ -755,7 +769,7 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
   LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
 }
 
-function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVals {
+function lift_packed_make(n: i32, size: i32, mark: string, frame: bool, lv: LiftVals): LiftVals {
   if lv.stack.len() < n {
     return LiftVals { ...lv, ok: false };
   }
@@ -768,11 +782,12 @@ function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVa
   let stack = lv.stack;
   stack = stack.truncate(stack.len() - n);
   let box = lv.nvals;
-  let len = box + 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: (n * size + 7) / 8, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: len, args: [], imm: n, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: len + 1, args: [box, len], imm: 0, str: "", counted: false });
-  let nvals = len + 2;
+  let words = (n * size + 7) / 8;
+  let insts = lv.insts;
+  insts = new_box(insts, box, words + 1, "", frame);
+  let nvals = box + box_values(frame);
+  insts = array_length(insts, nvals, box, n);
+  nvals += 2;
   for i in 0..n {
     insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, elems[i]], imm: 8 + i * size, str: mark, counted: false });
     nvals += 1;
@@ -784,8 +799,7 @@ function lift_empty_arr(lv: LiftVals): LiftVals {
   let box = lv.nvals;
   let zero = box + 1;
   let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: 4, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: zero, args: [], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: zero + 1, args: [box, zero], imm: 0, str: "", counted: false });
+  insts = array_length(insts, zero, box, 0);
   LiftVals { nvals: zero + 2, stack: lv.stack.append(box), insts: insts, ok: true }
 }
 
@@ -969,6 +983,9 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
   let t_tee_local = ir.TeeLocalKind;
   let t_u32_wrap = ir.U32WrapKind;
   let last_read = last_reads(ops, nslots);
+  let homes = ir.slot_homes(ops, nslots);
+  let writes: i32[][] = [];
+  let loops_seen = 0;
   let i = 0;
   while i < ops.len() && ok {
     let op = ops[i];
@@ -980,7 +997,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
       let wd = sc_dl_from[sc_n - 1];
       for jd in wd..dl_n {
         let sd = dl_slot[jd];
-        if last_read[sd] < hd {
+        if last_read[sd] < hd || unread_after(homes, last_read, sd, sc_op, sc_kind, sc_n, i) {
           slot_mark = slot_mark.with(sd, dl_prev[jd]);
           slots = slots.with(sd, dl_old[jd]);
         } else {
@@ -1244,7 +1261,11 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
       edge_link = edge_link.append(-1);
       edge_block = edge_block.append(entry_blk);
       edge_from = edge_from.append(ep_slot.len());
-      let wl = loop_writes(ops, i, nslots);
+      if loops_seen == 0 {
+        writes = ir.loop_writes(ops, homes, false);
+      }
+      let wl = writes[loops_seen];
+      loops_seen += 1;
       let lp_from_l = lp_n;
       let hdr_insts: ssa.SInst[] = [];
       for hs in wl {
@@ -1490,7 +1511,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wq = dfrom;
         for jq in dfrom..dl_n {
           let sq = dl_slot[jq];
-          if t2 > 0 && dl_prev[jq] < t2 - 1 && last_read[sq] >= hq {
+          if t2 > 0 && dl_prev[jq] < t2 - 1 && last_read[sq] >= hq && !unread_after(homes, last_read, sq, sc_op, sc_kind, t2, i) {
             if wq != jq {
               dl_slot = dl_slot.with(wq, sq);
               dl_old = dl_old.with(wq, dl_old[jq]);
@@ -1503,7 +1524,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         dl_n = wq;
         for jt2 in sc_tl_from[t2]..tl_n {
           let st = tl_slot[jt2];
-          if t2 > 0 && slot_mark[st] < t2 - 1 && last_read[st] >= hq {
+          if t2 > 0 && slot_mark[st] < t2 - 1 && last_read[st] >= hq && !unread_after(homes, last_read, st, sc_op, sc_kind, t2, i) {
             dl_slot = put_at(dl_slot, dl_n, st);
             dl_old = put_at(dl_old, dl_n, tl_old[jt2]);
             dl_prev = put_at(dl_prev, dl_n, tl_prev[jt2]);
@@ -1599,7 +1620,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wl2 = sc_dl_from[t2];
         for jl in wl2..dl_n {
           let sl = dl_slot[jl];
-          if t2 > 0 && dl_prev[jl] < t2 - 1 && last_read[sl] >= hl {
+          if t2 > 0 && dl_prev[jl] < t2 - 1 && last_read[sl] >= hl && !unread_after(homes, last_read, sl, sc_op, sc_kind, t2, i) {
             if wl2 != jl {
               dl_slot = dl_slot.with(wl2, sl);
               dl_old = dl_old.with(wl2, dl_old[jl]);
@@ -1732,7 +1753,7 @@ pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.
         let wb = dfrom_b;
         for jf in dfrom_b..dl_n {
           let sf = dl_slot[jf];
-          if t2 > 0 && dl_prev[jf] < t2 - 1 && last_read[sf] >= hb {
+          if t2 > 0 && dl_prev[jf] < t2 - 1 && last_read[sf] >= hb && !unread_after(homes, last_read, sf, sc_op, sc_kind, t2, i) {
             if wb != jf {
               dl_slot = dl_slot.with(wb, sf);
               dl_old = dl_old.with(wb, dl_old[jf]);
@@ -1817,47 +1838,22 @@ function read_horizon(outer_loop: i32, opened: i32[], t2: i32, at: i32): i32 {
   at
 }
 
-function loop_writes(ops: ir.Op[], at: i32, nslots: i32): i32[] {
-  let raw: i32[] = [];
-  let lo = nslots;
-  let hi: i32 = -1;
-  let depth = 0;
-  for j in at + 1..ops.len() {
-    let tg = ops[j].kind_tag;
-    if tg == ir.EndKind {
-      if depth == 0 {
-        break;
-      }
-      depth -= 1;
-    } else if tg == ir.BlockKind || tg == ir.LoopKind || tg == ir.IfKind {
-      depth += 1;
-    } else if tg == ir.StoreLocalKind || tg == ir.TeeLocalKind {
-      let sl = ops[j].i32_imm;
-      if sl >= 0 && sl < nslots {
-        raw = raw.append(sl);
-        if sl < lo {
-          lo = sl;
-        }
-        if sl > hi {
-          hi = sl;
-        }
-      }
+// Whether no read of slot `s` comes after op `at`, in the first `n` of the open
+// scopes, before the store at homes[s]. A loop that opens before that store
+// runs it again first.
+function unread_after(homes: i32[], last_read: i32[], s: i32, opened: i32[], kinds: ir.OpKind[], n: i32, at: i32): bool {
+  if homes[s] < 0 {
+    return false;
+  }
+  let from = at;
+  let k = n - 1;
+  while k >= 0 && opened[k] > homes[s] {
+    if kinds[k] == ir.LoopKind {
+      from = opened[k];
     }
+    k -= 1;
   }
-  let out: i32[] = [];
-  if hi < lo {
-    return out;
-  }
-  let seen = __alloc_i32(hi - lo + 1);
-  for sv in raw {
-    seen = seen.with(sv - lo, 1);
-  }
-  for s in 0..seen.len() {
-    if seen[s] == 1 {
-      out = out.append(lo + s);
-    }
-  }
-  out
+  last_read[s] < from
 }
 
 // The task's mode is word 6 of __fern_task_state, so the check is one load,

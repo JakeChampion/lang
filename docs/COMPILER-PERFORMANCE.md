@@ -10,7 +10,7 @@ The [profiling reference](PROFILING.md) describes the native CPU and allocation 
 ## Phase table
 
 `fern -phase-report` prints one row on stderr for each phase of a compile.
-`scripts/phase-bench` compiles three fixed workloads with it and prints each table.
+`scripts/phase-bench` compiles fixed workloads with it and prints each table.
 
 | Phase | Work |
 | --- | --- |
@@ -51,6 +51,38 @@ Each workload compiles to `x86-64-linux` with `-o`.
 The compiler of that commit runs on one core, so the processor time is almost equal to the wall time.
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
+
+## The cost gate
+
+`scripts/phase-bench --cost` counts the instructions of a compile with `-jobs 1` under valgrind.
+The Perf lane compares the counts with `.github/compile-cost-baseline.txt` on x86-64.
+
+| Workload | Program |
+| --- | --- |
+| `hello` | A program of 4 lines: the fixed cost of one compile. |
+| `generated` | 1,000 units of structs, loops and strings. |
+| `frontend` | `compiler/drivers/fmtcheck_run.fern`: the lexer, the parser and the printer of the compiler. |
+
+`frontend` takes the place of the self-compile, which takes more than 30 minutes under valgrind.
+
+The lane fails for a move of more than 1% in the instructions of a compile.
+The limit is 2% for the instructions of one phase and 3% for the peak of the heap.
+The failure names the phase.
+The time of each phase and the peak RSS go to `refs/notes/perf`, and no gate reads them.
+The peak RSS includes the pages of the compiler image, and their number changes between runs.
+
+`FERN_DEBUG_LAST_PHASE=plan` ends a compile after the `plan` phase.
+The bench counts one compile for each phase, and the cost of a phase is the difference between two counts.
+The environment and the cache of a host change the counts.
+Thus the bench gives each compile a fixed environment and a warm cache.
+
+```sh
+make bin/fern
+scripts/phase-bench --cost report.txt
+scripts/ci-check-perf .github/compile-cost-baseline.txt report.txt
+```
+
+To find the cause of a move, build the compiler with `-g` and compile the workload under callgrind.
 
 ## Growth with the size of the program
 
@@ -670,6 +702,9 @@ The next table uses `-jobs 1`.
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,013,869,843 | 65,915,000,246 | -0.15% |
 | The certifier keeps each list of live slots one time, and reads only the instructions that use a paid root | The program that imports `std/fetch` | 40,804,413,708 | 40,651,292,663 | -0.38% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,153,605,129 | 65,892,543,112 | -0.39% |
+| The split of live ranges, the question whether an enum has no fields, and the search for the implementation of a trait do less work | `compiler/fern.fern` | 269,488,092,874 | 268,061,895,230 | -0.53% |
+| The same change | The program that imports `std/fetch` | 40,986,614,848 | 40,951,994,916 | -0.08% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 66,787,192,328 | 66,724,886,192 | -0.09% |
 
 Negative results:
 
@@ -748,6 +783,37 @@ These trials gained less than 0.3%, so the code does not have them:
 | `seminline` and `semdead` leave earlier when they have no candidate | -0.07% |
 | `seminline` skips a function that cannot return a word that the caller reads | -0.05% |
 | `semsink` skips `sink_rereads` when no call lends a parent value | -0.01% |
+
+### A nest of loops (2027-01-02)
+
+The program has one function with a nest of `for` loops over ranges.
+The innermost loop has one statement.
+The table gives the instructions of one compile with `-jobs 1` and `FERN_RC_CERTIFY_MEMO=0`, less those of a program with no loop.
+The last column is the count at 120 levels divided by the count at 60 levels. A linear cost gives 2.
+
+| Target | Compiler | 60 levels | 120 levels | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| `x86-64-linux` | Before | 95 M | 316 M | 3.33 |
+| `x86-64-linux` | After | 51.2 M | 123.8 M | 2.42 |
+| `arm64-linux` | Before | 108 M | 393 M | 3.63 |
+| `arm64-linux` | After | 52.3 M | 127.0 M | 2.43 |
+| `wasm32-wasi` | Before | 77 M | 239 M | 3.12 |
+| `wasm32-wasi` | After | 43.8 M | 98.2 M | 2.24 |
+
+The repeated work was in the passes that read the body of each loop, which includes the bodies of the loops in it.
+The passes now find these facts one time for a function:
+
+- the loop around each block, and the values that are live in each loop
+- the slots that each loop writes
+- the order of the blocks in each loop
+- the range loops that have a closure, a `continue`, a `defer` or a second binding of the counter
+
+The passes that move a length, a constant or a computation out of a loop skip a loop that has none of them.
+A slot with no value at the start of a loop gets no phi there.
+
+The lowering still collects the writes of each loop in a walk of its body.
+The register allocator still reads the range of each value.
+The `loop_depth` dimension of `scripts/scale-bench` gates this cost.
 
 ## Priorities
 

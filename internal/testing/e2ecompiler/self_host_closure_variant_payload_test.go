@@ -155,6 +155,7 @@ var closureVariantPayloadCases = []struct {
 }
 
 func TestSelfHostClosureVariantPayloadX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range closureVariantPayloadCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,10 +173,12 @@ func TestSelfHostClosureVariantPayloadX86_64(t *testing.T) {
 }
 
 func TestSelfHostClosureVariantPayloadArm64(t *testing.T) {
+	heapBoxes(t)
 	checkClosureVariantPayload(t, "arm64-linux")
 }
 
 func TestSelfHostClosureVariantPayloadWasm(t *testing.T) {
+	heapBoxes(t)
 	checkClosureVariantPayload(t, "wasm32-wasi")
 }
 

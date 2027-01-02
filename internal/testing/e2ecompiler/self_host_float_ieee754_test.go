@@ -54,7 +54,7 @@ func TestIEEE754Reference(t *testing.T) {
 
 func TestSelfHostFloatIEEE754(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	for _, args := range [][]string{{"code", "600"}, {"constants", "200"}, {"patterns", "20"}, {"loops", "203"}} {
+	for _, args := range [][]string{{"code", "600"}, {"constants", "200"}, {"patterns", "20"}, {"loops", "203"}, {"lanes", "40"}} {
 		t.Run(args[0], func(t *testing.T) {
 			t.Parallel()
 			src := ieee754Program(t, args...)
@@ -74,7 +74,7 @@ func TestSelfHostFloatIEEE754(t *testing.T) {
 func TestSelfHostInterpFloatIEEE754(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
-	for _, args := range [][]string{{"code", "40"}, {"constants", "40"}, {"patterns", "1"}, {"loops", "65"}} {
+	for _, args := range [][]string{{"code", "40"}, {"constants", "40"}, {"patterns", "1"}, {"loops", "65"}, {"lanes", "1"}} {
 		t.Run(args[0], func(t *testing.T) {
 			src := ieee754Program(t, args...)
 			t.Run("self-host", func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestSelfHostInterpFloatIEEE754(t *testing.T) {
 // A wrong expected bit must give a message for each kind of program.
 func TestSelfHostFloatIEEE754FindsFault(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	for _, args := range [][]string{{"code", "1"}, {"constants", "1"}, {"patterns", "1"}, {"loops", "1"}} {
+	for _, args := range [][]string{{"code", "1"}, {"constants", "1"}, {"patterns", "1"}, {"loops", "1"}, {"lanes", "1"}} {
 		t.Run(args[0], func(t *testing.T) {
 			bin := cli.x86Binary(t, ieee754Program(t, append(args, "--fault")...))
 			out, err := runX86_64Bin(cli.runner, bin).CombinedOutput()

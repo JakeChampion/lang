@@ -1,0 +1,7 @@
+function size[T](): i32 {
+  1
+}
+
+function main(): i32 {
+  size[Nope[i32]]()
+}

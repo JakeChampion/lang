@@ -3612,7 +3612,7 @@ pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.A
     return bad(why);
   }
   let receivers = receivers_of(f, steps, consts, no_fresh(), view.loans, defs, owned, kept);
-  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), frame_boxes: frame_boxes(f, view.loans), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
+  let planned = Plan { ok: true, why: "", steps: steps, owned: owned, literal: literal, grows: grows, grow_fields: grow_fields, grow_tops: grow_tops, takes: takes, held: units.held, payloads: units.payloads, likely: units.likely, kept: kept, entry_kept: entry_kept, frame_views: frame_views(f, defs), frame_boxes: frame_boxes(f, view.loans, consts, units.payloads), constants: consts, text_lens: text_lens(f), appended: appended_texts(f), analysis: semantic, defs: defs, modes: modes, unit_analysis: analysis, unique_receivers: receivers.unique, linked_receivers: receivers.linked, fresh_seeded: false, checked_writes: checked_writes(f), links: [], chained: [], reuse: no_reuse(), forced: forced, lenders: view.lenders, lent: view.lent };
   if view.lent >= 0 && !lends_unowned(f, planned) {
     return bad(lent_refusal());
   }
@@ -3633,18 +3633,18 @@ pub function frame_box(p: Plan, v: i32): bool {
   v >= 0 && v < p.frame_boxes.len() && p.frame_boxes[v]
 }
 
-// The records with a finalizer that need no storage on the heap. Each use of
-// such a record reads a field, or lends the record to a function that only
-// reads its fields. Its finalizer does no more, so no other value holds its
-// address. Empty when the function has none.
-function frame_boxes(f: ssasem.Func, loans: LoanRows): bool[] {
+// The words of the boxes that one function has in its frame.
+const FRAME_BOX_WORDS: i32 = 32;
+
+// The records, variants, environments and arrays that need no storage on the
+// heap. Each use of such a box reads a part of it, calls it, or lends it to a
+// function that keeps no reference to it. Its finalizer keeps none either, so
+// no other value holds its address. Empty when the function has none.
+function frame_boxes(f: ssasem.Func, loans: LoanRows, consts: string[], payloads: bool[]): bool[] {
   let out: bool[] = [];
-  if f.finalizers.len() == 0 {
-    return out;
-  }
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.RecordNewSem && ssasem.has_finalizer(f, f.values[ins.result]) && finalizer_reads(f, f.values[ins.result], loans) {
+      if frame_kind(f, ins, loans) && consts[ins.result] == "" {
         if out.len() == 0 {
           out = __alloc_bool(f.graph.nvals);
         }
@@ -3659,7 +3659,7 @@ function frame_boxes(f: ssasem.Func, loans: LoanRows): bool[] {
     for ins in b.insts {
       for i in 0..ins.args.len() {
         let a = ins.args[i];
-        if a >= 0 && out[a] && !reads_record(f, ins, i, loans) {
+        if a >= 0 && out[a] && !lends_box(f, ins, i, loans, payloads) {
           out = out.with(a, false);
         }
       }
@@ -3668,30 +3668,59 @@ function frame_boxes(f: ssasem.Func, loans: LoanRows): bool[] {
       out = out.with(b.term.value, false);
     }
   }
+  let left = FRAME_BOX_WORDS;
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.result >= 0 && out[ins.result] {
+        left -= frame_words(ins);
+        out = out.with(ins.result, left >= 0);
+      }
+    }
+  }
   out
 }
 
-// A `@secret` type with no finalizer has no symbol, and its wipe only reads.
-function finalizer_reads(f: ssasem.Func, t: typeinfo.Type, loans: LoanRows): bool {
-  let symbol = ssasem.finalizer_of(f, t);
-  symbol == "" || reads_param(loans, symbol, 0)
+// The parts of the box of `ins`, its count, and its shape or its length.
+function frame_words(ins: ssa.SInst): i32 {
+  ins.args.len() + 2
 }
 
-function reads_record(f: ssasem.Func, ins: ssa.SInst, i: i32, loans: LoanRows): bool {
-  if ins.kind_tag == ssa.RecordGetSem {
-    return i == 0;
-  }
-  if ins.kind_tag != ssa.CallSem {
+pub function fits_frame(ins: ssa.SInst): bool {
+  frame_words(ins) <= FRAME_BOX_WORDS
+}
+
+// Whether `ins` makes a box that the lowering can put in the frame.
+function frame_kind(f: ssasem.Func, ins: ssa.SInst, loans: LoanRows): bool {
+  if ins.args.len() == 0 || !fits_frame(ins) {
     return false;
   }
-  let modes = ssasem.callee_modes(f, ins);
-  i < modes.len() && modes[i] == passing.Borrow && reads_param(loans, ins.str, i)
+  if ins.kind_tag == ssa.ArrayNewSem {
+    return !typeinfo.is_lanes(typeinfo.array_elem(f.values[ins.result]));
+  }
+  if ins.kind_tag == ssa.ClosureNewSem {
+    return true;
+  }
+  if ins.kind_tag == ssa.VariantNewSem {
+    let e = semrecords.find_enum(f.enums, f.values[ins.result]);
+    return e >= 0 && f.enums.list[e].layout == semrecords.OwnVariants && !ssasem.immediate_enum(f, f.values[ins.result]) && !ssasem.has_finalizer(f, f.values[ins.result]);
+  }
+  ins.kind_tag == ssa.RecordNewSem && (!ssasem.has_finalizer(f, f.values[ins.result]) || finalizer_lends(f, f.values[ins.result], loans))
 }
 
-// Whether the function `name` only reads fields of its record parameter `i`.
-function reads_param(loans: LoanRows, name: string, i: i32): bool {
-  let row = loans.rows.find(name);
-  row >= 0 && i < loans.reads[row].len() && !util.has_i32(loans.reads[row][i], -1)
+// A `@secret` type with no finalizer has no symbol, and its wipe only reads.
+function finalizer_lends(f: ssasem.Func, t: typeinfo.Type, loans: LoanRows): bool {
+  let symbol = ssasem.finalizer_of(f, t);
+  symbol == "" || !keeps_loan(loans, symbol, 0)
+}
+
+// Whether `ins` leaves its operand at `i` a box that no other value holds. A
+// read that takes the payload of the box leaves a shell.
+function lends_box(f: ssasem.Func, ins: ssa.SInst, i: i32, loans: LoanRows, payloads: bool[]): bool {
+  if ins.kind_tag == ssa.CallSem {
+    let modes = ssasem.callee_modes(f, ins);
+    return i < modes.len() && modes[i] == passing.Borrow && !keeps_loan(loans, ins.str, i);
+  }
+  i == 0 && reads_part(f, ins) && !(ins.result < payloads.len() && payloads[ins.result])
 }
 
 pub function without_constant_drops(p: Plan): Plan {
@@ -3969,7 +3998,7 @@ function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fres
       let ins = f.graph.blocks[at[st.block]].insts[st.point];
       for i in 0..ins.args.len() {
         let a = ins.args[i];
-        if a >= 0 && !only_reads(ins, i, loans) && !moved_at(st, a, i) {
+        if a >= 0 && !only_reads(f, ins, i, loans) && !moved_at(st, a, i) {
           sole = sole.with(a, false);
         }
       }
@@ -4029,7 +4058,7 @@ function linkable_values(f: ssasem.Func, owned: bool[]): bool[] {
 
 // LoanRows has one row for each function of the module, with one flag for
 // each parameter. A flag is false only when the function keeps no reference
-// to that array parameter after it returns. `reads` has, for each parameter,
+// to that parameter after it returns. `reads` has, for each parameter,
 // the record slots that the function reads through it, or -1 when it can
 // read any slot or keep the record.
 pub struct LoanRows { rows: util.NameIndex, keeps: bool[][], reads: i32[][][] }
@@ -4236,8 +4265,7 @@ function has_record(ts: typeinfo.Type[]): bool {
   false
 }
 
-// A parameter that is not an array keeps its flag, because no sole box
-// depends on it.
+// A parameter with no count keeps its flag, because no box depends on it.
 function kept_loans(f: ssasem.Func, t: LoanRows): bool[] {
   let out = all_kept(f.graph.nparams);
   let phis: ssa.SInst[] = [];
@@ -4250,7 +4278,7 @@ function kept_loans(f: ssasem.Func, t: LoanRows): bool[] {
   }
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.ParamIns && ins.imm >= 0 && ins.imm < out.len() && typeinfo.is_array(f.values[ins.result]) {
+      if ins.kind_tag == ssa.ParamIns && ins.imm >= 0 && ins.imm < out.len() && ssasem.counted(f, f.values[ins.result]) {
         out = out.with(ins.imm, keeps_box(f, phis, ins.result, t));
       }
     }
@@ -4280,7 +4308,7 @@ function keeps_box(f: ssasem.Func, phis: ssa.SInst[], v: i32, t: LoanRows): bool
       }
       for i in 0..ins.args.len() {
         let a = ins.args[i];
-        if a >= 0 && carried[a] && !only_reads(ins, i, t) {
+        if a >= 0 && carried[a] && !only_reads(f, ins, i, t) {
           return true;
         }
       }
@@ -4566,14 +4594,28 @@ pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, f: ssasem.Fun
 
 // Whether `ins` only reads its operand at `i` and keeps no reference to it,
 // so the operand stays sole.
-function only_reads(ins: ssa.SInst, i: i32, loans: LoanRows): bool {
+function only_reads(f: ssasem.Func, ins: ssa.SInst, i: i32, loans: LoanRows): bool {
   if ins.kind_tag == ssa.CallSem {
     return !keeps_loan(loans, ins.str, i);
   }
   if i == 0 {
-    return ins.kind_tag == ssa.ArrayGetSem || ins.kind_tag == ssa.LengthSem;
+    return reads_part(f, ins);
   }
   ins.kind_tag == ssa.ArrConcatSem
+}
+
+// Whether the result of `ins` is a part of its first operand and not the
+// operand itself. The payload of an `Option` with no box of its own is the
+// box of the `Option`.
+function reads_part(f: ssasem.Func, ins: ssa.SInst): bool {
+  let k = ins.kind_tag;
+  if k == ssa.VariantGetSem {
+    return !ssasem.niche_option(f, f.values[ins.args[0]]);
+  }
+  if k == ssa.CallValueSem {
+    return !ssasem.func_once(f.values[ins.args[0]]);
+  }
+  k == ssa.ArrayGetSem || k == ssa.LengthSem || k == ssa.RecordGetSem || k == ssa.TupleGetSem || k == ssa.VariantIsSem
 }
 
 struct SoleLinks { from: i32[], to: i32[] }
@@ -5312,10 +5354,15 @@ pub function static_box(p: Plan, d: i32): bool {
   d >= 0 && d < p.constants.len() && p.constants[d] != ""
 }
 
+function heap_box(p: Plan, d: i32): bool {
+  !static_box(p, d) && !frame_box(p, d)
+}
+
 // A box that dies at point can give its memory to a construction. A static
-// box has no memory to give, and a shell has given its parts away.
+// box and a box in the frame have no memory to give, and a shell has given its
+// parts away.
 function donor_box(f: ssasem.Func, p: Plan, d: i32, block: i32, point: i32): bool {
-  !static_box(p, d) && !shell_box(f, p, d, block, point)
+  heap_box(p, d) && !shell_box(f, p, d, block, point)
 }
 
 function step_of(p: Plan, idx: i32[][], block: i32, point: i32, target: i32): Step {
@@ -5585,7 +5632,7 @@ pub function known_static(vr: VariantReads, b: ssa.SBlock, d: i32): bool {
 
 // The slots of the box that ins constructs, and -1 when no dropped box can supply it.
 pub function recipient_slots(f: ssasem.Func, p: Plan, ins: ssa.SInst): i32 {
-  if p.constants[ins.result] != "" {
+  if p.constants[ins.result] != "" || frame_box(p, ins.result) {
     return -1;
   }
   if ins.kind_tag == ssa.TupleNewSem {
@@ -7264,7 +7311,7 @@ function verify_block_tokens(f: ssasem.Func, p: Plan, idx: ReplayIndex, bi: i32,
         if carried && r.carry.donor[util.index_of_i32(r.carry.to, b.id)] != d {
           return "a construction spends a token other than the one carried to it";
         }
-        if !carried && (util.index_of_i32(step.drops, d) < 0 || static_box(p, d)) {
+        if !carried && (util.index_of_i32(step.drops, d) < 0 || !heap_box(p, d)) {
           return "a token is taken from a value not dying here";
         }
         if util.index_of_i32(ins.args, d) >= 0 || d == ins.result {
@@ -7277,7 +7324,7 @@ function verify_block_tokens(f: ssasem.Func, p: Plan, idx: ReplayIndex, bi: i32,
         if util.index_of_i32(held, pr.tokens[pos]) >= 0 || pr.tokens[pos] == pr.selfs[pos] {
           return "a token is taken twice";
         }
-        if util.index_of_i32(step.drops, pr.tokens[pos]) < 0 || static_box(p, pr.tokens[pos]) {
+        if util.index_of_i32(step.drops, pr.tokens[pos]) < 0 || !heap_box(p, pr.tokens[pos]) {
           return "a token is taken from a value not dying here";
         }
         held = held.append(pr.tokens[pos]);
@@ -7401,7 +7448,7 @@ function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reach
     if ssa.successor_count(b.term) == 0 {
       return "a block that leaves the function holds a token";
     }
-    if util.index_of_i32(replayed_step(p, idx, b, c.drop_at[i]).drops, c.held[i]) < 0 || static_box(p, c.held[i]) {
+    if util.index_of_i32(replayed_step(p, idx, b, c.drop_at[i]).drops, c.held[i]) < 0 || !heap_box(p, c.held[i]) {
       return "a carried token is taken from a value not dying there";
     }
   }
@@ -7412,7 +7459,7 @@ function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reach
     }
     let b = f.graph.blocks[k];
     let st = find_step(b, idx, edge_point(), c.edge_to[edge]);
-    if st < 0 || util.index_of_i32(p.steps[st].drops, c.edge_held[edge]) < 0 || static_box(p, c.edge_held[edge]) {
+    if st < 0 || util.index_of_i32(p.steps[st].drops, c.edge_held[edge]) < 0 || !heap_box(p, c.edge_held[edge]) {
       return "a carried token is taken from a value not dying on that edge";
     }
   }

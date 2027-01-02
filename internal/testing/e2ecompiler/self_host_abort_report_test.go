@@ -72,7 +72,7 @@ function main(): i32 { let xs: u8[] = [10, 20, 30]; return at(xs, ` + index + `)
 // program holds the address.
 var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+))?$`)
 
-var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.(l\d+|c):`)
+var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.c:`)
 
 func checkAbortReports(t *testing.T, cli *selfHostCLI, target string) {
 	t.Helper()
@@ -207,7 +207,8 @@ func abortFrames(t *testing.T, bin string, run *exec.Cmd) ([]string, string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		frame := resolve(addr)
+		// A return address can be the start of the next function.
+		frame := resolve(addr - 1)
 		frames = append(frames, frame)
 		if want := strings.TrimPrefix(frame, "_start"); line[2] != want {
 			t.Errorf("the report names %q at %s, and the symbol table has %q", line[2], line[1], want)
@@ -216,9 +217,8 @@ func abortFrames(t *testing.T, bin string, run *exec.Cmd) ([]string, string) {
 	return frames, stderr.String()
 }
 
-func checkAbortBacktrace(t *testing.T, frames []string, stderr string) {
+func checkAbortBacktrace(t *testing.T, frames []string, stderr string, want ...string) {
 	t.Helper()
-	want := []string{"mid", "main", "_start"}
 	if len(frames) < len(want) {
 		t.Fatalf("got %d frames %v, want at least %d\nstderr:\n%s", len(frames), frames, len(want), stderr)
 	}
@@ -258,7 +258,7 @@ func TestSelfHostAbortBacktraceX86_64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	bin := compileDeep(t, cli, "x86-64-linux", nil)
 	frames, stderr := abortFrames(t, bin, runX86_64Bin(cli.runner, bin))
-	checkAbortBacktrace(t, frames, stderr)
+	checkAbortBacktrace(t, frames, stderr, "inner", "mid", "main", "_start")
 }
 
 func TestSelfHostAbortBacktraceArm64(t *testing.T) {
@@ -266,7 +266,7 @@ func TestSelfHostAbortBacktraceArm64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	bin := compileDeep(t, cli, "arm64-linux", nil)
 	frames, stderr := abortFrames(t, bin, runArm64Bin(qemu, bin))
-	checkAbortBacktrace(t, frames, stderr)
+	checkAbortBacktrace(t, frames, stderr, "mid", "main", "_start")
 }
 
 var helperTrapSrcs = []struct{ name, src, cause string }{
@@ -295,7 +295,7 @@ func TestSelfHostAbortHelperFrameAgrees(t *testing.T) {
 				name, stderr string
 				frames, want []string
 			}{
-				{"x86-64", x86Stderr, x86Frames, []string{"mk"}},
+				{"x86-64", x86Stderr, x86Frames, []string{"mk", "main", "_start"}},
 				{"arm64", armStderr, armFrames, []string{"mk", "main", "_start"}},
 			} {
 				if !strings.HasPrefix(leg.stderr, tc.cause+"\n") {
@@ -338,17 +338,16 @@ func TestSelfHostAbortBareFrameX86_64(t *testing.T) {
 	if body := asmFuncBody(t, string(asm), "__fn_cut"); strings.Contains(body, "%rbp") {
 		t.Fatalf("cut keeps a frame pointer, so it no longer tests the frameless trap:\n%s", body)
 	}
-	if stubs := trapStubRe.FindAllString(string(asm), -1); len(stubs) != 2 || stubs[0] != "__fern_str_oob_abort.l0:" || stubs[1] != "__fern_alloc_size_abort.c:" {
-		t.Errorf("trap stubs %v, want exactly __fern_str_oob_abort.l0 and __fern_alloc_size_abort.c", stubs)
+	if stubs := trapStubRe.FindAllString(string(asm), -1); len(stubs) != 2 || stubs[0] != "__fern_str_oob_abort.c:" || stubs[1] != "__fern_alloc_size_abort.c:" {
+		t.Errorf("trap stubs %v, want exactly __fern_str_oob_abort.c and __fern_alloc_size_abort.c", stubs)
 	}
 	bin := filepath.Join(dir, "bare")
-	if out, err := exec.Command(gcc, "-static", "-nostdlib", "-no-pie", asmPath, "-o", bin).CombinedOutput(); err != nil {
+	if out, err := exec.Command(gcc, "-static", "-nostdlib", "-no-pie", "-Wl,--eh-frame-hdr", asmPath, "-o", bin).CombinedOutput(); err != nil {
 		t.Fatalf("link: %v\n%s", err, out)
 	}
 	frames, stderr := abortFrames(t, bin, runX86_64Bin(cli.runner, bin))
-	if len(frames) == 0 || frames[0] != "mid" {
-		t.Errorf("frames %v, want mid first\nstderr:\n%s", frames, stderr)
-	}
+	// main ends in a tail call of mid, so it has no frame.
+	checkAbortBacktrace(t, frames, stderr, "cut", "mid", "_start")
 }
 
 func checkAbortBacktraceOff(t *testing.T, cli *selfHostCLI, target string, run func(bin string) *exec.Cmd) {

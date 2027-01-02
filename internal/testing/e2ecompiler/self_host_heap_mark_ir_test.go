@@ -71,6 +71,7 @@ var heapMarkCases = []struct {
 var heapMarkEnv = []string{uncertified}
 
 func TestSelfHostHeapMarkIRX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
 	src, err := os.ReadFile("../../../compiler/drivers/asm_run.fern")
@@ -104,6 +105,7 @@ func TestSelfHostHeapMarkIRX86_64(t *testing.T) {
 }
 
 func TestSelfHostHeapMarkIRArm64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildRuntimeCLI(t)
 	for _, tc := range heapMarkCases {
 		t.Run(tc.name, func(t *testing.T) {

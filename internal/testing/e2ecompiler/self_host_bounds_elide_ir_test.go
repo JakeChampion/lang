@@ -154,6 +154,7 @@ function main(): i32 {
 }
 
 func TestSelfHostBoundsElideIRX86_64(t *testing.T) {
+	checksJumpToTraps(t)
 	gcc, runner := x86_64Tooling(t)
 	interpBin := buildLangBinForInterp(t)
 	dir := t.TempDir()

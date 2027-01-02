@@ -46,6 +46,7 @@ func freshStructArgCases() []freshStructArgCase {
 }
 
 func TestSelfHostFreshStructArgX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

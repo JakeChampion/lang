@@ -131,10 +131,11 @@ jobs:
           DIFF_ORACLE_SHARD: "${{ matrix.shard }}/2"
           # The translation-validation sweep takes the whole window.
           FERN_TV_SEEDS: "${{ env.SEED_WINDOW }}"
+          FERN_TV_SSA_SEEDS: "512"
           FERN_REQUIRE_Z3: "1"
         run: |
           gotestsum --format pkgname-and-test-fails -- -timeout=25m \
-            -run '^TestDifferential_(PrintableStdout|TranslationValidationStrength)$' ./internal/testing/e2e/
+            -run '^TestDifferential_(PrintableStdout|TranslationValidationStrength|TranslationValidationSSA)$' ./internal/testing/e2e/
       - name: name the failed tests as annotations
         if: failure()
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
@@ -841,11 +842,39 @@ jobs:
         if: failure()
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
 
+  # Each f32 operation with one operand, for all 2^32 inputs. The reference
+  # uses integer arithmetic only.
+  float-unary:
+    if: github.repository == 'JakeChampion/lang'
+    name: nightly-float-unary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+      - uses: ./.github/actions/setup-fern
+        with:
+          wasmtime: "true"
+      - uses: ./.github/actions/selfhost-driver-cache
+      - name: aarch64 cross toolchain + qemu
+        uses: ./.github/actions/apt-cross-toolchain
+      - name: go test (all 2^32 inputs)
+        env:
+          FERN_FLOAT_ALL: "1"
+        run: |
+          gotestsum --format pkgname-and-test-fails -- -timeout=58m \
+            -run '^TestSelfHostFloatUnary$' ./internal/testing/e2ecompiler/
+      - name: name the failed tests as annotations
+        if: failure()
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+
   # A nightly nobody looks at is a nightly that does not exist. Failures
   # land on one long-lived issue rather than a fresh one per night, so a
   # week of the same break is a thread and not eight duplicates.
   report:
-    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, c-signatures, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, sanitized-compiler, bounds-guard-sweep]
+    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, c-signatures, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, sanitized-compiler, bounds-guard-sweep, float-unary]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

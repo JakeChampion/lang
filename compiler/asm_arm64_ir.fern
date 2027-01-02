@@ -6602,7 +6602,8 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  let f = ck.start(formed.f);
+  f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, true));
   f = ck.after("lane-addresses", ssa.shared_lane_addresses(f));
   f = ck.after("stride-pointers", ssastride.pointers(f));
@@ -6783,6 +6784,9 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         s = ssa_emit_tail_call(ins, reg_of, fr, sourcepos.at(prepared.source.terms, blk.id), s);
         tailed = true;
       } else if !san_redzone_on(s) && !(emitted + 1 < pool_sites.len() && pool_sites[emitted + 1]) && ii + 1 < blk.insts.len() - fu.n && ssa_word_pair(fr, reg_of, blk, ii) {
+        if noting {
+          s = ssa_note_insts(blk, ii + 1, ii + 2, at_homes, s);
+        }
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = ssa_word_pair_emit(fr, reg_of, ins, blk.insts[ii + 1], s);
         ii += 1;
@@ -7094,7 +7098,7 @@ function emit_ssa_function(r: irtables.Lowered, selected: physicalbody.Selected,
   irverifygate.certify_body_or_refuse(label_name, certified.formed.f, r, vgate);
   let chosen = ssaprepare.with_selects(certified);
   let ck = passcheck.passes();
-  let picked = ck.after("bit-fields", ssabitfield.fields(chosen.formed.f));
+  let picked = ck.after("bit-fields", ssabitfield.fields(ck.start(chosen.formed.f)));
   picked = ck.after("conditional-operands", ssacondop.folded(picked));
   let prepared = ssaprepare.Body { ...chosen, formed: ssa.Formed { ...chosen.formed, f: picked } };
   let context = asmcore.preparation_context(s, platforms.Arm64Isa);
@@ -9127,6 +9131,14 @@ function emit_rt_clock_and_print(s: asmcore.EmitState, darwin: bool): asmcore.Em
     s = emit_log_write("__fern_eprint_str", s);
   }
   emit_rt_clocks(s, darwin)
+}
+
+// A target with no host has no terminals, so the answer there is no.
+function emit_isatty(s: asmcore.EmitState): asmcore.EmitState {
+  if asmcore.process_entry(s) {
+    return emit_runtime("__fern_isatty", s);
+  }
+  s.write("\n__fn___fern_isatty:\n__fn___fern_isatty.r:\n    mov x0, #0\n    ret\n")
 }
 
 // A string write for print or eprint. With a `log` provider it passes the bytes
@@ -13951,7 +13963,7 @@ function emit_rt_collections_and_proc_part_8(s: asmcore.EmitState, darwin: bool)
     s = emit_runtime("__fern_cpu_count", s);
   }
   if s.has_need("isatty") {
-    s = emit_runtime("__fern_isatty", s);
+    s = emit_isatty(s);
   }
   if s.has_need("process_alive") {
     s = emit_runtime("__fern_process_alive", s);

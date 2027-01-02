@@ -514,11 +514,11 @@ function main(): i32 {
 	}
 }
 
-// A record with a finalizer in the frame has no release. The certifier counts
-// the drop of its parts as the release, so a lost drop and a second drop are
-// findings. The certifier walks a part of the loop of std/serve again, and the
-// record comes from outside that part.
-func TestSelfHostRcCertifyRecordInTheFrame(t *testing.T) {
+// A box in the frame has a release that makes no code, after the drop of its
+// parts. A lost release and a second one are findings. The certifier walks a
+// part of the loop of std/serve again, and the record comes from outside that
+// part.
+func TestSelfHostRcCertifyBoxInTheFrame(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, tc := range []struct{ name, fn, src string }{
 		{"lent", "f", `import "core/mem";
@@ -527,6 +527,15 @@ impl mem.Drop for G { function (self: Self) drop(): () { print(self.name); } }
 @noinline function read(g: G): i32 { return g.n + g.name.len(); }
 @noinline function f(n: i32): i32 { let g = G { n: n, name: "g" + n.to_string() }; return read(g); }
 function main(): i32 { return f(1); }
+`},
+		{"array", "f", `@noinline function text(i: i32): string { "t" + i.to_string() }
+@noinline function total(xs: string[]): i32 { xs[0].len() + xs[1].len() }
+@noinline function f(n: i32): i32 { total([text(n), text(n + 1)]) }
+function main(): i32 { f(1) }
+`},
+		{"closure", "f", `@noinline function run(g: (i32) => i32, x: i32): i32 { g(x) }
+@noinline function f(n: i32): i32 { let s = "t" + n.to_string(); run((x: i32): i32 => x * s.len(), n) }
+function main(): i32 { f(1) }
 `},
 		{"walked-in-part", "serve____serve_loop", `import "std/http";
 import "std/platform";

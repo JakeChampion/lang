@@ -23,6 +23,7 @@ var dominatedReadCases = []struct{ name, merged, bare string }{
 const undominatedRead = `@noinline function pick(xs: i32[], i: i32, flag: bool): i32 { let a: i32 = 0; if (flag) { a = xs[i]; } return a + xs[i]; } `
 
 func TestSelfHostDominatedReadMerged(t *testing.T) {
+	checksJumpToTraps(t)
 	gcc, runner := x86_64Tooling(t)
 	arm64gcc, qemu := arm64Tooling(t)
 	interpBin := buildLangBinForInterp(t)

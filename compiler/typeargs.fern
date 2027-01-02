@@ -1,5 +1,6 @@
 import "./ast";
 import "./astwalk";
+import "./consttable";
 import "./lexer";
 import "./typeref";
 import "./typevars";
@@ -18,7 +19,7 @@ pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
   if !any_true(sites) {
     return mod;
   }
-  let generics: string[] = [];
+  let generics = rta_constructors(mod.enums);
   let methods: string[] = [];
   let types: string[] = [];
   for fd in mod.funcs {
@@ -30,9 +31,6 @@ pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
     }
   }
   let const_firsts = const_first_generics(mod.funcs);
-  if generics.len() == 0 && methods.len() == 0 {
-    return mod;
-  }
   for sd in mod.structs {
     types = types.append(sd.name);
   }
@@ -56,7 +54,9 @@ pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
       funcs = funcs.append(fd);
       continue;
     }
-    let shadow = astwalk.collect_bound_stmts(fd.body, consts);
+    let hidden = consttable.generic_names(fd);
+    let visible = consts.filter((name: string): bool => !util.has_str(hidden, name));
+    let shadow = astwalk.collect_bound_stmts(fd.body, visible);
     for pd in fd.params {
       shadow = shadow.append(pd.name);
     }
@@ -75,6 +75,17 @@ pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
   ast.Module { ...mod, funcs: funcs }
+}
+
+// The names that construct a generic built-in type or a variant.
+function rta_constructors(enums: ast.EnumDecl[]): string[] {
+  let out = ["cell_new", "Some", "Ok", "Err", "Option.Some", "Result.Ok", "Result.Err"];
+  for ed in enums {
+    for name in ed.variant_names {
+      out = out.append(name).append(ed.name + "." + name);
+    }
+  }
+  out
 }
 
 function any_true(marks: bool[]): bool {
@@ -187,6 +198,9 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
   if let ast.ExprIndex(ix) = e {
     let head = rta_type_spelling(ix.array, types, shadow);
     let arg = rta_type_spelling(ix.index, types, shadow);
+    if let ast.ExprNumber(_) = ix.index {
+      arg = const_bracket_spelling(ix.index);
+    }
     if head.len() > 0 && arg.len() > 0 {
       return head + "[" + arg + "]";
     }

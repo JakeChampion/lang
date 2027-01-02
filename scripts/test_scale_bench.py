@@ -4,6 +4,7 @@ import os
 import stat
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 loader = importlib.machinery.SourceFileLoader("scale_bench", os.path.join(HERE, "scale-bench"))
@@ -20,10 +21,10 @@ class ScaleBench(unittest.TestCase):
                 self.assertLess(growth, 2.5)
 
     def test_a_ratio_over_the_limit_fails_unless_it_has_an_issue(self):
-        known = next(iter(scale.KNOWN))
         self.assertEqual(scale.verdict("functions", scale.LIMIT), "ok")
         self.assertEqual(scale.verdict("functions", scale.LIMIT + 0.01), "FAIL")
-        self.assertIn(scale.KNOWN[known], scale.verdict(known, 3.0))
+        with unittest.mock.patch.dict(scale.KNOWN, {"functions": "#1"}):
+            self.assertIn("#1", scale.verdict("functions", 3.0))
 
     def test_an_entry_that_no_target_needs_is_unused(self):
         known = {"a": "#1", "b": "#2", "c": "#3"}

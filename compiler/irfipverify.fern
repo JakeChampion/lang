@@ -19,7 +19,10 @@ pub struct FipResult {
 
 pub function fresh_alloc_what(o: ir.Op): string {
   let t = o.kind_tag;
-  if t == ir.StructMakeKind && !ir.frame_struct(o) {
+  if ir.frame_box(o) {
+    return "";
+  }
+  if t == ir.StructMakeKind {
     if o.str.len() > 0 {
       return "struct/enum construction \"" + o.str + "\"";
     }

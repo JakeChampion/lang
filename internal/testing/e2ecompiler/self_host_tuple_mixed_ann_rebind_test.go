@@ -89,6 +89,7 @@ function main(): i32 { let x: i32 = 0; let r: i32 = 0; while (r < 200) { x = x +
 }
 
 func TestSelfHostTupleMixedAnnRebindX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")

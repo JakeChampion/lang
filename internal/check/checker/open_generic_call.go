@@ -944,8 +944,12 @@ func (c *checker) genericCallOf(call *ast.Call) *ast.FuncDecl {
 }
 
 // openTypeArg gives the index of the first type argument of call that names
-// a type parameter outside inScope, or -1.
+// a type parameter outside inScope, or -1. A built-in method has no instance,
+// so its type arguments can stay open.
 func (c *checker) openTypeArg(call *ast.Call, inScope map[string]bool) int {
+	if fn := c.genericCallOf(call); fn != nil && fn.Body == nil {
+		return -1
+	}
 	for k, arg := range call.TypeArgs {
 		if _, open := paramTypeNotIn(arg, inScope); open {
 			return k

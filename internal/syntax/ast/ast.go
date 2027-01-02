@@ -2286,6 +2286,34 @@ type FuncDecl struct {
 	ContractBody bool
 }
 
+// GenericNames is the type parameters and the const parameters that the
+// function declares or its receiver names, as N in `function (b: Buf[N]) len()`.
+// Each hides a const of the module in the body.
+func (f *FuncDecl) GenericNames() []string {
+	names := slices.Concat(f.TypeParams, f.ConstParams)
+	if f.Receiver == nil {
+		return names
+	}
+	var args []Type
+	switch t := f.Receiver.Type.(type) {
+	case StructType:
+		args = t.Args
+	case EnumType:
+		args = t.Args
+	}
+	for _, arg := range args {
+		switch x := arg.(type) {
+		case StructType:
+			if len(x.Args) == 0 {
+				names = append(names, x.Name)
+			}
+		case ParamType:
+			names = append(names, x.Name)
+		}
+	}
+	return names
+}
+
 func (f *FuncDecl) BodyModule() string {
 	if f.DefiningModule != "" {
 		return f.DefiningModule

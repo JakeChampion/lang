@@ -367,7 +367,7 @@ function stmt_exits(st: ast.Stmt, loops: bool): bool {
     },
     ast.StmtIf(f) => {
       if f.else_body.len() == 0 {
-        return false;
+        return f.origin == ast.TodoIf;
       }
       return stmts_exit(f.then_body, loops) && stmts_exit(f.else_body, loops);
     },

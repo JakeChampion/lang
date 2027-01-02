@@ -148,25 +148,123 @@ function step_continue_expr(e: ast.Expr, ctx: StepCtx): (ast.Expr, StepCtx, bool
   (e, ctx, false)
 }
 
-function dr_expr(e: ast.Expr): ast.Expr {
-  match e {
-    ast.ExprLambda(lm) => {
-      return ast.ExprLambda(ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body) });
+// What the body of each loop can have, by the key of the loop. A loop that is
+// not in `closures` makes no closure. One that is not in `stepped` has no
+// `continue` that goes to it, no `defer`, and no other binding of its counter.
+struct RangeFacts { closures: util.NameIndex, stepped: util.NameIndex }
+
+function loop_key(f: ast.StmtFor): string {
+  util.i32_to_string(f.line) + ":" + util.i32_to_string(f.col)
+}
+
+// The open loops of the walk, from the outermost: the counter of each, or "",
+// its label, and whether its body can be in each list of the facts.
+struct FactsWalk { vars: string[], labels: string[], closes: bool[], steps: bool[], closures: string[], stepped: string[] }
+
+function range_facts(body: ast.Stmt[]): RangeFacts {
+  let none: string[] = [];
+  let start = FactsWalk { vars: none, labels: none, closes: [], steps: [], closures: none, stepped: none };
+  let (_, w) = astwalk.map_stmts_where(body, start, facts_stmt, facts_expr, astwalk.descend_all);
+  RangeFacts { closures: util.name_index(w.closures), stepped: util.name_index(w.stepped) }
+}
+
+// Marks the open loops from the innermost, as far as the first with a mark.
+function marked_out(marks: bool[]): bool[] {
+  let k = marks.len() - 1;
+  while k >= 0 && !marks[k] {
+    marks = marks.with(k, true);
+    k -= 1;
+  }
+  marks
+}
+
+function facts_expr(e: ast.Expr, w: FactsWalk): (ast.Expr, FactsWalk, bool) {
+  if let ast.ExprLambda(_) = e {
+    return (e, FactsWalk { ...w, closes: marked_out(w.closes) }, false);
+  }
+  (e, w, false)
+}
+
+function inside_loop(body: ast.Stmt[], w: FactsWalk, name: string, label: string): FactsWalk {
+  let held = FactsWalk { ...w, vars: w.vars.append(name), labels: w.labels.append(label), closes: w.closes.append(false), steps: w.steps.append(false) };
+  let (_, done) = astwalk.map_stmts_where(body, held, facts_stmt, facts_expr, astwalk.descend_all);
+  done
+}
+
+// `w` after the loop `key`: its marks go to the lists, and it is not open.
+function left_loop(w: FactsWalk, key: string): FactsWalk {
+  let n = w.vars.len() - 1;
+  let closures = if w.closes[n] && key.len() > 0 { w.closures.append(key) } else { w.closures };
+  let stepped = if w.steps[n] && key.len() > 0 { w.stepped.append(key) } else { w.stepped };
+  FactsWalk { vars: w.vars.truncate(n), labels: w.labels.truncate(n), closes: w.closes.truncate(n), steps: w.steps.truncate(n), closures: closures, stepped: stepped }
+}
+
+// Marks the open loops whose counter one of `names` binds again.
+function bound_again(w: FactsWalk, names: string[]): FactsWalk {
+  let steps = w.steps;
+  for name in names {
+    for k in 0..w.vars.len() {
+      if w.vars[k] == name {
+        steps = steps.with(k, true);
+      }
+    }
+  }
+  FactsWalk { ...w, steps: steps }
+}
+
+function facts_stmt(st: ast.Stmt, w: FactsWalk): (ast.Stmt, FactsWalk, bool) {
+  match st {
+    ast.StmtFor(f) => {
+      let (_, seen, _) = astwalk.map_expr_where(f.iter, w, facts_stmt, facts_expr, astwalk.descend_all);
+      let counted = ast.range_call_name(f.iter) != "";
+      let name = if counted { parser.discard_name(f.var_name, f.line, f.col, 0) } else { "" };
+      let open = bound_again(seen, if counted { [name] } else { astwalk.binders_of(st, []) });
+      return (st, left_loop(inside_loop(f.body, open, name, f.label), if counted { loop_key(f) } else { "" }), true);
     },
-    _ => {
-      return dr_expr_kids(e);
+    ast.StmtWhile(l) => {
+      let (_, seen, _) = astwalk.map_expr_where(l.cond, w, facts_stmt, facts_expr, astwalk.descend_all);
+      return (st, left_loop(inside_loop(l.body, seen, "", l.label), ""), true);
+    },
+    ast.StmtContinue(c) => {
+      let steps = w.steps;
+      for k in 0..steps.len() {
+        if c.label.len() > 0 && w.labels[k] == c.label || c.label.len() == 0 && k == steps.len() - 1 {
+          steps = steps.with(k, true);
+        }
+      }
+      return (st, FactsWalk { ...w, steps: steps }, false);
+    },
+    ast.StmtDefer(_) => {
+      return (st, FactsWalk { ...w, steps: w.steps.map((_: bool): bool => true) }, false);
+    },
+    ast.StmtVar(_) | ast.StmtMatch(_) => {
+      return (st, bound_again(w, astwalk.binders_of(st, [])), false);
+    },
+    ast.StmtIf(_) | ast.StmtReturn(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtUnknown(_) => {
+      return (st, w, false);
     }
   }
 }
 
-function dr_expr_kids(e: ast.Expr): ast.Expr {
-  astwalk.map_expr_children(e, dr_expr)
+function dr_expr(e: ast.Expr, facts: RangeFacts): ast.Expr {
+  match e {
+    ast.ExprLambda(lm) => {
+      return ast.ExprLambda(ast.ExprLambda { ...lm, body: desugar_ranges_block(lm.body, facts) });
+    },
+    _ => {
+      return dr_expr_kids(e, facts);
+    }
+  }
 }
 
-pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
+function dr_expr_kids(e: ast.Expr, facts: RangeFacts): ast.Expr {
+  astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => dr_expr(k, facts))
+}
+
+pub function desugar_ranges_block(body: ast.Stmt[], facts: RangeFacts): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   for i in 0..body.len() {
-    let r = desugar_ranges_one(body[i]);
+    let r = desugar_ranges_one(body[i], facts);
     for j in 0..r.len() {
       out = out.append(r[j]);
     }
@@ -176,12 +274,13 @@ pub function desugar_ranges_block(body: ast.Stmt[]): ast.Stmt[] {
 
 // The `while` loop of the range loop `written`, with the body `body` and
 // the bounds `rargs`.
-function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): ast.Stmt[] {
+function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[], facts: RangeFacts): ast.Stmt[] {
   let dbody = body;
   // A nested `for _` must not step this counter.
   let fr = ast.StmtFor { ...written, var_name: parser.discard_name(written.var_name, written.line, written.col, 0) };
   let rty = if fr.iter_ty.len() > 0 { fr.iter_ty } else { range_bound_type(rargs) };
-  if makes_closure(dbody) {
+  let key = loop_key(written);
+  if facts.closures.has(key) && makes_closure(dbody) {
     // Each turn binds its own index, so a closure keeps the index of its turn.
     let counter = "$turn_" + fr.var_name;
     let turn: ast.Stmt[] = [astbuild.s_var(fr.var_name, rty, astbuild.e_ident(counter))];
@@ -199,7 +298,8 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
     return [astbuild.s_block(inclusive_range_loop(fr, dbody, lovar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), hivar, hi_name))];
   }
   let incr = astbuild.s_assign(fr.var_name, astbuild.e_binary(ast.AddOp, astbuild.e_ident(fr.var_name), astbuild.e_number("1", "", false)));
-  let (stepped, plain) = step_continues(dbody, StepCtx { step: incr, var_name: fr.var_name, label: fr.label, depth: 0, shadowed: false });
+  let ctx = StepCtx { step: incr, var_name: fr.var_name, label: fr.label, depth: 0, shadowed: false };
+  let (stepped, plain) = if facts.stepped.has(key) { step_continues(dbody, ctx) } else { (dbody, ctx) };
   if !plain.shadowed {
     let cond = astbuild.e_binary(ast.LtOp, astbuild.e_ident(fr.var_name), astbuild.e_ident(hi_name));
     return [astbuild.s_block([lovar, hivar, astbuild.s_var(fr.var_name, rty, astbuild.e_ident(lo_name)), parser.with_loop_label(astbuild.s_while(cond, stepped.append(incr)), fr.label)])];
@@ -213,43 +313,43 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   [astbuild.s_block([lovar, hivar, ivar, parser.with_loop_label(astbuild.s_while(astbuild.e_bool(true), wbody), fr.label)])]
 }
 
-function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
+function desugar_ranges_one(st: ast.Stmt, facts: RangeFacts): ast.Stmt[] {
   match st {
     ast.StmtFor(written) => {
-      let dbody = desugar_ranges_block(written.body);
+      let dbody = desugar_ranges_block(written.body, facts);
       let rargs = iter_range_args(written.iter);
       if rargs.len() == 2 {
-        return range_loop(written, dbody, rargs);
+        return range_loop(written, dbody, rargs, facts);
       }
-      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter), body: dbody })];
+      return [ast.StmtFor(ast.StmtFor { ...written, iter: dr_expr(written.iter, facts), body: dbody })];
     },
     ast.StmtIf(f) => {
-      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond), then_body: desugar_ranges_block(f.then_body), else_body: desugar_ranges_block(f.else_body) })];
+      return [ast.StmtIf(ast.StmtIf { ...f, cond: dr_expr(f.cond, facts), then_body: desugar_ranges_block(f.then_body, facts), else_body: desugar_ranges_block(f.else_body, facts) })];
     },
     ast.StmtWhile(w) => {
-      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond), body: desugar_ranges_block(w.body) })];
+      return [ast.StmtWhile(ast.StmtWhile { ...w, cond: dr_expr(w.cond, facts), body: desugar_ranges_block(w.body, facts) })];
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
-        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body), guard: arm.guard.map((e: ast.Expr): ast.Expr => dr_expr(e)) });
+        arms = arms.append(ast.MatchArm { ...arm, body: desugar_ranges_block(arm.body, facts), guard: arm.guard.map((e: ast.Expr): ast.Expr => dr_expr(e, facts)) });
       }
-      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee), arms: arms })];
+      return [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dr_expr(m.scrutinee, facts), arms: arms })];
     },
     ast.StmtDefer(d) => {
-      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action)[0], on_error: d.on_error, line: d.line })];
+      return [ast.StmtDefer(ast.StmtDefer { action: desugar_ranges_one(d.action, facts)[0], on_error: d.on_error, line: d.line })];
     },
     ast.StmtVar(v) => {
-      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init) })];
+      return [ast.StmtVar(ast.StmtVar { ...v, init: dr_expr(v.init, facts) })];
     },
     ast.StmtReturn(r2) => {
-      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value) })];
+      return [ast.StmtReturn(ast.StmtReturn { ...r2, value: dr_expr(r2.value, facts) })];
     },
     ast.StmtExpr(x) => {
-      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value) })];
+      return [ast.StmtExpr(ast.StmtExpr { ...x, value: dr_expr(x.value, facts) })];
     },
     ast.StmtAssign(a) => {
-      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
+      return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value, facts) })];
     },
     ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return [st];
@@ -265,7 +365,7 @@ pub function desugar_ranges_body(body: ast.Stmt[]): ast.Stmt[] {
   if !has_range_for(body) {
     return body;
   }
-  desugar_ranges_block(body)
+  desugar_ranges_block(body, range_facts(body))
 }
 
 function has_range_for(stmts: ast.Stmt[]): bool {

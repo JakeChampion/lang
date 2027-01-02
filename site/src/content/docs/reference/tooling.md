@@ -78,6 +78,7 @@ to compile with E066 instead of failing at run time.
 | `-color` | `auto` | Colour diagnostics: `auto`, `always`, or `never`. `NO_COLOR` turns `auto` off. |
 | `-ascii` | auto | Draw diagnostics with ASCII only. Chosen automatically when the locale is not UTF-8. |
 | `-q` | off | Print one line per diagnostic, without source context, notes, fixes or colour. |
+| `-fix` | off | With `-check`, write the safe fixes into the files of the package, then check again. With `-lint`, write those of the findings into each file. See [Fixes](#fixes). |
 | `-diag-format` | `full` | `full`, `terse` or `json`. `terse` is the same as `-q`. `json` prints one JSON object on a line for each diagnostic; see [Diagnostics as JSON](#diagnostics-as-json). `-q` and `-diag-format` cannot be given together. |
 
 ### Environment variables
@@ -119,6 +120,7 @@ an empty value.
 | `FERN_DEBUG_NO_SEM_REACH`, `FERN_DEBUG_NO_SCALE_KERNEL`, `FERN_DEBUG_NO_PRODUCT_KERNEL`, `FERN_DEBUG_NO_ARRAY_FUSION` | Disable the named pass when enabled. |
 | `FERN_DEBUG_NO_LEND` | Return each counted result with a count. With it unset, a function whose result is a part of a borrowed parameter returns it with no count. |
 | `FERN_DEBUG_NO_FLAT_ARRAYS` | Keep each element of an array of a record of integer fields in a box of its own, and not as slots in the buffer of the array. |
+| `FERN_DEBUG_NO_FRAME_BOXES` | Keep each box that no other value holds on the heap, and not in the frame of its function. |
 | `FERN_DEBUG_FLAT_ARRAYS` | Print each record whose arrays keep their elements in boxes, and the instruction that keeps them there. |
 | `FERN_DEBUG_NO_RANGE_PROOFS` | Keep each bounds check that the compiler can prove unnecessary. The word loads, loop versions and quotient rewrites that use the same proofs are also off. |
 | `FERN_DEBUG_SELFHOST_NO_REUSE` | Disable allocation reuse in the self-host compiler's generated code. |
@@ -169,11 +171,42 @@ run the same command again with `-crash-report`.
 | `code` | The diagnostic code, such as `E001`, or the name of the lint rule. |
 | `message` | The text of the diagnostic. |
 | `related` | The notes of the diagnostic. Each one has `file`, `line`, `col`, `length` and `message`. |
+| `fix` | The change that repairs the cause, when the compiler knows one. It has a `title`, `safe`, and the list `edits`. Each edit has `file`, `line`, `col`, `length` and `text`: the `length` bytes at the position become `text`. |
 
 The exit code is the same as in the other formats. `-lint` does not print
 its summary line in this format. Some messages are not diagnostics
 of a source file, such as an unknown flag or a file that cannot be read.
 Each of these stays a plain `fern:` line.
+
+### Fixes
+
+A diagnostic that knows its solution has a fix. The fix is a `help:` line in
+the full format, the `fix` object in the JSON format, and a quick fix in an
+editor. `-check -fix` writes the safe fixes into the files of the package,
+checks the program again, and prints the diagnostics that stay:
+
+```bash
+fern -check -fix src/main.fern
+fern -lint -fix src/
+```
+
+A fix is safe when it has only one possible meaning. These are safe:
+
+- The `import` of a standard module that declares a method or a trait.
+- A conversion to a number type that holds each value of the first type.
+- `.to_owned()` on a view that goes to an owned `string`.
+- `Some(…)` or `Ok(…)` around a value of the payload type.
+- The Fern name of a type from another language, such as `i32` for `int`.
+
+The other fixes need a decision, so `-fix` does not write them:
+
+- The closest name for a wrong one.
+- A missing arm of a `match`.
+- A conversion that can lose a part of the value.
+- `own` on a parameter.
+
+`-fix` changes no file
+of a dependency. It adds no import to a literate document.
 
 ### Program arguments
 

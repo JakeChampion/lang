@@ -33,12 +33,27 @@ finite value, halfway cases and the limits of each integer type.
 
 `TestSelfHostFloatIEEE754` runs the programs on x86-64, arm64 and WebAssembly.
 `TestSelfHostInterpFloatIEEE754` runs them in the two interpreters. There are
-four kinds of program:
+five kinds of program:
 
 - `code`: each operation on values that the compiler does not know.
 - `constants`: each operation on literals, which the compiler can fold.
 - `patterns`: expressions that an optimizer can rewrite, such as `x * 2.0`.
 - `loops`: loops over arrays, which can use the lanes of a vector.
+- `lanes`: the methods of `f32x4` and `f64x2` in `std/simd`. Each lane must give
+  the bits that the scalar operation gives.
+
+`TestSelfHostFloatUnary` checks each operation on `f32` that has one operand:
+the square root, the sign, the roundings, and the conversions to and from
+`f64`, `f16` and the integer types. It also checks the operations of `f32x4`.
+Its reference uses integer arithmetic only. A pull request tests a sample of
+the inputs, and `nightly-fuzz.yml` tests all 2^32.
+
+### `round` on a tie
+
+`round` gives the nearest whole number, and a tie goes away from zero:
+`2.5.round()` is 3 and `(-2.5).round()` is -3. This is the rule for `f32`,
+`f64`, `f32x4` and `f64x2`. It is not the rule of the arithmetic, where a tie
+goes to the even number.
 
 ### Division by zero in a `const`
 

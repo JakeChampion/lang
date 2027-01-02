@@ -3,6 +3,7 @@ package e2ecompiler
 import "testing"
 
 func TestSelfHostCrossBlockReuse(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	cli := buildSelfHostCLI(t)
 	// Calling a field reader through a function value keeps the donor and recipient

@@ -2,28 +2,49 @@
 """Print the -phase-report table of each fixed compiler workload.
 
     scripts/phase-bench [--compiler bin/fern] [WORKLOAD...]
+    scripts/phase-bench --cost REPORT [--times FILE] [WORKLOAD...]
 
-The workloads, all of them when none is named:
+The workloads:
 
     hello      a program of 4 lines: the fixed cost of one compile
     generated  a generated program of 2,000 units, about 50,000 lines
+    frontend   the lexer, the parser and the printer of the compiler
     self       compiler/fern.fern, the compiler that bootstrap.sh builds
 
-Each compile is to the host target with an output file, so the table
-has every phase from load to write. The first lines give the commit,
-the compiler and the host, which docs/COMPILER-PERFORMANCE.md records
-beside the table. A compile that fails stops the script.
+The table has hello, generated and self when no workload is named. Each
+compile is to the host target with an output file, so the table has every
+phase from load to write. The first lines give the commit, the compiler and
+the host, which docs/COMPILER-PERFORMANCE.md records beside the table. A
+compile that fails stops the script.
+
+With --cost, the script writes the rows that scripts/ci-check-perf reads, for
+hello, generated and frontend. Valgrind makes a compile about 30 times slower,
+so self is too large, and generated has 1,000 units. The rows:
+
+    ARCH/WORKLOAD.ir         the instructions of a compile with -jobs 1
+    ARCH/WORKLOAD.PHASE.ir   the instructions of one phase
+    ARCH/WORKLOAD.heap_kb    the peak of the heap
+
+--times gives a file for ARCH/WORKLOAD.PHASE.us, the microseconds of each
+phase, and ARCH/WORKLOAD.peak_kb, the peak resident memory. They change between
+runs, so no gate reads them.
 """
 
 import argparse
+import concurrent.futures
 import os
 import platform
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UNITS = 2000
+COST_UNITS = 1000
+PHASES = ["load", "check", "prepare", "plan", "emit", "link", "write"]
+WORKLOADS = ["hello", "generated", "frontend", "self"]
 
 HELLO = 'function main(): i32 {\n  print("hello");\n  return 0;\n}\n'
 
@@ -56,10 +77,10 @@ function work{i}(n: i64): i64 {{
 """
 
 
-def generated():
-    parts = [UNIT.format(i=i) for i in range(UNITS)]
+def generated(units):
+    parts = [UNIT.format(i=i) for i in range(units)]
     parts.append("function main(): i32 {\n  let acc: i64 = 0;\n")
-    parts.extend("  acc += work%d(%d);\n" % (i, i % 7) for i in range(UNITS))
+    parts.extend("  acc += work%d(%d);\n" % (i, i % 7) for i in range(units))
     parts.append("  return (acc % 2) as i32;\n}\n")
     return "".join(parts)
 
@@ -73,32 +94,117 @@ def host_target():
     return "x86-64-linux"
 
 
+def sources(tmp, units):
+    """The source file of each workload."""
+    out = {
+        "self": os.path.join(ROOT, "compiler", "fern.fern"),
+        "frontend": os.path.join(ROOT, "compiler", "drivers", "fmtcheck_run.fern"),
+    }
+    for name, text in (("hello", HELLO), ("generated", generated(units))):
+        out[name] = os.path.join(tmp, name + ".fern")
+        with open(out[name], "w") as f:
+            f.write(text)
+    return out
+
+
+def run(cmd, env, **options):
+    done = subprocess.run(cmd, capture_output=True, text=True, env=env, **options)
+    if done.returncode != 0:
+        sys.stderr.write(done.stderr)
+        sys.exit("phase-bench: exit %d from %s" % (done.returncode, " ".join(cmd)))
+    return done.stderr
+
+
+def table(text):
+    """The wall time in microseconds, the peak resident memory in kB and the
+    heap growth in kB of each row of a -phase-report table."""
+    out = {}
+    for line in text.splitlines():
+        cells = line.split()
+        if len(cells) == 5 and cells[0] in PHASES + ["total"]:
+            out[cells[0]] = (round(float(cells[1]) * 1000), round(float(cells[3]) * 1024), round(float(cells[4]) * 1024))
+    return out
+
+
+def per_phase(ends):
+    """The cost of each phase, from the count at the end of each phase."""
+    counts = [0] + [ends[p] for p in PHASES]
+    return {p: counts[i + 1] - counts[i] for i, p in enumerate(PHASES)}
+
+
+def cost(compiler, names, paths, tmp):
+    """The rows of the cost report and the rows of the times."""
+    arch = {"arm64": "aarch64"}.get(platform.machine(), platform.machine())
+    valgrind = [shutil.which("valgrind") or "valgrind", "--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null"]
+
+    # The first compile with an empty cache writes the stdlib to it. With the
+    # memo, the second compile of a program costs less than the first.
+    # The compiler searches the environment, so a variable of the host adds cost.
+    cache = os.path.join(tmp, "cache")
+    env = dict(PATH=os.defpath, HOME=cache, XDG_CACHE_HOME=cache, FERN_RC_CERTIFY_MEMO="0", FERN_DEBUG_RC_CERTIFY_MEMO="0")
+
+    def compile_of(name, last, flags=()):
+        out = os.path.join(tmp, "%s.%s.out" % (name, last))
+        return [compiler, *flags, "-jobs", "1", "-target", host_target(), "-o", out, paths[name]]
+
+    def count(job):
+        name, last = job
+        text = run(valgrind + compile_of(name, last), dict(env, FERN_DEBUG_LAST_PHASE=last))
+        found = re.search(r"I +refs: +([\d,]+)", text)
+        if found is None:
+            sys.exit("phase-bench: valgrind gave no count:\n" + text)
+        return int(found[1].replace(",", ""))
+
+    os.mkdir(cache)
+    run(compile_of(names[0], "first"), env)
+    # The longest runs go first, so that the last one to end is a short one.
+    weight = {"hello": 0, "generated": 1, "frontend": 2, "self": 3}
+    jobs = [(n, p) for p in reversed(PHASES) for n in sorted(names, key=weight.get, reverse=True)]
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        counts = dict(zip(jobs, pool.map(count, jobs)))
+    rows, times = [], []
+    for name in names:
+        ends = {p: counts[name, p] for p in PHASES}
+        rows.append(("%s/%s.ir" % (arch, name), ends[PHASES[-1]]))
+        rows.extend(("%s/%s.%s.ir" % (arch, name, p), n) for p, n in per_phase(ends).items())
+        report = table(run(compile_of(name, "times", ["-phase-report"]), env))
+        rows.append(("%s/%s.heap_kb" % (arch, name), report["total"][2]))
+        times.extend(("%s/%s.%s.us" % (arch, name, p), report[p][0]) for p in PHASES + ["total"])
+        times.append(("%s/%s.peak_kb" % (arch, name), report["total"][1]))
+    return rows, times
+
+
+def write_rows(path, rows):
+    with open(path, "w") as f:
+        f.writelines("%s\t%d\n" % row for row in rows)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--compiler", default=os.path.join(ROOT, "bin", "fern"))
+    ap.add_argument("--cost", metavar="REPORT")
+    ap.add_argument("--times", metavar="FILE")
     ap.add_argument("workloads", nargs="*", metavar="WORKLOAD")
     args = ap.parse_args()
-    known = ["hello", "generated", "self"]
     for name in args.workloads:
-        if name not in known:
-            ap.error("no workload %r: name hello, generated or self" % name)
-    names = args.workloads or known
-    commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=9", "HEAD"], capture_output=True, text=True).stdout.strip()
-    print("commit %s, compiler %s, %s %s with %d CPUs" % (commit, args.compiler, platform.system(), platform.machine(), os.cpu_count()))
-    stdlib = os.path.join(ROOT, "internal", "stdlib")
-    with tempfile.TemporaryDirectory() as tmp:
-        sources = {"self": os.path.join(ROOT, "compiler", "fern.fern")}
-        for name, text in (("hello", HELLO), ("generated", generated())):
-            sources[name] = os.path.join(tmp, name + ".fern")
-            with open(sources[name], "w") as f:
-                f.write(text)
-        for name in names:
-            cmd = [args.compiler, "-phase-report", "-target", host_target(), "-o", os.path.join(tmp, name), sources[name], stdlib]
-            run = subprocess.run(cmd, capture_output=True, text=True)
-            if run.returncode != 0:
-                sys.stderr.write(run.stderr)
-                sys.exit("phase-bench: the %s compile exits %d" % (name, run.returncode))
-            print("\n%s\n%s" % (name, run.stderr.rstrip("\n")))
+        if name not in WORKLOADS:
+            ap.error("no workload %r: name %s" % (name, ", ".join(WORKLOADS)))
+    if args.times and not args.cost:
+        ap.error("--times needs --cost")
+    # The length of a path changes the count, so TMPDIR has no effect here.
+    with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+        paths = sources(tmp, COST_UNITS if args.cost else UNITS)
+        if args.cost:
+            rows, times = cost(args.compiler, args.workloads or ["hello", "generated", "frontend"], paths, tmp)
+            write_rows(args.cost, rows)
+            if args.times:
+                write_rows(args.times, times)
+            return
+        commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=9", "HEAD"], capture_output=True, text=True).stdout.strip()
+        print("commit %s, compiler %s, %s %s with %d CPUs" % (commit, args.compiler, platform.system(), platform.machine(), os.cpu_count()))
+        for name in args.workloads or ["hello", "generated", "self"]:
+            cmd = [args.compiler, "-phase-report", "-target", host_target(), "-o", os.path.join(tmp, name), paths[name]]
+            print("\n%s\n%s" % (name, run(cmd, None).rstrip("\n")))
 
 
 if __name__ == "__main__":
