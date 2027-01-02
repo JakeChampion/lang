@@ -13,6 +13,8 @@ name: Perf
 #           module, vs .github/alloc-baseline.txt
 #   certify what the emitted-RC certifier cannot decide over the compiler, and
 #           the mutants it misses, vs .github/certify-baseline.txt
+#   compile-cost  what a compile COSTS: the instructions of each phase and the
+#           peak of the heap for three programs, vs .github/compile-cost-baseline.txt
 #   scale   how the cost of a compile grows with each dimension of a program,
 #           vs a fixed ratio in scripts/scale-bench
 #
@@ -221,6 +223,22 @@ jobs:
         if: ${{ !cancelled() && matrix.host == 'x86_64' }}
         run: make bin/fern && scripts/scale-bench
 
+      # What a compile costs, phase by phase (docs/COMPILER-PERFORMANCE.md).
+      - name: Measure the cost of a compile
+        if: ${{ !cancelled() && matrix.host == 'x86_64' }}
+        run: >-
+          make bin/fern && scripts/phase-bench
+          --cost "${{ runner.temp }}/compile-cost-report.txt"
+          --times "${{ runner.temp }}/compile-times-report.txt"
+
+      - name: Compare the cost of a compile against the baseline
+        if: ${{ !cancelled() && matrix.host == 'x86_64' }}
+        env:
+          FERN_PERF_GATE_LABEL: cost of a compile
+          FERN_CI_PERF_GATE_STRICT: "1"
+          FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/compile-cost-baseline.txt
+        run: scripts/ci-check-perf .github/compile-cost-baseline.txt "${{ runner.temp }}/compile-cost-report.txt"
+
       # How much the SELF-HOST COMPILER ALLOCATES compiling one real module.
       #
       # docs/IR-SELFCOMPILE-OOM-FINDINGS.md pins the self-compile's binding
@@ -312,7 +330,9 @@ jobs:
             selfhost-size-x86_64 "${{ runner.temp }}/selfhost-size-report.txt" \
             selfhost-alloc-x86_64 "${{ runner.temp }}/alloc-report.txt" \
             profile-costs-x86_64 "${{ runner.temp }}/profile-costs-report.txt" \
-            certify-census-x86_64 "${{ runner.temp }}/certify-report.txt"
+            certify-census-x86_64 "${{ runner.temp }}/certify-report.txt" \
+            compile-cost-x86_64 "${{ runner.temp }}/compile-cost-report.txt" \
+            compile-times-x86_64 "${{ runner.temp }}/compile-times-report.txt"
 
       - name: Upload the reports
         if: ${{ always() && matrix.host == 'x86_64' }}
@@ -325,6 +345,8 @@ jobs:
             ${{ runner.temp }}/alloc-report.txt
             ${{ runner.temp }}/profile-costs-report.txt
             ${{ runner.temp }}/certify-report.txt
+            ${{ runner.temp }}/compile-cost-report.txt
+            ${{ runner.temp }}/compile-times-report.txt
           if-no-files-found: warn
 
       # The rows that the compare steps found off their pins, for the rebank

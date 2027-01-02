@@ -10,7 +10,7 @@ The [profiling reference](PROFILING.md) describes the native CPU and allocation 
 ## Phase table
 
 `fern -phase-report` prints one row on stderr for each phase of a compile.
-`scripts/phase-bench` compiles three fixed workloads with it and prints each table.
+`scripts/phase-bench` compiles fixed workloads with it and prints each table.
 
 | Phase | Work |
 | --- | --- |
@@ -51,6 +51,38 @@ Each workload compiles to `x86-64-linux` with `-o`.
 The compiler of that commit runs on one core, so the processor time is almost equal to the wall time.
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
+
+## The cost gate
+
+`scripts/phase-bench --cost` counts the instructions of a compile with `-jobs 1` under valgrind.
+The Perf lane compares the counts with `.github/compile-cost-baseline.txt` on x86-64.
+
+| Workload | Program |
+| --- | --- |
+| `hello` | A program of 4 lines: the fixed cost of one compile. |
+| `generated` | 1,000 units of structs, loops and strings. |
+| `frontend` | `compiler/drivers/fmtcheck_run.fern`: the lexer, the parser and the printer of the compiler. |
+
+`frontend` takes the place of the self-compile, which takes more than 30 minutes under valgrind.
+
+The lane fails for a move of more than 1% in the instructions of a compile.
+The limit is 2% for the instructions of one phase and 3% for the peak of the heap.
+The failure names the phase.
+The time of each phase and the peak RSS go to `refs/notes/perf`, and no gate reads them.
+The peak RSS includes the pages of the compiler image, and their number changes between runs.
+
+`FERN_DEBUG_LAST_PHASE=plan` ends a compile after the `plan` phase.
+The bench counts one compile for each phase, and the cost of a phase is the difference between two counts.
+The environment and the cache of a host change the counts.
+Thus the bench gives each compile a fixed environment and a warm cache.
+
+```sh
+make bin/fern
+scripts/phase-bench --cost report.txt
+scripts/ci-check-perf .github/compile-cost-baseline.txt report.txt
+```
+
+To find the cause of a move, build the compiler with `-g` and compile the workload under callgrind.
 
 ## Growth with the size of the program
 

@@ -12,15 +12,16 @@ const PHASES: string[] = ["load", "check", "prepare", "plan", "emit", "link", "w
 // the source lines of the modules that the compile loads.
 // `trail` names the file that takes the name of each phase that ends, or is "".
 // `fault` is the internal error that FERN_DEBUG_INTERNAL_ERROR asks for.
-pub struct Clock { on: bool, trail: string, fault: string, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
+// `last` is the phase after which FERN_DEBUG_LAST_PHASE ends the compile.
+pub struct Clock { on: bool, trail: string, fault: string, last: string, start_ns: i64, start_ticks: i64, start_bytes: i64, ns: i64, ticks: i64, bytes: i64, lines: i64 }
 
 pub function off(): Clock {
-  Clock { on: false, trail: "", fault: "", start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 }
+  Clock { on: false, trail: "", fault: "", last: "", start_ns: 0, start_ticks: 0, start_bytes: 0, ns: 0, ticks: 0, bytes: 0, lines: 0 }
 }
 
 // Prints the header and starts the first phase.
 pub function start(on: bool, trail: string): Clock {
-  let watched = Clock { ...off(), trail: trail, fault: process.variable("FERN_DEBUG_INTERNAL_ERROR").unwrap_or("") };
+  let watched = Clock { ...off(), trail: trail, fault: process.variable("FERN_DEBUG_INTERNAL_ERROR").unwrap_or(""), last: process.variable("FERN_DEBUG_LAST_PHASE").unwrap_or("") };
   if !on {
     return watched;
   }
@@ -49,6 +50,9 @@ function passed(c: Clock, phase: string): () {
   }
   if c.fault == "trap:" + phase {
     let _ = PHASES[PHASES.len() + phase.len()];
+  }
+  if c.last == phase {
+    exit(0);
   }
 }
 
