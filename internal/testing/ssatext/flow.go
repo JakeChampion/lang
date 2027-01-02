@@ -480,20 +480,33 @@ func (w *walk) enter(at int32, s *state) {
 	w.merge(at, s)
 }
 
-// trap says if the line is a call that does not return. The checks of a
-// function share such a call, and it has no note, so it is part of the point
-// of each jump to it.
+// trap says if the lines from at are a call that does not return. A function
+// with no frame makes a frame record before the call. The checks of a function
+// share such a call, and it has no note, so it is part of the point of each
+// jump to it.
 func (w *walk) trap(at int32) bool {
-	l := w.p.lines[at]
-	if l.kind != instLine {
-		return false
+	for ; ; at++ {
+		l := w.p.lines[at]
+		if l.kind != instLine {
+			return false
+		}
+		in, err := w.p.isa.decode(l.text)
+		if err != nil {
+			return false
+		}
+		for _, o := range in.ops {
+			switch o.kind {
+			case callOp:
+				if o.target == "" {
+					return false
+				}
+				sum := w.callee(o.target)
+				return sum.fault == nil && !sum.returns
+			case branchOp, jumpOp, tableOp, retOp, stopOp, exitOp:
+				return false
+			}
+		}
 	}
-	in, err := w.p.isa.decode(l.text)
-	if err != nil || len(in.ops) != 1 || in.ops[0].kind != callOp || in.ops[0].target == "" {
-		return false
-	}
-	sum := w.callee(in.ops[0].target)
-	return sum.fault == nil && !sum.returns
 }
 
 // arrive takes the edge to the block that starts at the note k. Control can
