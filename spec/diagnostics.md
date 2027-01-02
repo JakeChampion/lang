@@ -204,7 +204,10 @@ language does not have. It is deleted.
 For array fusion, map storage and ndarray kernel decisions, run
 `fern -array-report FILE.fern` or compile with `FERN_DEBUG_ARRAY_REPORT=1`. The report
 names each stage and a closed reason tag, including guarded reuse and why R7
-declined a map. See [`ARRAY-ALGEBRA.md`](../docs/ARRAY-ALGEBRA.md) for the
+declined a map. `fern -remarks PASSES FILE.fern` gives the same decisions, and
+those of the inliner, the bounds checks and the register allocator, as
+diagnostics of the severity `remark`. See [`REMARKS.md`](../docs/REMARKS.md).
+See [`ARRAY-ALGEBRA.md`](../docs/ARRAY-ALGEBRA.md) for the
 interface.
 
 ## The 21 unpinned codes

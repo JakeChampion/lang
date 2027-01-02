@@ -26,6 +26,8 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssanotes";
 import "./ssaprepare";
+import "./remark";
+import "./ssaremarks";
 import "./passcheck";
 import "./platforms";
 import "std/builder";
@@ -14572,6 +14574,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if s.ssa_alloc == label_name || s.ssa_alloc == "*" {
     eprint("FERN_SSA_ALLOC: " + label_name + "\n" + ssa.print_func(f) + ssa.print_alloc_costs(f, alloc, ssa_spill_costs([])));
   }
+  if let Some(log) = s.remarks {
+    log.add(ssaremarks.spills(label_name, f, alloc, r.source_positions.entry, prepared.source.values, ssa_spill_costs([])));
+  }
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
@@ -15990,7 +15995,10 @@ pub function emit_module_or_error_sub(mod: ast.Module, sub: ircore.Sub, recs: Op
 
 pub function emit_module_ir_gated_sub(mod: ast.Module, sub: ircore.Sub, recs: Option[builder.Builder]): string {
   let g = match ircore.gate_program(mod, sub) { Some(g) => g, None => { return ""; } };
-  emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent), g.physical, sub.rt_lower, recs, sub.switches)
+  let cache = ircore.inline_tiny_leaves(g.im, g.cache, sub.physical_lent);
+  ircore.settle_calls(sub.remarks, cache);
+  let start = asmcore.EmitState { ...asmcore.new_state(), remarks: sub.remarks.sink(remark.Registers) };
+  emit_unit(start, g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, cache, g.physical, sub.rt_lower, recs, sub.switches, false).text
 }
 
 pub function emit_module_ir_unit_flat(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches): string {
@@ -15998,7 +16006,10 @@ pub function emit_module_ir_unit_flat(mod: ast.Module, is_entry: bool, globl_def
 }
 
 pub function emit_module_ir_unit_prepared(mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches, retain: bool): ssaprepare.Output {
-  let s = asmcore.new_state();
+  emit_unit(asmcore.new_state(), mod, is_entry, globl_defs, str_ns, extra_needs, all_funcs, all_structs, lo, hi, cache, physical, rt, recs, sw, retain)
+}
+
+function emit_unit(s: asmcore.EmitState, mod: ast.Module, is_entry: bool, globl_defs: bool, str_ns: string, extra_needs: string[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, lo: i32, hi: i32, cache: irtables.LowerResult[], physical: physicalbody.Collection, rt: (ast.Module) => physicalbody.Lowered, recs: Option[builder.Builder], sw: asmcore.Switches, retain: bool): ssaprepare.Output {
   s = asmcore.EmitState { ...s, retain_prepared: retain, memo: irverifygate.open_memo("x86-64") };
   s = asmcore.with_funcs(asmcore.with_providers(asmcore.with_switches(asmcore.EmitState { ...s, struct_decls: all_structs, str_ns: str_ns, split_units: globl_defs, rt_lower: rt, recs: recs.unwrap_or(s.recs), recording: recs.is_some() }, sw), mod), all_funcs);
   let derrs = asmcore.display_errs_module(mod);

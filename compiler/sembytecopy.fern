@@ -7,6 +7,7 @@ import "./rtbytecopy";
 import "./semtypes";
 import "./sourcepos";
 import "./passing";
+import "./remark";
 import "./ir";
 import "core/cmp";
 
@@ -743,6 +744,50 @@ pub function rewrite(f: ssasem.Func, contracts: ssasem.Contract[]): Rewritten {
     h += 1;
   }
   Rewritten { func: out, changed: changed }
+}
+
+// A remark for each kernel call of f, and for each loop that still writes the
+// elements of an array one at a time.
+pub function remarks(f: ssasem.Func): remark.Remark[] {
+  let out: remark.Remark[] = [];
+  let ix = index(f);
+  for h in f.graph.blocks {
+    for ins in h.insts {
+      let pos = sourcepos.at(f.source_positions.values, ins.result);
+      if ins.kind_tag == ssa.CallSem && rtbytecopy.is_helper(ins.str) {
+        out = out.append(remark.remark(remark.Kernels, f.graph.name, true, "kernel", "one call of a vector kernel does this work", [remark.Datum { key: "kernel", value: ins.str }], pos));
+      }
+      if ins.kind_tag != ssa.PhiIns || ins.args.len() != 2 || h.preds.len() != 2 || !typeinfo.is_array(f.values[ins.result]) {
+        continue;
+      }
+      for v in ins.args {
+        let update = if v >= 0 { ix.defs[v] } else { ssa.no_inst() };
+        if copy_update(update, ins.result) {
+          let why = kept_loop(f, ix, h, update);
+          out = out.append(remark.remark(remark.Kernels, f.graph.name, false, why.reason, "this loop writes one element at a time: " + why.text, [], sourcepos.at(f.source_positions.values, update.result)));
+        }
+      }
+    }
+  }
+  out
+}
+
+struct Kept { reason: string, text: string }
+
+function kept_loop(f: ssasem.Func, ix: Index, h: ssa.SBlock, update: ssa.SInst): Kept {
+  let l = header(f, ix, h);
+  if !l.ok {
+    l = slide_header(f, ix, h);
+  }
+  if !l.ok {
+    return Kept { reason: "loop-shape", text: "a kernel needs one counter, one array, and no other exit" };
+  }
+  let v = update.args[update.args.len() - 1];
+  let read = ix.defs[v];
+  if !fixed(ix, v, l) && !own_read(read, l) && !is_source_read(f, ix, read, l) {
+    return Kept { reason: "element-computed", text: "a kernel copies or fills, and this loop computes each element" };
+  }
+  Kept { reason: "other-work", text: "the loop does more than a copy or a fill of a range" }
 }
 
 function may_have_copy_loop(g: ssa.SFunc): bool {

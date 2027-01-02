@@ -178,6 +178,7 @@ which ones.
 | Doc | Status | What it is |
 | --- | --- | --- |
 | `ALLOCATION-OBSERVABLE.md` | [policy] | The contract for the allocation observable (`__heap_bump_bytes`): what the number means, what is portable across backends, and the AL-* conformance cases. |
+| `REMARKS.md` | [reference] | `fern -remarks`: the record that each optimization pass writes for a decision, its reasons, and the forms on the command line and in an editor. |
 | `REUSE-CONTRACT.md` | [policy] | The reuse and move shapes RC guarantees to fire, their taints and runtime guards, the fbip/E068 contract, and the tests that lock each. |
 | `FIP-APPLICATION-GUIDE.md` | [reference] | Building bounded applications with FIP and FBIP: what own/fip/fbip guarantee, capacity design, and measuring. |
 | `RC-DESIGN.md` | [reference] | How the self-host compiler decides and emits reference counting: semantic graph, ownership inference, unit plan, physical lowering, certifier, runtime box contract. |

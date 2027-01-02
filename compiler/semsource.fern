@@ -57,6 +57,7 @@ import "./semreserve";
 import "./semoption";
 import "./semndarray";
 import "./semndlayout";
+import "./remark";
 import "./semarrayreport";
 import "./optbisect";
 import "./passcheck";
@@ -11138,14 +11139,14 @@ pub enum DebugRows { NoRows, LineRows, VariableRows }
 // pack_fields says the narrow fields of a variant share one word of its box.
 // given has the keys of the functions that are not built, and hands the masks of
 // some of them.
-pub struct BuildOpts { given: util.NameIndex, hands: Hands, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
+pub struct BuildOpts { given: util.NameIndex, hands: Hands, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, remarks: remark.Log, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
   plain_build_with(all_builtins())
 }
 
 pub function plain_build_with(builtins: Builtins): BuildOpts {
-  BuildOpts { given: util.name_index([]), hands: no_hands(), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
+  BuildOpts { given: util.name_index([]), hands: no_hands(), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, remarks: remark.log([]), stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11284,7 +11285,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
       all = checked_rows(ck, "settle-dyn", settled_dyns(all, names));
     }
     all = checked_rows(ck, "unroll", unroll_loops(all, names, opts.passes.range_proofs));
-    all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.array_report, opts.passes));
+    all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.remarks, opts.passes));
     let sp = specialize_calls(all, names, table, mod, opts.passes, builtins.names);
     all = checked_rows(ck, "specialize", sp.all);
     names = sp.names;
@@ -11306,7 +11307,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "unroll-bounded", unroll_bounded_loops(all, opts.passes.range_proofs));
     all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
     all = checked_rows(ck, "unique-loops", unique_loops(all));
-    all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
+    all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.remarks, opts.passes));
     all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
     if opts.whole {
       all = checked_rows(ck, "settle-function", settled_functions(all, names, mod, builtins.names));
@@ -11917,7 +11918,7 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
     idle = idle.append(p.idle);
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
-  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots);
+  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots, opts.remarks);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
@@ -12279,9 +12280,9 @@ function kernel_calls(all: Produced[], names: string[], mod: ast.Module): string
   out
 }
 
-function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
+function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], log: remark.Log, passes: PassSwitches): Produced[] {
   let enabled = passes.fusion;
-  let report = sink != semarrayreport.Off;
+  let report = log.wants(remark.Fusion) || log.wants(remark.Reuse);
   if !enabled && !report {
     return all;
   }
@@ -12306,10 +12307,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
     // Only pipeline fusion needs another closure-inline pass.
     out = semfuse.Fused { ...out, funcs: seminline.inline_closures(out.funcs, names, modes, inlinable, out.pipelines) };
   }
-  if report {
-    semarrayreport.write(sink, semarrayreport.render("typed semantic fusion", semarrayreport.fusion_reasons(), semarrayreport.fusion_tag, out.sites));
-    semarrayreport.write(sink, semreserve.render(out.reserves));
-  }
+  log.add(out.remarks);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = all[i];
@@ -12466,8 +12464,8 @@ function ndarray_kernels_needed(names: string[], enabled: bool, products: bool, 
   semndarray.has_kernel(names) || report && semndarray.any_operation(names)
 }
 
-function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
-  let report = sink != semarrayreport.Off;
+function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, log: remark.Log, passes: PassSwitches): Produced[] {
+  let report = log.wants(remark.Kernels);
   let enabled = passes.scale_kernel;
   let products = passes.product_kernel;
   if !ndarray_kernels_needed(names, enabled, products, report) {
@@ -12483,9 +12481,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, s
   }
   let open = ndarray_open(all, names, mod, funcs);
   let out = semndarray.scale_maps(funcs, names, usable, open, stdlib_names(all, names, mod.funcs, "std/ndarray"), enabled, products, report);
-  if report {
-    semarrayreport.write(sink, semarrayreport.render("ndarray kernels", semarrayreport.kernel_reasons(), semarrayreport.kernel_tag, out.sites));
-  }
+  log.add(out.sites);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = all[i];

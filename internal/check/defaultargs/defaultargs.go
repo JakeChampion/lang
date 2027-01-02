@@ -61,10 +61,13 @@ func describeExpr(e ast.Expr) string {
 	return "not a constant expression"
 }
 
+// checkDefaults refuses each default that is not constant, and removes it. A
+// call that needs such a default lacks an argument, and each other call gets
+// its defaults.
 func checkDefaults(p *ast.Program) []Error {
 	var errs []Error
 	for _, f := range p.Funcs {
-		for _, pa := range f.Params {
+		for i, pa := range f.Params {
 			if pa.Default == nil {
 				continue
 			}
@@ -72,6 +75,7 @@ func checkDefaults(p *ast.Program) []Error {
 				errs = append(errs, Error{pa.Default.Pos(), "E076", fmt.Sprintf(
 					"default value for parameter %q %s: a default must be a constant expression, because it is evaluated at each call site rather than inside %s",
 					pa.Name, why, f.Name)})
+				f.Params[i].Default = nil
 			}
 		}
 	}
@@ -82,9 +86,7 @@ func Fill(p *ast.Program) []Error {
 	if p == nil {
 		return nil
 	}
-	if errs := checkDefaults(p); len(errs) > 0 {
-		return errs
-	}
+	errs := checkDefaults(p)
 	funcs := map[string][]ast.Param{}
 	for _, f := range p.Funcs {
 		if f.Receiver == nil && f.AssocType == "" {
@@ -92,7 +94,6 @@ func Fill(p *ast.Program) []Error {
 		}
 	}
 	shadowed := shadowedCalls(p)
-	var errs []Error
 	ast.RewriteProgramExprs(p, func(e ast.Expr) ast.Expr {
 		call, ok := e.(*ast.Call)
 		if !ok {

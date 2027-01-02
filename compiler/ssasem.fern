@@ -626,6 +626,26 @@ function uses_of(f: Func): Uses {
   Uses { start: count, kinds: kinds, block: block, at: at, slot: slot }
 }
 
+// The position of instruction k of b, or of the nearest code of b that has
+// one, or of f.
+pub function near(f: Func, b: ssa.SBlock, k: i32): sourcepos.SourcePos {
+  let source = f.source_positions;
+  for i in 0..k + 1 {
+    let pos = sourcepos.at(source.values, b.insts[k - i].result);
+    if pos.line > 0 {
+      return pos;
+    }
+  }
+  for i in k + 1..b.insts.len() {
+    let pos = sourcepos.at(source.values, b.insts[i].result);
+    if pos.line > 0 {
+      return pos;
+    }
+  }
+  let end = sourcepos.at(source.terms, b.id);
+  if end.line > 0 { end } else { source.entry }
+}
+
 pub function check_only(): i32 {
   2
 }

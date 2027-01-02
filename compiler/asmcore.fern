@@ -12,6 +12,7 @@ import "./astwalk";
 import "./util";
 import "./rtbytecopy";
 import "./sourcepos";
+import "./remark";
 import "./rtprofile";
 import "./platforms";
 import "./ir";
@@ -175,6 +176,8 @@ pub struct EmitState {
   ssa_notes: bool,
   ssa_report: bool,
   ssa_alloc: string,
+  // Where the allocator writes its remarks, when the build asks for them.
+  remarks: Option[remark.Log],
   // False when x86-64 SHA-256 and SHA-1 take std/crypto's rounds in place of
   // the SHA extensions, which valgrind cannot decode.
   sha_ext: bool,
@@ -785,6 +788,7 @@ pub function new_state(): EmitState {
     ssa_deny: ssa_deny_env(),
     ssa_notes: util.debug_flag("FERN_DEBUG_SSA_NOTES", ""),
     ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
+    remarks: None,
     ssa_alloc: match util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC") { Some(v) => v, None => "" },
     sha_ext: !util.debug_flag("FERN_DEBUG_NO_SHA_EXT", "FERN_NO_SHA_EXT"),
     cover: false,
@@ -911,7 +915,7 @@ pub function leak_check_on(): bool {
   envflag.on("FERN_LEAKCHECK")
 }
 
-pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool, debug_types: string[] }
+pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, line_rows: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool, debug_types: string[] }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -933,7 +937,7 @@ pub function reclaim_map_bytes(heap_limit: i64): i64 {
 }
 
 pub function env_switches(): Switches {
-  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false, debug_types: [] }
+  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), line_rows: true, var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false, debug_types: [] }
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {
@@ -4282,7 +4286,7 @@ function placed_parts(share: worker.Share, bounds: i32[], emit: (i32, i32) => Pa
 // all of them when a report on each function needs one process, as
 // `reported` tells for the report of the verifiers.
 pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, hi: i32, reported: bool): i32[] {
-  if s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.depth > 0 || reported || !worker.parallel() {
+  if s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.remarks.is_some() || s.depth > 0 || reported || !worker.parallel() {
     return [lo, hi];
   }
   let costs: i32[] = [];
@@ -6569,6 +6573,9 @@ pub function ssa_lane_spill(f: ssa.SFunc, nspill: i32): i32 {
 }
 
 pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
+  if !s.switches.line_rows {
+    return s;
+  }
   let last = s.dw_pos;
   let packed = sourcepos.pack(pos);
   if last == packed {
@@ -6587,7 +6594,7 @@ pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
 // finds a row for every entry. The first row of the body still ends the prologue.
 pub function ssa_entry_loc(r: irtables.Lowered, s: EmitState): EmitState {
   let source = r.source_positions;
-  if source.entry.line <= 0 {
+  if source.entry.line <= 0 || !s.switches.line_rows {
     return s;
   }
   s = open_inlines(EmitState { ...s, dw_pos: sourcepos.pack(source.entry) }, r);

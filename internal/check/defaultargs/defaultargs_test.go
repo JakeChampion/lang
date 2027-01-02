@@ -121,6 +121,19 @@ function main(): i32 { let config: Config = Config { timeout: 41 }; return f(1);
 	}
 }
 
+// A refused default does not take the constant defaults of other functions away.
+func TestRefusedDefaultLeavesTheOthers(t *testing.T) {
+	prog, errs := fill(t, `function f(a: i32, b: i32 = a): i32 { return b; }
+function g(a: i32, b: i32 = 2): i32 { return a + b; }
+function main(): i32 { return g(1); }`)
+	if len(errs) != 1 || errs[0].Code != "E076" {
+		t.Fatalf("got %v, want one E076", errs)
+	}
+	if args := callArgs(prog, "g"); len(args) != 2 {
+		t.Errorf("the call of g has %d arguments, want 2", len(args))
+	}
+}
+
 func TestConstantDefaultsStillFill(t *testing.T) {
 	cases := []struct {
 		name, src string

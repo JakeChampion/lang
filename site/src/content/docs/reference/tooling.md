@@ -67,6 +67,7 @@ to compile with E066 instead of failing at run time.
 | `-crash-report` | off | Compile in a child process. When the compiler stops with a trap, a signal or no memory, write a report and exit 70. See [Internal errors](#internal-errors). |
 | `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
 | `-jobs N` | processors, 4 at most | The largest number of processes that check the program and make the code of a native target, from 1 to 64. The output does not depend on it. |
+| `-remarks PASSES` | none | Tell on stderr what the passes did at each place, and why not. `PASSES` is `all` or a list of `inline`, `bounds`, `reuse`, `registers`, `kernels` and `fusion`, with commas. The output file does not change. See [Optimization remarks](#optimization-remarks). |
 | `-size-report FORM` | none | Print the bytes of each function, each literal and each part of the file format, with the largest first. The bytes add up to the size of the image. `FORM` is `text` or `json`. With `-o`, the compiler also writes the image. Not with `-run` or `-emit asm`. |
 | `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
 | `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
@@ -167,16 +168,40 @@ run the same command again with `-crash-report`.
 | `file` | The path of the source file. Empty when the diagnostic has no position. |
 | `line`, `col` | The position, counted from 1. `line` is 0 when the diagnostic has no position. |
 | `length` | The number of columns that the diagnostic marks. 0 when it marks one point. |
-| `severity` | `error` or `warning`. |
+| `severity` | `error`, `warning`, or `remark` for a remark of `-remarks`. |
 | `code` | The diagnostic code, such as `E001`, or the name of the lint rule. |
 | `message` | The text of the diagnostic. |
 | `related` | The notes of the diagnostic. Each one has `file`, `line`, `col`, `length` and `message`. |
 | `fix` | The change that repairs the cause, when the compiler knows one. It has a `title`, `safe`, and the list `edits`. Each edit has `file`, `line`, `col`, `length` and `text`: the `length` bytes at the position become `text`. |
+| `remark` | Only for a remark of `-remarks`: the `pass`, the `function`, `done`, the `reason` and the `data` of the decision. |
 
 The exit code is the same as in the other formats. `-lint` does not print
 its summary line in this format. Some messages are not diagnostics
 of a source file, such as an unknown flag or a file that cannot be read.
 Each of these stays a plain `fern:` line.
+
+### Optimization remarks
+
+`-remarks` tells why the compiler did not make a place faster:
+
+```text
+app.fern:26:5: remark[bounds/length-unknown]: the bounds check of this read stays: the index is not negative, but no test before it compares it with the length
+      xs[i]
+        ^
+```
+
+| Pass | What it tells |
+| --- | --- |
+| `inline` | Each call that the body of its function replaces, and each call that stays. |
+| `bounds` | Each access that still tests its index. |
+| `reuse` | Whether an array or a value changes in place, or the compiler makes a new one. |
+| `registers` | Each value that stays in memory because no register is free. Not on wasm. |
+| `kernels` | Each loop and array operation that a vector kernel does, or does not do. |
+| `fusion` | Each chain of array operations that becomes one loop, or does not. |
+
+The remarks are about code after the optimizations, so give `-O` too. The
+code in the brackets is the pass and the reason. In an editor, the code action
+"show the optimization remarks" shows them on their lines.
 
 ### Fixes
 

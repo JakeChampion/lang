@@ -4453,6 +4453,7 @@ function main(): i32 { return 0; }
 		{"default-struct-literal", "struct P { v: i32 }\nfunction f(a: i32, p: P = P { v: n }): i32 { return a + p.v; }\nfunction main(): i32 { let n: i32 = 41; return f(1); }\n", []string{"E004", "E076"}},
 		{"default-array-literal", "function f(a: i32, xs: i32[] = [n]): i32 { return a + xs[0]; }\nfunction main(): i32 { let n: i32 = 41; return f(1); }\n", []string{"E004", "E076"}},
 		{"default-field-access-under-arithmetic", "struct Config { timeout: i32 }\nfunction f(a: i32, b: i32 = 1 + config.timeout): i32 { return a + b; }\nfunction main(): i32 { let config: Config = Config { timeout: 41 }; return f(1); }\n", []string{"E004", "E076"}},
+		{"refused-default-leaves-the-others", "function f(a: i32, b: Option[i32] = None): i32 { return a; }\nfunction g(a: i32, b: i32 = 2): i32 { return a + b; }\nfunction main(): i32 { return f(1, None) + g(1) + g(2); }\n", []string{"E076"}},
 		{"default-number-ok", "function listen(port: i32, backlog: i32 = 128): i32 { return port + backlog; }\nfunction main(): i32 { return listen(80); }\n", nil},
 		{"default-string-ok", "function greet(name: string, greeting: string = \"hello\"): string { return greeting + name; }\nfunction main(): i32 { let s: string = greet(\"x\"); return s.len(); }\n", nil},
 		{"default-bool-ok", "function go(a: i32, verbose: bool = true): i32 { if (verbose) { return a; } return 0; }\nfunction main(): i32 { return go(1); }\n", nil},
