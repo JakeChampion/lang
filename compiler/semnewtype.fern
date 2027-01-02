@@ -481,13 +481,13 @@ function with_sources(p: Plan, own t: Tables, records: semrecords.Record[], enum
   }
   for r in records {
     if p.types.find(r.ty) < 0 && semrecords.find(t.records, r.ty) < 0 {
-      let row = semrecords.Record { ...retype_record(p, r), ty: r.ty, declared: r.fields };
+      let row = semrecords.Record { ...retype_record(p, r), ty: r.ty, declared: r.fields, source: true };
       t = Tables { ...t, records: semrecords.with_record(t.records, semrecords.own_checked(row)) };
     }
   }
   for e in enums {
     if semrecords.find_enum(t.enums, e.ty) < 0 {
-      t = Tables { ...t, enums: semrecords.with_enum(t.enums, e) };
+      t = Tables { ...t, enums: semrecords.with_enum(t.enums, semrecords.Enum { ...e, source: true }) };
     }
   }
   t

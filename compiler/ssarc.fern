@@ -3558,7 +3558,7 @@ function with_start_scan(own sc: SchemaScan, f: ssasem.Func, start: semrecords.S
 function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
     let id = f.records.list[i].id;
-    if semrecords.place_of(sc.scans.quiet_records, id) >= 0 {
+    if f.records.list[i].source || semrecords.place_of(sc.scans.quiet_records, id) >= 0 {
       continue;
     }
     let rec = f.records.list[i];
@@ -3579,7 +3579,7 @@ function scan_records(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): S
 function scan_enums(own sc: SchemaScan, f: ssasem.Func, from: i32, to: i32): SchemaScan {
   for i in from..to {
     let id = f.enums.list[i].id;
-    if semrecords.place_of(sc.scans.quiet_enums, id) >= 0 {
+    if f.enums.list[i].source || semrecords.place_of(sc.scans.quiet_enums, id) >= 0 {
       continue;
     }
     let quiet = true;
@@ -3923,7 +3923,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
-    if semrecords.place_of(scans.quiet_records, f.records.list[i].id) >= 0 {
+    if f.records.list[i].source || semrecords.place_of(scans.quiet_records, f.records.list[i].id) >= 0 {
       continue;
     }
     let rec = f.records.list[i];
@@ -3934,7 +3934,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     }
   }
   for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
-    if semrecords.place_of(scans.quiet_enums, f.enums.list[i].id) >= 0 {
+    if f.enums.list[i].source || semrecords.place_of(scans.quiet_enums, f.enums.list[i].id) >= 0 {
       continue;
     }
     let e = f.enums.list[i];

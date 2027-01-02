@@ -6862,9 +6862,11 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     fr = SsaFrame { ...fr, compact: total };
   }
   let fp_save = save - fr.compact;
-  let dbg = asmcore.dbg_vars(s, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, fp_save, seen_vals.len() > 0), ssa.position_count(f));
   let early_homes = ssa_early_homes(f, fr, reg_of, s);
   let split = if !leaf && drop == 0 && !rtprofile.on(s.profile) { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
+  let has_vars = seen_vals.len() > 0;
+  let places = asmcore.dbg_homes(f, ssa_dbg_locs(reg_of, fp_save, has_vars), ssa_dbg_locs(early_homes.homes, fp_save, has_vars), split.early);
+  let dbg = asmcore.dbg_vars(s, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, places, ssa.position_count(f));
   let fr_early = SsaFrame { ...fr, frameless: true };
   let cfi_framed = false;
   if split.early.len() > 0 {
@@ -7133,7 +7135,7 @@ function ssa_early_homes(f: ssa.SFunc, fr: SsaFrame, reg_of: i32[], s: asmcore.E
   let entry = reg_of;
   for p in 0..f.nparams {
     if ssa_frame_home(reg_of[p]) {
-      if ssa_arg_loc(fr.fmask, p) != p || p >= ssa_reg_params(f) || s.var_rows {
+      if ssa_arg_loc(fr.fmask, p) != p || p >= ssa_reg_params(f) {
         return none;
       }
       late = late.append(p);
