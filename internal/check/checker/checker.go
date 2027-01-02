@@ -17513,6 +17513,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else {
 					n.TypeArgs = args
 				}
+				if methodRecv && len(ft.Params) > 0 {
+					c.fillOpenReceiver(n.Args[0], argTypes[0], substituteType(ft.Params[0], sub), s)
+				}
 				litFt := ft
 				if c.openReceiverBesideFunc(n, genericFn, declaredFt, recvIsArg0) {
 					// ft has the types of the receiver in place of the type parameters.
@@ -19455,6 +19458,20 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 		return nil
 	}
 	return joined
+}
+
+// fillOpenReceiver checks the struct literal recv again at the receiver type
+// want of its method call, when its own type t has a bare enum that the
+// arguments of the call gave type arguments, as in `Box { v: None }.put(o)`.
+func (c *checker) fillOpenReceiver(recv ast.Expr, t, want ast.Type, s *scope) {
+	if _, lit := recv.(*ast.StructLit); !lit || !c.holdsBareEnum(t) || containsParamType(want) || ast.Equal(t, want) || !c.openValue(recv, s) {
+		return
+	}
+	hint := c.expectedType
+	c.expectedType = want
+	c.checkExpr(recv, s)
+	c.expectedType = hint
+	c.settleNumeric(recv, want)
 }
 
 // fillOpenOperand checks the operand e again at the type of the operand from
