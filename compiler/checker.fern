@@ -62299,6 +62299,12 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprBinary(b) = e {
     return lit_free_lambda_args(b.right, s, lit_free_lambda_args(b.left, s, st));
   }
+  if let ast.ExprTuple(tl) = e {
+    return tl.elements.fold(st, (out: LitInfer, el: ast.Expr): LitInfer => lit_free_lambda_args(el, s, out));
+  }
+  if let ast.ExprArray(arr) = e {
+    return arr.elements.fold(st, (out: LitInfer, el: ast.Expr): LitInfer => lit_free_lambda_args(el, s, out));
+  }
   let ast.ExprCall(c) = e else {
     return st;
   };
@@ -62307,6 +62313,9 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     if !ast.is_value_block(c) {
       out = lit_lambda_open(lm, s, out);
     }
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    out = lit_free_lambda_args(fa.obj, s, out);
   }
   for a in c.args {
     out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
@@ -65744,8 +65753,8 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   type_eq(t, want)
 }
 
-// number_lambda_call is true for a call with a lambda argument, and for
-// arithmetic on such a call.
+// number_lambda_call is true for a call with a lambda argument, for a method
+// call on such a call, and for arithmetic on one of them.
 function number_lambda_call(e: ast.Expr): bool {
   if !ast.has_operand_call(e) {
     return false;
@@ -65755,7 +65764,12 @@ function number_lambda_call(e: ast.Expr): bool {
     return ast.gives_integer(b.op) && (number_lambda_call(b.left) || number_lambda_call(b.right));
   }
   if let ast.ExprCall(c) = operand {
-    return holds_lambda(c.args) || c.args.any(number_lambda_call);
+    if holds_lambda(c.args) || c.args.any(number_lambda_call) {
+      return true;
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return number_lambda_call(fa.obj);
+    }
   }
   false
 }
@@ -65772,7 +65786,15 @@ function literal_lambda_args(e: ast.Expr, s: Scope): bool {
     return lit_literal_returns_in(lm.body, s);
   }
   if let ast.ExprCall(c) = operand {
-    return ast.is_value_block(c) || c.args.all((a: ast.Expr): bool => literal_lambda_args(a, s));
+    if ast.is_value_block(c) {
+      return true;
+    }
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      if !literal_lambda_args(fa.obj, s) {
+        return false;
+      }
+    }
+    return c.args.all((a: ast.Expr): bool => literal_lambda_args(a, s));
   }
   true
 }
@@ -69023,7 +69045,13 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let read = parts.len() > 0 && parts.all((part: ast.Expr) => lit_ctor_literal(part, s) || variant_value(part) || number_composite_literal(part));
   let place = lit_call_place(fa.obj, s);
   let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
-  let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, s);
+  let open_at = s;
+  if number_lambda_call(fa.obj) && literal_lambda_args(fa.obj, s) {
+    // The literal result of a lambda has a group only after the lambda is seeded.
+    st = lit_free_lambda_args(fa.obj, s, st);
+    open_at = lit_keyed(s, st);
+  }
+  let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, open_at);
   let ctor = block || read || place || holds || lit_ctor_literal(fa.obj, s);
   let recv = if ctor || lit_construction(fa.obj, s) { check_expr(fa.obj, s) } else { lit_marked_local_type(lit_marked_place_type(fa.obj, s, st), s, st) };
   if !ctor && !lit_marked(recv) && lit_open_name(recv).len() == 0 {

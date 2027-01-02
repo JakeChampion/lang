@@ -3607,23 +3607,6 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	return isFunc
 }
 
-// hintBindsResult reports whether the destination hint of the call binds
-// each type parameter that the composite result of gen names.
-func (c *checker) hintBindsResult(gen *ast.FuncDecl) bool {
-	for _, tp := range gen.TypeParams {
-		if !typeMentionsParam(gen.ReturnType, tp) {
-			continue
-		}
-		if c.expectedType == nil {
-			return false
-		}
-		if _, ok := c.genericResultBinding(gen.ReturnType, c.expectedType, tp); !ok {
-			return false
-		}
-	}
-	return true
-}
-
 // paramInFuncType reports whether t names the type parameter tp inside a
 // function type, such as the result `() => T`.
 func paramInFuncType(t ast.Type, tp string) bool {
