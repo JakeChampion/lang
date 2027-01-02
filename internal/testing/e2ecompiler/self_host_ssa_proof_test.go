@@ -40,6 +40,7 @@ const ssaProofSource = `import "std/process";
   let k = ((a & c) | ((a | c) & (0xffffffffffffffffu64 ^ l))) >> 63u64;
   (b + d + k) ^ l
 }
+@noinline function both(a: i32, b: i32): bool { a > 3 && b > 4 }
 function blank(c: i32): bool { c == 32 || c == 9 || c == 10 || c == 13 || c == 12 }
 @noinline function trimmed(xs: i32[]): i32 {
   let n = xs.len();
@@ -69,7 +70,7 @@ function main(): i32 {
   let m = n as u64;
   let t = wide(m, m) ^ choose(m, 3u64, m) ^ carry(m, m, m, m);
   (f(n as u32, [1, 2, n]) & 127u32) as i32 + g(n as u32) as i32 + (t & 1u64) as i32 + trimmed([n, 32, 9])
-    + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n) + if flags(n) { 1 } else { 0 }
+    + row([n, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], n + 3, 4) + field(P { a: n, b: [n] }, n) + if flags(n) { 1 } else { 0 } + if both(n, n) { 1 } else { 0 }
 }
 `
 

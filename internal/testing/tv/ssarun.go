@@ -15,17 +15,17 @@ import (
 // or one block. The prover validates each change that they make, with the
 // exceptions of docs/TRANSLATION-VALIDATION.md.
 var SSAProvedPasses = []string{
-	"and-identities", "bit-fields", "bool-joins", "conditional-operands", "constant-phis",
-	"decided", "entry-homes", "extended-indices", "extended-reads", "field-loads",
-	"fold-constant-operations", "fold-extensions", "fold-identities", "fold-offsets",
-	"forwarding-phis", "fuse-and-not", "fuse-carries", "fuse-low-bits", "fuse-rotates",
-	"group-checks", "group-wraps", "hoist-constants", "hoist-invariants", "hoist-lengths",
-	"known-tests", "lane-wraps", "low-wraps", "mask-selects", "merge-dominated",
-	"merge-duplicates", "product-operands", "prune-dead", "range-branches", "range-selects",
-	"return-calls", "select-branches", "self-compare-identities", "self-compare-phis",
-	"self-compares", "shape-loads", "shared-lengths", "shifted-products", "signed-conversions",
-	"sink-loads", "sum-access", "sum-access-prune", "sum-offsets", "switch-chains",
-	"thread-forwarding", "trivial-phis",
+	"and-identities", "bit-fields", "bool-joins", "bool-selects", "conditional-operands",
+	"constant-phis", "decided", "entry-homes", "extended-indices", "extended-reads",
+	"field-loads", "fold-constant-operations", "fold-extensions", "fold-identities",
+	"fold-offsets", "forwarding-phis", "fuse-and-not", "fuse-carries", "fuse-low-bits",
+	"fuse-rotates", "group-checks", "group-wraps", "hoist-constants", "hoist-invariants",
+	"hoist-lengths", "joined-compares", "known-tests", "lane-wraps", "low-wraps", "mask-selects",
+	"merge-dominated", "merge-duplicates", "product-operands", "prune-dead", "range-branches",
+	"range-selects", "return-calls", "select-branches", "self-compare-identities",
+	"self-compare-phis", "self-compares", "shape-loads", "shared-lengths", "shifted-products",
+	"signed-conversions", "sink-loads", "sum-access", "sum-access-prune", "sum-offsets",
+	"switch-chains", "thread-forwarding", "trivial-phis",
 }
 
 // SSALimitMs is the most time that Z3 gets for one query of a change. The

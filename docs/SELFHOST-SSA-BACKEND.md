@@ -1248,6 +1248,16 @@ side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
 32-bit cast of the folded side moves behind the select, when the other side
 already has that form.
 
+### Arm64 joined compares
+
+One `ccmp` joins two integer compares that one `and` or `or` reads, and no
+other instruction. `ssacmppair.joins` makes a select of `p && q` or `p || q`
+such an operation. `ssacmppair.beside` puts the two compares directly before
+it. The emitter then writes `cmp` and `ccmp`, and a `cset` or a branch on the
+flags. The immediate of `ccmp` has 5 bits, so a larger one goes in the `cmp`.
+
+A `&&` or a `||` in the condition of an `if` keeps its two branches.
+
 ### Arm64 pairs
 
 Two loads, or two stores, of adjacent words of one box are one `ldp` or `stp`.
