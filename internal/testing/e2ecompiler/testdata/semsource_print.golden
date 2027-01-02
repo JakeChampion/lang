@@ -531,16 +531,62 @@ func borrowed_append {
 }
 
 modes 2 result i32
-v0:i32[] v1:i32 v2:i32 v3:i32 v4:i32 v5:i32 v6:bool v7:i32 v8:i32 v9:i32 v10:i32
+v0:i32[] v1:i32 v2:i32 v3:i32 v4:i32 v5:i32 v6:bool v7:i32 v8:i32 v9:i32 v10:i32 v11:i32 v12:i32 v13:i32 v14:bool v15:i32x4 v16:i32x4 v17:i32x4 v18:i32 v19:bool v20:i32x4 v21:i32 v22:i32 v23:i32x4 v24:i32x4 v25:i32x4 v26:i32 v27:i32 v28:i32x4 v29:i32 v30:i32 v31:i32 v32:i32 v33:i32 v34:i32 v35:i32 v36:i32 v37:i32 v38:i32 v39:i32 v40:i32 v41:i32 v42:i32
 func loop_sum {
   b0:
     v0 = param 0
     v1 = const_int 0
     v2 = const_int 0
+    br b5
+  b5:
+    v11 = length v0
+    v12 = const_int 7
+    v13 = binary - v11 v12
+    v14 = binary > v11 v12
+    brif v14 b6 b10
+  b6:
+    v15 = zero
+    v21 = const_int 4
+    v26 = const_int 8
+    br b7
+  b7:
+    v16 = phi v15 v24
+    v17 = phi v15 v25
+    v18 = phi v2 v27
+    v19 = binary < v18 v13
+    brif v19 b8 b9
+  b8:
+    v20 = array_get v0 v18
+    v22 = binary + v18 v21
+    v23 = array_get v0 v22
+    v24 = binary + v16 v20
+    v25 = binary + v17 v23
+    v27 = binary + v18 v26
+    br b7
+  b9:
+    v28 = binary + v16 v17
+    v29 = const_int 0
+    v30 = call __i32x4_lane v28 v29
+    v31 = binary + v1 v30
+    v32 = const_int 1
+    v33 = call __i32x4_lane v28 v32
+    v34 = binary + v31 v33
+    v35 = const_int 2
+    v36 = call __i32x4_lane v28 v35
+    v37 = binary + v34 v36
+    v38 = const_int 3
+    v39 = call __i32x4_lane v28 v38
+    v40 = binary + v37 v39
+    br b11
+  b10:
+    br b11
+  b11:
+    v41 = phi v1 v40
+    v42 = phi v2 v18
     br b1
   b1:
-    v3 = phi v1 v8
-    v4 = phi v2 v10
+    v3 = phi v41 v8
+    v4 = phi v42 v10
     v5 = length v0
     v6 = binary < v4 v5
     brif v6 b2 b4
