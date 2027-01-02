@@ -117,9 +117,135 @@ function chain(): i32 {
   p.x
 }
 
+// Each block is in the block of the let-else before it.
+function nest(n: i32): i32 {
+  let s = {
+    let Some(a1) = find(n) else {
+      return -1;
+    };
+    let q1 = {
+      let Some(a2) = find(a1 + 1) else {
+        return -2;
+      };
+      let q2 = {
+        let Some(a3) = find(a2 + 1) else {
+          return -3;
+        };
+        let q3 = {
+          let Some(a4) = find(a3 + 1) else {
+            return -4;
+          };
+          let q4 = {
+            let Some(a5) = find(a4 + 1) else {
+              return -5;
+            };
+            let q5 = {
+              let Some(a6) = find(a5 + 1) else {
+                return -6;
+              };
+              let q6 = {
+                let Some(a7) = find(a6 + 1) else {
+                  return -7;
+                };
+                let q7 = {
+                  let Some(a8) = find(a7 + 1) else {
+                    return -8;
+                  };
+                  let q8 = {
+                    let Some(a9) = find(a8 + 1) else {
+                      return -9;
+                    };
+                    let q9 = {
+                      let Some(a10) = find(a9 + 1) else {
+                        return -10;
+                      };
+                      let q10 = {
+                        let Some(a11) = find(a10 + 1) else {
+                          return -11;
+                        };
+                        let q11 = {
+                          let Some(a12) = find(a11 + 1) else {
+                            return -12;
+                          };
+                          let q12 = {
+                            let Some(a13) = find(a12 + 1) else {
+                              return -13;
+                            };
+                            let q13 = {
+                              let Some(a14) = find(a13 + 1) else {
+                                return -14;
+                              };
+                              let q14 = {
+                                let Some(a15) = find(a14 + 1) else {
+                                  return -15;
+                                };
+                                let q15 = {
+                                  let Some(a16) = find(a15 + 1) else {
+                                    return -16;
+                                  };
+                                  let q16 = {
+                                    let Some(a17) = find(a16 + 1) else {
+                                      return -17;
+                                    };
+                                    let q17 = {
+                                      let Some(a18) = find(a17 + 1) else {
+                                        return -18;
+                                      };
+                                      let q18 = {
+                                        let Some(a19) = find(a18 + 1) else {
+                                          return -19;
+                                        };
+                                        let q19 = {
+                                          let Some(a20) = find(a19 + 1) else {
+                                            return -20;
+                                          };
+                                          let q20 = "end";
+                                          q20
+                                        };
+                                        q19
+                                      };
+                                      q18
+                                    };
+                                    q17
+                                  };
+                                  q16
+                                };
+                                q15
+                              };
+                              q14
+                            };
+                            q13
+                          };
+                          q12
+                        };
+                        q11
+                      };
+                      q10
+                    };
+                    q9
+                  };
+                  q8
+                };
+                q7
+              };
+              q6
+            };
+            q5
+          };
+          q4
+        };
+        q3
+      };
+      q2
+    };
+    q1
+  };
+  s.len() as i32
+}
+
 function main(): i32 {
   print(f"{text(3)} {text(1)} {text(0)}");
   print(f"{point(4)} {point(2)} {point(1)} {point(0)}");
-  print(f"{parts(4)} {parts(0)} {chain()}");
+  print(f"{parts(4)} {parts(0)} {chain()} {nest(1)} {nest(0)}");
   0
 }

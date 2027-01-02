@@ -64189,6 +64189,12 @@ function holds_number(t: typeinfo.Type): bool {
   is_integer(t) || is_float(t) || lit_id(t) >= 0 || typeinfo.any_child(t, holds_number)
 }
 
+// may_hold_number is holds_number that is also true for a type with a part
+// that is not known yet.
+function may_hold_number(t: typeinfo.Type): bool {
+  is_unknown(t) || is_integer(t) || is_float(t) || lit_id(t) >= 0 || lit_open_id(t) >= 0 || typeinfo.any_child(t, may_hold_number)
+}
+
 function lit_call_place_root(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
@@ -71234,8 +71240,12 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
 // branches each yield a composite literal. The literal parts of the branches
 // are linked, so that the local settles at its first use. The arguments of
 // the type can stay open. A wide literal part stays open while the branches
-// join, as in an array literal.
+// join, as in an array literal. A block whose type holds no number has no
+// literal part, so its arms are not walked here.
 function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if block_operand(e) && !may_hold_number(check_expr(e, lit_typed_scope(e, s, st))) {
+    return (t_unknown("no literal part"), st, false);
+  }
   if st.open_wide {
     return lit_value_arms_joined(e, s, st);
   }
