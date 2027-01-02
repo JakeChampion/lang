@@ -197,15 +197,17 @@ The area is not a box, so nothing releases it.
 
 ## What stays out
 
-- A suspending callee. Its frame does not live across a park
-  (`suspend.transform_state`), and its caller can resume after other tasks
-  ran.
+- A suspending callee. The frame of its caller does not live across a park
+  (`suspend.transform_state`), and the caller can resume after other tasks
+  ran. A suspending caller of a callee that does not suspend has an area. It
+  reads each part before the next call that can park (`suspend.parks_in`). The
+  compiler refuses a function that keeps the address of an area across a park.
 - A call through a function value. The caller does not know the callee, so
   it cannot know that the callee writes an area.
 - A value with a view or a finalizer, as above.
 - A callee that calls itself. A tuple that goes to an area only because of
   `area_split` then returns in the lanes or the pair words, as it does when
-  the callee or its caller suspends.
+  the callee suspends.
 
 ## What the callee and caller rewrite must keep
 
