@@ -28372,16 +28372,18 @@ function mentions_foreign_type_variable(t: typeinfo.Type, s: Scope): bool {
 // they give the receiver type. When the result type does not give them, the
 // arguments of c do. A receiver with no type of its own has the method of the
 // struct that `dest` is. A struct literal in receiver position must have the
-// receiver type that its method declares.
+// receiver type that its method declares. One with a bare enum in a field takes
+// the type arguments of the enum as a call does.
 pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: typeinfo.Type, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   let none = t_unknown("no destination");
   if let ast.ExprStructLit(sl) = mfa.obj {
     let Some(lsig) = s.scoped_method(mfa.field, sl.type_name) else {
       return none;
     };
-    return s.receiver_want(lsig, receiver);
-  }
-  if !receives_type(mfa.obj, s) {
+    if !holds_bare_enum(receiver) || !type_stays_open(mfa.obj, s) {
+      return s.receiver_want(lsig, receiver);
+    }
+  } else if !receives_type(mfa.obj, s) {
     return none;
   }
   if let typeinfo.TypeMap(_) = receiver {
@@ -55691,6 +55693,7 @@ function annotate_read(e: ast.Expr, s: Scope): Typed {
 
 // read_result is what annotate_read gives for e, where out is e annotated.
 function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
+  let out = settle_read_receiver(e, out, s);
   if let ast.ExprCall(c) = out.e {
     if c.type_args.len() == 0 {
       if let ast.ExprCall(written) = e {
@@ -55699,6 +55702,18 @@ function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
     }
   }
   out
+}
+
+// settle_read_receiver is out, the annotated e, where e is a method call on an
+// open value. The receiver takes the default of each literal width.
+function settle_read_receiver(e: ast.Expr, out: Typed, s: Scope): Typed {
+  let ast.ExprCall(c) = e else {
+    return out;
+  };
+  if !open_call_receiver(c, s) {
+    return out;
+  }
+  Typed { ...out, e: stamped_at_dest(out.e, settled_literal_parts(typed_type(out, e, s)), s) }
 }
 
 function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
@@ -56912,7 +56927,7 @@ function annotate_pattern(pattern: ast.Pattern, whole: typeinfo.Type, s: Scope):
 
 function annotate_match_stmt(m: ast.StmtMatch, s: Scope): ast.Stmt {
   let narms: ast.MatchArm[] = [];
-  let scrutinee = annotate_typed(m.scrutinee, s);
+  let scrutinee = settle_read_receiver(m.scrutinee, annotate_typed(m.scrutinee, s), s);
   let whole = typed_type(scrutinee, m.scrutinee, s);
   for arm in m.arms {
     let pattern = annotate_pattern(arm.pattern, whole, s);
