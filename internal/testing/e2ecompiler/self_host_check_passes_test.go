@@ -65,7 +65,7 @@ func TestSelfHostCheckPassesNamesTheBrokenPass(t *testing.T) {
 // Each pass leaves a correct graph, and the check changes no byte of the output.
 func TestSelfHostCheckPassesAcceptsEachPass(t *testing.T) {
 	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, "wasm32-wasi"} {
-		for _, name := range []string{"lanes_select_in_place", "worker_runs_on_the_simulation", "match_arm_tuple", "alloc_flat_read_chunk"} {
+		for _, name := range []string{"lanes_select_in_place", "worker_runs_on_the_simulation", "match_arm_tuple", "alloc_flat_read_chunk", "io_and_fetch_errors_box_into_dyn_error"} {
 			t.Run(target+"/"+name, func(t *testing.T) {
 				src := e2eharness.RepoPath("conformance", "cases", name, "main.fern")
 				built := func(env ...string) string {

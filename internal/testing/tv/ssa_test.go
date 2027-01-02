@@ -259,7 +259,9 @@ func TestSSAPassTable(t *testing.T) {
 	}
 	named := regexp.MustCompile(`\bck\.(?:after|formed)\("([a-z0-9-]+)"`)
 	found := 0
-	for _, file := range []string{"ssaform", "ssaprepare", "asm_ir", "asm_arm64_ir"} {
+	proved := slices.Concat(SSAProvedPasses, SemProvedPasses)
+	semantic := regexp.MustCompile(`\brewritten\(ck, "([a-z0-9-]+)"`)
+	for file, named := range map[string]*regexp.Regexp{"ssaform": named, "ssaprepare": named, "asm_ir": named, "asm_arm64_ir": named, "semsource": semantic} {
 		src, err := os.ReadFile("../../../compiler/" + file + ".fern")
 		if err != nil {
 			t.Fatal(err)
@@ -267,7 +269,7 @@ func TestSSAPassTable(t *testing.T) {
 		for _, m := range named.FindAllStringSubmatch(string(src), -1) {
 			found++
 			want := "not validated"
-			if slices.Contains(SSAProvedPasses, m[1]) {
+			if slices.Contains(proved, m[1]) {
 				want = "validated"
 			}
 			if got := state[m[1]]; got != want {
@@ -275,10 +277,10 @@ func TestSSAPassTable(t *testing.T) {
 			}
 		}
 	}
-	if found < 50 {
+	if found < 60 {
 		t.Errorf("found %d passes: the search does not match the sources", found)
 	}
-	for _, p := range SSAProvedPasses {
+	for _, p := range proved {
 		if state[p] == "" {
 			t.Error(fmt.Errorf("no row for %s", p))
 		}

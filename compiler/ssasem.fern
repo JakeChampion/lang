@@ -700,6 +700,39 @@ pub function update_base(ins: ssa.SInst): i32 {
   -1
 }
 
+// The base of a record update is in `imm`. Here it is also the last argument of
+// the update, so that code that reads the arguments reads the base.
+pub function with_base_args(g: ssa.SFunc): ssa.SFunc {
+  with_updates(g, (ins: ssa.SInst, base: i32): ssa.SInst => ssa.SInst { ...ins, args: ins.args.append(base) })
+}
+
+// The inverse of with_base_args: the base is the last argument.
+pub function without_base_args(g: ssa.SFunc): ssa.SFunc {
+  with_updates(g, (ins: ssa.SInst, base: i32): ssa.SInst => {
+    let last = ins.args.len() - 1;
+    ssa.SInst { ...ins, args: ins.args.take(last), imm: ins.args[last] + 1 }
+  })
+}
+
+function with_updates(g: ssa.SFunc, change: (ssa.SInst, i32) => ssa.SInst): ssa.SFunc {
+  let blocks = g.blocks;
+  for bi in 0..g.blocks.len() {
+    let insts = g.blocks[bi].insts;
+    let changed = false;
+    for k in 0..insts.len() {
+      let base = update_base(insts[k]);
+      if base >= 0 {
+        insts = insts.with(k, change(insts[k], base));
+        changed = true;
+      }
+    }
+    if changed {
+      blocks = blocks.with(bi, ssa.SBlock { ...g.blocks[bi], insts: insts });
+    }
+  }
+  ssa.SFunc { ...g, blocks: blocks }
+}
+
 // The call semunique places before a loop: the array itself when only this
 // frame holds it, else a copy.
 pub function unique_check_name(t: typeinfo.Type): string {
@@ -5516,7 +5549,7 @@ pub function analyze(f: Func): Analysis {
 
 // The first fault of f, or "". It names the instruction where one shows it.
 pub function fault(f: Func): string {
-  let why = ssacheck.fault(f.graph);
+  let why = ssacheck.fault(with_base_args(f.graph));
   if why != "" {
     return why;
   }

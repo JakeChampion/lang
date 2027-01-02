@@ -1,5 +1,6 @@
-// FERN_DEBUG_TV_DUMP=ssa writes the graph of a function before and after each
-// pass that changes it, for the prover of internal/testing/tv.
+// FERN_DEBUG_TV_DUMP=ssa writes the machine graph of a function before and after
+// each pass that changes it, for the prover of internal/testing/tv. semdump
+// writes the semantic graph in the same form.
 
 import "std/hex";
 import "std/option";
@@ -7,22 +8,27 @@ import "./ir";
 import "./ssa";
 import "./util";
 
-pub function wanted(): bool {
-  match util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP") { Some(want) => want == "ssa", None => false }
+pub function wanted(part: string): bool {
+  match util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP") { Some(want) => want == part, None => false }
 }
 
-pub function dump(pass: string, before: string, after: string): () {
-  eprint("fern-tv ssa " + pass + "\nbefore\n" + before + "after\n" + after + "fern-tv end");
+pub function dump(part: string, pass: string, before: string, after: string): () {
+  eprint("fern-tv " + part + " " + pass + "\nbefore\n" + before + "after\n" + after + "fern-tv end");
 }
 
 // One line for each block, instruction and terminator. The text of an
 // instruction is an `x` and its bytes in hex, so that it holds no space.
 pub function text(f: ssa.SFunc): string {
+  graph(f, (ins: ssa.SInst): string => ir.kind_name(ins.ir_kind))
+}
+
+// `operation` names the operation of an instruction, with no space.
+pub function graph(f: ssa.SFunc, operation: (ssa.SInst) => string): string {
   let out: string[] = ["func " + f.name + " " + n(f.entry) + "\n"];
   for blk in f.blocks {
     out = out.append("block " + n(blk.id) + " " + list(blk.preds) + "\n");
     for ins in blk.insts {
-      out = out.append(ssa.kind_name(ins.kind_tag) + " " + ir.kind_name(ins.ir_kind) + " " + n(ins.result) + " " + n(ins.imm) + " " + (if ins.counted { "1" } else { "0" }) + " " + list(ins.args) + " x" + hex.encode(ins.str.bytes()) + "\n");
+      out = out.append(ssa.kind_name(ins.kind_tag) + " " + operation(ins) + " " + n(ins.result) + " " + n(ins.imm) + " " + (if ins.counted { "1" } else { "0" }) + " " + list(ins.args) + " x" + hex.encode(ins.str.bytes()) + "\n");
     }
     let t = blk.term;
     out = out.append("term " + ssa.term_name(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");
