@@ -1,0 +1,30 @@
+// A local or a loop variable takes its type from its first use when its value
+// comes from a slice of literals.
+function main(): i32 {
+  let bytes = [5, 250][1:];
+  let byte: u8 = bytes[0];
+  print(byte);
+  let halves = [1.5, 2.5, 3.5][1:];
+  let half: f32 = halves[0];
+  print(half);
+  print(halves.len());
+  for item in [5, 6, 7][1:] {
+    let small: u8 = item;
+    print(small);
+  }
+  for item in [0.5, 1.25][1:] {
+    let single: f32 = item;
+    print(single * 2.0);
+  }
+  for (left, right) in [(1, 2), (3, 4)][1:] {
+    let small: u8 = left;
+    print(small);
+    print(right);
+  }
+  let nested = [[5, 6][1:], [7][0:1]];
+  let inner: u8 = nested[1][0];
+  print(inner);
+  let wide = [5, 5000000000][1:];
+  print(wide[0]);
+  0
+}

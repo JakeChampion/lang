@@ -27962,6 +27962,18 @@ function element_source(e: ast.Expr): ast.Expr {
   if let ast.ExprSlice(sl) = e { element_source(sl.array) } else { e }
 }
 
+// composes_slice is true for a slice, and for an array or a tuple literal that
+// holds one.
+function composes_slice(e: ast.Expr): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(composes_slice);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(composes_slice);
+  }
+  if let ast.ExprSlice(_) = e { true } else { false }
+}
+
 // with_element_source is e with source in the place of its element_source.
 function with_element_source(e: ast.Expr, source: ast.Expr): ast.Expr {
   let ast.ExprSlice(sl) = e else {
@@ -70976,7 +70988,7 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
       if is_float(w.elem) && is_integer(j.elem) {
         return join;
       }
-      return t_array(lit_kept_array_parts(w.elem, j.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...w, elem: lit_kept_array_parts(w.elem, j.elem) });
     }
   }
   want
@@ -72025,6 +72037,14 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     st = lit_operands_beside(e, s, lit_call_literals(e, s, st, k), k);
     return (lit_marker(k), lit_link_tree(st, ids, k), true);
   }
+  if let ast.ExprSlice(sl) = e {
+    let (whole, next, any) = lit_composite_part(sl.array, s, st);
+    if let typeinfo.TypeArray(ra) = whole {
+      if any {
+        return (t_view(ra.elem), lit_slice_bounds(sl, s, next), true);
+      }
+    }
+  }
   if let ast.ExprIdent(id) = e {
     let marked = lit_marked_local_type(s.lookup(id.name), s, st);
     if !lit_free(marked) {
@@ -72199,6 +72219,17 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
     if let ast.ExprIdent(id) = el {
       st = lit_settle_func_value(s.lookup(id.name), st);
     }
+  }
+  st
+}
+
+// lit_slice_bounds makes each written bound of the slice sl an i32.
+function lit_slice_bounds(sl: ast.ExprSlice, s: Scope, st: LitInfer): LitInfer {
+  if !sl.open_start {
+    st = lit_demand(sl.start, typeinfo.t_i32(), s, st);
+  }
+  if !sl.open_end {
+    st = lit_demand(sl.end, typeinfo.t_i32(), s, st);
   }
   st
 }
@@ -72757,7 +72788,7 @@ function lit_open_settled(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
-      return t_array(lit_open_settled(aa.elem, ba.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: lit_open_settled(aa.elem, ba.elem) });
     }
   }
   if let typeinfo.TypeMap(am) = a {
@@ -73451,7 +73482,7 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
-      return t_array(lit_bound_args(aa.elem, ba.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: lit_bound_args(aa.elem, ba.elem) });
     }
   }
   if let typeinfo.TypeMap(am) = a {
@@ -73805,6 +73836,9 @@ function lit_float_in_int(elem: typeinfo.Type, arg: ast.Expr, st: LitInfer): boo
 }
 
 function lit_composite(e: ast.Expr): bool {
+  if let ast.ExprSlice(sl) = e {
+    return lit_composite(element_source(sl.array));
+  }
   if let ast.ExprTuple(_) = e {
     return true;
   }
@@ -74320,14 +74354,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return lit_index(ix, s, lit_walk_read(ix.array, s, st));
     },
     ast.ExprSlice(sx) => {
-      let out2 = lit_arg(sx.array, s, st);
-      if !sx.open_start {
-        out2 = lit_demand(sx.start, typeinfo.t_i32(), s, out2);
-      }
-      if !sx.open_end {
-        out2 = lit_demand(sx.end, typeinfo.t_i32(), s, out2);
-      }
-      return out2;
+      return lit_slice_bounds(sx, s, lit_arg(sx.array, s, st));
     },
     ast.ExprFieldAccess(fa) => {
       return lit_walk_read(fa.obj, s, st);
@@ -74734,7 +74761,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
           return (s.bind(v.name, marked), open_state);
         }
-        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_typed_fields(v.init, s)) {
+        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(element_source(v.init)).len() > 0 || float_literal_tree(v.init) || lit_struct_of_typed_fields(v.init, s)) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if found {
             return (s.bind(v.name, ct), cs.with_place(lit_var_site(v), ct));
@@ -74899,8 +74926,9 @@ function lit_destructure_site(v: ast.StmtVar, whole: typeinfo.Type, wst: LitInfe
 // literal of literals, or a read of one, gets its marked type, so that the loop variable
 // follows its first use, and the state records the site of fr.
 function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
-  let array = if let ast.ExprArray(_) = fr.iter { true } else { false };
-  if array || lit_literal_read(fr.iter) {
+  let source = element_source(fr.iter);
+  let array = if let ast.ExprArray(_) = source { true } else { false };
+  if array || lit_literal_read(source) {
     let (ct, cst, found) = lit_composite_local(fr.iter, s, st);
     if found {
       return (ct, cst.with_place(lit_for_site(fr), ct));
@@ -74933,6 +74961,13 @@ function lit_for_site(fr: ast.StmtFor): LitBindingSite {
 function lit_settle_to_ref(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
   if lit_literal_read(e) {
     return read_of_type(settle_read_path(e, [], (part: ast.Expr) => lit_settle_to_ref(part, want)), typeref.render_type_ref(want));
+  }
+  if let ast.ExprSlice(sl) = e {
+    if !want.is_view || want.array_depth > 0 {
+      return e;
+    }
+    let source = if let ast.ExprSlice(_) = sl.array { want } else { typeref.array_type_ref(want.args[0]) };
+    return ast.ExprSlice(ast.ExprSlice { ...sl, array: lit_settle_to_ref(sl.array, source) });
   }
   if let ast.ExprArray(a) = e {
     if want.array_depth == 0 {
@@ -76082,7 +76117,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
         return (st, rw, false);
       }
       let (ie, ia, ih) = astwalk.map_expr_where(v.init, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-      return (ast.StmtVar(ast.StmtVar { ...v, type_name: rw.tags[at], init: ie, lit_until: rw.untils[at] }), rw, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, type_name: rw.tags[at], init: if composes_slice(ie) { lit_settle_to_ref(ie, typeref.parse_type_ref(rw.tags[at])) } else { ie }, lit_until: rw.untils[at] }), rw, true);
     },
     ast.StmtFor(fr) => {
       if !for_iter_is_range(fr.iter) {
@@ -76554,6 +76589,9 @@ function literal_number_tree(e: ast.Expr): bool {
 }
 
 function lit_holds_int_literal(e: ast.Expr): bool {
+  if let ast.ExprSlice(sl) = e {
+    return lit_holds_int_literal(element_source(sl.array));
+  }
   if int_literal_tree(e) || float_literal_tree(e) || lit_read_tree(e) {
     return true;
   }

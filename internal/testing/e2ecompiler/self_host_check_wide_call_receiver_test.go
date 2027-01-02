@@ -179,3 +179,26 @@ func TestSelfHostCheckElementOfALiteralSliceAgreesWithGo(t *testing.T) {
 		"let n: [u8] = [5, 6][1:];",
 	})
 }
+
+// A local or a loop variable takes its type from its first use when its value
+// comes from a slice of open literals (#23056).
+func TestSelfHostCheckLocalOfALiteralSliceAgreesWithGo(t *testing.T) {
+	before := "import \"std/array\";\nfunction main(): i32 {\n  let a: i32[] = [1, 2];\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"for q in [5, 6][1:] { let w: u8 = q; }",
+		"for q in [5, 6][a[0]:] { let w: u8 = q; }",
+		"for q in [1.5, 2.5][1:] { let w: f32 = q; }",
+		"for (x, y) in [(1, 2), (3, 4)][1:] { let w: u8 = x; }",
+		"for q in [[5, 6]][0][1:] { let w: u8 = q; }",
+		"for q in [5, 6][1:] { let w: i64 = a[1:][0]; }",
+		"let xs = [5, 6][1:]; let n: u8 = xs[0];",
+		"let xs = [5, 6][0:2][1:]; let n: u8 = xs[0];",
+		"let xs = [1.5, 2.5][1:]; let n: f32 = xs[0];",
+		"let xs = [(5, \"a\")][0:1]; let n: u8 = xs[0].0;",
+		"let xs = [[5, 6][1:]]; let n: u8 = xs[0][0];",
+		"let xs = ([5, 6][1:], 1); let n: u8 = xs.0[0];",
+		"let xs = [5, 6].append(7)[1:]; let n: u8 = xs[0];",
+		"let xs = [5, 5000000000][1:]; let n: i64 = xs[0];",
+		"let xs = [5, 6][1:]; let n: string = xs[0];",
+	})
+}
