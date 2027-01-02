@@ -63371,7 +63371,7 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       if !branches && lm.origin != ast.BlockLambda {
         return (false, [], st);
       }
-      if value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_stores_no_number(lm, lit_typed_scope(ast.ExprLambda(lm), s, st))) {
+      if value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_stores_no_literal(lm, s, st)) {
         return (false, [], st);
       }
       let bs = lambda_body_scope(lm, s);
@@ -63724,7 +63724,7 @@ function lit_walk_value(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitIn
   if !ast.is_value_block(c) || !lit_walkable(lm.body, st) {
     return st;
   }
-  if value_local_body(lm.body) && lit_stores_no_number(lm, lit_typed_scope(ast.ExprLambda(lm), s, st)) {
+  if value_local_body(lm.body) && lit_stores_no_literal(lm, s, st) {
     return st;
   }
   let first = st.parent.len();
@@ -70982,10 +70982,30 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
   want
 }
 
-// lit_stores_no_number is true when a store of the value block vb has a known
-// type that is not a number. Its hidden local then holds no literal.
-function lit_stores_no_number(vb: ast.ExprLambda, s: Scope): bool {
-  lit_body_stores_no_number(vb.body, lambda_body_scope(vb, s))
+// lit_stores_open_part is true when the value block vb can store a name that a
+// match binds to an open argument. The demand on the block then gives that
+// name its type.
+function lit_stores_open_part(vb: ast.ExprLambda, s: Scope): bool {
+  let kept = vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s));
+  for i in 0..kept.stores.len() {
+    if lit_gives_open_part(kept.stores[i].e, kept.scopes[i]) {
+      return true;
+    }
+  }
+  false
+}
+
+// lit_gives_open_part is true when e, or a branch of the value block e, is a
+// name that a match binds to an open argument.
+function lit_gives_open_part(e: ast.Expr, s: Scope): bool {
+  lit_open_arg_read(e, s) || block_operand(e) && scoped_leaves(returning_tail(e), s).0.any((v: ScopedLeaf) => lit_open_arg_read(v.value, v.scope))
+}
+
+// lit_stores_no_literal is true when the hidden local of the value block vb
+// holds no literal: a store of it has a known type that is not a number, or can
+// give a name that a match binds to an open argument.
+function lit_stores_no_literal(vb: ast.ExprLambda, s: Scope, st: LitInfer): bool {
+  lit_stores_open_part(vb, s) || lit_body_stores_no_number(vb.body, lambda_body_scope(vb, lit_typed_scope(ast.ExprLambda(vb), s, st)))
 }
 
 function lit_body_stores_no_number(body: ast.Stmt[], s: Scope): bool {
@@ -75022,7 +75042,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
   if typeinfer.is_value_local_name(a.target) {
     walked = lit_note_tail(a.value, s, walked);
     // A branch value that a match binds to an open argument takes the type of the value.
-    if is_composite_type(s.ret_type) || lit_open_arg_id(check_expr(a.value, s)) >= 0 {
+    if is_composite_type(s.ret_type) || lit_gives_open_part(a.value, s) {
       walked = lit_demand(a.value, s.ret_type, s, walked);
     }
     return lit_fix_arm(walked, tk, check_expr(a.value, s));
