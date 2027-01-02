@@ -17304,6 +17304,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 					c.writtenParams = nil
+					if i == 0 && (recvIsArg0 || n.Method != nil) && !c.openValue(n.Args[0], s) {
+						for tp, t := range sub {
+							if c.holdsBareEnum(t) {
+								writtenParams[tp] = true
+							}
+						}
+					}
 				} else if recvWidth {
 				} else {
 					c.litDefaulting = litRecv

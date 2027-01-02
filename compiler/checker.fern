@@ -2499,6 +2499,10 @@ pub struct Scope {
   tparams: string[],
   tbounds: string[],
   lit_locals: util.NameIndex,
+  // The locals whose type has a generic enum with no type arguments that no
+  // source text gives, such as `b` in `let b = Box { v: None };`. A later use
+  // gives these arguments.
+  open_locals: util.NameIndex,
   // The locals that hold a composite literal with an untyped number part, and
   // the locals whose type the literal pass gave a literal.
   lit_values: LitValues,
@@ -2550,7 +2554,7 @@ function (s: Scope) next_id(): i32 {
 
 // A change that makes a scope from another one.
 @derive(cmp.Eq)
-enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepNoLoop, StepLitValue, StepConst, StepRange, StepUnsafe, StepKeys }
+enum ScopeStep { StepBind, StepUntypedInt, StepLoop, StepReturn, StepNoLoop, StepLitValue, StepConst, StepRange, StepUnsafe, StepKeys, StepOpen }
 
 // The part of the step in the hash of an entry.
 function scope_step_hash(step: ScopeStep): i32 {
@@ -2565,6 +2569,7 @@ function scope_step_hash(step: ScopeStep): i32 {
     StepRange => 9,
     StepUnsafe => 10,
     StepKeys => 11,
+    StepOpen => 12,
   }
 }
 
@@ -3464,7 +3469,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: ast.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_keys_id: 0, lit_calls: [], lit_places: no_lit_places(), in_unsafe: false, range_indexes: [], const_locals: [], instance: false, id: next_scope_id(unions.queries) }
+  Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), open_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_keys_id: 0, lit_calls: [], lit_places: no_lit_places(), in_unsafe: false, range_indexes: [], const_locals: [], instance: false, id: next_scope_id(unions.queries) }
 }
 
 // A frame with fewer bindings than this costs less to copy than to share.
@@ -3487,8 +3492,9 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
   if values.find(name).is_some() {
     values = values.added(name, None);
   }
+  let opens = if s.open_locals.has(name) { util.name_index(s.open_locals.names.filter((open: string) => open != name)) } else { s.open_locals };
   if !s.lit_locals.has(name) {
-    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values, id: id };
+    return Scope { ...s, names: ns, types: ts, by_name: ix, open_locals: opens, lit_values: values, id: id };
   }
   let lits: string[] = [];
   for lit in s.lit_locals.names {
@@ -3496,7 +3502,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
       lits = lits.append(lit);
     }
   }
-  Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id }
+  Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), open_locals: opens, lit_values: values, id: id }
 }
 
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
@@ -12472,7 +12478,12 @@ function inferred_local_type(init: ast.Expr, inferred: typeinfo.Type, s: Scope):
 }
 
 function bind_var(v: ast.StmtVar, s: Scope, t: typeinfo.Type): Scope {
+  let open = v.type_name.len() == 0 && holds_bare_enum(t) && type_stays_open(v.init, s);
   let bound = if v.type_name.len() > 0 { s.bind_declared(v, t) } else { s.bind_inferred(v, t) };
+  if open {
+    let id = bound.step_id(StepOpen, v.name, t);
+    bound = Scope { ...bound, open_locals: util.grown(bound.open_locals, v.name), id: id };
+  }
   if !v.is_const {
     return bound;
   }
@@ -12610,6 +12621,62 @@ function collect_func_sigs(funcs: ast.FuncDecl[], tn: TypeNames): FuncSig[] {
   out
 }
 
+// type_stays_open is false when the source text gives the type of e: a declared
+// local, a literal with written type arguments or the result of a function
+// that is not generic. An argument does not change such a type. A composite is
+// open when a part of it is.
+function type_stays_open(e: ast.Expr, s: Scope): bool {
+  match e {
+    ast.ExprIdent(id) => s.open_locals.has(id.name) || !s.is_bound(id.name) || holds_open_marker(s.lookup(id.name)),
+    ast.ExprFieldAccess(fa) => qual_variant_union(fa, s).len() > 0 || type_stays_open(fa.obj, s),
+    ast.ExprIndex(ix) => type_stays_open(ix.array, s),
+    ast.ExprStructLit(sl) => sl.written.len() == 0 && any_stays_open(sl.field_values, s),
+    ast.ExprTuple(te) => any_stays_open(te.elements, s),
+    ast.ExprArray(ae) => any_stays_open(ae.elements, s),
+    ast.ExprCall(c) => call_stays_open(c, s),
+    ast.ExprNumber(_) | ast.ExprString(_) | ast.ExprBool(_) | ast.ExprBytes(_) | ast.ExprFString(_) => false,
+    ast.ExprBinary(_) | ast.ExprUnary(_) | ast.ExprSlice(_) | ast.ExprLambda(_) | ast.ExprMapLit(_) | ast.ExprUnknown(_) | ast.ExprZero(_) => true,
+  }
+}
+
+function any_stays_open(es: ast.Expr[], s: Scope): bool {
+  es.len() == 0 || es.any((e: ast.Expr): bool => type_stays_open(e, s))
+}
+
+function call_stays_open(c: ast.ExprCall, s: Scope): bool {
+  if c.type_args.any((t: string) => t.len() > 0) {
+    return false;
+  }
+  if let ast.ExprIdent(id) = c.callee {
+    return !s.lookup_sig(id.name).map((sig: FuncSig) => sig.typevars.len() == 0).unwrap_or(false) && any_stays_open(c.args, s);
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return any_stays_open(if value_receiver(fa.obj, s) { c.args.append(fa.obj) } else { c.args }, s);
+  }
+  true
+}
+
+// value_receiver is false for a module or a type before the dot.
+function value_receiver(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprIdent(id) = e { s.is_bound(id.name) } else { true }
+}
+
+// held_receiver_types is the bindings of rb, where each binding that an
+// argument can change is unknown. The first count bindings are written.
+function held_receiver_types(c: ast.ExprCall, rb: MethodBinding, count: i32, s: Scope): typeinfo.Type[] {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return rb.types.take(count);
+  };
+  if !rb.types.any(holds_bare_enum) || type_stays_open(fa.obj, s) {
+    return rb.types.take(count);
+  }
+  let out = rb.types.take(count);
+  for k in count..rb.types.len() {
+    out = out.append(if holds_bare_enum(rb.types[k]) { rb.types[k] } else { t_unknown("") });
+  }
+  out
+}
+
 struct MethodBinding { names: string[], types: typeinfo.Type[], full: string[] }
 
 // open_floats_given is types, where the result of a function argument gives its
@@ -12638,7 +12705,7 @@ function method_binding(c: ast.ExprCall, msig: MethodSig, recv: typeinfo.Type, s
     }
   }
   let w = ArgWalk { names: rb.names, types: rb.types, tiers: rb.names.map((_: string) => tier), labels: [] };
-  let written = rb.types.take(c.type_args.filter((t: string) => t.len() > 0).len());
+  let written = held_receiver_types(c, rb, c.type_args.filter((t: string) => t.len() > 0).len(), s);
   let mi = 0;
   while mi < c.args.len() && mi < msig.param_type_names.len() {
     if !binds_nothing(c.args[mi], s) {
@@ -73673,7 +73740,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if open_call {
           open_type = call_type;
         }
-        if !untyped_open && (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s)) {
+        if !untyped_open && (open_call || holds_open_enum(open_type, s) && (holds_unbound_argument(open_type) || bare_map(open_type) || type_stays_open(v.init, s)) || literal_union_call(v.init, open_type, s)) {
           let ost = lit_local_init(v.init, s, wst);
           let holes = literal_holes(v.init, open_type, s);
           let marks = holes;
