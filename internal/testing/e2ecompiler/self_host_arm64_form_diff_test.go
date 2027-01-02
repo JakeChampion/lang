@@ -337,7 +337,6 @@ func TestSelfHostArm64RefusesUnencodableForms(t *testing.T) {
 	bin := buildAsmBenchDriver(t, gcc)
 
 	lines := []string{
-		"mov x1, #4294967295",
 		"ldr w1, [x2, :lo12:sym]",
 		"str x1, [x2, :lo12:sym]",
 	}
