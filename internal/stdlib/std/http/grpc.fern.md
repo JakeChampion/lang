@@ -194,19 +194,19 @@ pub function timeout(h: HeaderMap): Option[time.Duration] {
 <<5 function __unit(unit: i32, n: i64): Option[time.Duration]>>=
 function __unit(unit: i32, n: i64): Option[time.Duration] {
   if unit == 72 {
-    return Some(time.duration_nanos(n * (3600000000000 as i64)));
+    return Some(time.duration_hours(n));
   }
   if unit == 77 {
-    return Some(time.duration_nanos(n * (60000000000 as i64)));
+    return Some(time.duration_minutes(n));
   }
   if unit == 83 {
-    return Some(time.duration_nanos(n * (1000000000 as i64)));
+    return Some(time.duration_seconds(n));
   }
   if unit == 109 {
-    return Some(time.duration_nanos(n * (1000000 as i64)));
+    return Some(time.duration_millis(n));
   }
   if unit == 117 {
-    return Some(time.duration_nanos(n * (1000 as i64)));
+    return Some(time.duration_micros(n));
   }
   if unit == 110 {
     return Some(time.duration_nanos(n));

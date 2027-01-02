@@ -98,6 +98,7 @@ struct Named { s: string } struct Plain { n: i32 } trait Tag { function (self: S
 
 func TestSelfHostDynTraitIR(t *testing.T) {
 	boxedProbes(t)
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "wasm32-wasi"} {
 		for _, tc := range dynTraitIRCases {

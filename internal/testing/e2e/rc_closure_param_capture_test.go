@@ -9,12 +9,12 @@ func TestClosureCapturingAParameterReboundInALoop(t *testing.T) {
 	}{
 		{"fresh_string",
 			`function make(s: string): (i32) => i32 { return (x: i32): i32 => { return x + s.len(); }; }`,
-			`let f: (i32) => i32 = make("a" + "b");
+			`let f: (i32) => i32 = make(seed() + "b");
         t = t + f(i);`, 27},
 		{"live_record",
 			`struct Box { name: string }
 function make(b: Box): (i32) => i32 { return (x: i32): i32 => { return x + b.name.len(); }; }`,
-			`let x: Box = Box { name: "b" + "c" };
+			`let x: Box = Box { name: seed() + "c" };
         let f: (i32) => i32 = make(x);
         t = t + f(i) + x.name.len();`, 39},
 		{"fresh_array",
@@ -26,12 +26,14 @@ function make(b: Box): (i32) => i32 { return (x: i32): i32 => { return x + b.nam
 struct Box { name: string }
 impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }
 function make(l: dyn Label): (i32) => i32 { return (x: i32): i32 => { return x + l.a(); }; }`,
-			`let x: Box = Box { name: "b" + "c" };
+			`let x: Box = Box { name: seed() + "c" };
         let f: (i32) => i32 = make(x);
         t = t + f(i);`, 27},
 	}
 	for _, c := range cases {
-		src := c.decls + `
+		src := `import "std/process";
+@noinline function seed(): string { return if process.arguments().len() > 9 { "much longer" } else { "a" }; }
+` + c.decls + `
 function main(): i32 {
     let t: i32 = 0;
     let i: i32 = 0;

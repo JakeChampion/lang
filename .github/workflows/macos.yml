@@ -527,7 +527,12 @@ jobs:
         # + aarch64-linux-gnu-gcc aren't present (which is always
         # the case on macOS). `standard-verbose` keeps the streamed
         # RUN/PASS/FAIL of the old `-v` run.
+        #
+        # lldb can take control of a process only in the developer mode.
+        env:
+          FERN_REQUIRE_DEBUGGERS: "1"
         run: |
+          sudo DevToolsSecurity -enable
           pattern=$(node scripts/ci-test-pattern.mjs internal/testing/e2e '^TestArm64Darwin')
           if [ "$pattern" != '^$' ]; then
             gotestsum --format standard-verbose -- -count=1 -run "$pattern" ./internal/testing/e2e/

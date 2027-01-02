@@ -1,0 +1,238 @@
+==================
+Precedence
+==================
+
+const A: i32 = a |> b || c && -d * e + f as u8 << 2;
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (binary_expression
+      (identifier)
+      (binary_expression
+        (identifier)
+        (binary_expression
+          (identifier)
+          (binary_expression
+            (binary_expression
+              (binary_expression
+                (unary_expression
+                  (identifier))
+                (identifier))
+              (cast_expression
+                (identifier)
+                (primitive_type)))
+            (number)))))))
+
+==================
+Type arguments and indexes
+==================
+
+const A: i32 = f[i32](xs[i], g[str, dyn Show](1));
+const B: i32 = Box[i32] { v: 1 };
+const C: i32 = f[i32[]](a[1:], b[:]);
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (call_expression
+      (index_expression
+        (identifier)
+        (primitive_type))
+      (arguments
+        (index_expression
+          (identifier)
+          (identifier))
+        (call_expression
+          (type_application
+            (identifier)
+            (identifier)
+            (dyn_type
+              (named_type
+                (identifier))))
+          (arguments
+            (number))))))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (struct_expression
+      (index_expression
+        (identifier)
+        (primitive_type))
+      (field_value
+        (identifier)
+        (number))))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (call_expression
+      (index_expression
+        (identifier)
+        (array_type
+          (primitive_type)))
+      (arguments
+        (slice_expression
+          (identifier)
+          (number))
+        (slice_expression
+          (identifier))))))
+
+==================
+Lambdas and tuples
+==================
+
+const A: i32 = (x: i32, (a, b): P): i32 => x;
+const B: i32 = ((a, b), ());
+const C: i32 = (): (str, i32) => e;
+const D: i32 = (): (i32) => i32 => e;
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (lambda_expression
+      (lambda_parameters
+        (parameter
+          (identifier)
+          (primitive_type))
+        (parameter
+          (destructure_list
+            (destructure_position
+              (identifier))
+            (destructure_position
+              (identifier)))
+          (named_type
+            (identifier))))
+      (primitive_type)
+      (identifier)))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (tuple_expression
+      (tuple_expression
+        (identifier)
+        (identifier))
+      (tuple_expression)))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (lambda_expression
+      (lambda_parameters)
+      (tuple_type
+        (named_type
+          (identifier))
+        (primitive_type))
+      (identifier)))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (lambda_expression
+      (lambda_parameters)
+      (function_type
+        (tuple_type
+          (primitive_type))
+        (primitive_type))
+      (identifier))))
+
+==================
+A format string has expressions
+==================
+
+const A: str = f"{{a}} {s == "e"}\n{f"{x}"}";
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (named_type
+      (identifier))
+    (format_string
+      (brace_escape)
+      (string_content)
+      (brace_escape)
+      (string_content)
+      (interpolation
+        (binary_expression
+          (identifier)
+          (string
+            (string_content))))
+      (escape_sequence)
+      (interpolation
+        (format_string
+          (interpolation
+            (identifier)))))))
+
+==================
+Calls, members and operators after a value
+==================
+
+const A: i32 = m.f(x, n = 1)?.0.1 as ?i32;
+const B: i32 = unsafe { Map { "a": 1, "b": 2 } };
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (cast_expression
+      (field_expression
+        (field_expression
+          (try_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (identifier))
+              (arguments
+                (identifier)
+                (named_argument
+                  (identifier)
+                  (number)))))
+          (number))
+        (number))
+      (primitive_type)))
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (unsafe_block
+      (block
+        (map_expression
+          (map_entry
+            (string
+              (string_content))
+            (number))
+          (map_entry
+            (string
+              (string_content))
+            (number)))))))
+
+==================
+Literals
+==================
+
+const A: i32 = [0xffu8, 0b1010, 1.5e-3f32, 2f64, 'x', '\u{1F600}', b'\n', true];
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (primitive_type)
+    (array_expression
+      (number)
+      (number)
+      (float)
+      (float)
+      (character)
+      (character)
+      (byte)
+      (boolean))))

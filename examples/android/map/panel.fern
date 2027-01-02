@@ -93,9 +93,10 @@ function choice[M](p: guide.Plan, on: bool, pick: M): ui.El[M] {
 
 // The next step, over the map.
 pub function next_step[M](d: drive.Drive, ink: i32): ui.El[M] {
-  let (s, far) = d.next();
-  let words = ui.column([ui.text[M](drive.distance(far, false)).sized(26.0).weighted(500).colored(ui.OnPrimary), ui.text[M](capital(drive.action(s))).wrapped().colored(ui.OnPrimary)]).spaced(2.0).wide();
-  ui.row([arrow[M](s.turn, ink, 64.0), words]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 10.0).background(ui.Primary).rounded(20.0).wide()
+  let (s, metres) = d.next();
+  let (turn, far, what) = if d.joined { (s.turn, metres, drive.action(s)) } else { (guide.Straight, d.gap, d.approach()) };
+  let words = ui.column([ui.text[M](drive.distance(far, false)).sized(26.0).weighted(500).colored(ui.OnPrimary), ui.text[M](capital(what)).wrapped().colored(ui.OnPrimary)]).spaced(2.0).wide();
+  ui.row([arrow[M](turn, ink, 64.0), words]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 10.0).background(ui.Primary).rounded(20.0).wide()
 }
 
 // The bar at the bottom during a drive.

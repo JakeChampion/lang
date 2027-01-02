@@ -4,6 +4,7 @@ import "./ssa";
 import "./ssadeps";
 import "./ssalive";
 import "./rcsigs";
+import "./ssasem";
 import "./ssabytes";
 import "./rcccompact";
 import "./util";
@@ -61,6 +62,31 @@ function env_abi(name: string): Abi {
   abi([passing.Borrow, passing.Counted], false)
 }
 
+// A helper of a sent value borrows the source and the table of copied boxes,
+// and returns a fresh copy.
+function send_abi(name: string): Abi {
+  if ssasem.is_send_helper(name) {
+    return abi([passing.Borrow], true);
+  }
+  if ssasem.is_send_part(name) || name == ssasem.seen_get_name() {
+    return abi([passing.Borrow, passing.Borrow], true);
+  }
+  if name == ssasem.seen_new_name() {
+    return abi([], true);
+  }
+  if name == ssasem.seen_free_name() {
+    return abi([passing.Counted], false);
+  }
+  if name == ssasem.seen_put_name() {
+    return abi([passing.Borrow, passing.Borrow, passing.Counted], true);
+  }
+  // The table keeps the addresses of the two boxes as words.
+  if name == ssasem.seen_insert_name() {
+    return abi([passing.Borrow, passing.Value, passing.Value], false);
+  }
+  abi([passing.Borrow], false)
+}
+
 function view_abi(name: string): Abi {
   if name == "__sem_view_len" || name == "__sem_view_data" {
     return abi([passing.Borrow], false);
@@ -90,6 +116,9 @@ pub function (a: Abis) lookup(name: string): Abi {
   }
   if env_closure(name) {
     return env_abi(name);
+  }
+  if ssasem.is_send_helper(name) || ssasem.is_send_part(name) || ssasem.is_seen_helper(name) {
+    return send_abi(name);
   }
   if rcsigs.is_generated_release(name) {
     return abi([passing.Counted], false);

@@ -443,3 +443,32 @@ func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
 		})
 	}
 }
+
+// A part of a generic call whose arguments are integer literals becomes a float
+// beside a float literal local. An integer local keeps it an integer.
+func TestIntegerLiteralCallPartBesideAFloatLocal(t *testing.T) {
+	const fns = "struct Box[T] { v: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
+		"function id[T](v: T): T { return v; }\n" +
+		"function main(): i32 { let f = 1.5; let k = 2; "
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"field", "let n = f + mk(2).v;", ""},
+		{"negated field", "let n = -mk(2).v + f;", ""},
+		{"element", "let n = f + id([2])[0];", ""},
+		{"tuple part", "let n = f + mk((2, 1)).v.0;", ""},
+		{"equality", "let n = f == mk(2).v;", ""},
+		{"order", "let n = mk(2).v < f;", ""},
+		{"the local stays open", "let n = f + mk(2).v; let z: f32 = f;", ""},
+		{"the result stays open", "let n = f + mk(2).v; let z: f32 = n;", ""},
+		{"integer local", "let n = f + mk(k).v;", "E009"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, fns+test.src+" return 0; }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}

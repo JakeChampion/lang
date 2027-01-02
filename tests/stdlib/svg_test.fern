@@ -586,6 +586,23 @@ function test_cycles(): test.TestOutcome {
   ])
 }
 
+// A `use` element in the content that it refers to gives no paint. Two `use`
+// elements can refer to one element.
+function test_references_in_their_own_content(): test.TestOutcome {
+  let direct = drawn("<g id='a'><rect width='5' height='5'/><use href='#a' x='8'/></g>");
+  let through = drawn("<g id='a'><rect width='5' height='5'/><use href='#b' x='8'/></g><defs><g id='b'><rect width='5' height='5'/><use href='#a' y='8'/></g></defs>");
+  let symbol = drawn("<symbol id='s' overflow='visible'><rect width='5' height='5'/><use href='#s' x='8'/></symbol><use href='#s'/>");
+  let root = drawing("id='r' width='20' height='20'", "<rect width='5' height='5'/><use href='#r' x='8'/>").render(20, 20, []);
+  let twice = drawn("<defs><rect id='q' width='5' height='5'/></defs><use href='#q'/><use href='#q' x='8'/>");
+  all_of([
+    has(direct, [pixel(2, 2, "000000ff"), pixel(10, 2, NONE)]),
+    has(through, [pixel(2, 2, "000000ff"), pixel(10, 2, "000000ff"), pixel(10, 10, NONE)]),
+    has(symbol, [pixel(2, 2, "000000ff"), pixel(10, 2, NONE)]),
+    has(root, [pixel(2, 2, "000000ff"), pixel(10, 2, NONE)]),
+    has(twice, [pixel(2, 2, "000000ff"), pixel(10, 2, "000000ff")]),
+  ])
+}
+
 // No change of one character of a drawing ends the program.
 function test_changed(): test.TestOutcome {
   let text = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><style>g{fill:red}</style><defs><linearGradient id='g'><stop offset='.5'/><stop/></linearGradient><clipPath id='c'><circle r='9'/></clipPath></defs><g clip-path='url(#c)' transform='rotate(5 1 1)'><path d='M1 1c1 1 2 2 3 3a4 5 6 0 1 7 8z' fill='url(#g)' stroke='#abc' stroke-dasharray='2 1'/><use href='#c'/></g></svg>";
@@ -630,6 +647,7 @@ function main(): i32 {
   r = r.it("drawings in a page", test_page);
   r = r.it("files and sizes with no picture", test_refused);
   r = r.it("references in a circle and very large numbers", test_cycles);
+  r = r.it("references in their own content", test_references_in_their_own_content);
   r = r.it("a drawing with a changed character", test_changed);
   r.finish()
 }

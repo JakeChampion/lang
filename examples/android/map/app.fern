@@ -23,6 +23,7 @@ import "./archive";
 import "./cloud";
 import "./journey";
 import "./look";
+import "./lookup";
 import "./map";
 import "./stage";
 import "./store";
@@ -261,6 +262,8 @@ const TILES: string = "https://tiles.openfreemap.org/planet";
 
 const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan" };
 
+const LOOKUP: lookup.Servers = lookup.Servers { places: "https://api.transitous.org/api/v1/geocode", postcodes: "https://api.postcodes.io/postcodes" };
+
 function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): map.Device {
   let listener: Cell[Option[location.Location]] = cell_new(None);
   map.Device {
@@ -274,8 +277,12 @@ function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): ma
     drive: (text: Option[string]): () => g.drive(ctx, text),
     cloud: Some(c),
     servers: SERVERS,
+    lookup: LOOKUP,
     languages: android.languages(ctx),
-    show: (l: look.Look): () => stage.show(st, l),
+    show: (l: Option[look.Look]): () => match l {
+      Some(now) => stage.show(st, now),
+      None => stage.hide(st),
+    },
     show_regions: (fs: archive.MapFile[]): () => {
       stage.show_regions(st, fs);
       log.info(f"map: {fs.len()} map files");

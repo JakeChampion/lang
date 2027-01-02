@@ -449,6 +449,7 @@ TestSelfHostDUBytes 15
 TestSelfHostDWARFEnumVars 4
 TestSelfHostDWARFLocalVars 5
 TestSelfHostDWARFStructVars 5
+TestSelfHostDWARFVerifies 60
 TestSelfHostDarwinRemapsOnlySyscallNumbers 19
 TestSelfHostDarwinSysinfoSource 15
 TestSelfHostDateBytes 24
@@ -963,7 +964,6 @@ TestSelfHostLiteralArgReclaimIRX86_64 3
 TestSelfHostLiterateStandardLibrary 2
 TestSelfHostLiterateWASM 48
 TestSelfHostLiterateX86_64 2
-TestSelfHostLocalSSAPassesProved 90
 TestSelfHostLocaleDarwinRules 2
 TestSelfHostLocalsCompileInLinearTime 135
 TestSelfHostLockParseParity 13
@@ -1370,6 +1370,7 @@ TestSelfHostSSALiftPtrWidthIsAConstant 4
 TestSelfHostSSALiftRefusesUnplacedSlot 4
 TestSelfHostSSALiftResultContracts 13
 TestSelfHostSSALiveLengths 62
+TestSelfHostSSAPassesProved 90
 TestSelfHostSSAPhiMate 2
 TestSelfHostSSAPhysicalRC 77
 TestSelfHostSSAPhysicalRCIRArm64 154

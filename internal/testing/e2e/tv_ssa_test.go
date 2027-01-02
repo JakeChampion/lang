@@ -13,7 +13,7 @@ import (
 
 const tvSSASeeds = 32
 
-// Z3 proves each change that the local passes of the machine SSA make to
+// Z3 proves each change that the passes of the machine SSA make to
 // fernsmith programs.
 func TestDifferential_TranslationValidationSSA(t *testing.T) {
 	tv.Z3(t)

@@ -306,6 +306,33 @@ function main(): i32 {
     }
     held(p.said.get().ends_with("You arrive.\n") && p.notice.get() == "" && !s.shell.app.journey.drives(), p.said.get())
   });
+  r = r.it("a person in a house stays there until the car is on the road", (): test.TestOutcome => {
+    let p = phone.phone();
+    let metre = 1.0 / graph.metres(town.corner(3) as i32);
+    let (x, y) = (town.corner(2) + 24.0 * metre, town.corner(3) + 24.0 * metre);
+    let (longitude, latitude) = degrees(x, y);
+    let inside = (second: i32): map.Msg => map.Moved(journey.Fix { latitude: latitude, longitude: longitude, metres: 12.0, speed: 0.0, heading: 0.0, ms: second as i64 * 1000i64 });
+    let s = sim.send(sim.tap(in_town(p), "Route"), inside(0));
+    s = sim.tap(phone.rest(sim.jobs_done(s), p), "Start");
+    let turn = s.shell.app.journey.turn;
+    for i in 1..8 {
+      s = phone.rest(sim.send(s, inside(i)), p);
+    }
+    let Some(l) = map.shows(s.shell.app, phone.device(p)) else {
+      return test.fail("no map");
+    };
+    let Some(me) = l.marks.me else {
+      return test.fail("no mark");
+    };
+    let off = (me.x * graph.WORLD - x).hypot(me.y * graph.WORLD - y) * graph.metres(y as i32);
+    if off > 1.0 || me.heading.is_some() || l.marks.gaps.len() != 2 || s.shell.app.journey.turn != turn || !p.said.get().starts_with("Go to ") {
+      return test.fail(f"{off} m, {l.marks.gaps.len()} gaps, {p.said.get()}");
+    }
+    let t = s.shell.app.journey.line().map((t: guide.Trip): i32[] => t.points).unwrap_or([]);
+    s = phone.rest(sim.send(s, drive_fix(t[0] as f64, t[1] as f64, 90.0, 9)), p);
+    let after = map.shows(s.shell.app, phone.device(p)).map((l: look.Look): i32 => l.marks.gaps.len()).unwrap_or(0);
+    held(after == 1 && !sim.texts(s).join(" ").contains("Go to"), sim.texts(s).join(" / "))
+  });
   r = r.it("a map file has the ways on foot and by bicycle", (): test.TestOutcome => {
     let p = phone.phone();
     let s = sim.send(sim.tap(in_town(p), "Route"), drive_fix(town.corner(2), town.corner(3), 180.0, 0));

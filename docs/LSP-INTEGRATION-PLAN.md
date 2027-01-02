@@ -5,9 +5,12 @@ Status: [reference] shipped as `fern -lsp`.
 `fern -lsp [-target T] [-embed DIR] [stdlib-root]` runs the compiler as a
 language server on stdin and stdout (#6641): diagnostics, formatting, hover,
 go-to-definition, completion, signature help, document symbols, inlay hints,
-references, rename, semantic tokens and code actions. The shipped `fern`
-carries it with its stdlib; the VS Code extension (`editors/vscode`) spawns
-it, and the browser playground runs it as `playground.wasm -lsp` (below).
+references, rename, semantic tokens, code actions, type definition,
+implementation, document highlight, call hierarchy, workspace symbols, folding
+and range formatting. The shipped `fern` carries it with its stdlib. The VS Code
+extension (`editors/vscode`) spawns it, the configurations in `editors/` start it
+from Neovim, Helix, Zed and Emacs, and the browser playground runs it as
+`playground.wasm -lsp` (below).
 Post-MVP performance work is surveyed in `IDE-COMPILATION-RESEARCH.md` and
 tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
 
@@ -142,8 +145,33 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   every like-named local of the function, and a parameter's declaration is one
   of its places; `includeDeclaration` is honoured; and a rename to a name that
   is not an identifier, or of something with no declaration (`Some`) or
-  declared in the stdlib, is refused (null).
-- **Semantic tokens** (`compiler/lsptokens.fern`) use an eleven-type legend
+  declared in the stdlib, is refused (null). `prepareRename` gives the name and
+  its place, or null for a name that a rename refuses.
+- **Traits** have the same requests as types. A method of a trait is one thing
+  for references and rename: the declaration in the trait, the method of each
+  `impl`, and each call. A call on a value of a bounded type parameter or of a
+  `dyn` type goes to the declaration in the trait. The outline shows each trait
+  with its methods, and it leaves out derived and inherited methods, because
+  the document has no text for them.
+- **Type definition, implementation, highlights and calls**
+  (`compiler/lspnav.fern`) use the same targets. The type definition of a value
+  of type `Option[T]`, `T[]` and similar is the one of `T`. The implementations
+  of a trait are its `impl` heads and the types that derive it. The ones of a
+  method of a trait are the methods of these `impl`s. The incoming calls of a
+  function have the same limit as its references: they reach only the modules
+  that the check of the document loaded.
+- **Folds and the order of imports** read the tokens only, so they also answer
+  for a program that does not check. A code action of the kind
+  `source.organizeImports` sorts each run of `import` lines by path, puts the
+  modules of the package last, and removes an import that is there twice.
+- **Range formatting** formats the document and returns the changes that touch
+  the range, each with whole lines.
+- **Workspace symbols** (`compiler/lspworkspace.fern`) read the lines of each
+  Fern file in the folders of the workspace. They do not parse, because a
+  workspace can have thousands of files. An open document gives its own text.
+  Directories that start with `.` and `node_modules` are left out. An answer
+  has 256 names at most, and the exact names are first.
+- **Semantic tokens** (`compiler/lsptokens.fern`) use a twelve-type legend
   with no modifiers. Each name a module writes is classified from the tree
   (identifiers by the checker's tables, members, struct literals and their
   fields, assignment targets, arm variants), then each declaration's name from
@@ -178,23 +206,35 @@ is `examples/android/counter/app.fern`, which imports `std/android/ui`.
 Before, the server did each check itself, one after the other. The last of the
 11 changes then took 1.9 s and 42.5 s. The server held 51 MB and 219 MB.
 
-A hover or definition costs, on the same container (2026-10-15): for a
-document importing `std/json` and `std/string`, the first request after a
-check, which builds the view, is lost in the few milliseconds of run-to-run
-noise, and each later one takes under 0.1 ms. On the 2,700-line
-`compiler/flatten.fern` one takes about 1 ms, and on the 29,000-line
-`compiler/checker.fern` about 18 ms, most of it re-lexing the module. The other
-requests cost about the same there (2026-10-15): completion inside a function
-with 18 bindings, 1,213 items, about 22 ms; signature help, the whole outline
-and the whole file's inlay hints about 20 ms each. References and rename cost
-60–70 ms there — `Scope`'s 520 places, `dg_at`'s 245, a field's 12 — and
-the whole file's semantic tokens, 60,174 of them, about 135 ms.
+The requests cost, on the same container on 2027-01-02, for the 75,000-line
+`compiler/checker.fern`. Each is one measurement after the first request, which
+builds the view and takes 1.2 s. "Before" is the server that read the tokens of
+the module again for each request.
+
+| Request | Before | Now |
+| --- | --: | --: |
+| Hover | 96 ms | 12 ms |
+| Definition | 87 ms | 12 ms |
+| The 1,700 references of `Scope` | 350 ms | 34 ms |
+| Inlay hints of 50 lines | 133 ms | 3 ms |
+| The whole outline | 161 ms | 75 ms |
+| The semantic tokens of the module | 636 ms | 323 ms |
+| Type definition, implementation, prepared rename | | 13 to 32 ms |
+| Incoming calls of `type_at`, from 45 functions | | 37 ms |
+| The folds of the module, 22,033 | | 60 ms |
+| Range formatting of 10 lines | | 321 ms |
+
+The server held 324 MB after the requests of the last column, and 290 MB after
+the ones of the "Before" column. A search of the workspace symbols of this
+repository, 7,049 files and 95 MB, takes 0.06 to 0.17 s. The first search after a start reads the files from the disk, and one
+took 9.4 s.
 
 `internal/testing/e2ecompiler/self_host_lsp_test.go` gates it (`TEST-GATES.md` has the
 row), with `self_host_lsp_hover_test.go` for hover and definition,
 `self_host_lsp_complete_test.go` for completion, signature help, document
-symbols and inlay hints, and `self_host_lsp_refs_test.go` for references,
-rename, semantic tokens and code actions, every answer written out as data.
+symbols and inlay hints, `self_host_lsp_refs_test.go` for references,
+rename, semantic tokens and code actions, and `self_host_lsp_nav_test.go` for
+the other requests, every answer written out as data.
 The diagnostics are held to:
 
 - **`-check`, across the whole conformance corpus.** Every finding in the

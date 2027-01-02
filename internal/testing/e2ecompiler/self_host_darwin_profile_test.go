@@ -12,6 +12,7 @@ import (
 )
 
 func TestSelfHostDarwinProfile(t *testing.T) {
+	heapBoxes(t)
 	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" {
 		t.Fatal("native Darwin profiling requires an Apple Silicon runner")
 	}
@@ -30,6 +31,7 @@ func TestSelfHostDarwinProfile(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			source, want := cpuProfileHot, "-1611139248354046463\n"
 			if strings.HasPrefix(mode, "alloc") {
+				heapBoxes(t)
 				source, want = allocationProfileProgram, "523776\n"
 			}
 			dir := t.TempDir()

@@ -140,6 +140,7 @@ func TestSanitizeSecondContextThatOnlyCounts(t *testing.T) {
 
 // The stack check passes for every context of a program that has only one.
 func TestSanitizeOwnerCleanRunIsSilent(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, run := range []func(*testing.T, string) (string, string, int){runSanitizeX86_64, runSanitizeArm64} {
 		checkSanitizedBalanced(t, sanCleanSrc, 0, run)
 	}

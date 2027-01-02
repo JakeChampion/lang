@@ -389,6 +389,9 @@ func (c *checker) retypeLitStruct(sl *ast.StructLit, field string) {
 func (c *checker) litPartType(v ast.Expr, prior ast.Type) ast.Type {
 	switch x := v.(type) {
 	case *ast.StructLit:
+		if x.EnumName != "" && len(x.TypeArgs) == 0 {
+			return prior
+		}
 		return writtenLitType(x)
 	case *ast.TupleLit:
 		pt, ok := prior.(ast.TupleType)

@@ -1,0 +1,4 @@
+wrap, wrap, leaf, empty
+buf 6, buf 4, 5, buf 6!, buf 6
+ring 5 string, ring 7 i32
+i32 string, string i32, i32 i32

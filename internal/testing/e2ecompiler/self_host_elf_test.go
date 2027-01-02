@@ -2,38 +2,22 @@ package e2ecompiler
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 )
 
 func TestSelfHostELF(t *testing.T) {
-	if _, err := exec.LookPath("wasmtime"); err != nil {
-		t.Skip("wasmtime not on PATH; skipping self-host elf e2e")
-	}
 	gcc, runner := x86_64Tooling(t)
-
-	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "drivers/wasm_run.fern")
-	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
-
-	source := assemblerSource(t, "elf.fern") + "\n" + elfSelfTestMain
-
-	wat := runCapture(t, gcc, runner, driverBin, []byte(source))
-	if len(wat) == 0 {
-		t.Fatal("wasm emitter produced 0 bytes for the elf self-test")
+	dir := copySelfHostTree(t)
+	// The test calls private functions, so its main goes into the module.
+	src := readFile(t, filepath.Join(dir, "elf.fern")) + elfSelfTestMain
+	if err := os.WriteFile(filepath.Join(dir, "elf_selftest.fern"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	watPath := filepath.Join(dir, "elf_selftest.wat")
-	if err := os.WriteFile(watPath, wat, 0o644); err != nil {
-		t.Fatalf("write wat: %v", err)
-	}
-	cmd := exec.Command("wasmtime", "run", watPath)
-	out, runErr := cmd.CombinedOutput()
-	if cmd.ProcessState == nil {
-		t.Fatalf("elf self-test did not start: %v\n%s", runErr, out)
-	}
-	if code := cmd.ProcessState.ExitCode(); code != 0 {
-		t.Errorf("elf self-test exited %d: %v\n%s\n--- WAT ---\n%s", code, runErr, out, wat)
+	bin := buildSelfHostBin(t, gcc, dir, "elf_selftest.fern", "elf_selftest")
+	out, err := runX86_64Bin(runner, bin).CombinedOutput()
+	if err != nil {
+		t.Errorf("elf self-test: %v\n%s", err, out)
 	}
 }
 
@@ -169,7 +153,7 @@ function main(): i32 {
     // = 16; filesz = 64+56+16 = 136; memsz = 136 + 0xA0000000 = 0xA0000088
     // (LE 0x88=136,0,0,0xA0,0,0,0,0).
     let body6: i32[] = elf_pad_to(elf_cat_u8([], t3), 8);
-    body6 = util__append_all(body6, d3);
+    body6 = util.append_all(body6, d3);
     let b6: i32[] = elf_image_entry_bss(body6, 7, elf_em_aarch64(), 0, bigbss);
     if (b6[104] != 136 || b6[105] != 0 || b6[106] != 0 || b6[107] != 160) { return 44; }
     if (b6[108] != 0 || b6[109] != 0 || b6[110] != 0 || b6[111] != 0) { return 45; }
@@ -194,7 +178,7 @@ function main(): i32 {
     // The compact image omits the virtual gap between constants and globals.
     let gap = elf_executable_relro_gap(d3.len(), elf_page_align());
     let protected = d3.len() + gap;
-    let d9 = util__append_all(elf_pad_to(d3, protected), d3);
+    let d9 = util.append_all(elf_pad_to(d3, protected), d3);
     let b9: u8[] = elf_image_pie_wx_unwind(t3, [], [], d9, elf_em_aarch64(), 0, 0, false, protected);
     if (b9[240] != b7[128] || b9[241] != b7[129] || b9[248] != b7[136] || b9[249] != b7[137] || b9[250] != b7[138] || b9[251] != b7[139]) { return 64; }
     let constant_addr = test_u32(b9, 136);

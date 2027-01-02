@@ -21,7 +21,7 @@ type Solver struct {
 }
 
 // solverWork is the limit of Z3 on the work for one query, in its own unit.
-const solverWork = 1000000
+const solverWork = 4000000
 
 // StartSolver starts Z3 with a limit of `limitMs` for each query. Stop ends it.
 func StartSolver(z3 string, limitMs int) (*Solver, error) {
