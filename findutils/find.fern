@@ -875,19 +875,13 @@ function dangling(got: Result[FileStat, IoError]): bool {
 // stat_entry for an entry of the directory that the run holds open: the
 // stat goes by the name of the entry in it, as fstatat does.
 function stat_in(r: Run, e: Ent, follow: bool): Result[FileStat, IoError] {
-  if !e.rel {
-    return stat_entry(follow, e.path);
-  }
-  let Some(d) = r.pd else {
-    return stat_entry(follow, e.path);
-  };
-  if follow {
-    let got = d.stat(e.name);
-    if !dangling(got) {
-      return got;
+  if target_os() != "wasi" {
+    if let Some(d) = if e.rel { r.pd } else { None } {
+      let got = if follow { d.stat(e.name) } else { d.lstat(e.name) };
+      return if follow && dangling(got) { d.lstat(e.name) } else { got };
     }
   }
-  d.lstat(e.name)
+  stat_entry(follow, e.path)
 }
 
 function follows(p: Prog, e: Ent): bool {

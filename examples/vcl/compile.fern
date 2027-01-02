@@ -688,7 +688,7 @@ function backend_list(env: Env): string {
 
 pub function compile(decls: ast.Decl[], prefix: string): Result[string, string] {
   let env = env_of(decls);
-  let out = "// Generated from VCL by examples/vcl/compile.fern. Do not edit.\n" + "//\n" + "// Variable reads are struct field accesses: the scoping check ran at\n" + "// compile time, so none of it survives here.\n" + "import \"std/string\";\nimport \"std/i64\";\nimport \"std/f64\";\n" + f"import {quote(prefix + "value")};\nimport {quote(prefix + "runtime")};\nimport {quote(prefix + "vars")};\n" + f"import {quote(prefix + "eval")};\nimport {quote(prefix + "machine")};\nimport {quote(prefix + "report")};\n\n";
+  let out = "// Generated from VCL by examples/vcl/compile.fern. Do not edit.\n" + "//\n" + "// Variable reads are struct field accesses: the scoping check ran at\n" + "// compile time, so none of it survives here.\n" + "import \"std/string\";\nimport \"std/i64\";\nimport \"std/f64\";\nimport \"std/process\";\n" + f"import {quote(prefix + "value")};\nimport {quote(prefix + "runtime")};\nimport {quote(prefix + "vars")};\n" + f"import {quote(prefix + "eval")};\nimport {quote(prefix + "machine")};\nimport {quote(prefix + "report")};\n\n";
   for d in decls {
     match d {
       DAcl(a) => {
