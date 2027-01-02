@@ -6005,7 +6005,7 @@ pub function (s: Scope) visible_method(name: string, recv_type: string): Option[
 function (s: Scope) methods_in_namespace(ns: string): string[] {
   let out = preregistered_methods(ns);
   for method in s.methods.methods {
-    if method.receiver_type == ns || ns == "Map" && map_receiver_type(method.receiver_type) {
+    if receiver_in_namespace(method.receiver_type, ns) {
       out = push_str_unique_sorted(out, method.name);
     }
   }
@@ -6049,11 +6049,10 @@ function is_preregistered_symbol(symbol: string): bool {
   false
 }
 
-function map_receiver_type(rt: string): bool {
-  if rt == "Map" {
-    return true;
-  }
-  rt.len() > 4 && rt.starts_with("Map[")
+// receiver_in_namespace is true when the receiver spelling rt names the type
+// ns, with or without type arguments. An array of ns is not in ns.
+function receiver_in_namespace(rt: string, ns: string): bool {
+  rt == ns || rt.starts_with(ns + "[") && !rt.ends_with("[]")
 }
 
 function (s: Scope) namespace_is_exact(ns: string): bool {
@@ -6206,7 +6205,7 @@ function (s: Scope) method_fix_candidates(ns: string, recv: typeinfo.Type): stri
   }
   let out = preregistered_methods(ns);
   for method in s.methods.methods {
-    if (method.receiver_type == ns || ns == "Map" && map_receiver_type(method.receiver_type)) && s.method_visible(method) {
+    if receiver_in_namespace(method.receiver_type, ns) && s.method_visible(method) {
       let name = if ns == "Map" && method.name == "__iterator" { "iter" } else { method.name };
       if !name.starts_with("__") {
         out = push_str_unique_sorted(out, name);
@@ -6258,7 +6257,7 @@ function array_element_is_generic(rt: string): bool {
 // The note for a method of this name that its missing `pub` hides here.
 function (s: Scope) private_method_note(ns: string, method: string): string {
   for m in s.methods.methods {
-    let on_ns = m.receiver_type == ns || ns == "Array" && array_receiver_matches(m.receiver_type, false);
+    let on_ns = receiver_in_namespace(m.receiver_type, ns) || ns == "Array" && array_receiver_matches(m.receiver_type, false);
     if m.name == method && on_ns && m.impl_trait.len() == 0 && s.imports.sees(s.fn_module, m.module) && !s.method_scope_admits(m) {
       return " — \"" + method + "\" is declared without `pub` in module \"" + s.module_label(m.module) + "\", so only that module can call it";
     }
@@ -27666,6 +27665,10 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
   let (arg_names, arg_types) = receiver_vars_from_args(c, msig, vars, own_names, own_types, s);
   if binds_each(vars, arg_names) {
     return type_from_ref_subst(rref, arg_names, arg_types, s.type_names());
+  }
+  let (all_names, all_types) = gc_bind_param(typeref.parse_type_ref(msig.ret_type_name), dest, vars, s.type_names(), arg_names, arg_types);
+  if binds_each(vars, closed_bindings(all_names, all_types, s)) {
+    return type_from_ref_subst(rref, all_names, all_types, s.type_names());
   }
   if !binds_each(vars, names) {
     return none;
@@ -54880,6 +54883,10 @@ function any_generic_call_value(es: ast.Expr[], s: Scope): bool {
 // variant_ctor_call is true when c makes a value of a variant.
 pub function constructs_variant(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
+    if ast.is_value_block(c) {
+      let (leaves, _) = scoped_leaves(e, s);
+      return leaves.len() > 0 && !leaves.any((v: ScopedLeaf): bool => !constructs_variant(v.value, v.scope));
+    }
     return variant_ctor_call(c, s);
   }
   if let ast.ExprIdent(_) = e {
