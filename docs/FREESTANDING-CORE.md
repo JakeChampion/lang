@@ -39,6 +39,12 @@ Two clarifications that decide most cases:
   someone else built — a socket's from `tcp_pollable`, a timer's from `timer_fd` —
   so it is gated for what the wait itself needs, a clock for its timeout, and not
   again for each token's authority.
+- **A method of a builtin handle needs the capability of its handle.** A target
+  that gives a program no `Dir` has no code for the methods of one. A call that
+  the program can reach is then E066, also when no handle can get there. A `Dir`
+  method needs `fsdir`, a `Reader` method needs `stdin`, and a `Writer` method
+  needs `stdout`. A terminal method needs `tty`. `isatty` is core. The gate reads
+  the type of the receiver, so a method of the program can have the same name.
 
 When a new builtin is genuinely ambiguous, gate it. A capability that turns out to be
 universal costs one line per descriptor; a host dependency that slips into the core
@@ -241,17 +247,13 @@ supplied" answer rather than a refusal, for the same reason as `read_dir_all`
 above: the names are still the whole listing, and a caller that needs the
 number falls back to `lstat` for the entries that came back without one.
 
-**`open_dir` is `fsdir`, and the `Dir` methods are ungated** (#9074).
-Authority lives on the constructor: a Dir can only come from `open_dir` or
-from another Dir, so gating `d.lstat` as well would count one authority
-twice. Both WASI previews are descriptor-relative underneath (`path_open`
-and `path_filestat_get` take a directory fd), so this is the family that maps
-most directly onto them, but neither wasm backend lowers the handle yet; a
-refusal is the truthful answer until one does. A program can still call the
-methods on a Dir it holds only off wasm (`du` opens one under a
-`target_os()` branch the wasm build prunes): the native branch is removed before
-instruction selection. If a descriptor-relative directory operation reaches
-the wasm emitter, compilation stops with a diagnostic naming the operation.
+**`open_dir` is `fsdir`, and so are the `Dir` methods** (#9074, #22817).
+A Dir can only come from `open_dir` or from another Dir. Both WASI previews are
+descriptor-relative underneath (`path_open` and `path_filestat_get` take a
+directory fd), so this is the family that maps most directly onto them. But the
+wasm backend does not lower the handle yet, and E066 refuses the methods until it
+does. `du` uses a Dir only in the arms of `target_os()` that a wasm build does not
+take.
 
 **`truncate` is plain `fs`, and `mknod` is the one that is not.** Both
 create or change an entry, which is why the pair is worth stating
@@ -574,9 +576,10 @@ because a descriptor there has no append bit — an appending Writer is one that
 was opened `append-via-stream`. That is also the method's limit: on an
 INHERITED stdio handle preview 2 can report what the handle is, not what the
 parent opened, the same boundary that makes `stat` answer the all-zero record
-there. No capability gates it, for the reason no handle method does: the
-Reader or Writer had to be obtained first, and `open_*` is where the
-filesystem capability is spent.
+there. It needs only the capability of its stream, `stdin` or `stdout`, and
+`open_*` is where the filesystem capability is spent. `wasm32-wasi-http` gives a
+program no stream. Its runtime has the stream methods, so a library can hold code
+for one and no gate refuses it there.
 
 **`isatty` on a handle is the free `isatty` with a different subject**, and it
 is classified the same way: ungated on every target, boolean rather than a
@@ -609,8 +612,8 @@ it as progress spins on every target equally.
 answer is the refusal at the CALL rather than E066. `r.dup_onto(fd)` /
 `w.dup_onto(fd)` is dup3(own_fd, fd, 0) — the handle becomes reachable as that
 number too and whatever the number named is closed — which is the whole of
-what GNU `nohup` does, and the caller a shell would be. It is ungated for the
-reason no handle method is: the Reader or Writer had to be obtained first.
+what GNU `nohup` does, and the caller a shell would be. It needs only the
+capability of its stream, which both wasm worlds let through.
 
 Neither preview can do it, so both answer `Unsupported`, which is `syncfs`'s
 shape and not `sync`'s: the method has an error channel, so a caller is TOLD
@@ -635,7 +638,7 @@ stdio need not be a descriptor, so all of them answer `Unsupported`. The
 answer carries a promise the caller builds on: nothing was taken from the
 reader, so reading and writing from the same offset finishes the copy. A
 target that cannot splice is therefore slower but not wrong, which is why the
-method is ungated rather than a capability. `r.copy_range_to(w, max)` is copy_file_range(2)
+method has no capability of its own. `r.copy_range_to(w, max)` is copy_file_range(2)
 on Linux under the same contract, and `Unsupported` on Darwin, WASI and in the
 interpreter. So is `w.splice_forever(block)`, vmsplice(2) of one block into a
 pipe until the writer fails, as GNU 9.12's `yes` does; `Unsupported` there
@@ -660,16 +663,12 @@ so nothing but the runtime can put it back.
 TIOCSETA treats that bit as read only. Linux sets it through the termios
 words and has no such ioctl, so it answers ENOTTY, as its terminals do.
 
-**All five have HANDLE forms, and the `tty` gate does not reach them.**
-`r.window_size()`, `r.set_window_size(rows, cols)`, `r.termios_get()`,
-`r.termios_set(when, words)` and `r.set_extproc(on)` exist because a Reader surrenders no descriptor
-number, so `stty -F DEVICE` could otherwise configure fds 0, 1 and 2 and
-nothing it opened itself (#9363). Each carries an `IoError`, so its refusal
-arrives as `Unsupported` AT THE CALL — `syncfs`'s shape rather than
-`window_size`'s — and that is the only shape available: the call reaches
-`internal/pkg/platforms` already rewritten to `__method_Reader_termios_get(r)`,
-and `scanGatedCalls` inspects plain identifiers. Do not read the capability
-row above as covering the method forms; it covers the free ones.
+**All five have HANDLE forms, and the `tty` gate reaches them too** (#22817).
+They are `r.window_size()`, `r.set_window_size(rows, cols)`, `r.termios_get()`,
+`r.termios_set(when, words)` and `r.set_extproc(on)`. A Reader gives a program no
+descriptor number, so `stty -F DEVICE` needs them for a device that it opened
+itself (#9363). A wasm program can have a Reader, but the wasm backend has no
+instruction for these methods.
 
 Gated on `tty` beside `window_size`, and refused on both wasm worlds for the
 same reason: there is no truthful answer to what the settings of a terminal

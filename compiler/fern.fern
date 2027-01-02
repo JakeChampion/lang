@@ -3514,7 +3514,7 @@ function built_for(merged: ast.Module, target: platforms.Target): ast.Module {
 // other annotation.
 pub function typed_capability_diags(merged: ast.Module, typed: ast.Module, target: platforms.Target): util.Diag[] {
   let out = util.append_diags(target_mark_diags(merged, target), reached_literal_diags(typed, target));
-  if out.len() > 0 || platforms.enforce(typed, target).len() == 0 || platforms.enforce(treeshake.treeshake(typed), target).len() == 0 {
+  if out.len() > 0 || platforms.enforce(typed, target).len() == 0 || platforms.enforce(treeshake.treeshake(constfold.taken_branches(typed)), target).len() == 0 {
     return out;
   }
   capability_diags(merged, target)
@@ -3539,10 +3539,10 @@ function target_mark_diags(merged: ast.Module, target: platforms.Target): util.D
 
 function capability_diags(merged: ast.Module, target: platforms.Target): util.Diag[] {
   let out = target_mark_diags(merged, target);
-  if out.len() > 0 || platforms.enforce(merged, target).len() == 0 {
+  if out.len() > 0 || !platforms.names_a_gate(merged, target) {
     return out;
   }
-  let built = treeshake.treeshake(checker.annotate_module(built_for(merged, target)));
+  let built = treeshake.treeshake(constfold.taken_branches(checker.annotate_module(built_for(merged, target))));
   for v in ambient.at_entry_calls(built, platforms.enforce(built, target)) {
     out = out.append(platforms.violation_diag(v));
   }
@@ -6395,7 +6395,7 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
 }
 
 function package_rows(merged: ast.Module, pkgs: caps.Pkg[], target: platforms.Target): caps.Row[] {
-  caps.analyze(checker.annotate_module(built_for(merged, target)), pkgs)
+  caps.analyze(constfold.taken_branches(checker.annotate_module(built_for(merged, target))), pkgs)
 }
 
 function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: platforms.Target): Finding[] {

@@ -1,9 +1,11 @@
 import "./ast";
 import "./astwalk";
+import "./builtinsigs";
 import "./parser";
 import "./lexical";
 import "./util";
 import "std/string";
+import "std/array";
 import "core/cmp";
 
 // A build target: an ISA and a host.
@@ -522,6 +524,32 @@ pub function gated_capability(name: string): string {
   ""
 }
 
+// A method of a builtin handle and the capability that it needs.
+struct HandleGate { handle: string, method: string, capability: string }
+
+function handle_gates(): HandleGate[] {
+  let out: HandleGate[] = [];
+  for (handle, method) in builtinsigs.handle_methods() {
+    if !core_builtin(method) {
+      out = out.append(HandleGate { handle: handle, method: method, capability: handle_capability(handle, method) });
+    }
+  }
+  out
+}
+
+// The capability that a method of a builtin handle needs. A terminal method needs
+// the capability of the builtin of its name. Another method needs the
+// capability that gives a program its first handle of the type.
+function handle_capability(handle: string, method: string): string {
+  if gated_capability(method) == "tty" {
+    return "tty";
+  }
+  if handle == "Dir" {
+    return gated_capability("open_dir");
+  }
+  gated_capability(if handle == "Reader" { "stdin" } else { "stdout" })
+}
+
 // The capabilities that a module can provide with @provide, and the signature
 // of each provider. A `log` provider is a byte sink that does not allocate.
 pub function providable(): string[] {
@@ -584,32 +612,76 @@ pub struct Violation {
   fn_index: i32,
 }
 
+// The gates that refuse a call on a target, and the names of their calls.
+struct Forbidden { builtins: Gate[], methods: HandleGate[], names: util.NameIndex }
+
+function forbidden_calls(mod: ast.Module, target: Target): Forbidden {
+  let granted = provided(mod);
+  let builtins = forbidden_gates(target, granted);
+  let has = for_target(target).capabilities;
+  if host(target) == WasiHttpHost {
+    // No program gets a stream there, but the runtime has its methods, so a
+    // library can hold code for one.
+    has = has.append("stdin").append("stdout");
+  }
+  let methods = handle_gates().filter((g: HandleGate): bool => !util.has_str(has, g.capability));
+  let names: string[] = [];
+  for g in builtins {
+    names = names.append(g.builtin);
+  }
+  for g in methods {
+    names = names.append(g.method);
+  }
+  Forbidden { builtins: builtins, methods: methods, names: util.name_index(names) }
+}
+
+// The builtin that a call needs and its capability, when a gate refuses it.
+function refusal(forbidden: Forbidden, call: astwalk.CallSite): Option[Gate] {
+  if call.method {
+    for g in forbidden.methods {
+      if g.method == call.name && g.handle == call.receiver {
+        return Some(Gate { builtin: g.handle + "." + g.method, capability: g.capability });
+      }
+    }
+    return None;
+  }
+  for g in forbidden.builtins {
+    if g.builtin == call.name {
+      return Some(g);
+    }
+  }
+  None
+}
+
+// Whether mod calls a name that a gate of the target has. It needs no types, so
+// the call can be of another function or method with that name.
+pub function names_a_gate(mod: ast.Module, target: Target): bool {
+  let names = forbidden_calls(mod, target).names;
+  mod.funcs.any((fd: ast.FuncDecl): bool => lexical.collect_calls(fd, names, []).len() > 0)
+}
+
+// The calls in mod that the target cannot supply. mod has the annotations of the
+// checker, because the type of its receiver tells a method of a builtin handle
+// from a method of the program.
 pub function enforce(mod: ast.Module, target: Target): Violation[] {
   let out: Violation[] = [];
-  let forbidden = forbidden_gates(target, provided(mod));
-  if forbidden.len() == 0 {
+  let forbidden = forbidden_calls(mod, target);
+  if forbidden.builtins.len() == 0 && forbidden.methods.len() == 0 {
     return out;
   }
-  let wanted: string[] = [];
-  for wi in 0..forbidden.len() {
-    wanted = wanted.append(forbidden[wi].builtin);
-  }
-  let want = util.name_index(wanted);
-
   for fi in 0..mod.funcs.len() {
     let fd = mod.funcs[fi];
-    let calls = lexical.collect_calls(fd, want, []);
     let seen: string[] = [];
-    for ci in 0..calls.len() {
-      for gi in 0..forbidden.len() {
-        if !calls[ci].method && calls[ci].name == forbidden[gi].builtin && !util.has_str(seen, calls[ci].name) {
-          seen = seen.append(calls[ci].name);
+    for call in lexical.collect_calls(fd, forbidden.names, []) {
+      if let Some(gate) = refusal(forbidden, call) {
+        if !util.has_str(seen, gate.builtin) {
+          seen = seen.append(gate.builtin);
           out = out.append(Violation {
-            builtin: forbidden[gi].builtin,
-            capability: forbidden[gi].capability,
+            builtin: gate.builtin,
+            capability: gate.capability,
             target: target,
-            line: calls[ci].line,
-            col: calls[ci].col,
+            line: call.line,
+            col: call.col,
             fn_name: util.mangled_name(fd.name),
             fn_module: util.mangled_module(fd.name),
             fn_index: fi,
