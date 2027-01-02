@@ -70,6 +70,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/folder/bindings":             "cabi",
 	"std/android/font":                        "",
 	"std/android/fonts":                       "atomics,cabi,fs,now",
+	"std/android/geocoder":                    "atomics,cabi,now",
+	"std/android/geocoder/bindings":           "cabi",
 	"std/android/gl":                          "atomics,cabi,now",
 	"std/android/handler":                     "cabi",
 	"std/android/handler/bindings":            "cabi",
