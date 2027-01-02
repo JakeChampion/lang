@@ -999,8 +999,8 @@ pub function is_shared_dec(op: Op): bool {
   op.i64_imm == 10
 }
 
-// The release of a variant with no field, which is a static box with an
-// immortal count. The native emitters write no code for it.
+// The release of a box with an immortal count: a variant with no field, which
+// is a static box, or a box in the frame. The emitters write no code for it.
 pub function static_release(op: Op): Op {
   Op { ...op, i64_imm: 11 }
 }
@@ -2917,13 +2917,14 @@ pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): O
   Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
-// A record in the frame of its function, with an immortal count.
-pub function op_struct_make_frame(type_name: string, nfields: i32, decl_index: i32): Op {
-  Op { ...op_struct_make(type_name, nfields, decl_index), width: 1 }
+// The construction `o` of a struct_make or an arr_make, with its box in the
+// frame of the function and an immortal count.
+pub function in_frame(o: Op): Op {
+  if o.kind_tag == ArrMakeKind { Op { ...o, str: "frame" } } else { Op { ...o, width: 1 } }
 }
 
-pub function frame_struct(o: Op): bool {
-  o.kind_tag == StructMakeKind && o.width == 1
+pub function frame_box(o: Op): bool {
+  o.kind_tag == StructMakeKind && o.width == 1 || o.kind_tag == ArrMakeKind && o.str == "frame"
 }
 
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
@@ -6734,7 +6735,7 @@ function render_op_part_1(o: Op): string {
     return "store w" + util.i32_to_string(o.width);
   }
   if o.kind_tag == ArrMakeKind {
-    return "arr_make " + util.i32_to_string(o.i32_imm);
+    return "arr_make " + util.i32_to_string(o.i32_imm) + (if frame_box(o) { " frame" } else { "" });
   }
   if o.kind_tag == StrLenKind {
     return "str_len";
@@ -6784,7 +6785,7 @@ function render_op_part_3(o: Op): string {
     return "opt_set_payload";
   }
   if o.kind_tag == StructMakeKind {
-    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_struct(o) { " frame" } else { "" });
+    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_box(o) { " frame" } else { "" });
   }
   if o.kind_tag == StructGetKind {
     return "struct_get " + util.i32_to_string(o.i32_imm);

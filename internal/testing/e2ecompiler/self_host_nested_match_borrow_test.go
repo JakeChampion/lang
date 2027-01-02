@@ -6,6 +6,7 @@ import (
 )
 
 func TestSelfHostNestedMatchBorrowX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
@@ -144,6 +145,7 @@ function main(): i32 {
 }
 
 func TestSelfHostNestedMatchBorrowHazardsX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

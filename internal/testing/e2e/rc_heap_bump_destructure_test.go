@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -33,6 +34,7 @@ const destructureUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64DestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, destructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, destructureBumpGrowthSrc("5000"))
 	if small != large {
@@ -47,6 +49,7 @@ func TestX86_64DestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64DestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunArm64FreeOn, destructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, compileAndRunArm64FreeOn, destructureBumpGrowthSrc("5000"))
 	if small != large {
@@ -61,6 +64,7 @@ func TestArm64DestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMDestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, destructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, destructureBumpGrowthSrc("5000"))
 	if small != large {
@@ -103,6 +107,7 @@ const nestedDestructureUnderflowSrc = `function main(): i32 {
 }`
 
 func TestX86_64NestedDestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedDestructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {
@@ -117,6 +122,7 @@ func TestX86_64NestedDestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64NestedDestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedDestructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, compileAndRunArm64FreeOn, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {
@@ -131,6 +137,7 @@ func TestArm64NestedDestructureHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMNestedDestructureHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, nestedDestructureBumpGrowthSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, nestedDestructureBumpGrowthSrc("5000"))
 	if small != large {

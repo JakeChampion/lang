@@ -675,6 +675,7 @@ func parseVolume(t *testing.T, label, out string, exit int) int64 {
 }
 
 func TestX86_64AllocScaling(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, tc := range allocScaleCases {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.boxed {

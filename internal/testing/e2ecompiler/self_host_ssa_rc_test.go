@@ -1311,7 +1311,7 @@ function main(): i32 {
     // a carried one is held on every path into a block and spent or freed
     // before the function leaves.
     let tok = token_func(false);
-    let tplan = ssaunits.plan(tok, [passing.Value], ssaunits.no_view());
+    let tplan = ssaunits.without_frame_boxes(ssaunits.plan(tok, [passing.Value], ssaunits.no_view()));
     let tp = ssaunits.with_reuse(tok, tplan, ssaunits.step_index(tplan), ssadeps.dominates(tok.graph));
     if (!tp.ok) { eprint(tp.why); return 250; }
     let tpr: ssaunits.ReusePairs = tp.reuse.pairs[0];
@@ -1323,7 +1323,7 @@ function main(): i32 {
     if (!token_refused(tok, tp, ssaunits.ReusePairs { ...tpr, selfs: tpr.selfs.with(5, 3) }, "a construction reads the box it builds in")) { return 256; }
     if (!token_refused(tok, tp, ssaunits.ReusePairs { ...tpr, builds: tpr.builds.with(4, 0 - 1) }, "a token taken in a block is spent by no construction in it")) { return 257; }
     let split = token_func(true);
-    let splan = ssaunits.plan(split, [passing.Value], ssaunits.no_view());
+    let splan = ssaunits.without_frame_boxes(ssaunits.plan(split, [passing.Value], ssaunits.no_view()));
     let sp = ssaunits.with_reuse(split, splan, ssaunits.step_index(splan), ssadeps.dominates(split.graph));
     if (!sp.ok) { eprint(sp.why); return 258; }
     let sc: ssaunits.Carry = sp.reuse.carry;

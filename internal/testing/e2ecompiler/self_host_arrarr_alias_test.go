@@ -277,6 +277,7 @@ function main(): i32 {
 }
 
 func TestSelfHostArrArrAliasX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range arrArrAliasCases {
 		src := writeNestedArrFieldDropSrc(t, tc.name, tc.src)
@@ -297,6 +298,7 @@ func TestSelfHostArrArrAliasX86_64(t *testing.T) {
 }
 
 func TestSelfHostArrArrAliasWasm(t *testing.T) {
+	heapBoxes(t)
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH")
 	}

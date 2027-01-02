@@ -1,0 +1,143 @@
+// A record, a variant, an environment or a short array that only its function
+// and the functions it lends to can reach needs no heap. Each other box does.
+import "std/array";
+import "std/i32";
+import "std/option";
+import "std/process";
+import "std/string";
+
+struct Pair { a: i32, b: string }
+struct Node { v: i32, next: Option[Node] }
+struct Grid { w: i32, h: i32, cells: i32[] }
+
+enum Shape { Dot, Box(i32, string), Line(i32) }
+
+@noinline
+function text(n: i32): string { "t" + n.to_string() }
+
+@noinline
+function sum(xs: i32[]): i32 { xs.fold(0, (a: i32, x: i32): i32 => a + x) }
+
+@noinline
+function joined(xs: string[]): string {
+  let out = "";
+  for x in xs { out = out + x + ";"; }
+  out
+}
+
+@noinline
+function read(p: Pair, k: i32): i32 { p.a * k + p.b.len() }
+
+@noinline
+function area(s: Shape): i32 {
+  match s {
+    Dot => 0,
+    Box(n, t) => n + t.len(),
+    Line(n) => n * 2,
+  }
+}
+
+@noinline
+function run(f: (i32) => i32, x: i32): i32 { f(x) + f(x + 1) }
+
+// Each of these functions keeps the box that it takes, or a part of it.
+@noinline
+function push(xs: i32[], out: i32[][]): i32[][] { out.append(xs) }
+
+@noinline
+function same(p: Pair): Pair { p }
+
+@noinline
+function name(p: Pair): string { p.b }
+
+@noinline
+function wrap(p: Pair): Option[Pair] { Some(p) }
+
+@noinline
+function unwrapped(p: Option[Pair]): Pair { p.unwrap_or(Pair { a: 0, b: "none" }) }
+
+@noinline
+function later(p: Pair): () => i32 { () => p.a + p.b.len() }
+
+@noinline
+function first(xs: string[]): string { xs[0] }
+
+// The box of each call is live across the call below it.
+function down(n: i32): i32 {
+  if n == 0 {
+    return 0;
+  }
+  let p = Pair { a: n, b: text(n) };
+  let t = down(n - 1);
+  (t + read(p, 2) + sum([n, t, 1])) % 1009
+}
+
+// A box of one turn must not be read in the next one.
+function turns(n: i32): string {
+  let out = "";
+  let last = Pair { a: 0, b: "start" };
+  for i in 0..n {
+    let p = Pair { a: i, b: text(i) };
+    out = out + read(p, 1).to_string() + read(last, 1).to_string() + " ";
+    last = p;
+  }
+  out + last.b
+}
+
+function early(n: i32): i32 {
+  let p = Pair { a: n, b: text(n) };
+  if n > 2 {
+    return read(p, 10);
+  }
+  let xs = [text(n), "x", p.b];
+  for x in xs {
+    if x == "x" {
+      return joined(xs).len();
+    }
+  }
+  read(p, 1)
+}
+
+function wide(n: i64, f: f64, b: u8): string {
+  let xs = [n, n + 1];
+  let fs = [f, 0.5];
+  let bs = [b, 7, 9];
+  let k = n as i32 % 2;
+  (xs[k] + xs[1 - k]).to_string() + " " + (fs[k] + fs[1 - k]).to_string() + " " + (bs[k] as i32 + bs[2] as i32).to_string()
+}
+
+function main(): i32 {
+  let n = process.arguments().len();
+  print(sum([n, n + 1, n + 2]).to_string());
+  print(joined([text(n), text(n + 1), "z"]));
+  print(read(Pair { a: n, b: text(n) }, 3).to_string());
+  print((area(Shape.Box(n, text(n))) + area(Shape.Line(n)) + area(Shape.Dot)).to_string());
+  let t = text(n);
+  print((run((x: i32): i32 => x * n, 3) + run((x: i32): i32 => x + t.len(), 3)).to_string());
+
+  let held: i32[][] = [];
+  let pairs: Pair[] = [];
+  let calls: (() => i32)[] = [];
+  for i in 0..3 {
+    held = push([i, n], held);
+    pairs = pairs.append(same(Pair { a: i, b: text(i) }));
+    pairs = pairs.append(unwrapped(wrap(Pair { a: i + 10, b: text(i) })));
+    calls = calls.append(later(Pair { a: i, b: text(i * 100) }));
+  }
+  print(held.map((xs: i32[]): string => xs[0].to_string() + "," + xs[1].to_string()).join(" "));
+  print(pairs.map((p: Pair): string => p.a.to_string() + p.b).join(" "));
+  print(calls.map((f: () => i32): string => f().to_string()).join(" "));
+  print(name(Pair { a: n, b: text(n + 5) }) + first([text(n + 6), "q"]));
+
+  print(down(200).to_string());
+  print(turns(4));
+  print(early(n).to_string() + " " + early(n + 4).to_string());
+  print(wide(n as i64, 1.5, 3));
+
+  let list = Node { v: n, next: Some(Node { v: n + 1, next: None }) };
+  print((list.v + list.next.map((m: Node): i32 => m.v).unwrap_or(0)).to_string());
+  let g = Grid { w: 2, h: 2, cells: [n, n, n, n] };
+  let h = Grid { ...g, cells: g.cells.with(0, 9) };
+  print((sum(g.cells) * 100 + sum(h.cells)).to_string());
+  0
+}

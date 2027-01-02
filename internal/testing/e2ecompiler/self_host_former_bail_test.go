@@ -8,6 +8,7 @@ import (
 )
 
 func TestSelfHostFormerBailsRun(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range []struct {
 		name string

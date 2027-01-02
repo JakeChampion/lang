@@ -145,6 +145,7 @@ func TestSelfHostSemanticSplit(t *testing.T) {
 // gate_rounds allocates 300 boxes, not 350: the Gate the if reassigns dies on
 // the edge into the if, and the Gate built there takes its box.
 func TestSelfHostSemanticSplitOff(t *testing.T) {
+	heapBoxes(t)
 	t.Setenv("FERN_SEM_INLINE", "")
 	runSemanticProgram(t, "semsplit-off", semSplitProgram, semSplitProduced,
 		semInlineWants("150100\n2600250\n5150200\n5150200\n5150200\n102002\n250050\n10100300\n"))

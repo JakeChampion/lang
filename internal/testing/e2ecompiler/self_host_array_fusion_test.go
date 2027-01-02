@@ -596,6 +596,7 @@ func TestSelfHostArrayFusionMatchesHandWrittenLoops(t *testing.T) {
 }
 
 func TestSelfHostArrayFusionStopsAllocatingIntermediates(t *testing.T) {
+	heapBoxes(t)
 	for _, target := range selfHostFusionTargets {
 		t.Run(target, func(t *testing.T) {
 			if _, code := runSelfHostFusionProgram(t, target, selfHostArrayFusionAllocSrc); code != 0 {

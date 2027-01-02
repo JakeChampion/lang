@@ -770,21 +770,31 @@ locals sit above `nvals`. It emits:
   within one instruction, they are a borrow of the string: the plan does
   not own them (`ssaunits.without_lent_bytes`), and the lowering emits the
   tag with no count and no release.
-- **a record with a finalizer in the frame**: a record whose type has
-  `mem.Drop` keeps its construction, because the finalizer must run. The
-  record needs no heap when each use of it reads a field, or lends it to a
-  function that only reads its fields (`ssaunits.frame_boxes`). The finalizer
-  must also only read fields. `LoanRows.reads` has this fact for each
-  parameter. Then no other value can hold the address of the record. The
-  lowering builds such a record in the frame (`ir.op_struct_make_frame`).
-  On the register backends it is a frame area with an immortal count word
-  before the box (`ssa_lift.lift_block_make`). On wasm it is a window of
-  the shadow-stack frame, which is below the heap base. The drop is one
-  call of `__sem_drop_T`, with no test of the count and no free. The
-  certifier counts such a record as a new box, and this call as its release
-  (`rccertify.ends_frame_record`). A function that parks builds the record on
-  the heap, because its frame moves. A call that takes the record is not a
-  tail call.
+- **a box in the frame**: a record, an enum variant, an environment or an
+  array of a fixed length needs no heap when no other value holds its address
+  (`ssaunits.frame_boxes`). Each use of it reads a part of it, calls it, or
+  lends it to a function that keeps no reference to it. `LoanRows.keeps` has
+  this fact for each parameter. The finalizer of a record must keep no
+  reference either.
+
+  Some boxes stay on the heap. A box that a phi carries is one, because the
+  next turn of a loop can still read it. All the boxes of one function take 32
+  words at most, because a recursive function has them in each of its frames.
+  A function that parks builds its boxes on the heap, because its frame moves.
+  A call that takes the address is not a tail call.
+  `FERN_DEBUG_NO_FRAME_BOXES=1` keeps each of these boxes on the heap. A test of
+  the count or the release of a box sets it (`e2eharness.HeapBoxes`).
+
+  The lowering marks the construction (`ir.in_frame`). On the register backends
+  the box is a frame area, after one word with an immortal count
+  (`ssa_lift.frame_box`). On wasm it is a window of the shadow-stack frame,
+  which is below the heap base. Such a box does not give its memory to a
+  construction, and does not take the memory of another box.
+
+  The drop of the box drops its parts with no test of the count. The elements
+  of an array go through the helper `__sem_drop_` of the array type. Then comes
+  a release for which the emitters write no code (`ir.static_release`). The
+  certifier balances it like each other release.
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the

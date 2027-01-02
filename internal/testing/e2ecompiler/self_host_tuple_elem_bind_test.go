@@ -154,6 +154,7 @@ function round(i: i32): i32 { return esc(i).len() + i; }` + tupleElemBindMain("1
 }
 
 func TestSelfHostTupleElemBindX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")

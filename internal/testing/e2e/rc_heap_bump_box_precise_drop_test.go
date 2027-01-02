@@ -73,6 +73,7 @@ function main(): i32 {
 }
 
 func TestWASMBoxPreciseDrop(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	e2eharness.BoxedProbes(t)
 	if dead, live := heapWorkingSet(t, runWasmOutput, boxDead4Src()), heapWorkingSet(t, runWasmOutput, boxLive4Src()); dead >= live {
 		t.Errorf("precise drops should reclaim sequentially-dead struct boxes: dead4 %d should be < live4 %d", dead, live)

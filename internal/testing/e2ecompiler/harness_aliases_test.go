@@ -16,6 +16,7 @@ var buildModloadDriverX86 = e2eharness.BuildModloadDriverX86
 var buildSelfHostBin = e2eharness.BuildSelfHostBin
 var buildSelfHostBinFor = e2eharness.BuildSelfHostBinFor
 var boxedProbes = e2eharness.BoxedProbes
+var heapBoxes = e2eharness.HeapBoxes
 var probeEnv = e2eharness.ProbeEnv
 var childEnv = e2eharness.SelfHostChildEnv
 var cachedDriverBin = e2eharness.CachedDriverBin

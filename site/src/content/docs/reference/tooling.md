@@ -120,6 +120,7 @@ an empty value.
 | `FERN_DEBUG_NO_SEM_REACH`, `FERN_DEBUG_NO_SCALE_KERNEL`, `FERN_DEBUG_NO_PRODUCT_KERNEL`, `FERN_DEBUG_NO_ARRAY_FUSION` | Disable the named pass when enabled. |
 | `FERN_DEBUG_NO_LEND` | Return each counted result with a count. With it unset, a function whose result is a part of a borrowed parameter returns it with no count. |
 | `FERN_DEBUG_NO_FLAT_ARRAYS` | Keep each element of an array of a record of integer fields in a box of its own, and not as slots in the buffer of the array. |
+| `FERN_DEBUG_NO_FRAME_BOXES` | Keep each box that no other value holds on the heap, and not in the frame of its function. |
 | `FERN_DEBUG_FLAT_ARRAYS` | Print each record whose arrays keep their elements in boxes, and the instruction that keeps them there. |
 | `FERN_DEBUG_NO_RANGE_PROOFS` | Keep each bounds check that the compiler can prove unnecessary. The word loads, loop versions and quotient rewrites that use the same proofs are also off. |
 | `FERN_DEBUG_SELFHOST_NO_REUSE` | Disable allocation reuse in the self-host compiler's generated code. |
