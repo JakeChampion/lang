@@ -64593,6 +64593,8 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       if let ast.ExprUnary(_) = e {
         return lit_demand(operand, want, s, seeded);
       }
+      // The body of a lambda needs no other walk, because its result is settled.
+      st = seeded;
     }
   }
   if is_float(want) && settled_number(want) && lit_block_arithmetic(e, s) {
