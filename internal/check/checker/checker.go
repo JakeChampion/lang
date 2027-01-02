@@ -17151,6 +17151,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					hints := c.hintNames(genericFn, hintSub)
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
+					} else if i == 0 && genericFn.Body == nil && bareMap(at) {
+						// Nothing gives a `map_new` that is not a local its key and value types.
+						for _, tp := range genericFn.TypeParams {
+							sub[tp] = ast.ParamType{Name: tp}
+						}
 					} else if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && c.joinFailedArrays[al] && containsParamType(expected) {
 						// Its E034 is the report, and it binds only what no other argument binds.
 						failedArrays = append(failedArrays, failedArrayArg{expected, at})
