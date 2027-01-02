@@ -4642,13 +4642,13 @@ function split_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[]
   }
   for inner in loops {
     let inner_last = latch[inner];
-    if inner <= head || inner_last >= last || uses.filter((u: i32): bool => u >= inner && u <= inner_last).len() > 0 {
+    if inner <= head || inner_last >= last || uses.any((u: i32): bool => u >= inner && u <= inner_last) {
       continue;
     }
     // The load comes before each later read. When the loop reads the value
     // before the inner loop, a phi at the head joins it, so the load also
     // comes before each back edge after the inner loop.
-    let early = uses.filter((u: i32): bool => u < inner).len() > 0;
+    let early = uses.any((u: i32): bool => u < inner);
     let later = uses.filter((u: i32): bool => u > inner_last);
     let joins = true;
     for p in f.blocks[head].preds {
@@ -4663,7 +4663,7 @@ function split_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[]
       continue;
     }
     for b in inner_last + 1..last + 1 {
-      if later.filter((u: i32): bool => u < b || !dominated_by(idom, u, b)).len() == 0 {
+      if !later.any((u: i32): bool => u < b || !dominated_by(idom, u, b)) {
         return checked_split(idom, SplitPlan { v: v, pre: pre, head: head, last: last, inner: inner, inner_last: inner_last, after: b, early: early });
       }
     }

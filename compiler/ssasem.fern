@@ -1029,15 +1029,7 @@ pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typ
 
 function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): bool {
   let at = semrecords.find_enum(enums, t);
-  if at < 0 || enums.list[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some() {
-    return false;
-  }
-  for v in enums.list[at].variants {
-    if v.fields.len() > 0 {
-      return false;
-    }
-  }
-  true
+  at >= 0 && enums.list[at].layout == semrecords.OwnVariants && enums.list[at].bare && finalizer_index(finalizers, u.name).is_none()
 }
 
 pub function text_constant(t: typeinfo.Type): bool {

@@ -2197,10 +2197,12 @@ function (s: Scope) overload_ret(method: string, t: typeinfo.Type): typeinfo.Typ
 function (s: Scope) trait_holds(t: typeinfo.Type, tr: string): bool {
   let tn = impl_type_name(t);
   if tn.len() > 0 {
-    for imp in s.impls.list {
-      if imp.trait_name == tr && impl_receiver(imp) == tn {
-        return impl_bounds_hold(s, imp, t);
+    let at = s.impls.by_type.chain(tn);
+    while at >= 0 {
+      if s.impls.by_type.names[at] == tn && s.impls.list[at].trait_name == tr {
+        return impl_bounds_hold(s, s.impls.list[at], t);
       }
+      at = s.impls.by_type.next[at];
     }
   }
   let recv = cmp_method_receiver(t);
