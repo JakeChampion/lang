@@ -10813,7 +10813,7 @@ func (c *checker) isUserFuncOrLocal(name string, s *scope) bool {
 }
 
 func (c *checker) funcVisibleHere(name string) bool {
-	return c.moduleSees(c.currentModule(), c.funcSources[name])
+	return c.moduleSees(c.currentModule(), c.funcSources[name]) && !c.isTypeParamInScope(name)
 }
 
 func (c *checker) visibleFuncSig(name string) (*ast.FuncType, bool) {
@@ -15160,6 +15160,13 @@ func (c *checker) typeParamsInScope() map[string]bool {
 	return set
 }
 
+// isTypeParamInScope reports a name that hides a function and a const of the
+// module.
+func (c *checker) isTypeParamInScope(name string) bool {
+	names := func(d *ast.FuncDecl) bool { return d != nil && slices.Contains(d.TypeParams, name) }
+	return names(c.current) || slices.ContainsFunc(c.captureChain, func(e captureEntry) bool { return names(e.outer) })
+}
+
 // errOpenArgLit reports the struct literal argument e when a field is an
 // array literal with no element and no other argument gave an array type for
 // it. The type of the parameter after the call is want.
@@ -15800,7 +15807,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && !c.isTypeParamInScope(n.Name) && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {

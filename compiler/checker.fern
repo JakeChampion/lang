@@ -4463,16 +4463,20 @@ pub function (s: Scope) lookup_assoc_sig(tyname: string, field: string): Option[
 }
 
 // The place of the function or the const `name` of a module. A member of an
-// impl has no bare name.
+// impl has no bare name, and a type parameter hides the two.
 function (s: Scope) sig_at(name: string): i32 {
   let i = s.sigs.index.chain(name);
   while i >= 0 {
     if s.sigs.index.names[i] == name && s.sigs.sigs[i].receiver.len() == 0 {
-      return i;
+      return if s.names_type_param(name) { -1 } else { i };
     }
     i = s.sigs.index.next[i];
   }
   -1
+}
+
+function (s: Scope) names_type_param(name: string): bool {
+  s.tparams.any((tp: string): bool => typevars.written_type_var(tp) == name)
 }
 
 pub function (s: Scope) lookup_sig(name: string): Option[FuncSig] {
