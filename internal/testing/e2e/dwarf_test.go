@@ -325,7 +325,7 @@ func dwarfParamType(t *testing.T, d *dwarf.Data, fn, name string) dwarf.Type {
 
 func TestDWARFNestedStructVars(t *testing.T) {
 	// Each case calls area through a function value, so area$wrap takes r in
-	// the boxed ABI.
+	// the boxed ABI. Two records keep r from being a constant.
 	const point = "struct Point { x: i32, y: i32 }\n" +
 		"struct Rect { origin: Point, w: i32, h: i32 }\n" +
 		"@noinline function area(r: Rect): i32 { return r.w * r.h; }\n"
@@ -336,16 +336,18 @@ func TestDWARFNestedStructVars(t *testing.T) {
 		// Every read of origin takes it apart, so Rect holds its fields in place.
 		{"in-place", "function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
+			"    let q: Rect = Rect { origin: Point { x: 7, y: 8 }, w: 9, h: 2 };\n" +
 			"    let a: (Rect) => i32 = area;\n" +
-			"    return a(r) + r.origin.x;\n" +
+			"    return a(r) + a(q) + r.origin.x;\n" +
 			"}\n", true},
 		// A function value takes origin whole, so it stays a box.
 		{"boxed", "function px(p: Point): i32 { return p.x; }\n" +
 			"function main(): i32 {\n" +
 			"    let r: Rect = Rect { origin: Point { x: 3, y: 4 }, w: 5, h: 6 };\n" +
+			"    let q: Rect = Rect { origin: Point { x: 7, y: 8 }, w: 9, h: 2 };\n" +
 			"    let g: (Point) => i32 = px;\n" +
 			"    let a: (Rect) => i32 = area;\n" +
-			"    return a(r) + g(r.origin);\n" +
+			"    return a(r) + a(q) + g(r.origin);\n" +
 			"}\n", false},
 	}
 	bin := buildFernCLI(t)

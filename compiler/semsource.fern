@@ -2423,19 +2423,33 @@ function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: bool):
   None
 }
 
+// try_operand_type is the type of the operand of a `?` at the type expected. A
+// part that the operand leaves open, as `Ok([])` does, has the type of the
+// place or of the result of the body.
+function try_operand_type(operand: ast.Expr, s: State, expected: typeinfo.Type): typeinfo.Type {
+  let typeinfo.TypeUnion(own) = checked(operand, s) else {
+    return typeinfo.unchecked();
+  };
+  let typeinfo.TypeUnion(result) = s.result else {
+    return typeinfo.unchecked();
+  };
+  if own.name != result.name || own.args.len() != result.args.len() || own.args.len() == 0 {
+    return typeinfo.unchecked();
+  }
+  let given = result.args.with(0, expected);
+  let args: typeinfo.Type[] = [];
+  for i in 0..own.args.len() {
+    args = args.append(if semtypes.concrete(own.args[i], false) { own.args[i] } else { given[i] });
+  }
+  let want = typeinfo.TypeUnion(typeinfo.TypeUnion { ...own, args: args });
+  if semtypes.concrete(want, false) { want } else { typeinfo.unchecked() }
+}
+
 function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if s.replaying {
     return refused(s, "`?` inside a defer action (E079)");
   }
-  let want = typeinfo.unchecked();
-  if let ast.ExprCall(c) = u.operand {
-    if let ast.ExprIdent(cn) = c.callee {
-      if cn.name == "Some" && semtypes.concrete(expected, false) {
-        want = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [expected] });
-      }
-    }
-  }
-  let v = expr(u.operand, s, want);
+  let v = expr(u.operand, s, try_operand_type(u.operand, s, expected));
   s = v.s;
   if !s.ok {
     return v;
@@ -11127,7 +11141,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   let laid = sempair.no_layout();
   let ck = passcheck.passes();
   if verify {
-    all = checked_rows(ck, "reach", reach_module(all, names, mod, opts, false, builtins.names));
+    all = checked_rows(ck, "reach", reach_module(all, names, mod, opts, false));
     all = checked_rows(ck, "unroll", unroll_loops(all, names, opts.passes.range_proofs));
     all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.array_report, opts.passes));
     let sp = specialize_calls(all, names, table, mod, opts.passes, builtins.names);
@@ -11152,7 +11166,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
     all = checked_rows(ck, "unique-loops", unique_loops(all));
     all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
-    all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true, builtins.names));
+    all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
     all = prune_dead_constructions(all, names, opts.stack_phi_joins);
     all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
     table = split_contracts(table, all, names);
@@ -11721,7 +11735,7 @@ function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod:
   out
 }
 
-function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool, lowered: util.NameIndex): Produced[] {
+function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, prune: bool): Produced[] {
   if !opts.whole || !opts.passes.reach {
     return all;
   }
@@ -11735,7 +11749,7 @@ function reach_module(all: Produced[], names: string[], mod: ast.Module, opts: B
   for i in 0..all.len() {
     let p = all[i];
     // A later pass can still add calls before the last run of this pass.
-    open = open.append(!prune || !closed_params(p, names[i], decl_of(p, i, mod.funcs.len(), keys), mod, lowered) || !optbisect.allowed_by(sw, "bind-constants", names[i]));
+    open = open.append(!prune || !closed_params(p, names[i], decl_of(p, i, mod.funcs.len(), keys), mod, opts.builtins.names) || !optbisect.allowed_by(sw, "bind-constants", names[i]));
     funcs = funcs.append(p.func);
     usable = usable.append(p.ok && !p.template && !p.bodyless);
     blocked = blocked.append(!p.ok && !p.template && !p.bodyless && !p.dropped);

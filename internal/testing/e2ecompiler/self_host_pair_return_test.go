@@ -758,6 +758,267 @@ function main(): i32 {
 }
 `
 
+// kept and joined give an enum element that a call builds, so a caller that takes
+// the tuple apart makes no box. The other functions give an element that keeps
+// its box, or that the caller holds.
+const pairElementCallProg = `import "std/bench";
+import "std/option";
+
+struct Row { id: i32, name: string }
+
+struct Log { ids: i32[], rows: Row[], note: Option[i32] }
+
+enum Fault { Missing(i32), Busy }
+
+@noinline
+function (s: Log) find(id: i32): Option[i32] {
+  for i in 0..s.ids.len() {
+    if s.ids[i] == id {
+      return Some(i * 10);
+    }
+  }
+  None
+}
+
+@noinline
+function (s: Log) made(id: i32): Result[Row, Fault] {
+  if id > 3 {
+    return Err(Busy);
+  }
+  if id == 3 {
+    return Err(Missing(id));
+  }
+  Ok(Row { id: id, name: s.rows[0].name })
+}
+
+@noinline
+function (s: Log) stored(id: i32): Option[Row] {
+  if id < s.rows.len() { Some(s.rows[id]) } else { None }
+}
+
+@noinline
+function passed(s: Log, o: Option[i32]): Option[i32] {
+  if s.ids.len() > 9 { None } else { o }
+}
+
+// The element comes from a call.
+@noinline
+function (s: Log) kept(id: i32): (Log, Option[i32]) {
+  if id > 5 {
+    return (s, None);
+  }
+  let f = s.find(id);
+  (s, f)
+}
+
+// The element is the join of a call and a construction.
+@noinline
+function (s: Log) joined(id: i32): (Log, Option[i32], i32) {
+  let f = if id % 2 == 0 { s.find(id) } else { Some(id) };
+  (s, f, id)
+}
+
+@noinline
+function (s: Log) fetched(id: i32): (Log, Result[Row, Fault]) {
+  (s, s.made(id))
+}
+
+@noinline
+function (s: Log) looked(id: i32): (Log, Option[Row]) {
+  (s, s.stored(id))
+}
+
+@noinline
+function (s: Log) through(id: i32): (Log, Option[i32]) {
+  (s, passed(s, Some(id)))
+}
+
+@noinline
+function (s: Log) deep(n: i32): (Log, Option[i32]) {
+  if n > 3 {
+    let (t, o) = s.deep(n - 1);
+    return (t, o);
+  }
+  (s, s.find(n))
+}
+
+// The element and its payload stay whole.
+@noinline
+function hold(s: Log, id: i32): (Option[i32][], Row[]) {
+  let (_a, o) = s.kept(id);
+  let (_b, r) = s.looked(id);
+  let rows: Row[] = [];
+  if let Some(w) = r {
+    rows = rows.append(w);
+  }
+  ([o], rows)
+}
+
+function main(): i32 {
+  let s = Log { ids: [1, 2, 3], rows: [Row { id: 7, name: "seven" }, Row { id: 8, name: "eight" }], note: Some(4) };
+  let total = 0;
+  let a = bench.alloc_count();
+  for i in 0..40 {
+    let (t, o) = s.kept(i % 7);
+    if let Some(v) = o {
+      total += v + t.ids.len();
+    }
+  }
+  let b = bench.alloc_count();
+  for i in 0..40 {
+    let (t, o, k) = s.joined(i % 7);
+    total += match o { Some(v) => v + k, None => t.ids.len() };
+  }
+  let c = bench.alloc_count();
+  for i in 0..40 {
+    let (t, r) = s.fetched(i % 5);
+    total += match r {
+      Ok(w) => w.id + w.name.len(),
+      Err(Missing(n)) => n * 100,
+      Err(Busy()) => t.ids.len(),
+    };
+  }
+  for i in 0..40 {
+    let (_t, r) = s.looked(i % 4);
+    if let Some(w) = r {
+      total += w.id;
+    }
+  }
+  for i in 0..40 {
+    let (_t, o) = s.through(i);
+    total += o.unwrap_or(0);
+  }
+  let f = bench.alloc_count();
+  for i in 0..40 {
+    let (_t, o) = s.deep(i % 6);
+    total += o.unwrap_or(1);
+  }
+  let g = bench.alloc_count();
+  for i in 0..40 {
+    let (os, rows) = hold(s, i % 7);
+    total += os[0].unwrap_or(2) + rows.len();
+  }
+  let h = bench.alloc_count();
+  let held = f - c > 0 && h - g > 0;
+  print(total.to_string() + ": " + (b - a).to_string() + " " + (c - b).to_string());
+  if total != 4646 || !held {
+    return 1;
+  }
+  if b - a != 0 || c - b != 0 {
+    return 2;
+  }
+  if __rc_underflow_count() != 0 {
+    return 99;
+  }
+  0
+}
+`
+
+// send gives its batch back with the result of a call. flushed does not read
+// that result, and checked reads it after it changes the record. The batch comes
+// out of the wide record in both, so send keeps its buffers.
+const pairElementLateProg = `import "std/bench";
+import "std/i32";
+
+struct Batch { addrs: u8[], bytes: u8[], lens: i32[], messages: i32 }
+
+struct Limit { most: i32 }
+
+struct Queue { limit: Option[Limit], out: Batch, sent: i32, name: string, keys: u8[], paths: i32[], peers: i32[], serials: i32[], versions: i64[] }
+
+@noinline
+function taken(b: Batch, limit: i32): Result[i32, string] {
+  if b.messages > limit {
+    return Err("over " + limit.to_string());
+  }
+  Ok(b.bytes.len())
+}
+
+// Gives the batch back empty, with its buffers.
+@noinline
+function (b: Batch) send(limit: i32): (Batch, Result[i32, string]) {
+  if b.messages == 0 {
+    return (b, Ok(0));
+  }
+  let r = taken(b, limit);
+  (Batch { addrs: b.addrs.truncate(0), bytes: b.bytes.truncate(0), lens: b.lens.truncate(0), messages: 0 }, r)
+}
+
+@noinline
+function filled(own q: Queue, n: i32): Queue {
+  let b = q.out;
+  Queue { ...q, out: Batch { addrs: b.addrs.append(7), bytes: b.bytes.append(n as u8), lens: b.lens.append(n), messages: b.messages + 1 } }
+}
+
+struct Conns { quic: Queue, fds: i32[], open: i32, slots: u8[], offs: i32[], served: i32[], queued: i32[], rates: i32[] }
+
+// The caller does not read the result of the send.
+@noinline
+function flushed(own c: Conns): Conns {
+  let q = c.quic;
+  if q.out.messages == 0 {
+    return c;
+  }
+  let Some(limit) = q.limit else {
+    return c;
+  };
+  let r = q.out.send(limit.most);
+  Conns { ...c, quic: Queue { ...q, out: r.0 } }
+}
+
+// The caller reads the result after it changes the record.
+function checked(own c: Conns): Conns {
+  let q = c.quic;
+  if q.out.messages == 0 {
+    return c;
+  }
+  let (out, r) = q.out.send(1);
+  c = Conns { ...c, quic: Queue { ...q, out: out } };
+  if let Ok(n) = r {
+    c = Conns { ...c, open: c.open + n };
+  }
+  c
+}
+
+@noinline
+function queued(own c: Conns, n: i32): Conns {
+  Conns { ...c, quic: filled(c.quic, n) }
+}
+
+function main(): i32 {
+  let c = Conns { quic: Queue { limit: Some(Limit { most: 9 }), out: Batch { addrs: [], bytes: [], lens: [], messages: 0 }, sent: 0, name: "q", keys: [1], paths: [2], peers: [3], serials: [4], versions: [5] }, fds: [3], open: 1, slots: [1], offs: [2], served: [3], queued: [4], rates: [5] };
+  let count = 0;
+  for i in 0..50 {
+    c = queued(c, i);
+    let a = bench.alloc_count();
+    c = flushed(c);
+    count += bench.alloc_count() - a;
+    c = queued(c, i);
+    a = bench.alloc_count();
+    c = checked(c);
+    count += bench.alloc_count() - a;
+  }
+  c = checked(queued(queued(c, 1), 2));
+  let open = c.open;
+  let (out, r) = queued(c, 5).quic.out.send(4);
+  let n = match r {
+    Ok(k) => k,
+    Err(e) => e.len() * 100,
+  };
+  print(open.to_string() + " " + n.to_string() + " " + out.messages.to_string() + ": " + count.to_string());
+  if open != 51 || n != 1 || out.bytes.len() != 0 {
+    return 1;
+  }
+  if count != 0 {
+    return 2;
+  }
+  if __rc_underflow_count() != 0 {
+    return 99;
+  }
+  0
+}
+`
+
 const pairSplitProg = `import "std/bench";
 
 struct Sealed { record: u8[], next: string }
@@ -2430,7 +2691,7 @@ function main(): i32 {
 
 func TestSelfHostPairReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"empty-return", pairEmptyReturnProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
+	progs := []struct{ name, src string }{{"variant", pairReturnProg}, {"pair", pairTupleProg}, {"suspend", pairSuspendProg}, {"method", pairMethodProg}, {"lanes", pairLanesProg}, {"empty-return", pairEmptyReturnProg}, {"element-call", pairElementCallProg}, {"element-late", pairElementLateProg}, {"split", pairSplitProg}, {"forward", pairForwardProg}, {"wide", pairWideProg}, {"tail-phi", pairTailPhiProg}, {"record", pairRecordProg}, {"record-guards", pairRecordGuardsProg}, {"tuple-record", pairTupleRecordProg}, {"tuple-record-any", pairTupleRecordAnyProg}, {"tuple-record-reference", pairTupleRecordReferenceProg}, {"tuple-record-after", pairTupleRecordAfterProg}, {"tuple-records", pairTupleRecordsProg}, {"tuple-wide", pairTupleWideProg}, {"tuple-record-counted", pairTupleRecordCountedProg}, {"tuple-record-flat", pairTupleRecordFlatProg}, {"record-heap-alias", pairRecordHeapAliasProg}, {"unpacked", pairUnpackedProg}, {"unpacked-callees", pairUnpackedCalleesProg}, {"value", pairValueProg}, {"value-outside", pairValueOutsideProg}}
 	for _, prog := range progs {
 		for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 			t.Run(prog.name+"/"+target, func(t *testing.T) {
