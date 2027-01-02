@@ -36096,7 +36096,7 @@ function lu_fresh_value(fx: LuFn, e: ast.Expr): bool {
     }
   }
 
-  lu_fresh_expr(e) && !lu_init_borrows(fx, e) || lu_fresh_match_value(fx, e) || lu_fresh_if_value(fx, e)
+  lu_fresh_expr(e) && !lu_init_borrows(fx, e) || lu_fresh_match_value(fx, e) || lu_fresh_if_value(fx, e) || lu_fresh_block_value(fx, e)
 }
 
 // A compound result takes only unmodified local payloads with one read.
@@ -36273,6 +36273,17 @@ function lu_fresh_if_value(fx: LuFn, e: ast.Expr): bool {
   lu_if_body_fresh(fx, branch.then_body) && lu_if_body_fresh(fx, branch.else_body)
 }
 
+// A block expression gives its last value, as a branch that always runs.
+function lu_fresh_block_value(fx: LuFn, e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return false;
+  };
+  ast.is_value_block(c) && lm.origin == ast.BlockLambda && lu_if_body_fresh(fx, lm.body)
+}
+
 // A match expression on a fresh value whose each arm yields a payload it
 // binds, a fresh value, or leaves. A local is a fresh scrutinee when it was
 // set fresh and the match is its last use.
@@ -36318,13 +36329,57 @@ function lu_match_value(e: ast.Expr): Option[ast.StmtMatch] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if !ast.is_value_block(c) || lm.origin != ast.MatchLambda || lm.body.len() != 1 {
+  if !ast.is_value_block(c) {
     return None;
   }
-  let ast.StmtMatch(m) = lm.body[0] else {
+  let Some(ast.StmtMatch(m)) = lu_value_branch(lm) else {
     return None;
   };
   Some(m)
+}
+
+// lu_value_branch is the `if` or the `match` that gives the value of a value
+// block. An `if let` and a let-else store the value of each branch in a value
+// local. Here each of those branches returns its value, as the others do.
+function lu_value_branch(lm: ast.ExprLambda): Option[ast.Stmt] {
+  if lm.origin != ast.IfLambda && lm.origin != ast.MatchLambda {
+    return None;
+  }
+  if lm.body.len() == 1 {
+    return Some(lm.body[0]);
+  }
+  if value_local_body(lm.body) { Some(lu_returns_stores(lm.body[1])) } else { None }
+}
+
+function lu_returns_stores(st: ast.Stmt): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, then_body: lu_body_returns(f.then_body), else_body: lu_body_returns(f.else_body) });
+  }
+  if let ast.StmtMatch(m) = st {
+    return ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.map((a: ast.MatchArm): ast.MatchArm => ast.MatchArm { ...a, body: lu_body_returns(a.body) }) });
+  }
+  st
+}
+
+// A branch that leaves has a value that is not reached after the jump, as in
+// the other value blocks.
+function lu_body_returns(body: ast.Stmt[]): ast.Stmt[] {
+  if body.len() == 0 {
+    return body;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtAssign(a) = last {
+    if typeinfer.is_value_local_name(lexical.source_name(a.target)) {
+      return body.with(body.len() - 1, astbuild.s_return(a.value));
+    }
+  }
+  if let ast.StmtIf(_) = last {
+    return body.with(body.len() - 1, lu_returns_stores(last));
+  }
+  if let ast.StmtMatch(_) = last {
+    return body.with(body.len() - 1, lu_returns_stores(last));
+  }
+  body.append(astbuild.s_return(matchdesugar.value_placeholder()))
 }
 
 function lu_arm_yields_fresh(fx: LuFn, arm: ast.MatchArm): bool {
@@ -39879,8 +39934,8 @@ function lu_mention_search(aid: ast.ExprIdent, later: bool): LuMention {
 function lu_value_if(e: ast.Expr): Option[ast.StmtIf] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if c.args.len() == 0 && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda) && lm.body.len() == 1 {
-        if let ast.StmtIf(branch) = lm.body[0] {
+      if c.args.len() == 0 {
+        if let Some(ast.StmtIf(branch)) = lu_value_branch(lm) {
           return Some(branch);
         }
       }
@@ -46526,8 +46581,17 @@ function borrow_context(lenders: OwnLenders): BorrowContext {
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
+  if value_local_body(lm.body) {
+    let Some(branch) = lu_value_branch(lm) else {
+      return true;
+    };
+    return ow_match_block_borrows([branch], ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
   if lm.origin == ast.MatchLambda {
     return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
+  if lm.origin == ast.BlockLambda {
+    return ow_value_arm_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
   if lm.origin != ast.IfLambda {
     return true;
@@ -62501,7 +62565,7 @@ function value_local_body(body: ast.Stmt[]): bool {
   let ast.ExprIdent(id) = r.value else {
     return false;
   };
-  typeinfer.is_value_local_name(v.name) && id.name == v.name
+  typeinfer.is_value_local_name(lexical.source_name(v.name)) && id.name == v.name
 }
 
 // lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
