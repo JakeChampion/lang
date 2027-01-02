@@ -226,6 +226,8 @@ usage is gated):
 
 1. No method takes `Self` (or a type mentioning `Self`, e.g. `Self[]`,
    `Option[Self]`) in a non-receiver parameter.
+   An associated function has no receiver, so the rule applies to each of its
+   parameters.
 2. No method returns `Self` (or a type mentioning `Self`).
 
 A trait requirement with no `self` receiver is an **associated function**

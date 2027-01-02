@@ -40,6 +40,19 @@ four kinds of program:
 - `patterns`: expressions that an optimizer can rewrite, such as `x * 2.0`.
 - `loops`: loops over arrays, which can use the lanes of a vector.
 
+`TestSelfHostFloatUnary` checks each operation on `f32` that has one operand:
+the square root, the sign, the roundings, and the conversions to and from
+`f64`, `f16` and the integer types. It also checks the operations of `f32x4`.
+Its reference uses integer arithmetic only. A pull request tests a sample of
+the inputs, and `nightly-fuzz.yml` tests all 2^32.
+
+### `round` on a tie
+
+`round` gives the nearest whole number, and a tie goes away from zero:
+`2.5.round()` is 3 and `(-2.5).round()` is -3. This is the rule for `f32`,
+`f64`, `f32x4` and `f64x2`. It is not the rule of the arithmetic, where a tie
+goes to the even number.
+
 ### Division by zero in a `const`
 
 A `const` initializer folds a float `/` by zero to the same result the

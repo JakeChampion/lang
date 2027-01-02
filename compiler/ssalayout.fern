@@ -1,12 +1,16 @@
 import "./ssa";
 import "./ssadeps";
-import "./util";
 
 pub struct Layout { ok: bool, order: i32[], loop_end: i32[] }
 
-// members[h] has the blocks of the loop of header h in rising order, with h.
-// It is empty for a block that is not a header.
-struct Loops { n: i32, header: bool[], members: i32[][], at: i32[], succ: i32[][] }
+// Each loop is a region, by its header, and so is the function, by its entry.
+// A part of a region is a block that no inner loop has, or an inner loop, by
+// its header. `region` has the region that each block is a part of, or -1 for
+// the entry. `depth` has the number of regions around each region. `out` has
+// the parts that an edge from each part goes to, one for each edge, without
+// the edges to the start of the region. `start` has the same for the block
+// that starts each region.
+struct Regions { region: i32[], depth: i32[], heads: bool[], succ: i32[][], out: i32[][], start: i32[][] }
 
 function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   let out: i32[][] = [];
@@ -25,148 +29,76 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   out
 }
 
-// The blocks of the loop of h, which the back edges from `tails` close.
-// `mark` must hold no h + 1.
-function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: bool[], own mark: i32[]): (i32[], i32[]) {
-  let found: i32[] = [h];
-  mark = mark.with(h, h + 1);
-  let work = tails;
-  let sp = work.len();
-  while sp > 0 {
-    sp -= 1;
-    let x = work[sp];
-    if mark[x] == h + 1 {
+// The work on all regions. `pending` has the number of edges to each part from
+// parts with no place yet.
+struct Work { order: i32[], loop_end: i32[], pending: i32[], done: bool[] }
+
+function regions_of(nest: ssa.LoopNest, order: i32[], entry: i32, succ: i32[][]): Regions {
+  let region = nest.header;
+  let depth = __alloc_i32(order.len());
+  let none: i32[] = [];
+  let out: i32[][] = [];
+  for x in order {
+    out = out.append(none);
+    if region[x] < 0 && x != entry {
+      region = region.with(x, entry);
+    }
+    if x != entry {
+      depth = depth.with(x, depth[region[x]] + 1);
+    }
+  }
+  Regions { region: region, depth: depth, heads: nest.heads, succ: succ, out: out, start: out }
+}
+
+// The region that block `x` starts, or the one around it.
+function own_region(g: Regions, x: i32): i32 {
+  if g.heads[x] || g.region[x] < 0 { x } else { g.region[x] }
+}
+
+// Counts each edge in the innermost region that has both its blocks.
+function with_edges(own g: Regions, own w: Work, reached: bool[]): (Regions, Work) {
+  let (out, start, pending) = (g.out, g.start, w.pending);
+  for x in 0..reached.len() {
+    if !reached[x] {
       continue;
     }
-    mark = mark.with(x, h + 1);
-    found = found.append(x);
-    for pred in f.blocks[x].preds {
-      let pi = ssa.position_of(at, pred);
-      if reachable[pi] {
-        work = ssadeps.push_at(work, sp, pi);
-        sp += 1;
-      }
-    }
-  }
-  (util.sorted_by(found, (a: i32, b: i32): bool => a > b), mark)
-}
-
-function find_loops(f: ssa.SFunc, reachable: bool[], dom: ssadeps.Dom): Loops {
-  let n = f.blocks.len();
-  let at = ssa.block_positions(f);
-  let succ = successor_table(f, at);
-  let header = __alloc_bool(n);
-  let tails: i32[][] = [];
-  for u in 0..n {
-    tails = tails.append([]);
-  }
-  for u in 0..n {
-    if reachable[u] {
-      for h in succ[u] {
-        if ssadeps.dom_holds(dom, u, h) {
-          header = header.with(h, true);
-          tails = tails.with(h, tails[h].append(u));
+    for y in g.succ[x] {
+      let (a, b) = (x, y);
+      let (ra, rb) = (own_region(g, x), own_region(g, y));
+      while ra != rb {
+        if g.depth[ra] >= g.depth[rb] {
+          a = ra;
+          ra = g.region[ra];
+        } else {
+          b = rb;
+          rb = g.region[rb];
         }
       }
-    }
-  }
-  let members: i32[][] = [];
-  let mark = __alloc_i32(n);
-  for h in 0..n {
-    if header[h] {
-      let (found, marked_now) = loop_of(f, at, h, tails[h], reachable, mark);
-      members = members.append(found);
-      mark = marked_now;
-    } else {
-      members = members.append([]);
-    }
-  }
-  Loops { n: n, header: header, members: members, at: at, succ: succ }
-}
-
-// The state of the region in hand, by block. A region writes each row of its
-// own blocks before it reads one, so the regions of a function share the rows.
-// owner[x] is the root of the last region that had block x. rep[x] is the block
-// that stands for x: the header of the outermost loop of the region around x,
-// or x. first[r] and next[x] list the blocks that r stands for. index[x] is
-// the position of x in the list of the region. pending[r] counts the edges from
-// blocks not yet placed.
-struct Work { owner: i32[], rep: i32[], inner: bool[], first: i32[], next: i32[], index: i32[], pending: i32[], done: bool[] }
-
-function no_work(n: i32): Work {
-  Work {
-    owner: util.minus_ones(n), rep: __alloc_i32(n), inner: __alloc_bool(n), first: __alloc_i32(n),
-    next: __alloc_i32(n), index: __alloc_i32(n), pending: __alloc_i32(n), done: __alloc_bool(n),
-  }
-}
-
-function claimed(own w: Work, list: i32[], root: i32): Work {
-  let (owner, rep, inner, first) = (w.owner, w.rep, w.inner, w.first);
-  let (index, pending, done) = (w.index, w.pending, w.done);
-  for i in 0..list.len() {
-    let x = list[i];
-    owner = owner.with(x, root);
-    rep = rep.with(x, x);
-    inner = inner.with(x, false);
-    first = first.with(x, -1);
-    index = index.with(x, i);
-    pending = pending.with(x, 0);
-    done = done.with(x, false);
-  }
-  Work { ...w, owner: owner, rep: rep, inner: inner, first: first, index: index, pending: pending, done: done }
-}
-
-function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
-  let inner = w.inner;
-  for h in list {
-    if h != root && l.header[h] {
-      for y in l.members[h] {
-        if y != h {
-          inner = inner.with(y, true);
+      if b != rb && a != b {
+        if a == ra {
+          start = start.with(a, start[a].append(b));
+        } else {
+          out = out.with(a, out[a].append(b));
         }
+        pending = pending.with(b, pending[b] + 1);
       }
     }
   }
-  let rep = w.rep;
-  for h in list {
-    if h != root && l.header[h] && !inner[h] {
-      for y in l.members[h] {
-        if w.owner[y] == root && rep[y] == y {
-          rep = rep.with(y, h);
-        }
-      }
-    }
-  }
-  let (first, next) = (w.first, w.next);
-  for x in list {
-    next = next.with(x, first[rep[x]]);
-    first = first.with(rep[x], x);
-  }
-  Work { ...w, inner: inner, rep: rep, first: first, next: next }
+  (Regions { ...g, out: out, start: start }, Work { ...w, pending: pending })
 }
 
-function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
-  let pending = w.pending;
-  for x in list {
-    for y in l.succ[x] {
-      if w.owner[y] == root && y != root && w.rep[x] != w.rep[y] {
-        pending = pending.with(w.rep[y], pending[w.rep[y]] + 1);
-      }
-    }
+// The part of region `r` that has block `x`, or -1.
+function part_in(g: Regions, x: i32, r: i32): i32 {
+  if x == r {
+    return r;
   }
-  Work { ...w, pending: pending }
-}
-
-// The positions in the list of the blocks that no edge waits for, the least
-// first (`heap_pushed`).
-function ready_positions(list: i32[], w: Work): i32[] {
-  let heap: i32[] = [];
-  for i in 0..list.len() {
-    if w.rep[list[i]] == list[i] && w.pending[list[i]] == 0 {
-      heap = heap.append(i);
+  while g.region[x] >= 0 && g.region[x] != r {
+    if g.depth[g.region[x]] <= g.depth[r] {
+      return -1;
     }
+    x = g.region[x];
   }
-  heap
+  if g.region[x] < 0 { -1 } else { x }
 }
 
 function heap_pushed(own heap: i32[], v: i32): i32[] {
@@ -199,35 +131,47 @@ function heap_popped(own heap: i32[]): i32[] {
   heap.with(i, v)
 }
 
-// Takes the edges from the blocks of `chosen` out of the counts. The heap gets
-// the position of each block with no edge left.
-function released(l: Loops, root: i32, chosen: i32, own heap: i32[], own w: Work): (Work, i32[]) {
-  let pending = w.pending;
-  let x = w.first[chosen];
-  while x >= 0 {
-    for y in l.succ[x] {
-      if w.owner[y] == root && y != root && w.rep[y] != chosen {
-        let r = w.rep[y];
-        pending = pending.with(r, pending[r] - 1);
-        if pending[r] == 0 {
-          heap = heap_pushed(heap, w.index[r]);
-        }
+// Gives a place to the parts of region `r`, each after the parts with an edge
+// to it. A part that the one before it jumps to goes first.
+function region_order(g: Regions, r: i32, own w: Work): Work {
+  let start = w.order.len();
+  let heap: i32[] = [];
+  let chosen = r;
+  while chosen >= 0 {
+    w = Work { ...w, done: w.done.with(chosen, true) };
+    if chosen != r && g.heads[chosen] {
+      w = region_order(g, chosen, w);
+    } else {
+      w = Work { ...w, order: w.order.append(chosen), loop_end: w.loop_end.append(-1) };
+    }
+    let pending = w.pending;
+    for b in if chosen == r { g.start[r] } else { g.out[chosen] } {
+      pending = pending.with(b, pending[b] - 1);
+      if pending[b] == 0 {
+        heap = heap_pushed(heap, b);
       }
     }
-    x = w.next[x];
+    w = Work { ...w, pending: pending };
+    let (next, left) = next_ready(g, r, w, heap, chosen);
+    chosen = next;
+    heap = left;
   }
-  (Work { ...w, pending: pending }, heap)
+  if g.heads[r] {
+    w = Work { ...w, loop_end: w.loop_end.with(start, w.order.len() - 1) };
+  }
+  w
 }
 
-// A block that `previous` jumps to stays in the heap when it is taken first.
-function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], previous: i32): (i32, i32[]) {
-  for y in l.succ[previous] {
-    if w.owner[y] == root && !w.done[w.rep[y]] && w.pending[w.rep[y]] == 0 {
-      return (w.rep[y], heap);
+// A part that `previous` jumps to stays in the heap when it is taken first.
+function next_ready(g: Regions, r: i32, w: Work, own heap: i32[], previous: i32): (i32, i32[]) {
+  for y in g.succ[previous] {
+    let p = part_in(g, y, r);
+    if p >= 0 && !w.done[p] && w.pending[p] == 0 {
+      return (p, heap);
     }
   }
   while heap.len() > 0 {
-    let x = list[heap[0]];
+    let x = heap[0];
     heap = heap_popped(heap);
     if !w.done[x] {
       return (x, heap);
@@ -236,79 +180,19 @@ function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], 
   (-1, heap)
 }
 
-function complete(list: i32[], w: Work): bool {
-  for x in list {
-    if !w.done[w.rep[x]] {
-      return false;
-    }
+// The blocks that a path reaches, with each loop in one piece. It is not ok
+// when a loop has a second entry.
+pub function compute(f: ssa.SFunc): Layout {
+  let at = ssa.block_positions(f);
+  let order = ssa.flow_order(f, at);
+  let nest = ssa.loop_nest(f, at, order);
+  if !nest.ok {
+    return Layout { ok: false, order: [], loop_end: [] };
   }
-  true
-}
-
-// The blocks and the inner loops of a region in their order, a loop by its
-// header. It is empty when the region is irreducible.
-function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) {
-  w = with_pending(l, list, root, represented(l, list, root, claimed(w, list, root)));
-  let parts: i32[] = [];
-  let heap = ready_positions(list, w);
-  let chosen = root;
-  while chosen >= 0 {
-    w = Work { ...w, done: w.done.with(chosen, true) };
-    parts = parts.append(chosen);
-    let (freed, grown) = released(l, root, chosen, heap, w);
-    w = freed;
-    let (next, left) = next_ready(l, list, root, w, grown, chosen);
-    chosen = next;
-    heap = left;
-  }
-  if !complete(list, w) {
-    return ([], w);
-  }
-  (parts, w)
-}
-
-function region_order(l: Loops, list: i32[], root: i32, own out: Layout, own w: Work): (Layout, Work) {
-  let start = out.order.len();
-  let (parts, after) = parts_of(l, list, root, w);
-  w = after;
-  if parts.len() == 0 {
-    return (irreducible(), w);
-  }
-  for x in parts {
-    if x != root && l.header[x] {
-      let (inside, left) = region_order(l, l.members[x], x, out, w);
-      out = inside;
-      w = left;
-      if !out.ok {
-        return (out, w);
-      }
-    } else {
-      out = Layout { ok: true, order: out.order.append(x), loop_end: out.loop_end.append(-1) };
-    }
-  }
-  if l.header[root] {
-    out = Layout { ...out, loop_end: out.loop_end.with(start, out.order.len() - 1) };
-  }
-  (out, w)
-}
-
-function irreducible(): Layout {
-  Layout { ok: false, order: [], loop_end: [] }
-}
-
-pub function compute(f: ssa.SFunc, dom: ssadeps.Dom): Layout {
-  let reachable = ssadeps.reachable_blocks(f);
-  let l = find_loops(f, reachable, dom);
-  let (out, _) = region_order(l, marked(reachable), ssa.position_of(l.at, f.entry), Layout { ok: true, order: [], loop_end: [] }, no_work(l.n));
-  out
-}
-
-function marked(region: bool[]): i32[] {
-  let out: i32[] = [];
-  for i in 0..region.len() {
-    if region[i] {
-      out = out.append(i);
-    }
-  }
-  out
+  let entry = ssa.position_of(at, f.entry);
+  let n = f.blocks.len();
+  let work = Work { order: [], loop_end: [], pending: __alloc_i32(n), done: __alloc_bool(n) };
+  let (g, w) = with_edges(regions_of(nest, order, entry, successor_table(f, at)), work, ssadeps.reachable_blocks(f));
+  let done = region_order(g, entry, w);
+  Layout { ok: true, order: done.order, loop_end: done.loop_end }
 }

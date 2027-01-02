@@ -10,12 +10,13 @@ import (
 )
 
 const backtraceNamesSrc = `import "std/array";
+import "std/process";
 import "./shop";
 @noinline
 function total(b: shop.Basket, n: i32): i32 { return b.price(n + 7) + n; }
 function main(): i32 {
   let b = shop.Basket { prices: [3, 4] };
-  let sums = [args().len()].map((n: i32): i32 => total(b, n) + 1);
+  let sums = [process.arguments().len()].map((n: i32): i32 => total(b, n) + 1);
   return sums[0] + 1;
 }
 `

@@ -94,16 +94,23 @@ const constructorTypeArgsOutput = `2 5000000002
 `
 
 func TestConstructorTypeArgsRun(t *testing.T) {
+	checkConstructorTypeArgsRun(t, constructorTypeArgsProgram, constructorTypeArgsOutput)
+}
+
+// checkConstructorTypeArgsRun runs program in both interpreters and on each
+// native and WASM target, and compares what it prints with want.
+func checkConstructorTypeArgsRun(t *testing.T, program, want string) {
+	t.Helper()
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	if err := os.WriteFile(src, []byte(constructorTypeArgsProgram), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	check := func(name string, cmd func(t *testing.T) *exec.Cmd) {
 		t.Run(name, func(t *testing.T) {
 			stdout, stderr, code := runInterpCLI(t, cmd(t), "")
-			if code != 0 || stdout != constructorTypeArgsOutput {
-				t.Errorf("exit %d; stdout %q, want %q; stderr %s", code, stdout, constructorTypeArgsOutput, stderr)
+			if code != 0 || stdout != want {
+				t.Errorf("exit %d; stdout %q, want %q; stderr %s", code, stdout, want, stderr)
 			}
 		})
 	}

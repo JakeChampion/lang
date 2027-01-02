@@ -188,9 +188,8 @@ function area(w: i32, h: i32): i32 { w * h }
 ```
 
 `fern -fmt` writes the last `return w * h;` of a function as `w * h`. Use
-`return` for an early exit. A value that starts with `(`, `[` or `-` after a
-`match` or an `if … else` keeps its `return`, because the two lines are one
-expression without it.
+`return` for an early exit. The formatter keeps the `return` of a value that
+starts with `(`, `[` or `-` after a `match` or an `if … else` (#22843).
 
 ### Use f-strings to build text
 
