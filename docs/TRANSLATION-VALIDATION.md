@@ -312,6 +312,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `lift` | not validated | It is the first graph, so it has no graph before it. |
 | `literal-counts` | not validated | It removes a call or a store, or changes its form. |
 | `literal-eqs` | not validated | It removes a call or a store, or changes its form. |
+| `literal-lengths` | not validated | It removes a load of a literal, and the model does not know the bytes of a literal. |
 | `loop-home` | not validated | It runs after register allocation, and depends on the registers. |
 | `loop-index` | not validated | It runs after register allocation, and depends on the registers. |
 | `low-wraps` | validated |  |

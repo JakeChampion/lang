@@ -11835,19 +11835,25 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
     // test ends at `ne`.
     let last = if flags && nbytes == lit.text.len() { chunks.len() - 1 } else { chunks.len() };
     if !lit.sized || lit.text.len() == 0 {
-      s = ssa_alu_im(s, 7, 64, lit.text.len(), other, 8);
+      s = ssa_alu_im(s, 7, 64, lit.needed_len(), other, 8);
       if last >= 0 {
-        s = ssa_branch(s, IfNe, ne);
+        s = ssa_branch(s, if lit.is_part() { IfL } else { IfNe }, ne);
       }
     }
     if nbytes > 0 {
       s = ssa_mov_rm0(s, 64, true, "%rdx", other);
     }
+    let base = lit.offset();
+    if lit.at_end() {
+      s = ssa_alu_rm(s, 0, 64, true, "%rdx", other, 8);
+      base = -lit.text.len();
+    }
     for k in 0..chunks.len() {
       let c = chunks[k];
+      let at = base + c.at;
       let bits = c.width * 8;
       let imm = c.value as i32;
-      s = if c.at == 0 { ssa_alu_im0(s, 7, bits, imm, "%rdx") } else { ssa_alu_im(s, 7, bits, imm, "%rdx", c.at) };
+      s = if at == 0 { ssa_alu_im0(s, 7, bits, imm, "%rdx") } else { ssa_alu_im(s, 7, bits, imm, "%rdx", at) };
       if k != last {
         s = ssa_branch(s, IfNe, ne);
       }
