@@ -257,10 +257,10 @@ function test_drive(): test.TestOutcome {
   let Some(t) = guide.plan(w, town.corner(2), town.corner(0) + 80.0, town.corner(12) + 80.0, town.corner(9)) else {
     return test.fail("no trip");
   };
-  let d = drive.start(t, modes.Drive);
+  let d = drive.start(t, modes.Drive, track.Fix { x: t.points[0] as f64, y: t.points[1] as f64, metres: 5.0, heading: None });
   let said: string[] = [];
   for f in trace(t, 12.0, 15.0) {
-    d = d.moved(f.x, f.y, 5.0, 1.0);
+    d = d.moved(f, 1.0);
     let (next, text) = d.spoken();
     d = next;
     if let Some(s) = text {
@@ -273,9 +273,34 @@ function test_drive(): test.TestOutcome {
   let (left, seconds) = (d.left(), d.seconds());
   // The car goes on past the end, away from the trip.
   for i in 0..3 {
-    d = d.moved(town.corner(12) + 80.0, town.corner(9) + 300.0 + 40.0 * (i as f64), 5.0, 1.0);
+    d = d.moved(track.Fix { x: town.corner(12) + 80.0, y: town.corner(9) + 300.0 + 40.0 * (i as f64), metres: 5.0, heading: None }, 1.0);
   }
   test.assert_true(left < 25.0 && seconds < 5 && d.lost())
+}
+
+// A person in a house near the start keeps the place of the fix, and gets no new
+// trip, until the car is on the trip. `metre` is the units of a metre.
+function test_parked(): test.TestOutcome {
+  let w = ways(town.town());
+  let Some(t) = guide.plan(w, town.corner(2), town.corner(0) + 80.0, town.corner(12) + 80.0, town.corner(9)) else {
+    return test.fail("no trip");
+  };
+  let (x, y) = (t.points[0] as f64, t.points[1] as f64);
+  let metre = 1.0 / graph.metres(t.points[1]);
+  let fix = (metres: f64, error: f64, heading: Option[f64]): track.Fix => track.Fix { x: x - metres * metre, y: y, metres: error, heading: heading };
+  let d = drive.start(t, modes.Drive, fix(41.0, 20.0, None));
+  let (next, words) = d.spoken();
+  d = next;
+  for i in 0..20 {
+    d = d.moved(fix(60.0 - (i % 3) as f64, 10.0, None), 1.0);
+  }
+  let still = !d.joined && !d.lost() && d.spoken().1.is_none() && (d.gap - 41.0).abs() < 1.0;
+  let car = d.moved(fix(5.0, 5.0, None), 1.0);
+  let fast = d.moved(fix(20.0, 15.0, Some(0.0)), 1.0);
+  for i in 0..3 {
+    d = d.moved(fix(200.0 + 50.0 * (i as f64), 10.0, None), 1.0);
+  }
+  test.assert_eq(f"{words.unwrap_or("")} {still} {car.joined} {fast.joined} {d.lost()}", "Go to S2. true true true true")
 }
 
 function test_texts(): test.TestOutcome {
@@ -298,6 +323,7 @@ function main(): i32 {
   r = r.it("the file of the roads gives the same roads", test_file);
   r = r.it("a track finds the road of wrong fixes", test_match);
   r = r.it("a drive speaks before each step and sees a car that leaves", test_drive);
+  r = r.it("a drive waits for a person who is not on the road yet", test_parked);
   r = r.it("distances and times are simple to read", test_texts);
   r.finish()
 }
