@@ -252,7 +252,7 @@ func TestStructLiteralLocalStaysAnIntegerStruct(t *testing.T) {
 	}{
 		{"match", "let o = Some(1); let p = P { x: 2 }; let q: P[f32] = match (o) { Some(v) => p, None => P { x: 3 } };", "E031,E003"},
 		{"if", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { p } else { P { x: 3 } };", "E031,E003"},
-		{"literal first", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { P { x: 3 } } else { p };", "E031,E003"},
+		{"literal first", "let c = true; let p = P { x: 2 }; let q: P[f32] = if (c) { P { x: 3 } } else { p };", "E031"},
 		{"float literal branch", "let c = true; let p = P { x: 2 }; let q = if (c) { p } else { P { x: 0.5 } };", "E031"},
 		{"wide literal branch", "let c = true; let p = P { x: 5 }; let q: P[f32] = if (c) { p } else { P { x: 3000000000 } }; let r: P[i64] = p;", "E031,E003"},
 		{"float local", "let c = true; let p = P { x: 2.5 }; let q: P[f32] = if (c) { P { x: 3 } } else { p }; let r: P[f32] = p;", ""},

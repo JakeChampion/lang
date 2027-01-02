@@ -18330,9 +18330,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", tt, et)
-		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
-			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
-			result = own
+			result = c.firstArmType(want, tt)
+		} else if c.structArgsKeptIntegers(result, n.Then, n.Else) {
+			first := c.armTypeAfterKeep(n.Then, tt)
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", first, c.armTypeAfterKeep(n.Else, et))
+			result = c.firstArmType(want, first)
 		} else if thenT, elseT := c.keptArmCallsOr(n.Then, result, nil), c.keptArmCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
@@ -18367,24 +18369,19 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			return nil
 		}
 		result = c.floatArmsType(want, result, bodies...)
-		for _, arm := range n.Arms {
-			if arm != nil && c.readsIntArrayMadeFloat(arm.Body, result) {
-				own := c.armOwnType(arm.Body)
-				if own == nil {
-					own = c.keptIntsType(arm.Body, result)
+		if slices.ContainsFunc(bodies, func(body ast.Expr) bool { return c.readsIntArrayMadeFloat(body, result) }) {
+			result = c.errFirstKeptArm(n, want, func(body ast.Expr) ast.Type {
+				if !c.readsIntArrayMadeFloat(body, result) {
+					return result
 				}
-				c.errBranches(arm.Body, arm.P, "match arms have incompatible types: %s vs %s", result, own)
-			}
+				if own := c.armOwnType(body); own != nil {
+					return own
+				}
+				return c.keptIntsType(body, result)
+			})
 		}
-		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
-			first := c.armTypeAfterKeep(bodies[0], result)
-			for _, body := range bodies[1:] {
-				if bt := c.armTypeAfterKeep(body, result); !ast.Equal(bt, first) {
-					c.errBranches(body, body.Pos(), "match-expression arms differ: %s vs %s", first, bt)
-					break
-				}
-			}
-			result = own
+		if c.structArgsKeptIntegers(result, bodies...) {
+			result = c.errFirstKeptArm(n, want, func(body ast.Expr) ast.Type { return c.armTypeAfterKeep(body, result) })
 		}
 		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
 			result = first
@@ -19320,7 +19317,7 @@ func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bo
 			return false
 		}
 		rel := path[len(base):]
-		return (inArray || pathCrossesArray(read, rel)) && isFloat(typeAt(join, rel))
+		return (inArray || pathCrossesStored(read, rel)) && isFloat(typeAt(join, rel))
 	}
 	if inArray && read != nil && c.openEnumLocals[decl] != nil && intPartToFloat(read, join) {
 		return true
@@ -19690,7 +19687,7 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 			kept = true
 		}
 	}
-	if c.structArgsKeptIntegers(join, elems...) != nil {
+	if c.structArgsKeptIntegers(join, elems...) {
 		kept = true
 		for i, el := range elems {
 			own[i] = c.armTypeAfterKeep(el, own[i])
@@ -19723,13 +19720,13 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 // structArgsKeptIntegers gives each open integer type argument of a struct
 // literal local that an arm yields its default width when only the join makes
 // it a float. A place does not make a part of a struct local a float. It
-// returns the type of the first such local, or nil.
-func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Type {
+// reports whether there is such a local.
+func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) bool {
 	js, ok := join.(ast.StructType)
 	if !ok {
-		return nil
+		return false
 	}
-	var own ast.Type
+	kept := false
 	for _, arm := range arms {
 		for _, leaf := range valueLeaves(arm) {
 			id, ok := leaf.(*ast.Ident)
@@ -19740,19 +19737,56 @@ func (c *checker) structArgsKeptIntegers(join ast.Type, arms ...ast.Expr) ast.Ty
 			if st, ok := decl.Type.(ast.StructType); !ok || st.Name != js.Name {
 				continue
 			}
-			kept := false
 			for i, ll := range c.litCompositeOf[decl] {
 				if ll != nil && !ll.float && !ll.fixed && i < len(js.Args) && isFloat(js.Args[i]) {
 					c.fixLitLocal(ll, ast.NumberType{Width: c.keptStructArgWidth(js.Name, i, arms), Signed: true}, id.P)
 					kept = true
 				}
 			}
-			if kept && own == nil {
-				own = decl.Type
-			}
 		}
 	}
-	return own
+	return kept
+}
+
+// errFirstKeptArm reports the first arm of a value match whose type is not the
+// type of the first arm, where own is the type of an arm body. It gives the
+// type of the first arm.
+func (c *checker) errFirstKeptArm(n *ast.MatchExpr, want ast.Type, own func(ast.Expr) ast.Type) ast.Type {
+	// A match on an enum puts the error at the value of the arm.
+	format, atBody := "match arms have incompatible types: %s vs %s", false
+	for _, arm := range n.Arms {
+		if arm != nil && arm.VariantName != "" && arm.ScalarBinding == "" {
+			format, atBody = "match-expression arms differ: %s vs %s", true
+		}
+	}
+	var first ast.Type
+	for _, arm := range n.Arms {
+		if arm == nil {
+			continue
+		}
+		t := own(arm.Body)
+		if first == nil {
+			first = t
+		} else if !ast.Equal(t, first) {
+			pos := arm.P
+			if atBody {
+				pos = arm.Body.Pos()
+			}
+			c.errBranches(arm.Body, pos, format, first, t)
+			break
+		}
+	}
+	return c.firstArmType(want, first)
+}
+
+// firstArmType is the type of a value whose branches do not agree, where t is
+// the type of the first branch. It is the type want of the place when the
+// first branch fits it.
+func (c *checker) firstArmType(want, t ast.Type) ast.Type {
+	if want != nil && !containsParamType(want) && c.assignable(want, t) {
+		return want
+	}
+	return defaultLiteralParts(t)
 }
 
 // keptStructArgWidth is 64 when a struct literal arm of the struct name gives
@@ -19828,11 +19862,17 @@ func (c *checker) armOwnType(arm ast.Expr) ast.Type {
 	return nil
 }
 
-// pathCrossesArray reports whether path goes through an array of t.
-func pathCrossesArray(t ast.Type, path []int) bool {
+// pathCrossesStored reports whether path goes through an array of t, or
+// through a struct inside t. A join does not build these again.
+func pathCrossesStored(t ast.Type, path []int) bool {
 	for i := range path {
-		if _, ok := t.(ast.ArrayType); ok {
+		switch t.(type) {
+		case ast.ArrayType:
 			return true
+		case ast.StructType:
+			if i > 0 {
+				return true
+			}
 		}
 		t = typeAt(t, path[i:i+1])
 	}
