@@ -33,7 +33,9 @@ The app needs Android 8 or later.
 | `hand.fern` | The gestures: how the fingers move, turn and lean the map. |
 | `flight.fern` | The path of the camera from one place to another. |
 | `camera.fern` | The place, the zoom, the turn and the lean, the tiles that the window shows, and the matrix of each tile. |
-| `cloud.fern` | The tiles of the server: the workers that get them, and their files. |
+| `cloud.fern` | The tiles of the servers: the workers that get them, and their files. |
+| `relief.fern` | The light on the hills and the contour lines, from the heights of a tile. |
+| `views.fern` | The sheet with the views of the map. |
 | `archive.fern` | The map files, and the names of the makers of their data. |
 | `build.fern` | The triangles and the names of a tile, from its bytes. |
 | `style.fern` | The colours and the widths of the light and of the dark map. |
@@ -93,7 +95,25 @@ the first tap, and not before it. A blue dot shows the place. A pale disc
 shows how far the fix can be from the true place. The map follows the phone
 until a finger moves it. The fixes stop when the app is not on the screen.
 
-The app keeps the place of the camera for its next start.
+The app keeps the place of the camera and the view of the map for its next start.
+
+## The terrain view
+
+The button `Map view` opens a sheet with two views: `Map` and `Terrain`. The terrain
+view has light and shade on the hills, and contour lines with their heights:
+
+- The light comes from the northwest. A flat area has no light and no shade.
+- Two contour lines are 10 m apart from the zoom 14, and 20 m, 50 m and 100 m apart
+  at the zooms 13, 12 and 11. Each fifth line is thick, and it has its height.
+- The trails are red. A trail is a path, a bridleway, a track or a way with no hard
+  surface. The other ways for a person on foot have the colour that they have on the
+  plain map.
+
+The heights come from [Mapterhorn](https://mapterhorn.com/), which needs no key. Its
+[attribution](https://mapterhorn.com/attribution) page has the sources. The app asks for
+them only in the terrain view. A worker makes the light and the lines one time for
+each tile, and the app keeps only these. Mapterhorn has more detail for some countries.
+Where it has no tile of a zoom, the app uses the tile above it.
 
 ## The tiles of the map
 
@@ -105,12 +125,12 @@ The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
   first. Four workers get them, each one with its own connection.
 - Until a tile is there, the map shows the tile above it.
 - Each tile is a file in the cache directory of the app. The app does not ask for
-  it again. When the tiles need more than 256 MB, the oldest ones go away.
+  it again. When the tiles need more than 512 MB, the oldest ones go away.
   Android can also remove them when the phone has not much room.
-- After an error, the app waits for 10 seconds.
+- After an error, the app waits for 10 seconds before it asks that server again.
 
-`Use the internet` on the page `Map files` turns off these tiles, and the search and
-the routes of the servers. It is on at the first start.
+`Use the internet` on the page `Map files` turns off these tiles, the hills, and the
+search and the routes of the servers. It is on at the first start.
 
 The tiles have the layers of
 [OpenMapTiles](https://openmaptiles.org/schema/), and a map file has those of
@@ -321,6 +341,7 @@ are not times of a phone.
 | Decode a tile of the world, and make its triangles and its names | 0.10 ms, and 3 to 5 ms for the slowest tile |
 | The same for a tile of the middle of London, Tokyo or Cairo, at the zooms 12 to 15 | 2 to 9 ms |
 | Give the names their places, with up to 140 names and 5000 to choose from | 0.1 to 2 ms a frame |
+| Make the light and the contour lines of a tile, in a worker | 25 ms |
 | Read the places, at the first letter of a search | 3 to 5 ms |
 | Search for `p`, `san` and `paris` | 0.7 ms, 0.9 ms and 3.4 ms |
 | Search for `amsterdma`, which no name has | 12 ms |

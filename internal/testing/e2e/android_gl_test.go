@@ -115,7 +115,7 @@ func TestAndroidGLCanvas(t *testing.T) {
 // a size and a turn. Its lines keep their width in pixels, have smooth edges,
 // dashes, and round ends and turns. The canvas draws again after it.
 func TestAndroidGLMesh(t *testing.T) {
-	runGLCheck(t, "tests/android/gl/mesh.fern", "11111")
+	runGLCheck(t, "tests/android/gl/mesh.fern", "111111")
 }
 
 // Two canvases of one context draw on two surfaces of different sizes in

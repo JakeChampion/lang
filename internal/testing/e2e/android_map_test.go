@@ -30,6 +30,12 @@ func TestAndroidMapBuild(t *testing.T) {
 	runAppSuite(t, mapApp, "build_test.fern")
 }
 
+// relief_test.fern makes the light and the contour lines of hills with a known
+// form: a plane, a round hill, two hills with a pass, and a hill on two tiles.
+func TestAndroidMapRelief(t *testing.T) {
+	runAppSuite(t, mapApp, "relief_test.fern")
+}
+
 // map_test.fern runs the app on a simulated phone: the search, the gestures,
 // the buttons, the place of the phone, a map file of another app, the last place
 // after a restart, a drive from its question to its end, and the ways on foot and
@@ -66,10 +72,10 @@ func TestAndroidMapHierarchy(t *testing.T) {
 }
 
 // gpu_test.fern draws the map with Mesa: the sea, the land and the names, a
-// dark map that leans, the marks, the map after the system took the memory, and
-// the line of a trip.
+// dark map that leans, the marks, the map after the system took the memory, the
+// line of a trip, and the light on a hill.
 func TestAndroidMapGPU(t *testing.T) {
-	runGLCheck(t, "examples/android/map/gpu_test.fern", "1111111")
+	runGLCheck(t, "examples/android/map/gpu_test.fern", "11111111")
 }
 
 // fern -apk builds the map from the [android] table of its fern.toml: the

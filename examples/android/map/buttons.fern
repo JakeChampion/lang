@@ -5,7 +5,7 @@ import "std/i32";
 import "std/math";
 
 // A line with round ends.
-function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color: i32): () {
+pub function stroke(f: draw.Frame, x0: f64, y0: f64, x1: f64, y1: f64, r: i32, color: i32): () {
   let n = (x1 - x0).abs().max((y1 - y0).abs()).max(1.0) as i32;
   for k in 0..n + 1 {
     let part = k as f64 / (n as f64);
@@ -118,6 +118,29 @@ pub function compass(turn: f64, grey: i32): (draw.Frame, i32, i32, i32, i32) => 
       let r = ((1.0 - part.abs()) * long * 0.34).max(1.0) as i32;
       let color = if k < 0 { draw.rgb(217, 48, 37) } else { grey };
       f.disc((cx - turn.sin() * (k as f64)) as i32, (cy + turn.cos() * (k as f64)) as i32, r, color);
+    }
+  }
+}
+
+// Two sheets, one over the other.
+pub function layers(color: i32, back: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) as f64 * 0.24;
+    let (cx, cy, r) = ((x + w / 2) as f64, (y + h / 2) as f64, (w.min(h) / 32).max(1));
+    for (low, ink) in [(0.5, color), (-0.2, back), (-0.2, color)] {
+      let y0 = cy + s * low;
+      if ink == back {
+        for k in 0..(s * 0.62) as i32 {
+          let half = (s * (1.0 - k as f64 / (s * 0.62))) as i32;
+          f.fill(cx as i32 - half, y0 as i32 - k, 2 * half, 1, back);
+          f.fill(cx as i32 - half, y0 as i32 + k, 2 * half, 1, back);
+        }
+        continue;
+      }
+      for side in [-1.0, 1.0] {
+        stroke(f, cx - s, y0, cx, y0 + side * s * 0.62, r, ink);
+        stroke(f, cx, y0 + side * s * 0.62, cx + s, y0, r, ink);
+      }
     }
   }
 }

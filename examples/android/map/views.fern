@@ -1,0 +1,97 @@
+// The sheet with the views of the map: the map with one colour for each kind of
+// ground, and the map with the hills. Each has a small picture.
+import "std/android/draw";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "./buttons";
+import "./look";
+import "./style";
+
+// What a tap in the sheet tells the app.
+pub struct Acts[M] { show: (look.Ground) => M, close: M }
+
+function name(g: look.Ground): string {
+  match g {
+    look.Plain => "Map",
+    look.Hills => "Terrain",
+  }
+}
+
+// The view as text in the state of the app, and the view of such a text.
+pub function kept(g: look.Ground): string {
+  name(g)
+}
+
+pub function read_kept(text: string): look.Ground {
+  if text == name(look.Hills) { look.Hills } else { look.Plain }
+}
+
+const HIGH: i32 = 0xF4F1EA;
+
+const LOW: i32 = 0xD3E8C4;
+
+// A hill with its light side and its dark side, and the lines around it.
+function hill(f: draw.Frame, cx: i32, cy: i32, r: i32): () {
+  for (part, color) in [(100, 0xC2DFB2), (74, 0xD3E8C4), (48, 0xE9EBD2)] {
+    let size = r * part / 100;
+    for y in -size..size + 1 {
+      let half = ((size * size - y * y) as f64).sqrt() as i32;
+      // The light comes from the top left.
+      let edge = (-y).max(-half).min(half);
+      f.fill(cx - half, cy + y, edge + half, 1, style.hex(color));
+      f.fill(cx + edge, cy + y, half - edge, 1, draw.over(draw.rgba(58, 54, 84, 90), style.hex(color)));
+    }
+    f.ring(cx, cy, size, (r / 24).max(1), style.hex(0xB58F5A));
+  }
+}
+
+// A part of the map in the view `g`, of the width `w` and the height `h`.
+function scene(g: look.Ground, w: i32, h: i32): draw.Frame {
+  let f = draw.offscreen(w, h);
+  f.fill(0, 0, w, h, style.hex(HIGH));
+  match g {
+    look.Plain => {
+      f.fill(0, 0, w * 2 / 5, h * 3 / 5, style.hex(LOW));
+      buttons.stroke(f, (w * 3 / 4) as f64, 0.0, w as f64, (h * 3 / 4) as f64, h / 9, style.hex(0xA9D3EE));
+    },
+    look.Hills => {
+      f.fill(0, 0, w, h, style.hex(0xC2DFB2));
+      hill(f, w * 2 / 5, h * 9 / 20, h * 2 / 5);
+      hill(f, w * 17 / 20, h / 5, h / 4);
+    }
+  }
+  let low = h as f64 * 0.85;
+  for (half, color) in [(h / 14, 0xE0BE6E), (h / 20, 0xFDE293)] {
+    buttons.stroke(f, 0.0, low, w as f64, low - h as f64 * 0.25, half.max(1), style.hex(color));
+  }
+  f
+}
+
+// The picture of the view `g`. `back` is the colour around its round corners.
+function picture(g: look.Ground, back: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = scene(g, w, h);
+    s.clip_corners(0, 0, w, h, h / 9, back);
+    f.blit(s, x, y);
+    draw.release(s);
+  }
+}
+
+function choice[M](g: look.Ground, now: look.Ground, back: i32, acts: Acts[M]): ui.El[M] {
+  let on = g == now;
+  let shown = ui.canvas[M](f"view {name(g)} {back}", picture(g, back)).width(112.0).height(72.0);
+  ui.column([
+    ui.row([shown]).padding(6.0).rounded(14.0).border(if on { ui.Primary } else { ui.Surface }, 2.0),
+    ui.text[M](name(g)).sized(13.0).weighted(if on { 500 } else { 400 }).colored(if on { ui.Primary } else { ui.Muted }),
+  ]).aligned(ui.Center).spaced(4.0).on_tap(acts.show(g)).described(name(g) + (if on { ", on" } else { "" }))
+}
+
+// The sheet. `back` is the colour below it, and `note` tells what a person must know
+// before the choice.
+pub function sheet[M](now: look.Ground, back: i32, note: string, acts: Acts[M]): ui.El[M] {
+  let top = ui.row([ui.text[M]("Map view").sized(18.0).weighted(500).wide(), ui.text_button("Close", acts.close)]).aligned(ui.Center).wide();
+  let all = ui.row([look.Plain, look.Hills].map((g: look.Ground): ui.El[M] => choice(g, now, back, acts))).spaced(12.0);
+  ui.column([top, all, ui.text[M](note).sized(12.0).wrapped().colored(ui.Muted)]).spaced(10.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+}
