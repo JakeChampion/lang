@@ -21035,17 +21035,14 @@ function open_calls_tier(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): i
 // number_composite_literal is true for a tuple, array or struct literal of
 // literals that holds a number literal.
 function number_composite_literal(e: ast.Expr): bool {
-  if !literal_only(e) {
-    return false;
-  }
   if let ast.ExprTuple(t) = e {
-    return any_number_part(t.elements);
+    return literal_only(e) && any_number_part(t.elements);
   }
   if let ast.ExprArray(a) = e {
-    return any_number_part(a.elements);
+    return literal_only(e) && any_number_part(a.elements);
   }
   if let ast.ExprStructLit(sl) = e {
-    return sl.written.len() == 0 && any_number_part(sl.field_values);
+    return sl.written.len() == 0 && literal_only(e) && any_number_part(sl.field_values);
   }
   false
 }
@@ -73437,7 +73434,7 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(cid) = c.callee {
-      if lit_any_literal_arg(c.args) && util.has_str(sc.generics, cid.name) {
+      if util.has_str(sc.generics, cid.name) && lit_any_literal_arg(c.args) {
         return LitScan { ...sc, found: true };
       }
     }
