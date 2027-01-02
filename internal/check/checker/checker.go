@@ -18048,6 +18048,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
 				lt = c.litIdents[id].width
 			}
+			if c.wideCallPart(n.Value) {
+				// The wide part is an i64, and the local takes its width later.
+				ll := c.litIdents[id]
+				ll.onFix = append(ll.onFix, func(w ast.NumberType) {
+					if w.Width != 64 {
+						c.errfCode(n.P, "E003", "variable %q: expected %s, got i64", id.Name, w)
+					}
+				})
+			}
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.litFloatIdents[id] != nil {
 			ll := c.litFloatIdents[id]
@@ -18056,7 +18065,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt, _ = s.lookup(id.Name)
 			} else if !ll.fixed {
 				// The value takes the width that a later use gives the local.
-				if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic && c.intLiteralTree(n.Value) {
+				if rn, ok := rt.(ast.NumberType); ok && c.intLiteralOperand(n.Value, rn) {
 					c.promoteIntLiterals(n.Value, lt)
 					rt = lt
 				}
@@ -21125,6 +21134,21 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	return prior
 }
 
+// wideCallPart reports whether e, or an operand of e, reads a part of a generic
+// call that holds a literal over i32, such as `mk(5000000000).v`.
+func (c *checker) wideCallPart(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.wideCallPart(x.Operand)
+	case *ast.Binary:
+		return c.wideCallPart(x.Left) || c.wideCallPart(x.Right)
+	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
+		_, call := readRoot(x).(*ast.Call)
+		return call && c.polymorphicIntDefault(x).Width == 64
+	}
+	return false
+}
+
 func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 	for _, e := range es {
 		if c.unsettledIntLitExceeds(e, false, i32Type) {
@@ -23014,7 +23038,7 @@ func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 // floatLiteralOperand makes the integer literal operand e a float beside a
 // float literal local. A part of a call keeps its width open, as the local does.
 func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
-	if c.intLiteralTree(e) {
+	if c.intLiteralTree(e) && readRoot(signedOperand(e)) == signedOperand(e) {
 		c.settleFloat(e, t)
 	} else {
 		c.promoteIntLiterals(e, t)
