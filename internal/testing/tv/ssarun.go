@@ -15,17 +15,18 @@ import (
 // or one block. The prover validates each change that they make, with the
 // exceptions of docs/TRANSLATION-VALIDATION.md.
 var SSAProvedPasses = []string{
-	"and-identities", "bit-fields", "bool-joins", "conditional-operands", "constant-phis",
-	"decided", "entry-homes", "extended-indices", "extended-reads", "field-loads",
-	"fold-constant-operations", "fold-extensions", "fold-identities", "fold-offsets",
-	"forwarding-phis", "fuse-and-not", "fuse-carries", "fuse-low-bits", "fuse-rotates",
-	"group-checks", "group-wraps", "hoist-constants", "hoist-invariants", "hoist-lengths",
-	"known-tests", "lane-wraps", "low-wraps", "mask-selects", "merge-dominated",
+	"and-identities", "bit-fields", "bool-joins", "bool-selects", "conditional-operands",
+	"constant-phis", "decided", "entry-homes", "extended-indices", "extended-reads",
+	"f32-round-trips", "field-loads", "fold-constant-operations", "fold-extensions",
+	"fold-identities", "fold-offsets", "forwarding-phis", "fuse-and-not", "fuse-carries",
+	"fuse-low-bits", "fuse-rotates", "group-checks", "group-wraps", "hoist-constants",
+	"hoist-invariants", "hoist-lengths", "joined-compares", "known-tests", "lane-identities",
+	"lane-shuffles", "lane-wraps", "low-wraps", "mask-selects", "merge-dominated",
 	"merge-duplicates", "product-operands", "prune-dead", "range-branches", "range-selects",
-	"return-calls", "select-branches", "self-compare-identities", "self-compare-phis",
-	"self-compares", "shape-loads", "shared-lengths", "shifted-products", "signed-conversions",
-	"sink-loads", "sum-access", "sum-access-prune", "sum-offsets", "switch-chains",
-	"thread-forwarding", "trivial-phis",
+	"replaced-splats", "return-calls", "select-branches", "self-compare-identities",
+	"self-compare-phis", "self-compares", "shape-loads", "shared-lengths", "shifted-products",
+	"signed-conversions", "singles", "sink-loads", "sum-access", "sum-access-prune",
+	"sum-offsets", "switch-chains", "thread-forwarding", "trivial-phis", "zero-splats",
 }
 
 // SSALimitMs is the most time that Z3 gets for one query of a change. The
@@ -121,6 +122,9 @@ var faults = map[string]string{
 	"add": "sub", "sub": "add", "mul": "add", "and": "or", "or": "and", "xor": "or",
 	"shl": "shr_u", "shr_u": "shl", "shr_s": "shl", "and_not": "and", "low_bits": "and",
 	"eq": "ne", "ne": "eq", "lt_s": "le_s", "le_s": "lt_s", "gt_s": "ge_s", "ge_s": "gt_s",
+	"fadd": "fsub", "fsub": "fadd", "fmul": "fadd", "fs_add": "fs_sub", "fs_sub": "fs_add", "fs_mul": "fs_add",
+	"flt": "fle", "fle": "flt", "feq": "fne", "fne": "feq", "fs_lt": "fs_le", "fs_eq": "fs_ne", "fs_ne": "fs_eq",
+	"vadd": "vsub", "vand": "vor", "vor": "vand", "vreplace": "vadd", "vishl": "vishru", "vishru": "vishl", "vpermute": "vadd",
 	"lt_u": "le_u", "le_u": "lt_u", "gt_u": "ge_u", "ge_u": "gt_u",
 }
 

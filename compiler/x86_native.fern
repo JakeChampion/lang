@@ -805,6 +805,8 @@ pub struct X86Asm {
   // The .rodata words that hold the distance between two text labels.
   diff_offs: i32[],
   diff_exprs: string[],
+  short_offs: i32[],
+  short_exprs: string[],
   ro_base: i32,
   code_end: i32,
   bss_size: i32,
@@ -830,6 +832,7 @@ pub struct X86Asm {
   loc_inlines: i32[],
   // The operands of each .fern_inline row.
   inlines: string[],
+  dtypes: string[],
   dvars: string[],
   lab_head: i32[],
   lab_tail: i32[],
@@ -854,12 +857,12 @@ pub struct X86Asm {
 }
 
 function x86_asm_new(): X86Asm {
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 function x86_asm_new_prepared(labs: GasLabels): X86Asm {
   let n = labs.names.len() + labs.nids;
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 pub function x86_eh_frame(a: X86Asm, text_vaddr: i64, eh_vaddr: i64): i32[] {
@@ -1489,6 +1492,16 @@ function x86_fill_distances(own a: X86Asm): X86Asm {
       a = X86Asm { ...a, unknown: a.unknown.append("unresolved symbol in .long " + a.diff_exprs[i]) };
     } else {
       a = X86Asm { ...a, ro: gas.with_le32(a.ro, a.diff_offs[i], t - f) };
+    }
+  }
+  for i in 0..a.short_offs.len() {
+    let (to, from) = gas.label_distance(a.short_exprs[i]).unwrap_or(("", ""));
+    let t = x86_label_off(a, to);
+    let f = x86_label_off(a, from);
+    if t < 0 || f < 0 || t < f || t - f > 65535 {
+      a = X86Asm { ...a, unknown: a.unknown.append("no 16-bit distance for .short " + a.short_exprs[i]) };
+    } else {
+      a = X86Asm { ...a, ro: gas.with_le16(a.ro, a.short_offs[i], t - f) };
     }
   }
   a
@@ -7346,6 +7359,14 @@ function x86_gas_longs(own a: X86Asm, section: gas.Section, vals: string[]): X86
   a
 }
 
+// A `.short` holds a label distance alone, as in the table of lines.
+function x86_gas_short(own a: X86Asm, section: gas.Section, vals: string[]): X86Asm {
+  if section != gas.RodataSection || vals.len() != 1 || gas.label_distance(vals[0]).is_none() {
+    return x86_gas_bad(a, ".short: not a label distance in .rodata");
+  }
+  X86Asm { ...a, short_offs: a.short_offs.append(a.rodata.len()), short_exprs: a.short_exprs.append(vals[0]), rodata: a.rodata.append(0).append(0) }
+}
+
 function x86_gas_data_width(line: string): i32 {
   if line.starts_with(".quad") || line.starts_with(".double") {
     return 8;
@@ -7487,6 +7508,8 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
         walk = walk.recorded();
       } else if line.starts_with(".fern_var ") {
         a = X86Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
+      } else if line.starts_with(".fern_type ") {
+        a = X86Asm { ...a, dtypes: a.dtypes.append(slice_unchecked(line, 11, line.len()).to_owned()) };
       } else if line.starts_with(".file ") {
         a = x86_file_entry(a, line);
       } else if line.starts_with(".cfi_") {
@@ -7550,6 +7573,8 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
             a = x86_rodata_quad(a, x86_gas_atoi64(qvals[qi]));
           }
         }
+      } else if line.starts_with(".short") {
+        a = x86_gas_short(a, section, x86_gas_values(line));
       } else if line.starts_with(".long") {
         a = x86_gas_longs(a, section, x86_gas_values(line));
       } else if line.starts_with(".double") {

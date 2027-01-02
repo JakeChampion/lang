@@ -31,19 +31,19 @@ pub struct Source { world: Option[archive.MapFile], regions: archive.MapFile[] }
 struct Kept { ready: paint.Ready, used: i64 }
 
 // The programs and the letters, which the GPU keeps for one context.
-struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes }
+struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes, square: mesh.Mesh }
 
 // The points of the trip, and its line on the GPU.
 struct Way { points: i32[], line: Option[line.Line] }
 
 // The tile that the last frame did not complete.
-struct Work { tile: camera.Tile, job: build.Job }
+struct Work { item: cloud.Item, job: build.Job }
 
-// `missing` has the tiles that no region has. `bytes` is the size of the
-// tiles on the GPU. `busy` is true while the window needs one more frame.
+// `tiles` has a tile for the key of its item, and `missing` the map tiles that no
+// region has. `bytes` is the size of the tiles on the GPU. `busy` is true while the window needs one more frame.
 struct Show { source: Source, look: Option[look.Look], tools: Option[Tools], work: Option[Work], tiles: Map[i64, Kept], missing: Map[i64, bool], memory: names.Memory, bytes: i64, frame: i64, last: i64, busy: bool, count: i32, way: Way }
 
-// `cloud` has the tiles of a server.
+// `cloud` has the tiles of the servers.
 pub struct Stage { show: Cell[Show], cloud: Option[cloud.Cloud], now: () => i64, fonts: () => text.Fonts, find: (i32, i32) => fonts.Found[] }
 
 // The size of the tiles above which a frame frees the tiles that it did not
@@ -64,8 +64,8 @@ function empty(): own Show {
 }
 
 // A stage with the archives `source`. `now` is a clock in ns, and `fonts`
-// gives the fonts for the names. `cloud` has the tiles of a server. `find` gives the font files for the characters
-// that those fonts do not have.
+// gives the fonts for the names. `cloud` has the tiles of the servers. `find` gives the
+// font files for the characters that those fonts do not have.
 pub function new(own source: Source, cloud: Option[cloud.Cloud], now: () => i64, fonts: () => text.Fonts, find: (i32, i32) => fonts.Found[]): Stage {
   Stage { show: cell_new(Show { ...empty(), source: source, tiles: map_new(128), missing: map_new(128) }), cloud: cloud, now: now, fonts: fonts, find: find }
 }
@@ -140,6 +140,7 @@ pub function trim(st: Stage): () {
     t.mesh.close();
     t.letters.close();
     marks.free(t.shapes);
+    mesh.free(t.square);
   }
   st.show.set(Show { ...s, tools: None, memory: names.memory(), busy: true });
 }
@@ -158,7 +159,7 @@ function freed(own s: Show): Show {
 
 // The largest zoom of the tiles.
 function most_zoom(s: Source, far: Option[cloud.Cloud]): i32 {
-  let most = if far.is_some() { cloud.DEEPEST } else { WORLD_ZOOM };
+  let most = if far.is_some() { cloud.deepest(cloud.Streets) } else { WORLD_ZOOM };
   for r in s.regions {
     most = most.max(r.archive.header.max_zoom);
   }
@@ -186,16 +187,21 @@ function (own s: Source) tile(t: camera.Tile, far: Option[cloud.Cloud]): (Source
     }
   }
   let data = match far {
-    Some(c) => if cloud.has(c, t) { cloud.read(c, t) } else { None },
+    Some(c) => if cloud.has(c, streets(t)) { cloud.read(c, streets(t)) } else { None },
     None => None,
   };
   (Source { world: world, regions: regions }, with_form(data, style.OpenMapTiles))
 }
 
+// The map tile `t`.
+function streets(t: camera.Tile): cloud.Item {
+  cloud.Item { kind: cloud.Streets, tile: t }
+}
+
 // Whether the phone has the tile of the server.
-function cached(far: Option[cloud.Cloud], t: camera.Tile): bool {
+function cached(far: Option[cloud.Cloud], i: cloud.Item): bool {
   match far {
-    Some(c) => cloud.has(c, t),
+    Some(c) => cloud.has(c, i),
     None => false,
   }
 }
@@ -204,55 +210,95 @@ function with_form(data: Option[u8[]], form: style.Form): Option[(u8[], style.Fo
   data.map((bytes: u8[]): (u8[], style.Form) => (bytes, form))
 }
 
-// Whether the phone has the data of the tile `t`.
-function (s: Show) at_hand(t: camera.Tile, far: Option[cloud.Cloud]): bool {
-  t.z <= WORLD_ZOOM || s.missing.get(t.key()).is_none() && s.source.regions.any((r: archive.MapFile): bool => r.covers(t)) || cached(far, t)
+// Whether the phone has the data of a tile.
+function (s: Show) at_hand(i: cloud.Item, far: Option[cloud.Cloud]): bool {
+  let t = i.tile;
+  let here = i.kind == cloud.Streets && (t.z <= WORLD_ZOOM || s.missing.get(i.key()).is_none() && s.source.regions.any((r: archive.MapFile): bool => r.covers(t)));
+  here || cached(far, i)
 }
 
-// The tile that has the data for `t`: the tile itself, or the nearest tile
-// above it that the phone has.
-function (s: Show) origin(t: camera.Tile, far: Option[cloud.Cloud]): camera.Tile {
-  let o = t;
-  while !s.at_hand(o, far) {
-    o = o.above(o.z - 1);
+// The tile that has the data for `i`: the tile itself, or the nearest tile above it
+// that the phone has. The phone has no tile for hills that it did not get.
+function (s: Show) origin(i: cloud.Item, far: Option[cloud.Cloud]): Option[cloud.Item] {
+  for up in 0..i.tile.z + 1 {
+    let o = cloud.Item { ...i, tile: i.tile.above(i.tile.z - up) };
+    if s.at_hand(o, far) {
+      return Some(o);
+    }
   }
-  o
+  None
 }
 
-// Asks the server for what the phone does not have of the tiles `wanted`.
-function (s: Show) request(wanted: camera.Tile[], far: cloud.Cloud): () {
-  let out: camera.Tile[] = [];
-  for t in wanted {
-    let deep = t.above(t.z.min(cloud.DEEPEST));
-    if s.origin(t, Some(far)).z < deep.z {
+// The tile to ask for to get the best data for `i`. The server has no deep tile of some
+// countries. Below the usual level, a tile comes only after the one above it.
+function deepest(i: cloud.Item, far: cloud.Cloud): cloud.Item {
+  let at = (z: i32): cloud.Item => cloud.Item { ...i, tile: i.tile.above(z) };
+  let z = i.tile.z.min(cloud.usual(i.kind));
+  while z > 0 && cloud.void(far, at(z)) {
+    z -= 1;
+  }
+  let most = i.tile.z.min(cloud.deepest(i.kind));
+  while z < most && cloud.has(far, at(z)) && !cloud.void(far, at(z + 1)) {
+    z += 1;
+  }
+  at(z)
+}
+
+// Asks the servers for what the phone does not have of the tiles `wanted`.
+function (s: Show) request(wanted: cloud.Item[], far: cloud.Cloud): () {
+  let out: cloud.Item[] = [];
+  for i in wanted {
+    let deep = deepest(i, far);
+    let has = s.origin(i, Some(far)).map((o: cloud.Item): i32 => o.tile.z).unwrap_or(-1);
+    if has < deep.tile.z {
       out = out.append(deep);
     }
   }
   cloud.want(far, out);
 }
 
-// Does one step of the tile `t`: reads it, makes one part of it, or puts it on
-// the GPU.
-function (own s: Show) with_step(t: camera.Tile, tag: string, far: Option[cloud.Cloud]): Show {
+// Does one step of a tile: reads it, makes one part of it, or puts it on the GPU.
+function (own s: Show) with_step(i: cloud.Item, tag: string, far: Option[cloud.Cloud]): Show {
   let begun = match s.work {
-    Some(w) => w.tile.key() == t.key(),
+    Some(w) => w.item.key() == i.key(),
     None => false,
   };
-  if begun { s.continued(tag) } else { s.started(t, far) }
+  if begun { s.continued(tag) } else { s.started(i, far) }
 }
 
-// Reads the tile `t`.
-function (own s: Show) started(t: camera.Tile, far: Option[cloud.Cloud]): Show {
+// Reads a tile.
+function (own s: Show) started(i: cloud.Item, far: Option[cloud.Cloud]): Show {
   let Show { source, look, tools, work: _old, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
-  let (next, data) = source.tile(t, far);
-  let work: Option[Work] = None;
-  if data.is_none() && t.z > WORLD_ZOOM {
-    missing = missing.insert(t.key(), true);
-  } else {
-    let (bytes, form) = data.unwrap_or(([], style.Protomaps));
-    work = Some(Work { tile: t, job: build.start(bytes, form) });
+  let t = i.tile;
+  let job = build.start([], style.Protomaps, t.z);
+  match i.kind {
+    cloud.Streets => {
+      let (next, data) = source.tile(t, far);
+      source = next;
+      if data.is_none() && t.z > WORLD_ZOOM {
+        missing = missing.insert(i.key(), true);
+        return Show { source: source, look: look, tools: tools, work: None, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way };
+      }
+      if let Some((file, form)) = data {
+        job = build.start(file, form, t.z);
+      }
+    },
+    cloud.Relief => {
+      let file = match far {
+        Some(c) => cloud.read(c, i).unwrap_or([]),
+        None => [],
+      };
+      job = build.start(file, style.Contours, t.z);
+    },
+    cloud.Photos => {
+      let file = match far {
+        Some(c) => cloud.read(c, i).unwrap_or([]),
+        None => [],
+      };
+      job = build.start(file, style.Photo, t.z);
+    }
   }
-  Show { source: next, look: look, tools: tools, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
+  Show { source: source, look: look, tools: tools, work: Some(Work { item: i, job: job }), tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
 // Does one step of the tile that is not complete.
@@ -260,44 +306,50 @@ function (own s: Show) continued(tag: string): Show {
   let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let next: Option[Work] = None;
   if let Some(w) = work {
-    let Work { tile, job } = w;
+    let Work { item, job } = w;
     if job.complete() {
-      let made = paint.ready(tile, job.built);
-      tiles = tiles.insert(tile.key(), Kept { ready: made, used: frame });
+      let made = paint.ready(item.tile, job);
+      tiles = tiles.insert(item.key(), Kept { ready: made, used: frame });
       bytes += made.bytes;
     } else {
-      next = Some(Work { tile: tile, job: job.step(tile.z, tag) });
+      next = Some(Work { item: item, job: job.step(item.tile.z, tag) });
     }
   }
   Show { source: source, look: look, tools: tools, work: next, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: busy, count: count, way: way }
 }
 
-// The tiles that draw `t` now: the tile itself, or the nearest tile above it,
-// or the four tiles below it.
-function (s: Show) standing(t: camera.Tile, origin: camera.Tile): paint.Shown[] {
-  for z in 0..origin.z + 1 {
-    if let Some(k) = s.tiles.get(origin.above(origin.z - z).key()) {
-      return [paint.Shown { tile: t, from: k.ready }];
+// The tiles that draw `i` now: the tile of `origin`, or the nearest tile above it, or
+// the four tiles below it. Each has its key.
+function (s: Show) standing(i: cloud.Item, origin: Option[cloud.Item]): (i64, paint.Shown)[] {
+  let t = i.tile;
+  if let Some(o) = origin {
+    for up in 0..o.tile.z + 1 {
+      let key = cloud.Item { ...o, tile: o.tile.above(o.tile.z - up) }.key();
+      if let Some(k) = s.tiles.get(key) {
+        return [(key, paint.Shown { tile: t, from: k.ready })];
+      }
     }
   }
-  let out: paint.Shown[] = [];
+  let out: (i64, paint.Shown)[] = [];
   for k in 0..4 {
     let below = camera.Tile { z: t.z + 1, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: t.copy };
-    if let Some(k) = s.tiles.get(below.key()) {
-      out = out.append(paint.Shown { tile: below, from: k.ready });
+    let key = cloud.Item { ...i, tile: below }.key();
+    if let Some(k) = s.tiles.get(key) {
+      out = out.append((key, paint.Shown { tile: below, from: k.ready }));
     }
   }
   out
 }
 
-// The tiles of the window, the nearest to its middle first.
-function nearest(l: look.Look, most: i32): camera.Tile[] {
+// The tiles of the window, the nearest to its middle first. They are `more` levels
+// deeper than those of a map.
+function nearest(l: look.Look, most: i32, more: i32): camera.Tile[] {
   let far = (t: camera.Tile): f64 => {
     let side = (1 << t.z) as f64;
     let (x, y) = (t.copy as f64 + (t.x as f64 + 0.5) / side - l.cam.x, (t.y as f64 + 0.5) / side - l.cam.y);
     x * x + y * y
   };
-  cmp.sort_by(l.cam.tiles(l.view, most), (a: camera.Tile, b: camera.Tile): i32 => if far(a) < far(b) { -1 } else if far(a) > far(b) { 1 } else { 0 })
+  cmp.sort_by(l.cam.finer(l.view, most, more), (a: camera.Tile, b: camera.Tile): i32 => if far(a) < far(b) { -1 } else if far(a) > far(b) { 1 } else { 0 })
 }
 
 // Frees the tiles that are not of the last frame, the oldest first, until the
@@ -320,41 +372,78 @@ function (own s: Show) evicted(budget: i64): Show {
 
 // The tile that the last frame did not complete, when the window still needs
 // it.
-function (s: Show) begun(wanted: camera.Tile[], far: Option[cloud.Cloud]): camera.Tile[] {
+function (s: Show) begun(wanted: cloud.Item[], far: Option[cloud.Cloud]): cloud.Item[] {
   match s.work {
-    Some(w) => if wanted.any((t: camera.Tile): bool => s.origin(t, far).key() == w.tile.key()) { [w.tile] } else { [] },
+    Some(w) => if wanted.any((i: cloud.Item): bool => s.origin(i, far).is_some_and((o: cloud.Item): bool => o.key() == w.item.key())) { [w.item] } else { [] },
     None => [],
+  }
+}
+
+// The tiles for the look `l`, the most important first.
+function wanted_for(l: look.Look, most: i32): cloud.Item[] {
+  let out = nearest(l, most, 0).map(streets);
+  let more = (kind: cloud.Kind, deeper: i32): cloud.Item[] => nearest(l, cloud.deepest(kind), deeper).map((t: camera.Tile): cloud.Item => cloud.Item { kind: kind, tile: t });
+  match l.ground {
+    look.Plain => out,
+    look.Hills => out.concat(more(cloud.Relief, 0)),
+    // A phone has more than one pixel for each pixel of a photo of the same level.
+    look.Photos => out.concat(more(cloud.Photos, 1)),
+  }
+}
+
+// What the window shows of each kind.
+struct Scene { streets: paint.Shown[], hills: paint.Shown[], photos: paint.Shown[] }
+
+// Whether the tile with the data is not yet on the GPU.
+function (s: Show) lacks(origin: Option[cloud.Item]): bool {
+  match origin {
+    Some(o) => s.tiles.get(o.key()).is_none(),
+    None => false,
   }
 }
 
 // Makes the tiles that the window needs, for `SLICE` ns, and gives what the
 // window shows with the tiles that are ready.
-function (own s: Show) gathered(st: Stage, l: look.Look): (Show, paint.Shown[]) {
-  let wanted = nearest(l, most_zoom(s.source, st.cloud));
+function (own s: Show) gathered(st: Stage, l: look.Look): (Show, Scene) {
+  let wanted = wanted_for(l, most_zoom(s.source, st.cloud));
   let until = st.now() + SLICE;
   let out = s;
   let left = false;
-  for t in out.begun(wanted, st.cloud).concat(wanted) {
-    let o = out.origin(t, st.cloud);
-    while out.tiles.get(o.key()).is_none() && !left {
-      out = out.with_step(o, l.tag, st.cloud);
-      o = out.origin(t, st.cloud);
+  for i in out.begun(wanted, st.cloud).concat(wanted) {
+    let o = out.origin(i, st.cloud);
+    while !left && out.lacks(o) {
+      if let Some(next) = o {
+        out = out.with_step(next, l.tag, st.cloud);
+      }
+      o = out.origin(i, st.cloud);
       left = st.now() > until;
     }
   }
   if let Some(c) = st.cloud {
     out.request(wanted, c);
   }
-  let shown: paint.Shown[] = [];
-  for t in wanted {
-    let o = out.origin(t, st.cloud);
-    left = left || out.tiles.get(o.key()).is_none();
-    shown = shown.concat(out.standing(t, o));
+  let roads: paint.Shown[] = [];
+  let hills: paint.Shown[] = [];
+  let photos: paint.Shown[] = [];
+  for i in wanted {
+    let origin = out.origin(i, st.cloud);
+    left = left || out.lacks(origin);
+    for (key, shown) in out.standing(i, origin) {
+      out = out.touched(key);
+      match i.kind {
+        cloud.Streets => {
+          roads = roads.append(shown);
+        },
+        cloud.Relief => {
+          hills = hills.append(shown);
+        },
+        cloud.Photos => {
+          photos = photos.append(shown);
+        }
+      }
+    }
   }
-  for p in shown {
-    out = out.touched(p.from.tile.key());
-  }
-  (Show { ...out, busy: left }, shown)
+  (Show { ...out, busy: left }, Scene { streets: roads, hills: hills, photos: photos })
 }
 
 // Notes that the frame uses a tile.
@@ -379,7 +468,7 @@ function (own s: Show) equipped(st: Stage, fresh: bool): Show {
     return out;
   }
   match (mesh.painter(), letters.letters(st.fonts())) {
-    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes() }) },
+    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes(), square: paint.square() }) },
     _ => out,
   }
 }
@@ -403,23 +492,23 @@ pub function draw_map(st: Stage, c: gl.Canvas, l: look.Look, fresh: bool): () {
   let s = st.show.replace(empty()).equipped(st, fresh);
   let now = st.now();
   let ms = (now - s.last) as f64 / 1.0e6;
-  let (next, shown) = Show { ...s, frame: s.frame + 1i64, last: now }.gathered(st, l);
-  st.show.set(next.painted(c, l, shown, ms, st.find).evicted(BUDGET));
+  let (next, scene) = Show { ...s, frame: s.frame + 1i64, last: now }.gathered(st, l);
+  st.show.set(next.painted(c, l, scene, ms, st.find).evicted(BUDGET));
 }
 
 // Draws the tiles and then the names.
-function (own s: Show) painted(c: gl.Canvas, l: look.Look, shown: paint.Shown[], ms: f64, find: (i32, i32) => fonts.Found[]): Show {
+function (own s: Show) painted(c: gl.Canvas, l: look.Look, scene: Scene, ms: f64, find: (i32, i32) => fonts.Found[]): Show {
   let Show { source, look, tools, work, tiles, missing, memory, bytes, frame, last, busy, count, way } = s;
   let Some(t) = tools else {
     return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0, way: way };
   };
-  let Tools { mesh, letters, shapes } = t;
-  paint.frame(c, mesh, l.cam, l.view, shown, l.dark, l.density);
+  let Tools { mesh, letters, shapes, square } = t;
+  paint.frame(c, mesh, paint.View { cam: l.cam, view: l.view, dark: l.dark, ground: l.ground, density: l.density }, scene.streets, scene.hills, scene.photos, square);
   if let Some(trip) = way.line {
     line.paint(c, mesh, trip, l.cam, l.view, l.density);
   }
-  let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, shown, l.dark, l.density, ms.min(50.0), find);
+  let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, scene.streets.concat(scene.hills), l.night(), l.density, ms.min(50.0), find);
   ls.draw(c, batch);
   marks.draw_all(c, mesh, shapes, l.marks, l.cam, l.view, l.density);
-  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
+  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes, square: square }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
 }

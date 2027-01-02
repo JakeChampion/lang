@@ -1,5 +1,6 @@
 import "../ir";
 import "../irtables";
+import "../sourcepos";
 import "../ircore";
 import "../ssarc";
 import "../semndprune";
@@ -37,7 +38,7 @@ function same(a: irtables.LowerResult[], b: irtables.LowerResult[]): () {
 function merged(): () {
   let first = state("same", [ir.op_const_i32(1), ir.op_return()]);
   let other = state("same", [ir.op_const_i32(2), ir.op_return()]);
-  let failed = irtables.LowerState { ...other, name: "failed", ok: false, why: "retained refusal", n_params: 1, n_locals: 4, str_slots: [0], dbg_slots: [0], dbg_names: ["partial"], dbg_types: ["string"] };
+  let failed = irtables.LowerState { ...other, name: "failed", ok: false, why: "retained refusal", n_params: 1, n_locals: 4, str_slots: [0], dbg_vars: [irtables.DebugVar { slot: 0, name: "partial", ty: "string", place: sourcepos.whole_function(false) }] };
   let fold = state("fold", [ir.op_const_i32(2), ir.op_const_i32(3), ir.op_bin(ir.AddKind, 0, false), ir.op_return()]);
   let rows = [irtables.helper_outcome(other), irtables.helper_outcome(fold), irtables.helper_outcome(first), irtables.helper_outcome(failed), irtables.helper_outcome(irtables.LowerState { ...failed, ok: true, why: "" })];
   let cache = [irtables.lower_result(first), irtables.lower_result(other), irtables.lower_result(failed)];
@@ -50,7 +51,7 @@ function merged(): () {
   require(empty.cache_len == 0 && empty.helper_indices.len() == 3, 135);
   require(empty.helper_indices[0] == 0 && empty.helper_indices[1] == 1 && empty.helper_indices[2] == 3, 136);
   same([empty.bodies[0], empty.bodies[2]], [irtables.lower_result(other), irtables.lower_result(failed)]);
-  require(empty.bodies[2].dbg_names[0] == "partial" && empty.bodies[2].dbg_types[0] == "string" && empty.bodies[2].dbg_slots[0] == 0 && empty.bodies[2].str_slots[0] == 0, 151);
+  require(empty.bodies[2].dbg_vars[0].name == "partial" && empty.bodies[2].dbg_vars[0].ty == "string" && empty.bodies[2].dbg_vars[0].slot == 0 && empty.bodies[2].str_slots[0] == 0, 151);
   same(empty.bodies, ssarc.merge_helpers([], rows));
   let retired = irtables.LowerState { ...fold, name: "retired", superseded: true };
   let retired_merge = ssarc.merge_helpers_mapped([], [irtables.helper_outcome(retired)]);

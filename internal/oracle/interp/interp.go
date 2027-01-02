@@ -1799,6 +1799,8 @@ func New() *Interp {
 	i.Builtins["lsetxattr"] = &Builtin{Fn: builtinLsetxattr}
 	i.Builtins["getxattr_bytes"] = &Builtin{Fn: builtinGetxattrBytes}
 	i.Builtins["lgetxattr_bytes"] = &Builtin{Fn: builtinLgetxattrBytes}
+	i.Builtins["listxattr"] = &Builtin{Fn: builtinListxattr}
+	i.Builtins["llistxattr"] = &Builtin{Fn: builtinLlistxattr}
 	i.Builtins["setxattr_bytes"] = &Builtin{Fn: builtinSetxattrBytes}
 	i.Builtins["lsetxattr_bytes"] = &Builtin{Fn: builtinLsetxattrBytes}
 	i.Builtins["umask"] = &Builtin{Fn: builtinUmask}
@@ -1821,7 +1823,6 @@ func New() *Interp {
 	i.Builtins["int__int_to_string"] = &Builtin{Fn: builtinIntToString}
 	i.Builtins["__int_to_string_u64"] = &Builtin{Fn: builtinIntToStringU64}
 	i.Builtins["int____int_to_string_u64"] = &Builtin{Fn: builtinIntToStringU64}
-	i.Builtins["tcp_listen"] = &Builtin{Fn: builtinTcpListen}
 	i.Builtins["tcp_accept"] = &Builtin{Fn: builtinTcpAccept}
 	i.Builtins["tcp_accept_with"] = &Builtin{Fn: builtinTcpAcceptWith}
 	i.Builtins["tcp_local_port"] = &Builtin{Fn: builtinTcpLocalPort}
@@ -1868,27 +1869,6 @@ func New() *Interp {
 	i.Builtins["wasm_name_lookup"] = &Builtin{Fn: builtinWasmNameLookup}
 	i.inheritListener()
 	return i
-}
-
-func builtinTcpListen(i *Interp, args []Value) (Value, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("tcp_listen: expected 1 arg, got %d", len(args))
-	}
-	port, ok := args[0].(Number)
-	if !ok {
-		return nil, fmt.Errorf("tcp_listen: expected number arg, got %T", args[0])
-	}
-	ln, err := tcpNetListen("tcp4", fmt.Sprintf("0.0.0.0:%d", int(port)))
-	if err != nil {
-		return negErrno(err), nil
-	}
-	if i.tcpListeners == nil {
-		i.tcpListeners = map[int64]tcpListenerHandle{}
-	}
-	i.tcpNextHandle++
-	id := i.tcpNextHandle
-	i.tcpListeners[id] = ln
-	return Number(id), nil
 }
 
 func builtinTcpAccept(i *Interp, args []Value) (Value, error) {
@@ -4556,17 +4536,33 @@ func xattrResult(name string, args []Value, follow, raw bool) (Value, error) {
 		return resultErr(classifyIoError(p[0], err)), nil
 	}
 	if raw {
-		out := newArray(len(v))
-		for i, b := range v {
-			out.Elems()[i] = Number(b)
-		}
-		return resultOk(out), nil
+		return resultOk(byteArray(v)), nil
 	}
 	if !utf8.Valid(v) {
 		return resultErr(&Enum{EnumName: "IoError", VariantName: "InvalidUtf8", Index: 3,
 			Payloads: []Value{String(p[0])}}), nil
 	}
 	return resultOk(String(v)), nil
+}
+
+func builtinListxattr(_ *Interp, args []Value) (Value, error) {
+	return xattrNamesResult("listxattr", args, true)
+}
+
+func builtinLlistxattr(_ *Interp, args []Value) (Value, error) {
+	return xattrNamesResult("llistxattr", args, false)
+}
+
+func xattrNamesResult(name string, args []Value, follow bool) (Value, error) {
+	p, err := pathArgs(name, args, 1)
+	if err != nil {
+		return nil, err
+	}
+	v, err := listxattrBytes(p[0], follow)
+	if err != nil {
+		return resultErr(classifyIoError(p[0], err)), nil
+	}
+	return resultOk(byteArray(v)), nil
 }
 
 func builtinSetxattr(_ *Interp, args []Value) (Value, error) {

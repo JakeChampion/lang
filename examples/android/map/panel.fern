@@ -1,13 +1,16 @@
 // The parts of the screen that belong to a trip: the card with its plans, the
 // next step during the drive, and the page with all the steps.
 import "std/android/ui";
+import "std/android/draw";
 import "std/array";
 import "std/f64";
+import "std/i32";
 import "./buttons";
 import "./drive";
 import "./guide";
 import "./journey";
 import "./modes";
+import "./units";
 
 // The messages of the buttons.
 pub struct Acts[M] { go: M, begin: M, steps: M, end: M, start: M, by: (i32) => M, pick: (i32) => M }
@@ -40,19 +43,20 @@ function capital(s: string): string {
   s.take(1).to_ascii_upper() + s.drop(1)
 }
 
-// The sum of a trip, such as "1 h 5 min" and "61 km".
-function total[M](seconds: i32, metres: f64): ui.El[M] {
-  ui.column([ui.text[M](drive.time(seconds)).sized(20.0).weighted(500), ui.text[M](drive.distance(metres, false)).colored(ui.Muted)]).spaced(2.0).wide()
+// The sum of a trip, such as "1 h 5 min", and "14:32 · 61 km" with the clock time of its
+// end.
+function total[M](seconds: i32, metres: f64, end: string, u: units.Units): ui.El[M] {
+  ui.column([ui.text[M](drive.time(seconds)).sized(20.0).weighted(500), ui.text[M](end + " · " + u.distance(metres, false)).colored(ui.Muted)]).spaced(2.0).wide()
 }
 
 function note[M](words: string): ui.El[M] {
   ui.text[M](words).wrapped().colored(ui.Muted).grow(1.0)
 }
 
-// The low part of the card of a place.
-pub function trip_part[M](j: journey.Journey, a: Acts[M]): ui.El[M] {
+// The low part of the card of a place. `keep` is the button that saves the place.
+pub function trip_part[M](j: journey.Journey, a: Acts[M], keep: ui.El[M]): ui.El[M] {
   if let journey.Still | journey.Driving(_) = j.stage {
-    return ui.row([ui.space[M]().grow(1.0), ui.button("Route", a.go)]).wide();
+    return ui.row([ui.space[M]().grow(1.0), keep, ui.button("Route", a.go)]).aligned(ui.Center).spaced(8.0).wide();
   }
   let at = modes.ALL.position((m: modes.Mode): bool => m == j.mode).unwrap_or(0);
   let from = match j.from {
@@ -64,17 +68,18 @@ pub function trip_part[M](j: journey.Journey, a: Acts[M]): ui.El[M] {
   ui.column(kids.concat(match j.stage {
     journey.Waiting => [note("The app waits for the place of the phone.")],
     journey.Looking => [note("The app looks for the way. With no network, the first time with a map file can take a minute.")],
+    journey.There => [note(if j.from.is_some() { "The start and the end are the same place." } else { "You are at this place." })],
     journey.Failed(why) => [ui.row([note(why), ui.text_button("Try again", a.go)]).aligned(ui.Center).spaced(8.0).wide()],
-    journey.Ready(plans, i) => choices(plans, i, j.starts(), a),
+    journey.Ready(plans, i) => choices(plans, i, j.starts(), a, j.units),
     _ => [],
   })).spaced(8.0).wide()
 }
 
 // The plans, the buttons for the one at `at`, and the makers of them.
-function choices[M](plans: guide.Plan[], at: i32, starts: bool, a: Acts[M]): ui.El[M][] {
+function choices[M](plans: guide.Plan[], at: i32, starts: bool, a: Acts[M], u: units.Units): ui.El[M][] {
   let out: ui.El[M][] = [];
   for i in 0..plans.len() {
-    out = out.append(choice(plans[i], i == at, a.pick(i)));
+    out = out.append(choice(plans[i], i == at, a.pick(i), u));
   }
   let buttons: ui.El[M][] = [ui.space[M]().grow(1.0), ui.text_button("Steps", a.steps)];
   out = out.append(ui.row(if starts { buttons.append(ui.button("Start", a.begin)) } else { buttons }).aligned(ui.Center).spaced(8.0).wide());
@@ -83,25 +88,63 @@ function choices[M](plans: guide.Plan[], at: i32, starts: bool, a: Acts[M]): ui.
 }
 
 // One plan: its time, its length and the note that tells it from the others.
-function choice[M](p: guide.Plan, on: bool, pick: M): ui.El[M] {
+function choice[M](p: guide.Plan, on: bool, pick: M, u: units.Units): ui.El[M] {
   let t = p.trip;
-  let long = drive.distance(t.metres[t.metres.len() - 1], false);
+  let long = u.distance(t.metres[t.metres.len() - 1], false);
   let words = ui.column([ui.text[M](drive.time(t.seconds)).sized(18.0).weighted(500).colored(if on { ui.Primary } else { ui.Ink }), ui.text[M](p.note).sized(13.0).colored(ui.Muted).clamped(1)].take(if p.note == "" { 1 } else { 2 })).spaced(2.0).wide();
   let row = ui.row([words, ui.text[M](long).colored(ui.Muted)]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 6.0).rounded(12.0).wide().on_tap(pick).described(drive.time(t.seconds) + ", " + long + ", " + p.note + (if on { ", selected" } else { "" }));
   if on { row.border(ui.Primary, 1.5) } else { row }
 }
 
-// The next step, over the map.
-pub function next_step[M](d: drive.Drive, ink: i32): ui.El[M] {
-  let (s, metres) = d.next();
-  let (turn, far, what) = if d.joined { (s.turn, metres, drive.action(s)) } else { (guide.Straight, d.gap, d.approach()) };
-  let words = ui.column([ui.text[M](drive.distance(far, false)).sized(26.0).weighted(500).colored(ui.OnPrimary), ui.text[M](capital(what)).wrapped().colored(ui.OnPrimary)]).spaced(2.0).wide();
-  ui.row([arrow[M](turn, ink, 64.0), words]).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 10.0).background(ui.Primary).rounded(20.0).wide()
+// A color between two colors: a third of `a`, and the rest of `b`.
+function mix(a: i32, b: i32): i32 {
+  let part = (shift: i32): i32 => ((a >> shift & 255) + 2 * (b >> shift & 255)) / 3 << shift;
+  part(0) | part(8) | part(16) | part(24)
 }
 
-// The bar at the bottom during a drive.
-pub function drive_bar[M](d: drive.Drive, a: Acts[M]): ui.El[M] {
-  ui.row([total(d.seconds(), d.left()), ui.text_button("Steps", a.steps), ui.button("End", a.end)]).aligned(ui.Center).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
+// The most metres to a step with its lanes on the screen.
+const LANES: f64 = 2000.0;
+
+// The arrows of the lanes before a step.
+function lanes[M](all: guide.Lane[], ink: i32, back: i32): ui.El[M] {
+  let faint = mix(ink, back);
+  let kids = all.map((l: guide.Lane): ui.El[M] => ui.canvas[M](f"lane {l.ways} {l.on} {ink} {faint}", buttons.lane(ink, faint, l.ways, l.on)).width(38.0).height(38.0));
+  ui.row([ui.row(kids).spaced(2.0)]).described(drive.lane_words(all))
+}
+
+// The next step, over the map. The one after it shows too when it comes soon.
+pub function next_step[M](d: drive.Drive, ink: i32, back: i32, u: units.Units): ui.El[M] {
+  let (s, metres) = d.next();
+  let (turn, far, what) = if d.joined { (s.turn, metres, drive.action(s)) } else { (guide.Straight, d.gap, d.approach()) };
+  let words = ui.column([ui.text[M](u.distance(far, false)).sized(26.0).weighted(500).colored(ui.OnPrimary), ui.text[M](capital(what)).wrapped().colored(ui.OnPrimary)]).spaced(2.0).wide();
+  let rows = [ui.row([arrow[M](turn, ink, 64.0), words]).aligned(ui.Center).spaced(8.0).wide()];
+  if d.joined && s.lanes.len() > 0 && far < LANES {
+    rows = rows.append(lanes(s.lanes, ink, back));
+  }
+  if let Some(next) = if d.joined { d.then() } else { None } {
+    rows = rows.append(ui.row([ui.text[M]("Then").colored(ui.OnPrimary), arrow[M](next.turn, ink, 32.0), ui.text[M](if drive.road(next) == "" { next.toward } else { drive.road(next) }).clamped(1).colored(ui.OnPrimary).wide()]).aligned(ui.Center).spaced(8.0).wide());
+  }
+  ui.column(rows).spaced(6.0).padding_xy(12.0, 10.0).background(ui.Primary).rounded(20.0).wide()
+}
+
+// The speed of the person, and the sign with the speed limit. The speed is red when it
+// is more than the limit.
+pub function speed[M](j: journey.Journey, d: drive.Drive): ui.El[M] {
+  let u = j.units;
+  let now = u.speed(j.speed * 3.6);
+  let limit = d.limit().map((v: i32): i32 => u.speed(v as f64));
+  let fast = limit.map((v: i32): bool => now > v + v / 20).unwrap_or(false);
+  let own_speed = ui.column([ui.text[M](f"{now}").sized(22.0).weighted(500).colored(if fast { ui.Error } else { ui.Ink }), ui.text[M](u.speed_name()).sized(11.0).colored(ui.Muted)]).aligned(ui.Center).padding_xy(14.0, 6.0).background(ui.Surface).rounded(16.0);
+  let kids: ui.El[M][] = match limit {
+    Some(v) => [ui.column([ui.text[M](f"{v}").sized(20.0).weighted(700).colored(ui.Pixel(draw.rgb(20, 20, 20)))]).centered().width(56.0).height(56.0).background(ui.Pixel(draw.rgb(255, 255, 255))).border(ui.Pixel(draw.rgb(204, 20, 30)), 5.0).rounded(28.0).described(f"Speed limit {v} {u.speed_name()}")],
+    None => [],
+  };
+  ui.column(kids.append(own_speed)).aligned(ui.Center).spaced(8.0)
+}
+
+// The bar at the bottom during a drive. `end` is the clock time at its end.
+pub function drive_bar[M](d: drive.Drive, a: Acts[M], end: string, u: units.Units): ui.El[M] {
+  ui.row([total(d.seconds(), d.left(), end, u), ui.text_button("Steps", a.steps), ui.button("End", a.end)]).aligned(ui.Center).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }
 
 // The bar while a worker looks for a new way.
@@ -111,24 +154,24 @@ pub function again_bar[M](a: Acts[M]): ui.El[M] {
 
 // The line below a step: its time for public transport, or its distance from the
 // start.
-function below(t: guide.Trip, i: i32, timed: bool): string {
+function below(t: guide.Trip, i: i32, timed: bool, u: units.Units): string {
   let s = t.steps[i];
   if timed {
     s.number
   } else if i == 0 {
     drive.time(t.seconds)
   } else {
-    "after " + drive.distance(t.metres[s.point], false)
+    "after " + u.distance(t.metres[s.point], false)
   }
 }
 
 // The steps of a trip.
-pub function steps[M](t: guide.Trip, ink: i32): ui.El[M] {
+pub function steps[M](t: guide.Trip, ink: i32, u: units.Units): ui.El[M] {
   let timed = t.steps.any((s: guide.Step): bool => s.turn == guide.Board);
   let rows: ui.El[M][] = [];
   for i in 0..t.steps.len() {
     let s = t.steps[i];
-    let words = ui.column([ui.text[M](capital(drive.action(s))).wrapped(), ui.text[M](below(t, i, timed)).wrapped().sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
+    let words = ui.column([ui.text[M](capital(drive.action(s))).wrapped(), ui.text[M](below(t, i, timed, u)).wrapped().sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
     rows = rows.append(ui.row([arrow[M](s.turn, ink, 44.0), words]).aligned(ui.Center).spaced(12.0).padding_xy(16.0, 8.0).wide());
   }
   ui.column(rows).wide().scroll("steps").grow(1.0)

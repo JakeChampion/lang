@@ -71,7 +71,7 @@ costs a silent failure on the first target that lacks it.
 | `fsinfo` | `statfs`, `mounts` | a filesystem with a size and a name-length limit, and the table of mounted ones, rather than files on one |
 | `fsrename` | `rename_noreplace`, `rename_exchange` | a rename the kernel conditions in one step: refuse an existing destination, or swap the two names |
 | `fsdir` | `open_dir` | a directory held open as a handle whose methods name entries relative to it (openat, fstatat, unlinkat), so a walk is not bounded by PATH_MAX |
-| `xattr` | `getxattr`, `lgetxattr`, `setxattr`, `lsetxattr` | an entry's extended attributes |
+| `xattr` | `getxattr`, `lgetxattr`, `listxattr`, `llistxattr`, `setxattr`, `lsetxattr` | an entry's extended attributes |
 | `fsnode` | `mknod` | a filesystem entry that is neither a file nor a directory: a FIFO, or a character or block device node |
 | `tty` | `window_size`, `set_window_size`, `termios_get`, `termios_set`, `set_extproc` | a terminal with a size and line settings, where `isatty` only asks whether there is one |
 | `userid` | `geteuid`, `getegid` | a user the process can be |

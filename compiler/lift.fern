@@ -1926,6 +1926,9 @@ function call_argument_needs_box(call: ast.ExprCall, name: string, field: string
   if typed_callee_param_is_fn(call.callee, idx) {
     return true;
   }
+  if let ast.ExprLambda(lm) = call.callee {
+    return lambda_param_is_fn(lm, idx);
+  }
   if name.len() > 0 {
     return named_argument_needs_box(call, name, idx, fd, vars, structs, mfuncs);
   }
@@ -1956,7 +1959,7 @@ function var_param_is_fn(v: ast.StmtVar, fd: ast.FuncDecl, vars: VarDecls, idx: 
   }
   match v.init {
     ast.ExprLambda(lm) => {
-      return idx < lm.params.len() && lm.params[idx].type_name == "fn";
+      return lambda_param_is_fn(lm, idx);
     },
     ast.ExprIdent(src) => {
       if util.index_of_str(fd_bound_names(fd), src.name) >= 0 {
@@ -1968,6 +1971,10 @@ function var_param_is_fn(v: ast.StmtVar, fd: ast.FuncDecl, vars: VarDecls, idx: 
       return false;
     }
   }
+}
+
+function lambda_param_is_fn(lm: ast.ExprLambda, idx: i32): bool {
+  idx < lm.params.len() && lm.params[idx].type_name == "fn"
 }
 
 function spelled_param_is_fn(parts: string[], idx: i32): bool {

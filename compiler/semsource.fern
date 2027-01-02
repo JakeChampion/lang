@@ -57,6 +57,7 @@ import "./semreserve";
 import "./semoption";
 import "./semndarray";
 import "./semndlayout";
+import "./remark";
 import "./semarrayreport";
 import "./optbisect";
 import "./passcheck";
@@ -124,9 +125,14 @@ struct State {
   learned: string[],
   learned_types: typeinfo.Type[],
   debug: DebugRows,
+  // The position of the expression in progress, and the line of the last mark
+  // in the current block, with 0 for no mark.
+  at: Place,
+  marked: i32,
   narrowings: Narrowing[],
   dbg_vals: i32[],
   dbg_names: string[],
+  spans: Spans,
   // The narrow fields of a variant share one word of its box.
   packs: bool,
   // The receiver of each `drop` of the module.
@@ -149,6 +155,12 @@ struct WordRead { id: i32, word: i32, shift: i32, bits: i32 }
 struct Tested { id: i32, member: string }
 
 struct Value { s: State, id: i32 }
+
+struct Place { line: i32, col: i32 }
+
+function (p: Place) packed(): i64 {
+  sourcepos.pack(sourcepos.SourcePos { line: p.line, col: util.i32_to_string(p.col), scope: 0 })
+}
 
 struct Narrowing { id: i32, scrut: i32, member: string }
 
@@ -199,24 +211,49 @@ function t_none(): ssa.STerm {
   ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }
 }
 
+// Marks the position of the expression in progress before an instruction of
+// this kind, when the last mark has another line.
+function placed(s: State, kind: ssa.InstKind): State {
+  if s.at.line == s.marked || s.at.line == 0 || unplaced(kind) { s } else { mark(s) }
+}
+
+// A mark does not come before a constant or a cast, because a fold looks for
+// them in the last instructions of the block.
+function unplaced(kind: ssa.InstKind): bool {
+  if let ssa.PhiIns | ssa.ConstIntIns | ssa.ConstBoolIns | ssa.ConstI64Ins | ssa.ConstFloatIns | ssa.ConstStrIns | ssa.CastSem = kind {
+    return true;
+  }
+  false
+}
+
+// Gives the next instructions the position of the expression in progress.
+function mark(s: State): State {
+  let id = s.values.len();
+  let line = inst(ssa.LineIns, id, [], s.at.line, util.i32_to_string(s.at.col));
+  let spans = if s.debug == VariableRows { s.spans.reached(s.at.packed()) } else { s.spans };
+  emit(State { ...s, values: s.values.append(typeinfo.t_void()), marked: s.at.line, spans: spans }, line)
+}
+
 function emit(s: State, ins: ssa.SInst): State {
   State { ...s, cur: ssa.SBlock { ...s.cur, insts: s.cur.insts.append(ins) } }
 }
 
 function define(s: State, kind: ssa.InstKind, args: i32[], imm: i32, str: string, ty: typeinfo.Type): Value {
+  s = placed(s, kind);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, inst(kind, id, args, imm, str)), id: id }
 }
 
 function define_binary(s: State, args: i32[], imm: i32, op: ast.Operator, ty: typeinfo.Type): Value {
+  s = placed(s, ssa.BinaryIns);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id }
 }
 
 function open(s: State, id: i32, preds: i32[]): State {
-  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true }
+  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true, marked: 0 }
 }
 
 function terminate(s: State, term: ssa.STerm): State {
@@ -252,18 +289,74 @@ function note_binding(s: State, name: string, value: i32): State {
   if s.debug != VariableRows {
     return s;
   }
-  let src = lexical.source_name(name);
-  if !util.is_ident(src) {
+  if !util.is_ident(lexical.source_name(name)) {
     return s;
   }
-  State { ...s, dbg_vals: s.dbg_vals.append(value), dbg_names: s.dbg_names.append(src) }
+  State { ...s, dbg_vals: s.dbg_vals.append(value), dbg_names: s.dbg_names.append(name), spans: s.spans.opened(name) }
+}
+
+// The statements that see each binding, for the variables of a debugger. `at` is
+// the last statement so far, and `far` the position that is last in the source.
+// `from` is the statement that makes a binding, which is 0 for a parameter, and
+// `to` the last position of its block. `to` is 0 while the block is open.
+struct Spans { at: i64, far: i64, symbols: util.NameIndex, from: i64[], to: i64[] }
+
+function no_spans(): Spans {
+  Spans { at: 0i64, far: 0i64, symbols: util.name_index([]), from: [], to: [] }
+}
+
+function (t: Spans) statement(at: i64): Spans {
+  Spans { ...t, at: at }
+}
+
+function (t: Spans) reached(at: i64): Spans {
+  Spans { ...t, far: t.far.max(at) }
+}
+
+function (t: Spans) opened(symbol: string): Spans {
+  if t.symbols.has(symbol) { t } else { Spans { ...t, symbols: t.symbols.added(symbol), from: t.from.append(t.at), to: t.to.append(0i64) } }
+}
+
+function (t: Spans) closed(names: string[], from: i32): Spans {
+  let to = t.to;
+  for i in from..names.len() {
+    let at = t.symbols.find(names[i]);
+    if at >= 0 {
+      to = to.with(at, t.far);
+    }
+  }
+  Spans { ...t, to: to }
+}
+
+// Where a debugger sees each binding. Only bindings that share a name have a
+// block.
+function (t: Spans) places(): sourcepos.DebugPlace[] {
+  let sources = t.symbols.names.map(lexical.source_name);
+  let seen = util.name_index([]);
+  let shared = util.name_index([]);
+  for name in sources {
+    if !seen.has(name) {
+      seen = util.grown(seen, name);
+    } else if !shared.has(name) {
+      shared = util.grown(shared, name);
+    }
+  }
+  let out: sourcepos.DebugPlace[] = [];
+  for i in 0..sources.len() {
+    let whole = t.from[i] == 0i64 || !shared.has(sources[i]);
+    let to = if t.to[i] == 0i64 { t.far } else { t.to[i] };
+    let place = sourcepos.whole_function(t.from[i] == 0i64);
+    out = out.append(if whole { place } else { sourcepos.DebugPlace { ...place, from: t.from[i], to: to } });
+  }
+  out
 }
 
 function leave(s: State, count: i32, scope: checker.Scope): State {
   if s.names.len() == count {
     return State { ...s, scope: scope };
   }
-  State { ...s, names: prefix_names(s.names, count), by_name: s.by_name.cut_to(s.names, count), vals: prefix(s.vals, count), scope: scope }
+  let spans = if s.debug == VariableRows { s.spans.closed(s.names, count) } else { s.spans };
+  State { ...s, names: prefix_names(s.names, count), by_name: s.by_name.cut_to(s.names, count), vals: prefix(s.vals, count), scope: scope, spans: spans }
 }
 
 function merge_env(s: State, envs: i32[][], count: i32): State {
@@ -979,7 +1072,7 @@ function builtin_union_layout(name: string): semrecords.EnumLayout {
 function builtin_variants(t: typeinfo.Type): semrecords.Variant[] {
   if let typeinfo.TypeUnion(u) = t {
     if u.name == "Option" && u.args.len() == 1 {
-      return [payload_variant("Some", u.args[0]), semrecords.Variant { name: "None", fields: [] }];
+      return [payload_variant("Some", u.args[0]), semrecords.variant_of("None", [])];
     }
     if u.name == "Result" && u.args.len() == 2 {
       return [payload_variant("Ok", u.args[0]), payload_variant("Err", u.args[1])];
@@ -990,9 +1083,9 @@ function builtin_variants(t: typeinfo.Type): semrecords.Variant[] {
 
 function payload_variant(name: string, ty: typeinfo.Type): semrecords.Variant {
   if typeinfo.is_void(ty) {
-    return semrecords.Variant { name: name, fields: [] };
+    return semrecords.variant_of(name, []);
   }
-  semrecords.Variant { name: name, fields: [semrecords.Field { name: astbuild.VARIANT_PAYLOAD_PREFIX, ty: ty }] }
+  semrecords.variant_of(name, [semrecords.Field { name: astbuild.VARIANT_PAYLOAD_PREFIX, ty: ty }])
 }
 
 struct Payloads { types: typeinfo.Type[], unit: bool }
@@ -4475,7 +4568,7 @@ function kernel_argument(v: Value, want: typeinfo.Type): Value {
 
 // The kernels in the list return the descriptor number of a new socket.
 function kernel_result(result: Value, name: string): Value {
-  if util.has_str(["tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "udp_bind", "udp_bind_with", "udp_bind_shared", "unix_listen", "unix_connect", "vsock_connect"], name) {
+  if util.has_str(["tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "udp_bind", "udp_bind_with", "udp_bind_shared", "unix_listen", "unix_connect", "vsock_connect"], name) {
     return socket_of(result);
   }
   result
@@ -4863,11 +4956,21 @@ function expr(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
   if !s.ok {
     return Value { s: s, id: -1 };
   }
-  let v = produce(e, s, expected);
+  let outer = s.at;
+  let v = produce(e, at_expr(s, e), expected);
   if !v.s.ok {
     return v;
   }
-  widen(v, expected)
+  let out = widen(v, expected);
+  if out.s.at.line == outer.line { out } else { Value { ...out, s: State { ...out.s, at: outer } } }
+}
+
+function at_expr(s: State, e: ast.Expr): State {
+  if s.debug == NoRows {
+    return s;
+  }
+  let line = ast.expr_line(e);
+  if line == 0 || line == s.at.line { s } else { State { ...s, at: Place { line: line, col: ast.expr_col(e) } } }
 }
 
 function zero_value(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
@@ -6278,8 +6381,9 @@ function line_mark(st: ast.Stmt, s: State): State {
   if ast.stmt_line(st) == 0 {
     return s;
   }
-  let v = define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
-  v.s
+  let at = Place { line: ast.stmt_line(st), col: ast.stmt_col(st) };
+  let next = mark(State { ...s, at: at });
+  if s.debug == VariableRows { State { ...next, spans: next.spans.statement(at.packed()) } } else { next }
 }
 
 function stmts(body: ast.Stmt[], s: State): State {
@@ -6417,7 +6521,7 @@ function reachable(blocks: ssa.SBlock[]): ssa.SBlock[] {
   out
 }
 
-function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg_vals: i32[], dbg_names: string[]): ssasem.Func {
+function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg_vals: i32[], dbg_names: string[], spans: Spans): ssasem.Func {
   let has_lines = false;
   let ids = util.minus_ones(map.len());
   let kept: typeinfo.Type[] = [];
@@ -6443,14 +6547,15 @@ function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg
   if has_lines {
     f = ssasem.Func { ...f, source_positions: renumber_source(blocks, map, ids, kept.len()) };
   }
-  renumber_bindings(f, map, ids, dbg_vals, dbg_names)
+  renumber_bindings(f, map, ids, dbg_vals, dbg_names, spans)
 }
 
-function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32[], dbg_names: string[]): ssasem.Func {
+function renumber_bindings(f: ssasem.Func, map: i32[], ids: i32[], dbg_vals: i32[], dbg_names: string[], spans: Spans): ssasem.Func {
+  let places = spans.places();
   for d in 0..dbg_vals.len() {
     let id = ids[resolve(map, dbg_vals[d])];
     if id >= 0 {
-      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: dbg_names[d], source: f.values[id], param: false, known: [] }) };
+      f = ssasem.Func { ...f, dbg_vals: f.dbg_vals.append(id), dbg_names: f.dbg_names.append(ssasem.DebugName { name: lexical.source_name(dbg_names[d]), source: f.values[id], place: places[spans.symbols.find(dbg_names[d])], known: [] }) };
     }
   }
   f
@@ -6870,7 +6975,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], requested: util.name_index([]), foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug: m.layout.debug, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
+    narrowings: [], debug: m.layout.debug, at: Place { line: 0, col: 0 }, marked: 0, dbg_vals: [], dbg_names: [], spans: no_spans(), packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
 }
 
@@ -7492,7 +7597,7 @@ function laid_variants(s: State, whole: typeinfo.Type, layout: semrecords.EnumLa
   }
   let out: semrecords.Variant[] = [];
   for v in declared {
-    out = out.append(semrecords.Variant { ...v, fields: held_fields(v.fields, packing(s, field_types(v.fields), layout)) });
+    out = out.append(packed_variant(v, packing(s, field_types(v.fields), layout)));
   }
   out
 }
@@ -7855,6 +7960,19 @@ function held_fields(declared: semrecords.Field[], p: Packing): semrecords.Field
   out
 }
 
+// The variant `v` with its narrow fields in one word.
+function packed_variant(v: semrecords.Variant, p: Packing): semrecords.Variant {
+  if p.word < 0 {
+    return v;
+  }
+  let written: semrecords.Written[] = [];
+  for i in 0..v.fields.len() {
+    let fl = v.fields[i];
+    written = written.append(semrecords.Written { name: fl.name, ty: fl.ty, at: if p.bits[i] > 0 { p.shift[i] / 8 } else { -1 }, size: if p.bits[i] > 0 { p.bits[i] / 8 } else { 8 } });
+  }
+  semrecords.Variant { ...v, fields: held_fields(v.fields, p), written: written }
+}
+
 function word_const(s: State, v: i64): Value {
   define(s, ssa.ConstIntIns, [], 0, util.i64_to_string(v), typeinfo.t_i64())
 }
@@ -8078,11 +8196,11 @@ function declared_layout(s: State, whole: typeinfo.Type, layout: semrecords.Enum
   let variants: semrecords.Variant[] = [];
   for written in union_variants(s, owner) {
     let name = carried_name(c, written);
-    let fields: semrecords.Field[] = [];
+    let variant = semrecords.variant_of(name, []);
     if let Some(shape) = member_shape_sig(s, c, name, owner) {
-      fields = fields_of(checker.instantiated_variant(shape, s.scope, whole), s.scope);
+      variant = semrecords.Variant { ...variant, fields: fields_of(checker.instantiated_variant(shape, s.scope, whole), s.scope), labels: shape.variant_field_names };
     }
-    variants = variants.append(semrecords.Variant { name: name, fields: fields });
+    variants = variants.append(variant);
   }
   variants
 }
@@ -8607,7 +8725,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
   s = terminate(s, ssa.t_ret(-1));
   let blocks = reachable(s.blocks);
   let map = trivial_phis(blocks, s.values.len());
-  let f = renumber(blocks, map, s.values, s.dbg_vals, s.dbg_names);
+  let f = renumber(blocks, map, s.values, s.dbg_vals, s.dbg_names, s.spans);
   if f.source_positions.entry.line > 0 && entry.line > 0 {
     f = ssasem.Func { ...f, source_positions: sourcepos.SourceInfo { ...f.source_positions, entry: sourcepos.SourcePos { line: entry.line, col: util.i32_to_string(entry.col), scope: 0 } } };
   }
@@ -9560,6 +9678,8 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
     ssasem.Contract { name: "getxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "lgetxattr", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.t_string()) },
     ssasem.Contract { name: "lgetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
+    ssasem.Contract { name: "listxattr", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
+    ssasem.Contract { name: "llistxattr", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "setxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },
     ssasem.Contract { name: "setxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b, b, b], result: done },
     ssasem.Contract { name: "lsetxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },
@@ -9568,7 +9688,6 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
     ssasem.Contract { name: "create_link", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "clone_file", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
     ssasem.Contract { name: "create_symlink", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: done },
-    ssasem.Contract { name: "tcp_listen", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_accept", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_accept_with", params: [typeinfo.t_i32(), typeinfo.t_bool()], modes: [v, v], result: typeinfo.t_i32() },
     ssasem.Contract { name: "tcp_local_port", params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },
@@ -11067,14 +11186,14 @@ pub enum DebugRows { NoRows, LineRows, VariableRows }
 // pack_fields says the narrow fields of a variant share one word of its box.
 // given has the keys of the functions that are not built, and hands the masks of
 // some of them.
-pub struct BuildOpts { given: util.NameIndex, hands: Hands, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
+pub struct BuildOpts { given: util.NameIndex, hands: Hands, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, remarks: remark.Log, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
   plain_build_with(all_builtins())
 }
 
 pub function plain_build_with(builtins: Builtins): BuildOpts {
-  BuildOpts { given: util.name_index([]), hands: no_hands(), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
+  BuildOpts { given: util.name_index([]), hands: no_hands(), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, remarks: remark.log([]), stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11213,7 +11332,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
       all = checked_rows(ck, "settle-dyn", settled_dyns(all, names));
     }
     all = checked_rows(ck, "unroll", unroll_loops(all, names, opts.passes.range_proofs));
-    all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.array_report, opts.passes));
+    all = checked_rows(ck, "fuse", fuse_pipelines(all, names, mod.funcs, opts.remarks, opts.passes));
     let sp = specialize_calls(all, names, table, mod, opts.passes, builtins.names);
     all = checked_rows(ck, "specialize", sp.all);
     names = sp.names;
@@ -11226,6 +11345,9 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     if opts.passes.range_proofs {
       all = checked_rows(ck, "caller-ranges", caller_ranges(all, names, mod));
     }
+    // The inliner splits a record argument into its fields. So a call that owns
+    // the record takes it from its cell first.
+    all = take_cell_values(all);
     let inlined = inline_leaves(all, names, mod, opts, sp.roots, builtins.names);
     all = checked_rows(ck, "inline", inlined.all);
     table = split_contracts(table, all, names);
@@ -11235,7 +11357,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "unroll-bounded", unroll_bounded_loops(all, opts.passes.range_proofs));
     all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
     all = checked_rows(ck, "unique-loops", unique_loops(all));
-    all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.array_report, opts.passes));
+    all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.remarks, opts.passes));
     all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
     if opts.whole {
       all = checked_rows(ck, "settle-function", settled_functions(all, names, mod, builtins.names));
@@ -11846,7 +11968,7 @@ function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: 
     idle = idle.append(p.idle);
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
-  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots);
+  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots, opts.remarks);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
@@ -12208,9 +12330,9 @@ function kernel_calls(all: Produced[], names: string[], mod: ast.Module): string
   out
 }
 
-function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
+function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], log: remark.Log, passes: PassSwitches): Produced[] {
   let enabled = passes.fusion;
-  let report = sink != semarrayreport.Off;
+  let report = log.wants(remark.Fusion) || log.wants(remark.Reuse);
   if !enabled && !report {
     return all;
   }
@@ -12235,10 +12357,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
     // Only pipeline fusion needs another closure-inline pass.
     out = semfuse.Fused { ...out, funcs: seminline.inline_closures(out.funcs, names, modes, inlinable, out.pipelines) };
   }
-  if report {
-    semarrayreport.write(sink, semarrayreport.render("typed semantic fusion", semarrayreport.fusion_reasons(), semarrayreport.fusion_tag, out.sites));
-    semarrayreport.write(sink, semreserve.render(out.reserves));
-  }
+  log.add(out.remarks);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = all[i];
@@ -12319,6 +12438,24 @@ function checked_rows(ck: passcheck.Passes, pass: string, rows: Produced[]): Pro
   rows
 }
 
+function take_cell_values(all: Produced[]): Produced[] {
+  let sw = optbisect.switches();
+  let ck = passcheck.passes();
+  let out: Produced[] = [];
+  for p in all {
+    out = out.append(if p.ok && !p.template && !p.bodyless { cell_values_taken(ck, sw, p) } else { p });
+  }
+  out
+}
+
+function cell_values_taken(ck: passcheck.Passes, sw: optbisect.Switches, p: Produced): Produced {
+  let ct = semcell.take_cells(p.func);
+  if ct.taken == 0 || !optbisect.allowed_by(sw, "cell-take", p.func.graph.name) {
+    return p;
+  }
+  rewritten(ck, "cell-take", p, ct.f)
+}
+
 function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
@@ -12374,10 +12511,7 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
       if pr.removed > 0 && optbisect.allowed_by(sw, "prune", name) {
         p = rewritten(ck, "prune", p, pr.f);
       }
-      let ct = semcell.take_cells(p.func);
-      if ct.taken > 0 && optbisect.allowed_by(sw, "cell-take", name) {
-        p = rewritten(ck, "cell-take", p, ct.f);
-      }
+      p = cell_values_taken(ck, sw, p);
       let owned = own_phi_views(p.func);
       if owned.graph.nvals != p.func.graph.nvals {
         p = rewritten(ck, "own-views", p, owned);
@@ -12395,8 +12529,8 @@ function ndarray_kernels_needed(names: string[], enabled: bool, products: bool, 
   semndarray.has_kernel(names) || report && semndarray.any_operation(names)
 }
 
-function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
-  let report = sink != semarrayreport.Off;
+function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, log: remark.Log, passes: PassSwitches): Produced[] {
+  let report = log.wants(remark.Kernels);
   let enabled = passes.scale_kernel;
   let products = passes.product_kernel;
   if !ndarray_kernels_needed(names, enabled, products, report) {
@@ -12412,9 +12546,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: ast.Module, s
   }
   let open = ndarray_open(all, names, mod, funcs);
   let out = semndarray.scale_maps(funcs, names, usable, open, stdlib_names(all, names, mod.funcs, "std/ndarray"), enabled, products, report);
-  if report {
-    semarrayreport.write(sink, semarrayreport.render("ndarray kernels", semarrayreport.kernel_reasons(), semarrayreport.kernel_tag, out.sites));
-  }
+  log.add(out.sites);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = all[i];

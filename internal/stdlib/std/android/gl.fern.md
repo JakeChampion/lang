@@ -18,6 +18,8 @@ A canvas draws an external texture only when it has the program that `external` 
 
 A `Texture` holds the pixels of an offscreen frame of `std/android/draw`. Those pixels are premultiplied: each channel holds its value times the alpha, as `draw` makes them on a frame that starts transparent. `update` puts the pixels of a frame of the same size in a texture that exists, so a picture that changes each frame keeps one texture. A texture has no filter: `draw_part` on a larger rectangle gives each pixel of the texture as a block.
 
+`compressed` makes a texture of a picture from the blocks of `std/etc2`. It needs an eighth of the memory.
+
 A frame of the app has these steps:
 
 1. `clear` fills the window with one colour. The window holds premultiplied pixels with their alpha. So a colour with an alpha below 1 lets the thing behind the window show, on a window that `translucent` of `std/android` made translucent.
@@ -71,6 +73,7 @@ import "std/android/native_window";
 import "std/android";
 import "core/cmp";
 import "std/android/draw";
+import "std/etc2";
 import "std/jni";
 ```
 
@@ -214,6 +217,9 @@ function gl_pixel_store(name: i32, value: i32): ();
 
 @import("libGLESv2.so", "glTexImage2D")
 function gl_tex_image(target: i32, level: i32, inner: i32, width: i32, height: i32, border: i32, format: i32, kind: i32, pixels: usize): ();
+
+@import("libGLESv2.so", "glCompressedTexImage2D")
+function gl_compressed_image(target: i32, level: i32, format: i32, width: i32, height: i32, border: i32, size: i32, data: usize): ();
 
 @import("libGLESv2.so", "glTexSubImage2D")
 function gl_tex_sub_image(target: i32, level: i32, x: i32, y: i32, width: i32, height: i32, format: i32, kind: i32, pixels: usize): ();
@@ -925,6 +931,8 @@ A texture keeps the nearest texel at each pixel, and its edges do not repeat. `s
 <<drawing>>=
 const GL_RGBA: i32 = 6408;
 
+const GL_LUMINANCE: i32 = 6409;
+
 const GL_UNSIGNED_BYTE: i32 = 5121;
 
 // A texture of `width` by `height` with no pixels set yet.
@@ -940,7 +948,51 @@ pub function texture(f: draw.Frame): Texture {
   upload(f.bits(), f.width(), f.height())
 }
 
+// A texture with one number for each pixel, from 0 for 0 to 1 for 255. A shader
+// gets it as the red, the green and the blue. A draw at a different size mixes
+// the pixels. The id is 0 when `pixels` has fewer than `width` times `height`.
+pub function numbers(width: i32, height: i32, pixels: [u8]): Texture {
+  if width <= 0 || height <= 0 || pixels.len() < width * height {
+    return Texture { id: 0, width: 0, height: 0 };
+  }
+  unsafe {
+    made(__bytes_data(pixels), width, height, GL_LUMINANCE).smooth()
+  }
+}
+
+const GL_COMPRESSED_RGB8_ETC2: i32 = 37492;
+
+// A texture of the blocks that `encode` of `std/etc2` gives for a picture. The GPU
+// keeps the blocks, so the texture needs half a byte for each pixel. A draw at a
+// different size mixes the pixels. The id is 0 when `blocks` does not have the length
+// for the picture, and on OpenGL ES 2.
+pub function compressed(width: i32, height: i32, blocks: [u8]): Texture {
+  if width <= 0 || height <= 0 || blocks.len() != etc2.size(width, height) || version() < 3 {
+    return Texture { id: 0, width: 0, height: 0 };
+  }
+  let t = bare(width, height);
+  unsafe {
+    gl_compressed_image(GL_TEXTURE_2D, 0, GL_COMPRESSED_RGB8_ETC2, width, height, 0, blocks.len(), __bytes_data(blocks));
+  }
+  t.smooth()
+}
+
 function upload(pixels: usize, width: i32, height: i32): Texture {
+  made(pixels, width, height, GL_RGBA)
+}
+
+function made(pixels: usize, width: i32, height: i32, format: i32): Texture {
+  let t = bare(width, height);
+  // A row of a texture with four bytes for each pixel always starts at a multiple
+  // of 4.
+  gl_pixel_store(3317, if format == GL_RGBA { 4 } else { 1 });
+  gl_tex_image(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, pixels);
+  gl_pixel_store(3317, 4);
+  t
+}
+
+// A texture with no memory for its pixels.
+function bare(width: i32, height: i32): Texture {
   let id = 0;
   unsafe {
     let out: usize = __alloc(8);
@@ -954,8 +1006,6 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   gl_tex_parameter(GL_TEXTURE_2D, 10240, 9728);
   gl_tex_parameter(GL_TEXTURE_2D, 10242, 33071);
   gl_tex_parameter(GL_TEXTURE_2D, 10243, 33071);
-  gl_pixel_store(3317, 4);
-  gl_tex_image(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
   Texture { id: id, width: width, height: height }
 }
 

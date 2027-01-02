@@ -4,6 +4,7 @@ import "std/android";
 import "std/android/ui/sim";
 import "std/array";
 import "std/clock";
+import "std/etc2";
 import "std/fetch";
 import "std/filesystem";
 import "std/http";
@@ -17,6 +18,7 @@ import "std/signal";
 import "std/string";
 import "std/test";
 import "std/utf8";
+import "std/webp";
 import "std/worker";
 import "./camera";
 import "./cloud";
@@ -29,8 +31,10 @@ import "./modes";
 import "./online";
 import "./phone";
 import "./places";
+import "./relief";
 import "./server";
 import "./transit";
+import "./units";
 
 const PORT: i32 = 24249;
 
@@ -60,7 +64,7 @@ function encoded(places: (i32, i32)[]): string {
 const BLOCK: (i32, i32)[] = [(1000, 1000), (1000, 6000), (1000, 6000), (6000, 6000)];
 
 function trip_text(seconds: i32, name: string, toll: bool): string {
-  "{\"summary\":{\"time\":" + f"{seconds}.4,\"has_toll\":{toll}" + "},\"legs\":[{\"shape\":\"" + encoded(BLOCK) + "\",\"maneuvers\":[{\"type\":1,\"street_names\":[\"Short Street\"],\"begin_shape_index\":0},{\"type\":15,\"street_names\":[\"" + name + "\"],\"begin_shape_index\":2},{\"type\":27,\"begin_shape_index\":2},{\"type\":26,\"roundabout_exit_count\":2,\"sign\":{\"exit_toward_elements\":[{\"text\":\"Harbour\"}]},\"begin_shape_index\":2},{\"type\":4,\"begin_shape_index\":3}]}]}"
+  "{\"summary\":{\"time\":" + f"{seconds}.4,\"has_toll\":{toll}" + "},\"legs\":[{\"shape\":\"" + encoded(BLOCK) + "\",\"maneuvers\":[{\"type\":1,\"street_names\":[\"Short Street\"],\"time\":100.0,\"begin_shape_index\":0},{\"type\":15,\"time\":0.4,\"lanes\":[{\"directions\":8,\"active\":8},{\"directions\":10,\"active\":8},{\"directions\":2}],\"street_names\":[\"" + name + "\"],\"begin_shape_index\":2},{\"type\":27,\"begin_shape_index\":2},{\"type\":26,\"time\":200.0,\"lanes\":[{\"directions\":2},{\"directions\":2}],\"roundabout_exit_count\":2,\"sign\":{\"exit_toward_elements\":[{\"text\":\"Harbour\"}]},\"begin_shape_index\":2},{\"type\":4,\"begin_shape_index\":3}]}]}"
 }
 
 function road_answer(name: string): string {
@@ -92,11 +96,34 @@ function test_roads(): test.TestOutcome {
     return test.fail(f"{all.len()} plans");
   }
   let none = [online.plans("no JSON"), online.plans("{\"trip\":{}}"), online.plans(road_answer("x").replace("\"begin_shape_index\":3", "\"begin_shape_index\":9").take(700))].all((p: guide.Plan[]): bool => p.len() == 0);
-  test.assert_eq(f"{steps(all[0])}; {all[0].note} {all[0].trip.seconds}; {all[1].note} {all[1].trip.seconds}; {none}", "0 start on Short Street, 557 turn left onto Long Road, 557 at the roundabout, take the second exit onto Harbour, 1113 you arrive; via Short Street 300; via Short Street · toll 420; true")
+  test.assert_eq(f"{steps(all[0])}; {all[0].note} {all[0].trip.seconds}; {all[1].note} {all[1].trip.seconds}; {none}", "0 start on Short Street, 557 turn left onto Long Road, 557 at the roundabout, take the second exit towards Harbour, 1113 you arrive; via Short Street 300; via Short Street · toll 420; true")
 }
 
+// The number of an exit, its road and its place come from the sign, and not from the
+// road before it.
+function test_sign(): test.TestOutcome {
+  let sign = "\"street_names\":[\"M1\"],\"sign\":{\"exit_number_elements\":[{\"text\":\"4\"}],\"exit_branch_elements\":[{\"text\":\"A2\"}],\"exit_toward_elements\":[{\"text\":\"Airport\"}]}";
+  let all = online.plans(road_answer("x").replace("\"type\":15", "\"type\":21," + sign).replace("\"street_names\":[\"x\"],", ""));
+  let Some(p) = all.first() else {
+    return test.fail("no plan");
+  };
+  let lanes = (s: guide.Step): string => s.lanes.map((l: guide.Lane): string => f"{l.ways}:{l.on}").join(" ");
+  let words = [[1, 0, 0], [0, 1, 1], [0, 1, 0], [1, 0, 1], [0, 1]].map((on: i32[]): string => drive.lane_words(on.map((v: i32): guide.Lane => guide.Lane { ways: 2, on: 2 * v }))).join(", ");
+  test.assert_eq(f"{drive.action(p.trip.steps[1])}; {lanes(p.trip.steps[1])}; {lanes(p.trip.steps[2])}; {words}", "take exit 4 on the left onto A2 towards Airport; 8:8 10:8 2:0; ; use the left lane, use the 2 right lanes, use the middle lane, use the lanes with the bright arrows, use the right lane")
+}
+
+// A line has a limit for each part, and a part with no limit has 0.
+function test_limits(): test.TestOutcome {
+  let shape = encoded(BLOCK).replace("\\\\", "\\");
+  let all = online.limits_in(shape, LIMITS);
+  test.assert_eq(all.map((v: i32): string => f"{v}").join(" ") + f" {online.limits_in(shape, "no JSON").len()}", "48 0 0")
+}
+
+// The first street has a limit of 30 miles each hour.
+const LIMITS: string = "{\"edges\":[{\"begin_shape_index\":0,\"end_shape_index\":1,\"speed_limit\":48},{\"begin_shape_index\":2,\"end_shape_index\":3}]}";
+
 function test_transit(): test.TestOutcome {
-  let all = transit.plans(transit_answer());
+  let all = transit.plans(transit_answer(), units.Metres);
   if all.len() != 2 {
     return test.fail(f"{all.len()} plans");
   }
@@ -136,16 +163,24 @@ function found(ps: [places.Place]): string {
 
 function test_places(): test.TestOutcome {
   let code = lookup.code_in(CODE).map((p: places.Place): string => found([p])).unwrap_or("none");
-  let bad = lookup.places_in("no JSON", "x", None).len() + lookup.places_in("[{}]", "x", None).len();
-  test.assert_eq(f"{found(lookup.places_in(search_answer(), "Long Road", None))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England. This is the middle of the postcode. For the exact place, search with the house number and the street too.) 51.50101, -0.14156; 0 true")
+  let bad = lookup.places_in("no JSON", "x").len() + lookup.places_in("[{}]", "x").len();
+  test.assert_eq(f"{found(lookup.places_in(search_answer(), "Long Road"))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England. This is the middle of the postcode.) 51.50101, -0.14156; 0 true")
 }
 
 // Only the places with the most words of the person stay, and a house that is not
-// in the data has a note.
+// in the data has an estimate.
 function test_best(): test.TestOutcome {
   let all = "[" + [entry("ADDRESS", "Long Road", "1.0", "1.0"), entry("STOP", "Long Lane", "2.0", "2.0"), entry("ADDRESS", "7 Short Road", "3.0", "3.0"), entry("PLACE", "Caffè Nero's", "4.0", "4.0")].join(",") + "]";
-  let ask = (text: string): string => lookup.places_in(all, text, None).map((p: places.Place): string => p.name + ": " + p.country).join("; ");
-  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "Long Road: The map has no number 7 here. Hold a finger on the house to put a pin there. Harbour, Netherlands | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
+  let ask = (text: string): string => lookup.places_in(all, text).map((p: places.Place): string => p.name + ": " + p.country).join("; ");
+  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "7 Long Road, Harbour: Harbour, Netherlands. About here. Hold a finger on the right house to correct the pin. | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
+}
+
+// The place of a house that is not in the data comes from the numbers near it, and from
+// the street when they are far away.
+function test_estimate(): test.TestOutcome {
+  let all = "[" + [entry("ADDRESS", "21 Park Road", "1.0", "1.0"), entry("ADDRESS", "22 Park Road", "1.5", "1.5"), entry("ADDRESS", "29 Park Road", "1.008", "1.004"), entry("STOP", "Park Road", "9.0", "9.0"), entry("ADDRESS", "Park Road", "2.0", "2.0")].join(",") + "]";
+  let ask = (text: string): string => lookup.places_in(all, text).map((p: places.Place): string => f"{p.name} {places.written(p.latitude, p.longitude)} {lookup.missing(p.country)}").join("; ");
+  test.assert_eq([ask("23 park road"), ask("24b park road"), ask("2 park road"), ask("22 park road")].join(" | "), "23 Park Road, Harbour 1.00200, 1.00100 true | 24B Park Road, Harbour 1.50000, 1.50000 true | 2 Park Road, Harbour 2.00000, 2.00000 true | 22 Park Road 1.50000, 1.50000 false")
 }
 
 function test_postcodes(): test.TestOutcome {
@@ -158,8 +193,29 @@ function test_postcodes(): test.TestOutcome {
   test.assert_eq(all.map((s: string): string => lookup.postcode(s).unwrap_or("-")).join(","), "SW1A 1AA,M1 1AE,B33 8TH,CR2 6XH,DN55 1PT,W1A 0AX,-,-,-,-,-,-")
 }
 
+// The picture of a plane that rises to the south.
+function slope(): u8[] {
+  let pixels: u8[] = [];
+  for y in 0..relief.SIDE {
+    for _x in 0..relief.SIDE {
+      pixels = pixels.append(128u8).append((y / 2) as u8).append(0u8).append(255u8);
+    }
+  }
+  webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([])
+}
+
+// A photo with one colour.
+function photo(): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..cloud.SIDE * cloud.SIDE {
+    pixels = pixels.append(180u8).append(90u8).append(60u8).append(255u8);
+  }
+  webp.encode_lossless(webp.Image { width: cloud.SIDE, height: cloud.SIDE, pixels: pixels }).unwrap_or([])
+}
+
 // The server of the tiles and of the routes. The tile 7/1/1 is empty and the tile
-// 7/2/2 gives an error.
+// 7/2/2 gives an error. The heights have one tile, one with damage and one error, and the
+// photos have one tile and one with a size that is not correct.
 function serve_all(): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, _h: platform.Host): HttpResponse => match req.path.split("?")[0] {
     "/stop" => {
@@ -167,11 +223,20 @@ function serve_all(): string {
       http.text(200, "")
     },
     "/source" => http.text(200, "{\"tiles\":[\"" + HOME + "/day/{z}/{x}/{y}\"]}"),
+    "/hills" => http.text(200, "{\"tiles\":[\"" + HOME + "/height/{z}/{x}/{y}\"]}"),
+    "/height/7/5/5" => http.bytes(200, slope()),
+    "/height/7/6/6" => http.text(404, "no tile"),
+    "/height/7/8/8" => http.text(500, "error"),
+    "/photos" => http.text(200, "{\"tiles\":[\"" + HOME + "/photo/{z}/{x}/{y}\"]}"),
+    "/photo/7/5/5" => http.bytes(200, photo()),
+    "/photo/7/6/6" => http.text(404, "no tile"),
+    "/photo/7/7/7" => http.bytes(200, webp.encode_lossless(webp.Image { width: 1, height: 1, pixels: [0u8, 0u8, 0u8, 255u8] }).unwrap_or([])),
     "/day/7/1/1" => http.text(204, ""),
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
+    "/limits" => if req.method == "POST" && req.body_text_lossy().contains("edge_walk") { http.text(200, LIMITS) } else { http.text(400, "") },
     "/plan" => http.text(200, transit_answer()),
-    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=9") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("long") { search_answer() } else { "[]" }) },
+    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=19") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
     _ => http.text(200, "tile " + req.path),
@@ -200,9 +265,15 @@ function with_server(run: () => test.TestOutcome): test.TestOutcome {
   out
 }
 
-function tile(x: i32): camera.Tile {
-  camera.Tile { z: 7, x: x, y: x, copy: 0 }
+function tile(x: i32): cloud.Item {
+  cloud.Item { kind: cloud.Streets, tile: camera.Tile { z: 7, x: x, y: x, copy: 0 } }
 }
+
+function hills(x: i32): cloud.Item {
+  cloud.Item { ...tile(x), kind: cloud.Relief }
+}
+
+const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills", photos: HOME + "/photos" };
 
 // Lets the workers work until they have nothing to do, or a pause starts.
 function settled(own w: cloud.Crew, c: cloud.Cloud): own cloud.Crew {
@@ -230,7 +301,7 @@ function text(c: cloud.Cloud, x: i32): string {
 function test_tiles(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
   let time = cell_new(1000000000i64);
-  let c = cloud.new(HOME + "/source", dir, (): i64 => time.get());
+  let c = cloud.new(SERVERS, dir, (): i64 => time.get());
   let w = cloud.crew(c);
   let before = text(c, 5);
   let idle = w.wait(c);
@@ -254,14 +325,50 @@ function test_tiles(): test.TestOutcome {
   w = settled(w, c);
   let off = text(c, 4);
   // The next run of the app has the tiles with no request.
-  let next = cloud.new("http://127.0.0.1:1/", dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "", photos: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{before} {idle}; {got}; {pause > 9000} {held} {again} {text(c, 3)}; {off} {text(next, 5)}", "none -1; 'tile /day/7/5/5' '' 'tile /day/7/6/6' 'tile /day/7/7/7' 'tile /day/7/8/8' 'tile /day/7/9/9'; true none true 'tile /day/7/3/3'; none 'tile /day/7/5/5'")
+}
+
+// A worker makes the light and the lines from the heights. A tile that the server does
+// not have is not a tile with no hill, and an error for the hills does not stop the
+// streets.
+function test_hills(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-hills").unwrap_or("");
+  let time = cell_new(1000000000i64);
+  let c = cloud.new(SERVERS, dir, (): i64 => time.get());
+  let w = cloud.crew(c);
+  cloud.want(c, [hills(5), hills(6), hills(7), tile(5)]);
+  w = settled(w, c);
+  let file = cloud.read(c, hills(5)).unwrap_or([]);
+  let light = if relief.hilly(file) { file[relief.SIDE * 100 + 100] as i32 } else { 0 };
+  let state = (x: i32): string => f"{cloud.has(c, hills(x))} {cloud.void(c, hills(x))}";
+  let first = f"{light > relief.FLAT} {state(5)}, {state(6)}, {state(7)}, {text(c, 5)}";
+  cloud.want(c, [hills(8)]);
+  w = settled(w, c);
+  cloud.want(c, [hills(8), tile(6)]);
+  w = settled(w, c);
+  let next = cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64);
+  test.assert_eq(f"{first}; {state(8)} {text(c, 6)} {w.wait(c) > 9000}; {cloud.has(next, hills(5))} {cloud.void(next, hills(6))}", "true true false, false true, false true, 'tile /day/7/5/5'; false false 'tile /day/7/6/6' true; true true")
+}
+
+// A worker makes the blocks for the GPU from a photo.
+function test_photos(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-photos").unwrap_or("");
+  let c = cloud.new(SERVERS, dir, (): i64 => 1000000000i64);
+  let photos = (x: i32): cloud.Item => cloud.Item { ...tile(x), kind: cloud.Photos };
+  cloud.want(c, [photos(5), photos(6), photos(7)]);
+  let _ = settled(cloud.crew(c), c);
+  let blocks = cloud.read(c, photos(5)).unwrap_or([]);
+  let pixels = etc2.decode(cloud.SIDE, cloud.SIDE, blocks).unwrap_or([0u8, 0u8, 0u8]);
+  let close = (pixels[0] as i32 - 180).abs() < 6 && (pixels[1] as i32 - 90).abs() < 6 && (pixels[2] as i32 - 60).abs() < 6;
+  let state = (x: i32): string => f"{cloud.has(c, photos(x))} {cloud.void(c, photos(x))}";
+  test.assert_eq(f"{blocks.len()} {close}; {state(5)}, {state(6)}, {state(7)}", "131072 true; true false, false true, false true")
 }
 
 // The oldest tiles go away first, and the address of the tiles stays.
 function test_tidy(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tidy").unwrap_or("");
-  for name in ["1-0-0.mvt", "1-0-1.mvt", "source.json"] {
+  for name in ["1-0-0.mvt", "1-0-1.relief", "source.json"] {
     let _ = filesystem.write(dir + "/" + name, "0".repeat(1000));
   }
   clock.sleep_millis(1100i64);
@@ -279,7 +386,105 @@ function card(p: phone.Phone): sim.Sim[map.Model, map.Msg] {
 }
 
 function online_phone(): phone.Phone {
-  phone.Phone { ...phone.phone(), servers: journey.Servers { roads: HOME + "/route", transit: HOME + "/plan" }, lookup: lookup.Servers { places: HOME + "/geocode", postcodes: HOME + "/codes" } }
+  phone.Phone { ...phone.phone(), servers: journey.Servers { roads: HOME + "/route", transit: HOME + "/plan", limits: HOME + "/limits" }, lookup: lookup.Servers { places: HOME + "/geocode", postcodes: HOME + "/codes" } }
+}
+
+const HIGH: lookup.Address = lookup.Address { latitude: 51.5, longitude: -0.1, house: "18", street: "High Street", name: "18", town: "Alton", postcode: "SW1A 1AA", country: "United Kingdom" };
+
+// A trip to the place where the person is. The person then walks away, and the app
+// looks for the way back.
+function test_there(): test.TestOutcome {
+  let p = online_phone();
+  let at = (latitude: f64, metres: f64): map.Msg => map.Moved(journey.Fix { latitude: latitude, longitude: 0.006, metres: metres, speed: 0.0, heading: 0.0, ms: 0i64 });
+  let here = "You are at this place.";
+  let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "0.006, 0.006");
+  s = phone.rest(sim.send(sim.tap(phone.rest(sim.enter(s), p), "Route"), at(0.0061, 5.0)), p);
+  let out = [f"{all(s).contains(here)} {sim.shows(s, "Try again")}"];
+  s = phone.rest(sim.tap(s, "Walk"), p);
+  out = out.append(f"{all(s).contains(here)}");
+  s = phone.rest(sim.send(s, at(0.0063, 5.0)), p);
+  out = out.append(f"{all(s).contains(here)}");
+  s = phone.rest(sim.jobs_done(sim.send(sim.tap(s, "Drive"), at(0.001, 5.0))), p);
+  out = out.append(f"{all(s).contains(here)} {sim.shows(s, "Start")}");
+  test.assert_eq(out.join(","), "true false,true,true,false true")
+}
+
+function test_phone_reply(): test.TestOutcome {
+  let show = (all: lookup.Address[], text: string): string => {
+    let r = lookup.reply(all, text);
+    f"{found(r.exact)}/{found(r.others)}/{r.bare}"
+  };
+  let beside = lookup.Address { ...HIGH, town: "Bolton", postcode: "" };
+  let street = lookup.Address { ...HIGH, house: "", name: "High Street" };
+  let named = lookup.Address { ...HIGH, house: "", name: "18" };
+  let hall = lookup.Address { ...HIGH, house: "", street: "", name: "Town Hall" };
+  let out = [
+    show([HIGH, HIGH, beside], "18 high street"),
+    show([HIGH], "18 High Street, Alton"),
+    show([named], "18 High Street, SW1A1AA"),
+    show([HIGH], "18 High Street, M1 1AE"),
+    show([HIGH], "High Street 18"),
+    show([HIGH], "Flat 2, 18 High Street, Alton"),
+    show([HIGH, street], "19a High Street"),
+    show([hall, street], "town hall"),
+    show([hall], "18 High Street"),
+  ];
+  let here = "51.50000, -0.10000";
+  let all = "(Alton, SW1A 1AA, United Kingdom)";
+  let want = [
+    f"18 High Street, Alton {all} {here}; 18 High Street, Bolton (Bolton, United Kingdom) {here}//true",
+    f"18 High Street, Alton {all} {here}//false",
+    f"18 High Street, Alton {all} {here}//false",
+    "//false",
+    f"High Street 18, Alton {all} {here}//true",
+    f"18 High Street, Alton {all} {here}//false",
+    f"/19A High Street, Alton (Alton, SW1A 1AA, United Kingdom. About here. Hold a finger on the right house to correct the pin.) {here}/false",
+    f"/Town Hall {all} {here}; High Street {all} {here}/false",
+    "//false",
+  ];
+  test.assert_eq(out.join("\n"), want.join("\n"))
+}
+
+// The address service of the phone in the app. The simulated phone gives its
+// questions the numbers 2, 3 and so on.
+function test_phone_search(): test.TestOutcome {
+  let p = phone.Phone { ...online_phone(), geocodes: true };
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
+  // The exact house comes before the answer of the server, and the map goes there.
+  let s = sim.enter(typed(p, "18 High Street, Alton"));
+  out = out.append(need("the wait", all(s).contains("The app searches."), s));
+  s = phone.rest(sim.send(s, map.Addressed(2, [HIGH])), p);
+  out = out.append(need("the house", sim.shows(s, "18 High Street, Alton") && sim.shows(s, "Route") && !all(s).contains("About here"), s));
+  s = phone.rest(sim.jobs_done(s), p);
+  out = out.append(need("the late server", sim.shows(s, "18 High Street, Alton") && sim.shows(s, "Route"), s));
+  // The server is first, and its estimate waits for the phone.
+  s = sim.jobs_done(sim.enter(typed(p, "19 tower road sw1a1aa")));
+  out = out.append(need("the estimate waits", sim.shows(s, "19 Tower Road, SW1A 1AA") && all(s).contains("The app searches.") && !sim.shows(s, "Route"), s));
+  let exact = lookup.Address { ...HIGH, house: "19", street: "Tower Road", town: "London" };
+  s = sim.send(s, map.Addressed(2, [exact]));
+  out = out.append(need("an old number", all(s).contains("The app searches."), s));
+  s = phone.rest(sim.send(s, map.Addressed(3, [exact])), p);
+  out = out.append(need("the better house", sim.shows(s, "19 Tower Road, London") && sim.shows(s, "Route"), s));
+  // With no better answer, the estimate stays.
+  s = phone.rest(sim.send(sim.jobs_done(sim.enter(typed(p, "19 tower road sw1a1aa"))), map.Addressed(4, [])), p);
+  out = out.append(need("the estimate", sim.shows(s, "19 Tower Road, SW1A 1AA") && sim.shows(s, "Route"), s));
+  // The phone can know a place that the server does not know.
+  let hall = lookup.Address { ...HIGH, house: "", street: "", name: "London Hall" };
+  s = phone.rest(sim.send(sim.jobs_done(sim.enter(typed(p, "londom"))), map.Addressed(5, [hall])), p);
+  out = out.append(need("the other place", sim.shows(s, "London Hall") && sim.shows(s, "Route"), s));
+  // A server that does not answer does not stop the phone.
+  s = phone.rest(sim.send(sim.jobs_done(sim.enter(typed(p, "error 1"))), map.Addressed(6, [])), p);
+  out = out.append(need("no answer", sim.shows(s, "Try again"), s));
+  // An address with no town is first looked for near the map.
+  p.questions.set("");
+  s = sim.send(sim.enter(typed(p, "18 high street")), map.Addressed(2, [HIGH]));
+  let area = p.questions.get().contains("18 high street;18 high street in ");
+  let close = lookup.Address { ...HIGH, town: "Bolton", latitude: 0.1, longitude: 0.1 };
+  s = sim.send(s, map.Addressed(3, [close]));
+  out = out.append(need("the near one " + p.questions.get(), area && all(s).contains("18 High Street, Bolton") && all(s).contains("18 High Street, Alton") && all(s).contains(lookup.PHONE), s));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
 }
 
 // The search page with the text, in an app with the servers.
@@ -291,17 +496,26 @@ function test_search(): test.TestOutcome {
   let p = online_phone();
   let out: string[] = [];
   let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
-  // A postcode has one place, and the map goes there.
-  let s = typed(p, "sw1a1aa");
-  out = out.append(need("the offer", all(s).contains("Search the internet for “sw1a1aa”") && !p.map_on.get(), s));
+  // The app does not send a text that is not a full postcode.
+  let s = typed(p, "sw1a1a");
+  out = out.append(need("the offer", all(s).contains("Search the internet for “sw1a1a”") && !p.map_on.get(), s));
+  // A full postcode needs no Enter, and its place waits in the list.
+  s = sim.jobs_done(sim.type_in(s, "search", "sw1a1aa"));
+  out = out.append(need("the full postcode", sim.shows(s, "SW1A 1AA") && !p.map_on.get(), s));
+  s = phone.rest(sim.tap(s, "SW1A 1AA"), p);
+  out = out.append(need("its card", sim.shows(s, "Route") && p.map_on.get(), s));
+  // After Enter, the map goes to the only place. The app asks one time.
+  s = typed(p, "sw1a1aa");
+  let asked = s.shell.app.search.turn;
   s = phone.rest(sim.jobs_done(sim.enter(s)), p);
+  out = out.append(need("one question", s.shell.app.search.turn == asked, s));
   out = out.append(need("the postcode", sim.shows(s, "SW1A 1AA") && all(s).contains("This is the middle of the") && sim.shows(s, "Route") && p.map_on.get(), s));
   // An address with its postcode is the exact place.
   s = phone.rest(sim.jobs_done(sim.enter(typed(p, "1 tower road, sw1a1aa"))), p);
   out = out.append(need("the house", sim.shows(s, "1 Tower Road") && !all(s).contains("middle of the") && sim.shows(s, "Route"), s));
-  // For a house that the data does not have, the street and the postcode show.
-  s = sim.jobs_done(sim.enter(typed(p, "9 tower road sw1a 1aa")));
-  out = out.append(need("the street", sim.shows(s, "1 Tower Road") && sim.shows(s, "SW1A 1AA") && s.shell.app.found.len() == 2, s));
+  // A house that the data does not have is in the middle of its postcode.
+  s = phone.rest(sim.jobs_done(sim.enter(typed(p, "19 tower road sw1a1aa"))), p);
+  out = out.append(need("the estimate", sim.shows(s, "19 Tower Road, SW1A 1AA") && all(s).contains("About here.") && sim.shows(s, "Route"), s));
   // An address has more than one place, with the distance from the phone.
   let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.006, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
   s = sim.type_in(sim.tap(phone.rest(sim.send(phone.app(p), fix), p), "Search"), "search", "long road");
@@ -322,11 +536,48 @@ function test_search(): test.TestOutcome {
   s = typed(p, "sw1a1a");
   let turn = s.shell.app.search.turn;
   s = sim.send(sim.type_in(s, "search", "sw1a1ab"), map.Found(turn, lookup.code_in(CODE).map((c: places.Place): places.Place[] => [c])));
-  out = out.append(need("the old answer", all(s).contains("Search the internet for “sw1a1ab”"), s));
+  out = out.append(need("the old answer", !sim.shows(s, "SW1A 1AA"), s));
   // The start of a trip can be an address too.
   s = sim.type_in(sim.tap(card(p), "Change the start"), "search", "sw1a1aa");
   s = phone.rest(sim.jobs_done(sim.jobs_done(sim.enter(s))), p);
   out = out.append(need("the start", all(s).contains("From SW1A 1AA"), s));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
+}
+
+// A house that the server does not have gets its address from the search, and the
+// phone finds it without the internet after that.
+function test_saved(): test.TestOutcome {
+  let p = online_phone();
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
+  let s = phone.rest(sim.jobs_done(sim.enter(typed(p, "9 lone road harbour"))), p);
+  out = out.append(need("the street", sim.shows(s, "9 Lone Road, Harbour") && all(s).contains("About here."), s));
+  s = sim.finger_down(s, 1, 400, 800);
+  for _i in 0..40 {
+    s = phone.tick(s, p);
+  }
+  s = phone.rest(sim.finger_up(s, 1), p);
+  let pin = s.shell.app.chosen;
+  out = out.append(need("the pin", sim.shows(s, "9 Lone Road, Harbour") && !all(s).contains("About here."), s));
+  s = sim.tap(s, "Save");
+  out = out.append(need("the page", sim.shows(s, "Save the place") && !p.map_on.get(), s));
+  s = sim.tap(s, "Save");
+  out = out.append(need("the card", sim.shows(s, "9 Lone Road, Harbour") && sim.shows(s, "Saved place") && sim.shows(s, "Remove"), s));
+  s = sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p)));
+  s = sim.tap(s, "Search");
+  out = out.append(need("the list", sim.shows(s, "9 Lone Road, Harbour"), s));
+  s = phone.rest(sim.enter(sim.type_in(s, "search", "9 lone road harbour")), p);
+  let same = match (pin, s.shell.app.chosen) {
+    (Some(a), Some(b)) => (a.x - b.x).abs() < 1.0e-8 && (a.y - b.y).abs() < 1.0e-8,
+    _ => false,
+  };
+  out = out.append(need("the same place", same && s.shell.app.search.stage == lookup.Still && sim.shows(s, "Remove"), s));
+  s = sim.tap(s, "Remove");
+  out = out.append(need("no saved place", s.shell.app.saved.len() == 0 && sim.shows(s, "Save"), s));
+  // A pin with no address gets the name that the person types.
+  s = sim.enter(sim.type_in(sim.tap(phone.rest(sim.enter(typed(p, "0.006, 0.006")), p), "Save"), "name", "Home"));
+  out = out.append(need("home", sim.shows(s, "Home") && s.shell.app.saved.len() == 1, s));
   let bad = out.join("");
   if bad == "" { test.pass() } else { test.fail(bad) }
 }
@@ -367,6 +618,24 @@ function test_app(): test.TestOutcome {
   if bad.len() == 0 { test.pass() } else { test.fail(bad.join("") + all(s)) }
 }
 
+// A drive in a country with miles: the speed, its limit, the lanes, the step after the
+// next one, and the clock time at the end.
+function test_drive(): test.TestOutcome {
+  let p = phone.Phone { ...online_phone(), languages: ["en-GB"] };
+  let at = (longitude: f64, second: i32): map.Msg => map.Moved(journey.Fix { latitude: 0.001, longitude: longitude, metres: 5.0, speed: 15.0, heading: 90.0, ms: second as i64 * 1000i64 });
+  let s = sim.tap(card(p), "Start");
+  s = phone.rest(sim.jobs_done(sim.send(s, at(0.0011, 1))), p);
+  for i in 2..20 {
+    s = phone.rest(sim.send(s, at(0.001 + 0.000135 * (i as f64), i)), p);
+  }
+  let first = all(s);
+  let good = first.contains("30 | 34 | mph") && first.contains("300 yd") && first.contains("Then | Harbour") && first.contains("12:14") && sim.says(s, "Speed limit 30 mph") && sim.says(s, "use the 2 left lanes");
+  let heard = p.said.get();
+  s = phone.rest(sim.send(s, at(0.0057, 38)), p);
+  let last = p.said.get();
+  held(good && heard.contains(" yards, turn left onto Long Road. Use the 2 left lanes.") && last.contains("Turn left onto Long Road. Then at the roundabout, take the second exit towards Harbour."), f"{first} / {last}")
+}
+
 // With no permission for the internet, the app asks no server. The setting stays
 // after a restart.
 function test_offline(): test.TestOutcome {
@@ -392,7 +661,7 @@ function test_offline(): test.TestOutcome {
 function test_app_tiles(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
   let p = phone.phone();
-  let c = cloud.new(HOME + "/source", dir, (): i64 => p.time.get());
+  let c = cloud.new(SERVERS, dir, (): i64 => p.time.get());
   let s = phone.app(phone.Phone { ...p, cloud: Some(c) });
   let credit = all(s).contains("OpenFreeMap © OpenMapTiles Data from OpenStreetMap");
   cloud.want(c, [tile(5)]);
@@ -412,13 +681,23 @@ function held(ok: bool, what: string): test.TestOutcome {
 function main(): i32 {
   let r = test.new("map online");
   r = r.it("the ways on the roads of an answer", test_roads);
+  r = r.it("the sign and the lanes of a step", test_sign);
+  r = r.it("the speed limits of a line", test_limits);
+  r = r.it("a drive with the speed limit and the lanes", (): test.TestOutcome => with_server(test_drive));
   r = r.it("the connections of an answer", test_transit);
   r = r.it("the questions for the servers", test_address);
   r = r.it("the places of an answer", test_places);
   r = r.it("the best places of an answer", test_best);
+  r = r.it("the estimate for a house", test_estimate);
   r = r.it("the postcodes of the United Kingdom", test_postcodes);
   r = r.it("the search on the internet in the app", (): test.TestOutcome => with_server(test_search));
+  r = r.it("a trip to the place of the phone", (): test.TestOutcome => with_server(test_there));
+  r = r.it("the addresses of the phone", test_phone_reply);
+  r = r.it("the address service of the phone in the app", (): test.TestOutcome => with_server(test_phone_search));
+  r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));
   r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
+  r = r.it("the hills of a server", (): test.TestOutcome => with_server(test_hills));
+  r = r.it("the photos of a server", (): test.TestOutcome => with_server(test_photos));
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
   r = r.it("a phone that does not use the internet", test_offline);

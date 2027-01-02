@@ -708,6 +708,9 @@ The next table uses `-jobs 1`.
 | The register allocator reads the live ranges of two values together to find if they can share a register | `compiler/fern.fern` | 275,640,438,006 | 273,080,929,045 | -0.93% |
 | The same change | The program that imports `std/fetch` | 41,471,671,318 | 41,392,890,469 | -0.19% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 69,330,770,310 | 69,168,265,379 | -0.23% |
+| The search for loops makes no closure for each block, and the fold of constants finds the writes of a loop only after a constant | `compiler/fern.fern` | 274,592,480,659 | 274,344,132,101 | -0.09% |
+| The same change | The program that imports `std/fetch` | 41,230,648,416 | 41,216,125,109 | -0.04% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 69,512,767,089 | 69,444,949,836 | -0.10% |
 
 Negative results:
 
@@ -817,6 +820,13 @@ A slot with no value at the start of a loop gets no phi there.
 The lowering still collects the writes of each loop in a walk of its body.
 The register allocator still reads the range of each value.
 The `loop_depth` dimension of `scripts/scale-bench` gates this cost.
+
+### The end of a build (2027-01-02)
+
+The last command of a process calls `exit` while the module and its IR are live (`fern.leave`), so the compiler does not release them.
+An APK build compiles more than one time in one process, so each of its compiles releases its memory.
+In one self-build for `x86-64-linux`, the `write` phase goes from 540 ms to 110 ms, and the output is the same.
+In a `-check` of the compiler, the last releases go from 0.30 s to 0.12 s.
 
 ## Priorities
 

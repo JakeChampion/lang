@@ -19,6 +19,11 @@ func TestAndroidNotesInk(t *testing.T) {
 	runAppSuite(t, notesApp, "ink_test.fern")
 }
 
+// ahead_test.fern checks the guess of the next place of the finger.
+func TestAndroidNotesAhead(t *testing.T) {
+	runAppSuite(t, notesApp, "ahead_test.fern")
+}
+
 // hand_test.fern checks what a finger, two fingers, a pen, its eraser end and
 // the palm of a hand do on a page.
 func TestAndroidNotesHand(t *testing.T) {

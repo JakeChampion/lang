@@ -1,0 +1,33 @@
+function __fern_listxattr(path: string): Result[i32[], IoError] {
+  if __count_byte(path, 0) > 0 {
+    return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
+  }
+  let plen = path.len();
+  let pathz = __raw_alloc(plen + 1);
+  let i = 0;
+  while i < plen {
+    __raw_store8(pathz, i, path[i] as i32);
+    i += 1;
+  }
+  __raw_store8(pathz, plen, 0);
+  // The kernel allocates and clears a buffer of this size on each call.
+  let cap = 1024;
+  let buf = __raw_alloc(cap);
+  let n = __syscall3(11, pathz as i64, buf as i64, cap as i64) as i32;
+  if n == -34 {
+    let small = __raw_string(buf, cap);
+    cap = 65536;
+    buf = __raw_alloc(cap);
+    n = __syscall3(11, pathz as i64, buf as i64, cap as i64) as i32;
+  }
+  let pathz_own = __raw_string(pathz, plen + 1);
+  if n < 0 {
+    let buf_own = __raw_string(buf, cap);
+    return Err(__fern_io_error(-n, __fern_path_copy(pathz_own, plen)));
+  }
+  let b = __raw_arr_box((n + 7) / 8);
+  __store_i64(b, n as i64);
+  __memcpy(b + 8, buf, n);
+  let buf_own = __raw_string(buf, cap);
+  Ok(__raw_array(b))
+}

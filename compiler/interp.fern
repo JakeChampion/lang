@@ -45,6 +45,7 @@ import "std/filetime";
 import "std/poll";
 import "std/reactor";
 import "std/process";
+import "std/pty";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -3110,6 +3111,10 @@ function byte_array_value(heap: interpheap.Heap, bytes: u8[]): Value {
 }
 
 function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
+  // The stage0 pin does not know these builtins, so the interpreter cannot call them until the pin moves.
+  if name == "listxattr" || name == "llistxattr" {
+    return enosys_error(arg_str(args, 0));
+  }
   let reading = name == "getxattr" || name == "lgetxattr" || name == "getxattr_bytes" || name == "lgetxattr_bytes";
   let count = 3;
   if reading {
@@ -3541,6 +3546,17 @@ function pipe_result_value(r: Result[Pipe, IoError]): Value {
   match r {
     Ok(p) => {
       return ok_value(v_struct("Pipe", ["r", "w"], [reader_value(p.r), writer_value(p.w)]));
+    },
+    Err(e) => {
+      return io_err_value(e);
+    }
+  }
+}
+
+function pty_result_value(r: Result[Pty, IoError]): Value {
+  match r {
+    Ok(p) => {
+      return ok_value(v_struct("Pty", ["r", "w", "slave"], [reader_value(p.r), writer_value(p.w), reader_value(p.slave)]));
     },
     Err(e) => {
       return io_err_value(e);
@@ -4963,7 +4979,7 @@ function call_host_net(heap: interpheap.Heap, name: string, args: Value[]): Valu
   if util.has_str(["udp_bind", "udp_bind_shared", "udp_bind_with", "udp_connect", "udp_multicast", "udp_recvfrom", "udp_recvmmsg"], name) {
     return call_host_udp(name, args);
   }
-  if util.has_str(["tcp_listen_with", "tcp_connect_with", "tcp_listen"], name) {
+  if util.has_str(["tcp_listen_with", "tcp_connect_with"], name) {
     return call_host_tcp_open(name, args);
   }
   if util.has_str(["tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_recv_into", "tcp_addr_into"], name) {
@@ -5102,9 +5118,6 @@ function call_host_udp(name: string, args: Value[]): Value {
 }
 
 function call_host_tcp_open(name: string, args: Value[]): Value {
-  if name == "tcp_listen" {
-    return opened_socket(net.listen_with(arg_i32(args, 0), net.listen_options()));
-  }
   if name == "tcp_listen_with" {
     return opened_socket(net.listen_at(arg_addr(args, 0), net.ListenOptions { backlog: arg_i32(args, 2), reuse_port: arg_bool(args, 3) }));
   }
@@ -5299,9 +5312,11 @@ function call_host_proc(name: string, args: Value[]): Value {
   if name == "pipe" {
     return pipe_result_value(process.new_pipe());
   }
-  // The stage0 pin knows neither builtin, so the interpreter cannot call them until the pin moves.
-  if name == "reader_from_fd" || name == "pty_open" {
-    return enosys_error("");
+  if name == "reader_from_fd" {
+    return reader_result_value(process.reader_on(arg_i32(args, 0)));
+  }
+  if name == "pty_open" {
+    return pty_result_value(pty.open());
   }
   if name == "process_alive" {
     return v_bool(process.pid_of(arg_i32(args, 0)).map_or(false, (pid: process.Pid): bool => process.is_alive(pid)));
@@ -12161,7 +12176,7 @@ const CALL_FUNC_TARGS_SET: string[] = ["__alloc_u8", "__alloc_u8_uninit", "__all
 
 const CALL_FUNC_TARGS_SET2: string[] = ["__clz32", "__ctz32", "__popcount32", "__clz64", "__ctz64", "__popcount64"];
 
-const CALL_FUNC_TARGS_SET3: string[] = ["getxattr", "lgetxattr", "setxattr", "lsetxattr", "getxattr_bytes", "lgetxattr_bytes", "setxattr_bytes", "lsetxattr_bytes"];
+const CALL_FUNC_TARGS_SET3: string[] = ["getxattr", "lgetxattr", "setxattr", "lsetxattr", "getxattr_bytes", "lgetxattr_bytes", "setxattr_bytes", "lsetxattr_bytes", "listxattr", "llistxattr"];
 
 function builtin_print(heap: interpheap.Heap, name: string, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   if args.len() != 1 {

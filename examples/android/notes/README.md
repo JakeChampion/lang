@@ -7,6 +7,7 @@ This app is for notes and drawings, with a pen or a finger. A page has no end: t
 - A pen draws a line that follows its pressure. A finger draws a line of one width.
 - A marker has a colour that shows the ink below it.
 - The eraser takes away each line that it touches. The eraser end of a pen does the same.
+- The selection tool selects the lines inside a loop, or the line below a tap. A finger then moves them. The buttons copy them or delete them.
 - Undo and redo go through the last 200 changes of a page.
 - The palm of the hand draws nothing while a pen is in use. After the first touch of a pen, a finger only moves the page. The switch "A finger draws" changes this.
 - The app saves a note 1.5 seconds after the last line, and when the app goes away. After a new start, the same note is open.
@@ -20,14 +21,18 @@ The lines of a page are curves, not pixels. `stage.fern` draws them on tiles of 
 
 Android gives all samples of a pen between two frames, and the app uses each one. So a fast line stays round.
 
+The display shows a frame some milliseconds after the app draws it, and the pen moves in that time. Thus `ahead.fern` guesses the next place of the pen from its last 30 ms, and the frame draws the line to that place. The guess goes 16 ms ahead at most. It is only on the screen. The next frame replaces it, and the note does not get it. When the finger stops, the guess goes away.
+
 While two fingers zoom, the GPU makes the tiles larger or smaller. When the fingers lift, the app draws new tiles for the new size, the middle of the window first.
+
+When a finger moves selected lines, the app draws them one time on tiles with no paper. Then each frame only puts these tiles at a new place. They stay until the page below has the lines again.
 
 ## Limits
 
 - The app does not use the angle of the pen.
 - Android 9 and earlier cannot share a note.
 - The PDF file has pictures of the ink at 150 dots for each inch, not curves.
-- The line can be some milliseconds behind the pen. The app does not guess the next place of the pen.
+- The line can be some milliseconds behind the pen. There is no measurement of this time on a phone.
 
 ## The files
 
@@ -35,7 +40,8 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 |---|---|
 | `ink.fern` | A line: its curves, its edge, and the pixels that it covers. |
 | `doc.fern` | A page: its lines, undo and redo, and the format of its file. |
-| `hand.fern` | The fingers and the pen: what draws, what erases and what moves the page. |
+| `hand.fern` | The fingers and the pen: what draws, erases and selects, and what moves the page. |
+| `ahead.fern` | The guess of the next place of the pen. |
 | `paper.fern` | The colours of a page, and the pixels of a part of it. |
 | `stage.fern` | The tiles of the page on the GPU. |
 | `shelf.fern` | The files of the notes. |
@@ -46,7 +52,7 @@ While two fingers zoom, the GPU makes the tiles larger or smaller. When the fing
 
 ## Tests
 
-`ink_test.fern`, `hand_test.fern`, `send_test.fern` and `notes_test.fern` run on a computer:
+`ink_test.fern`, `ahead_test.fern`, `hand_test.fern`, `send_test.fern` and `notes_test.fern` run on a computer:
 
 ```
 fern -run examples/android/notes/notes_test.fern

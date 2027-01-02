@@ -163,6 +163,14 @@ func TestInterpReaderFromFd(t *testing.T) {
 	readerFromFdRun(t, exec.Command(buildLangBinForInterp(t), "-interp", p))
 }
 
+func TestSelfHostInterpReaderFromFd(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "prog.fern")
+	if err := os.WriteFile(p, []byte(readerFromFdSource), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	readerFromFdRun(t, exec.Command(buildFernCLI(t), "-interp", p))
+}
+
 // arm64-darwin has a descriptor table: the program builds there.
 func TestArm64DarwinReaderFromFdBuilds(t *testing.T) {
 	e2eharness.CompileSelfHostSource(t, e2eharness.TargetArm64Darwin, readerFromFdSource, nil)

@@ -32,10 +32,15 @@ pub function finalizer_index(rows: Finalizer[], receiver: string): Option[i32] {
 }
 
 // A source binding. `source` is the type that the program gives it, which can
-// name a newtype that its value no longer does (semnewtype). `param` is set on
-// a parameter that the function lost (semspecial). `known` has the parts that
-// are a constant in the whole function. A value that no pass split is part 0.
-pub struct DebugName { name: string, source: typeinfo.Type, param: bool, known: sourcepos.DebugPart[] }
+// name a newtype that its value no longer does (semnewtype). `known` has the
+// parts that are a constant in the whole function. A value that no pass split is
+// part 0.
+pub struct DebugName { name: string, source: typeinfo.Type, place: sourcepos.DebugPlace, known: sourcepos.DebugPart[] }
+
+// The text that is the same for two rows of one variable alone.
+pub function (b: DebugName) key(): string {
+  b.name + " " + b.place.text()
+}
 
 // A source binding that a pass split into parts: values[k] holds part k of
 // a value of type `ty`.
@@ -62,7 +67,7 @@ pub function repieced(rows: DebugPieces[], values: i32[]): DebugPieces[] {
 }
 
 // `f` with the constants of its graph on its debug rows, because a later pass
-// can remove a constant. Such a row holds in the whole function, so a name has
+// can remove a constant. Such a row holds in the whole function, so a variable has
 // one only when each of its rows has the same constants.
 pub function with_constant_rows(f: Func): Func {
   if f.dbg_vals.len() == 0 && f.dbg_pieces.len() == 0 {
@@ -78,16 +83,16 @@ pub function with_constant_rows(f: Func): Func {
   let first: DebugName[] = [];
   let agreed: bool[] = [];
   for b in names.concat(pieces.map((row: DebugPieces): DebugName => row.binding)) {
-    let at = ix.find(b.name);
+    let at = ix.find(b.key());
     if at < 0 {
-      ix = ix.added(b.name);
+      ix = ix.added(b.key());
       first = first.append(b);
       agreed = agreed.append(true);
     } else if !same_parts(first[at].known, b.known) {
       agreed = agreed.with(at, false);
     }
   }
-  let kept = (b: DebugName): DebugName => if agreed[ix.find(b.name)] { b } else { DebugName { ...b, known: [] } };
+  let kept = (b: DebugName): DebugName => if agreed[ix.find(b.key())] { b } else { DebugName { ...b, known: [] } };
   Func { ...f, dbg_names: names.map(kept), dbg_pieces: pieces.map((row: DebugPieces): DebugPieces => DebugPieces { ...row, binding: kept(row.binding) }) }
 }
 
@@ -619,6 +624,26 @@ function uses_of(f: Func): Uses {
     bi += 1;
   }
   Uses { start: count, kinds: kinds, block: block, at: at, slot: slot }
+}
+
+// The position of instruction k of b, or of the nearest code of b that has
+// one, or of f.
+pub function near(f: Func, b: ssa.SBlock, k: i32): sourcepos.SourcePos {
+  let source = f.source_positions;
+  for i in 0..k + 1 {
+    let pos = sourcepos.at(source.values, b.insts[k - i].result);
+    if pos.line > 0 {
+      return pos;
+    }
+  }
+  for i in k + 1..b.insts.len() {
+    let pos = sourcepos.at(source.values, b.insts[i].result);
+    if pos.line > 0 {
+      return pos;
+    }
+  }
+  let end = sourcepos.at(source.terms, b.id);
+  if end.line > 0 { end } else { source.entry }
 }
 
 pub function check_only(): i32 {

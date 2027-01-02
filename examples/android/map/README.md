@@ -33,7 +33,9 @@ The app needs Android 8 or later.
 | `hand.fern` | The gestures: how the fingers move, turn and lean the map. |
 | `flight.fern` | The path of the camera from one place to another. |
 | `camera.fern` | The place, the zoom, the turn and the lean, the tiles that the window shows, and the matrix of each tile. |
-| `cloud.fern` | The tiles of the server: the workers that get them, and their files. |
+| `cloud.fern` | The tiles of the servers: the workers that get them, and their files. |
+| `relief.fern` | The light on the hills and the contour lines, from the heights of a tile. |
+| `views.fern` | The sheet with the views of the map. |
 | `archive.fern` | The map files, and the names of the makers of their data. |
 | `build.fern` | The triangles and the names of a tile, from its bytes. |
 | `style.fern` | The colours and the widths of the light and of the dark map. |
@@ -59,11 +61,13 @@ The app needs Android 8 or later.
 | `trip.fern` | The times of the roads, and a route from one place on a road to another. |
 | `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
 | `roadfile.fern` | The files with the graph of a map file. |
+| `units.fern` | The distances and the speeds in the units of the country. |
 | `track.fern` | The road that a person is on, from its last fixes. |
 | `drive.fern` | The place of the person on the trip, and the words of the voice. |
 | `journey.fern` | The states of a trip, and the work that finds it. |
 | `panel.fern` | The rows of a trip on the screen. |
 | `phone.fern` | The simulated phone of the tests. |
+| `drawn.fern` | The layers of a vector tile for the tests. |
 | `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
 
 These modules of the standard library do the work:
@@ -73,6 +77,7 @@ These modules of the standard library do the work:
 | `std/pmtiles` | Finds a tile in an archive. |
 | `std/mvt` | Decodes a vector tile. |
 | `std/tessellate` | Makes triangles from the polygons and the lines. |
+| `std/android/geocoder` | Finds an address with the service of the phone. |
 | `std/android/mesh` | Draws the triangles on the GPU. |
 | `std/android/letters` | Draws text with an outline at any size and turn. |
 
@@ -91,7 +96,43 @@ the first tap, and not before it. A blue dot shows the place. A pale disc
 shows how far the fix can be from the true place. The map follows the phone
 until a finger moves it. The fixes stop when the app is not on the screen.
 
-The app keeps the place of the camera for its next start.
+The app keeps the place of the camera and the view of the map for its next start.
+
+## The views of the map
+
+The button `Map view` opens a sheet with three views: `Map`, `Terrain` and `Satellite`.
+The app asks for the heights and for the photos only when you select their view.
+
+### Terrain
+
+The terrain view has light and shade on the hills, and contour lines with their heights:
+
+- The light comes from the northwest. A flat area has no light and no shade.
+- Two contour lines are 10 m apart from the zoom 14, and 20 m, 50 m and 100 m apart
+  at the zooms 13, 12 and 11. Each fifth line is thick, and it has its height.
+- The trails are red. A trail is a path, a bridleway, a track or a way with no hard
+  surface. The other ways for a person on foot have the colour that they have on the
+  plain map.
+
+The heights come from [Mapterhorn](https://mapterhorn.com/), which needs no key. Its
+[attribution](https://mapterhorn.com/attribution) page has the sources. A worker makes the light and the lines one time for
+each tile, and the app keeps only these. Mapterhorn has more detail for some countries.
+Where it has no tile of a zoom, the app uses the tile above it.
+
+### Satellite
+
+The satellite view has photos of the earth below thin roads, borders and names:
+
+- The photos come from Mapterhorn too. For most of the earth they come from a satellite,
+  and one pixel is about 10 m. A house is too small to see there.
+- For some countries, such as Switzerland, they come from an aircraft and show single
+  cars.
+- The app uses the last photo of a place for the deeper zooms. The roads and the names
+  stay sharp.
+- The photos are darker in the dark map.
+
+A worker changes each photo to the ETC2 format of `std/etc2`. The GPU reads this format
+directly, so a photo needs 128 KB of its memory and not 1 MB.
 
 ## The tiles of the map
 
@@ -103,12 +144,12 @@ The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
   first. Four workers get them, each one with its own connection.
 - Until a tile is there, the map shows the tile above it.
 - Each tile is a file in the cache directory of the app. The app does not ask for
-  it again. When the tiles need more than 256 MB, the oldest ones go away.
+  it again. When the tiles need more than 512 MB, the oldest ones go away.
   Android can also remove them when the phone has not much room.
-- After an error, the app waits for 10 seconds.
+- After an error, the app waits for 10 seconds before it asks that server again.
 
-`Use the internet` on the page `Map files` turns off these tiles, and the search and
-the routes of the servers. It is on at the first start.
+`Use the internet` on the page `Map files` turns off these tiles, the hills, the photos, and the
+search and the routes of the servers. It is on at the first start.
 
 The tiles have the layers of
 [OpenMapTiles](https://openmaptiles.org/schema/), and a map file has those of
@@ -129,10 +170,20 @@ postcode of the United Kingdom. The app sends the text only after Enter or a tap
 `Search the internet`, and not for each letter. Each place shows its distance from the
 phone. When the answer has one place, the map goes there.
 
-A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
-`10 Downing Street SW1A 2AA`, gives the exact place. The data does not have each house.
-For such a house, the search shows the street or the postcode, and it says so. A long
-press then puts a pin on the house.
+A full postcode is the exception: the app searches for it at its last letter, and shows
+the place in the list. A postcode can have no space. It is for a group of houses, so its
+pin is in the middle of them. An address with its postcode, such as
+`10 Downing Street SW1A 2AA`, gives the exact place.
+
+The services do not have each house.
+For such a house, the app makes an estimate of the place, and the card tells `About here`.
+The estimate comes from the houses with the next numbers. With no such houses, it is the
+middle of the postcode or of the street. A long press on the right house corrects the
+pin.
+
+`Save` on the card of a place keeps the place on the phone with a name. The search then
+finds it without the internet. An empty search field shows all the saved places.
+`Remove` deletes the place from the list.
 
 The search shows only the places that have the most words of the text.
 
@@ -151,6 +202,9 @@ public transport shows its two times and its lines, in the time zone of the stop
 A line of dots shows each part of the way that is on no road: from the phone to the
 start of the trip, and from its end to the place.
 
+A person who is at the place gets `You are at this place`, with no way. The app looks for the
+way when that person leaves.
+
 A person can start in a house or on a parking place. The blue dot stays there, and the
 app says `Go to` with the name of the road. The arrow starts when the person comes to
 the road.
@@ -160,11 +214,25 @@ the road.
 - The map leans and turns with the person. It shows more of the road when the
   person goes fast.
 - A voice says each turn two times: some time before it, and then just before
-  it. For a person on foot, it speaks nearer to the turn. The texts are in
-  English.
+  it. It tells the lanes too. For a person on foot, it speaks nearer to the turn. The
+  texts are in English.
 - A notification shows the next turn. A foreground service keeps the fixes and
   the voice on while the window is away or the screen is off.
 - When the person leaves the way, the app finds a new one.
+
+The screen of a drive shows this:
+
+- The box at the top shows the next turn with the arrows of its lanes. The lanes for the
+  trip are bright. When a second turn comes soon, the box shows it too.
+- An exit has its number, its road and the place on its sign.
+- A sign shows the speed limit of the road, and the speed of the person is below it. The
+  speed is red when it is too high. This is for a car, and for the places where
+  OpenStreetMap has the limit.
+- The bar at the bottom shows the time and the distance to the end, and the clock time of
+  the end.
+
+The distances are in miles and yards for a phone with the language `en-GB`, and in miles
+and feet for the United States and Liberia. All other phones show kilometres.
 
 ### The servers
 
@@ -173,14 +241,22 @@ the road.
 | By car, on foot, by bicycle | [Valhalla](https://valhalla.github.io/valhalla/) at `valhalla1.openstreetmap.de`, which FOSSGIS runs |
 | By public transport | [Transitous](https://transitous.org/), which has the timetables of many countries |
 
-The search uses Transitous too, and [postcodes.io](https://postcodes.io/) for the
+The search gives the text to the address service of the phone first, which is that of
+Google on most phones. It needs no key, and it knows house numbers that OpenStreetMap
+does not have. The app uses its address when the house number and the postcode are those
+of the text. For a text with no town, the app asks again for the area of the map, and
+an address there is the first one. Android 12 and older phones, and phones without such a
+service, do not have this step.
+
+At the same time, the search uses Transitous, and [postcodes.io](https://postcodes.io/) for the
 postcodes of the United Kingdom. It sends the text to Transitous with the middle of
 the map, which has an error of about one kilometre. The data of the postcodes of
 Northern Ireland has a licence of its own, so read it before you earn money with this
 app.
 
 The app sends the start and the end of the trip to one of them, and only for the
-tab that the person looks at. It also sends the direction of a person who moves.
+tab that the person looks at. It also sends the direction of a person who moves. At the
+start of a drive, it sends the line of the trip to Valhalla to get the speed limits.
 
 Volunteers run these servers for everyone. Obey their rules before you give this
 app to other people:
@@ -286,6 +362,7 @@ are not times of a phone.
 | Decode a tile of the world, and make its triangles and its names | 0.10 ms, and 3 to 5 ms for the slowest tile |
 | The same for a tile of the middle of London, Tokyo or Cairo, at the zooms 12 to 15 | 2 to 9 ms |
 | Give the names their places, with up to 140 names and 5000 to choose from | 0.1 to 2 ms a frame |
+| Make the light and the contour lines of a tile, in a worker | 25 ms |
 | Read the places, at the first letter of a search | 3 to 5 ms |
 | Search for `p`, `san` and `paris` | 0.7 ms, 0.9 ms and 3.4 ms |
 | Search for `amsterdma`, which no name has | 12 ms |
@@ -324,7 +401,7 @@ when they need more than 128 MB, and when the phone has not much memory. It free
 all of them when its window does not show. The APK for arm64 and x86-64 has
 15.3 MB.
 
-No phone ran the app yet. The app writes these lines to logcat. They give the
+The app runs on a phone, but no time in this section is from one. The app writes these lines to logcat. They give the
 times of a cold start and of a frame:
 
 ```text
@@ -366,5 +443,5 @@ voice must read the next turn.
 - A search for a postcode of a country other than the United Kingdom.
 - Places that change while the person types an address. The search starts after Enter.
 - Icons for the points of interest. The map shows their names.
-- Terrain, satellite pictures and 3D buildings.
+- 3D buildings, and sharper photos for more countries.
 - A download that goes on while the window of the app is away for a long time.

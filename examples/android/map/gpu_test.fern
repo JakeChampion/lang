@@ -8,6 +8,7 @@ import "std/android/gl";
 import "std/android/testkit";
 import "std/android/text";
 import "std/clock";
+import "std/etc2";
 import "std/filesystem";
 import "std/i32";
 import "std/option";
@@ -15,10 +16,14 @@ import "std/png";
 import "std/process";
 import "std/result";
 import "std/truetype";
+import "std/webp";
 import "./archive";
 import "./camera";
+import "./cloud";
+import "./drawn";
 import "./graph";
 import "./look";
+import "./relief";
 import "./stage";
 import "./style";
 
@@ -51,7 +56,7 @@ function at(longitude: f64, latitude: f64, zoom: f64, lean: f64, dark: bool): lo
   let (x, y) = camera.place_of(longitude, latitude);
   let v = camera.View { width: W, height: H, tile: 512.0 * DENSITY };
   let cam = camera.Camera { x: x, y: y, zoom: zoom, turn: 0.0, lean: lean }.held(v);
-  look.Look { cam: cam, view: v, dark: dark, density: DENSITY, tag: "en", marks: look.Marks { me: None, pin: None, gaps: [] } }
+  look.Look { cam: cam, view: v, dark: dark, ground: look.Plain, density: DENSITY, tag: "en", marks: look.Marks { me: None, pin: None, gaps: [] } }
 }
 
 // The picture after the stage has each tile and each name.
@@ -90,6 +95,105 @@ function same(a: draw.Frame, b: draw.Frame): bool {
   testkit.differ(a, b, 12) < 200
 }
 
+// A tile of the level 11 with a round hill in its middle, which is 1000 m high. The
+// files of the tiles are in a new directory.
+function with_hill(t: camera.Tile): cloud.Cloud {
+  let pixels: u8[] = [];
+  for y in 0..relief.SIDE {
+    for x in 0..relief.SIDE {
+      let (dx, dy) = ((x - 256) as f64, (y - 256) as f64);
+      let metres = (1000.0 - 5.0 * (dx * dx + dy * dy).sqrt()).max(1.0) as i32;
+      pixels = pixels.append((128 + (metres >> 8)) as u8).append(metres as u8).append(0u8).append(255u8);
+    }
+  }
+  let dir = filesystem.make_temporary_directory("fern-hill").unwrap_or("");
+  let picture = webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([]);
+  let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.relief", relief.file_of(picture, t).unwrap_or([]));
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+}
+
+// Whether the northwest side of the hill is brighter than the flat ground and its
+// southeast side is darker, with names on its lines. The view with no hills has none
+// of this.
+function hilly(c: gl.Canvas, world: Option[archive.MapFile]): bool {
+  let (x, y) = camera.place_of(2.0, 47.0);
+  let t = camera.Tile { z: 11, x: (x * 2048.0) as i32, y: (y * 2048.0) as i32, copy: 0 };
+  let st = stage.new(stage.Source { world: world, regions: [] }, Some(with_hill(t)), (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let (longitude, latitude) = camera.degrees_of((t.x as f64 + 0.5) / 2048.0, (t.y as f64 + 0.5) / 2048.0);
+  let plain = at(longitude, latitude, 11.0, 0.0, false);
+  let hills = look.Look { ...plain, ground: look.Hills };
+  let before = picture(st, c, plain, false, "no-hill");
+  let after = picture(st, c, hills, false, "hill");
+  // The green of a pixel is its light. The most of 20 pixels is the ground between two
+  // lines.
+  let light = (f: draw.Frame, far: i32): i32 => {
+    let most = 0;
+    for k in 0..20 {
+      let d = far + (if far < 0 { -5 * k } else { 5 * k });
+      most = most.max(f.pixel(W / 2 + d, H / 2 + d) >> 8 & 255);
+    }
+    most
+  };
+  let same = light(before, -100) == light(before, 100);
+  let out = same && light(after, -100) > light(before, -100) && light(after, 100) < light(before, 100) - 25 && stage.counts(st).0 > 0;
+  draw.release(before);
+  draw.release(after);
+  stage.trim(st);
+  out
+}
+
+const BRICK: i32[] = [180, 90, 60];
+
+const GRASS: i32[] = [70, 120, 50];
+
+// The blocks of a photo with one colour.
+function one_color(c: i32[]): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..cloud.SIDE * cloud.SIDE {
+    pixels = pixels.append(c[0] as u8).append(c[1] as u8).append(c[2] as u8).append(255u8);
+  }
+  etc2.encode(cloud.SIDE, cloud.SIDE, pixels).unwrap_or([])
+}
+
+// A tile of the level 14 has a photo of brick and a road from its left to its right. The
+// tile above has a photo of grass, and the server has no tile below.
+function with_photos(t: camera.Tile): cloud.Cloud {
+  let dir = filesystem.make_temporary_directory("fern-photos").unwrap_or("");
+  let put = (t: camera.Tile, kind: string, data: u8[]): () => { let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.{kind}", data); };
+  put(t, "mvt", drawn.layer("transportation", [(2, [("class", "primary")], [9, 0, 4096, 10, 8192, 0])]));
+  put(t, "photo", one_color(BRICK));
+  put(t.above(13), "photo", one_color(GRASS));
+  for k in 0..4 {
+    put(camera.Tile { z: 15, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: 0 }, "photo", []);
+  }
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+}
+
+// Whether the best photo of a place shows with the road on it, and the photo above it
+// shows where there is no better one. A place with no photo is as on the plain map. The
+// dark map has a darker photo.
+function photographed(c: gl.Canvas, world: Option[archive.MapFile]): bool {
+  let (x, y) = camera.place_of(2.0, 47.0);
+  let even = (v: f64): i32 => (v * 16384.0) as i32 & -2;
+  let t = camera.Tile { z: 14, x: even(x), y: even(y), copy: 0 };
+  let st = stage.new(stage.Source { world: world, regions: [] }, Some(with_photos(t)), (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let (longitude, latitude) = camera.degrees_of((t.x as f64 + 0.5) / 16384.0, (t.y as f64 + 0.5) / 16384.0);
+  let plain = at(longitude, latitude, 14.0, 0.0, false);
+  let before = picture(st, c, plain, false, "no-photo");
+  let day = picture(st, c, look.Look { ...plain, ground: look.Photos }, false, "photo");
+  let night = picture(st, c, look.Look { ...plain, ground: look.Photos, dark: true }, false, "photo-night");
+  let is = (f: draw.Frame, x: i32, y: i32, c: i32[], part: f64): bool => testkit.near(f.pixel(x, y), draw.rgb((c[0] as f64 * part) as i32, (c[1] as f64 * part) as i32, (c[2] as f64 * part) as i32), 6);
+  let photos = is(day, 700, 1200, BRICK, 1.0) && is(day, 700, 1900, GRASS, 1.0) && is(night, 700, 1200, BRICK, 0.8);
+  // The red, the green and the blue of the road are more than those of the brick.
+  let road = day.pixel(700, H / 2);
+  let out = photos && (road >> 8 & 255) > 150 && (road & 255) > 90 && testkit.near(day.pixel(700, 100), before.pixel(700, 100), 3) && !is(before, 700, 1200, BRICK, 1.0);
+  for f in [before, day, night] {
+    draw.release(f);
+  }
+  stage.trim(st);
+  out
+}
+
 // Each check is a digit of the result:
 // 1. The sea and the land are at their places.
 // 2. The names show.
@@ -97,6 +201,8 @@ function same(a: draw.Frame, b: draw.Frame): bool {
 // 4. The place of the phone and the pin show.
 // 5. The map is the same after the system took the memory.
 // 6. The line of a trip and the arrow of the car show, and the line goes away.
+// 7. The view of the hills has light, shade and names on the lines.
+// 8. The view of the photos has the photos with a road on them.
 pub function check(): i32 {
   let Some(c) = gl.open_offscreen(W, H) else {
     return 0;
@@ -149,6 +255,8 @@ pub function check(): i32 {
   stage.show_way(st, []);
   let sixth = picture(st, c, day, false, "no-way");
   out = 10 * out + (if on && testkit.near(fifth.pixel(W / 2 + 8, H / 2), draw.rgb(66, 133, 244), 3) && same(first, sixth) { 1 } else { 0 });
+  out = 10 * out + (if hilly(c, world) { 1 } else { 0 });
+  out = 10 * out + (if photographed(c, world) { 1 } else { 0 });
   for f in [first, second, third, fourth, fifth, sixth] {
     draw.release(f);
   }

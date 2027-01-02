@@ -2,6 +2,7 @@
 // holds its behaviour, and stage.fern draws the map under the screen. This file
 // gives them the device of the phone.
 import "std/android";
+import "std/android/geocoder";
 import "std/android/gl";
 import "std/android/intents";
 import "std/android/launch";
@@ -154,6 +155,9 @@ function (g: Guide) close(ctx: android.App): () {
 // The time between two fixes.
 const PERIOD_MS: i64 = 1000i64;
 
+// The most addresses that the address service of the phone gives.
+const ADDRESSES: i32 = 5;
+
 // The family and the weights of the names on the map.
 const FAMILY: string = "sans-serif";
 
@@ -237,6 +241,10 @@ function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
   if let Some(location.Moved(f)) = location.event(e) {
     return Some(map.Moved(journey.Fix { latitude: f.latitude, longitude: f.longitude, metres: f.accuracy as f64, speed: f.speed as f64, heading: f.bearing as f64, ms: f.ms }));
   }
+  if let Some(a) = geocoder.event(e) {
+    log.info(f"map: {a.addresses.len()} addresses");
+    return Some(map.Addressed(a.id, a.addresses.map((p: geocoder.Address): lookup.Address => lookup.Address { latitude: p.latitude, longitude: p.longitude, house: p.house, street: p.street, name: p.name, town: p.town, postcode: p.postcode, country: p.country })));
+  }
   if let Some(service.Stopped) = service.event(e) {
     return Some(map.End);
   }
@@ -258,9 +266,9 @@ function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
 }
 
 // The servers of the app. The README has their rules.
-const TILES: string = "https://tiles.openfreemap.org/planet";
+const TILES: cloud.Servers = cloud.Servers { streets: "https://tiles.openfreemap.org/planet", relief: "https://tiles.mapterhorn.com/tilejson.json", photos: "https://tiles.mapterhorn.com/imagery/tilejson.json" };
 
-const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan" };
+const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan", limits: "https://valhalla1.openstreetmap.de/trace_attributes" };
 
 const LOOKUP: lookup.Servers = lookup.Servers { places: "https://api.transitous.org/api/v1/geocode", postcodes: "https://api.postcodes.io/postcodes" };
 
@@ -278,7 +286,17 @@ function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): ma
     cloud: Some(c),
     servers: SERVERS,
     lookup: LOOKUP,
+    address: (text: string, near: Option[lookup.Area]): Option[i32] => {
+      let asked = geocoder.find(ctx, text, ADDRESSES, near.map((a: lookup.Area): geocoder.Box => geocoder.around(a.latitude, a.longitude, a.degrees)));
+      log.info(f"map: address service {asked.is_some()}");
+      asked
+    },
     languages: android.languages(ctx),
+    clock: (seconds: i32): string => {
+      let ms = clock.unix_millis() + seconds as i64 * 1000i64;
+      let minutes = ((ms + android.utc_offset_ms(ctx, ms) as i64) / 60000i64 % 1440i64) as i32;
+      f"{minutes / 60}:" + (if minutes % 60 < 10 { "0" } else { "" }) + f"{minutes % 60}"
+    },
     show: (l: Option[look.Look]): () => match l {
       Some(now) => stage.show(st, now),
       None => stage.hide(st),

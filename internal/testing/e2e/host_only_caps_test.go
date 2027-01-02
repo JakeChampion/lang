@@ -83,6 +83,8 @@ func TestNameLookupOnlyOnWasiCli(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
+	// Only the standard library can call this builtin (E097).
+	prog.Funcs[0].SourceModule = "stdlib://std/example"
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)
 	}

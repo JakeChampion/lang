@@ -15,6 +15,7 @@ import "std/test";
 import "./archive";
 import "./build";
 import "./camera";
+import "./drawn";
 import "./names";
 import "./room";
 import "./style";
@@ -100,34 +101,15 @@ function test_bends(): test.TestOutcome {
   test.assert_eq(f"{fits([(0.0, 0.0), (600.0, 0.0)])} {fits(bend)} {fits(steps)} {fits(round)}", "true true false false")
 }
 
-// A layer of a tile. Each feature has its shape, its keys with their values, and
-// its commands.
-function layer(name: string, features: (i32, (string, string)[], i32[])[]): u8[] {
-  let (keys, values, out) = ([] as u8[], [] as u8[], [] as u8[]);
-  let n = 0;
-  let packed = (ns: i32[]): u8[] => ns.flat_map((v: i32): u8[] => protobuf.encode_varint(v as i64));
-  for (shape, pairs, commands) in features {
-    let tags: i32[] = [];
-    for (k, v) in pairs {
-      keys = keys.concat(protobuf.string_field(3, k));
-      values = values.concat(protobuf.bytes_field(4, protobuf.string_field(1, v)));
-      tags = tags.append(n).append(n);
-      n += 1;
-    }
-    out = out.concat(protobuf.bytes_field(2, protobuf.bytes_field(2, packed(tags)).concat(protobuf.varint_field(3, shape as i64)).concat(protobuf.bytes_field(4, packed(commands)))));
-  }
-  protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.string_field(1, name)).concat(out).concat(keys).concat(values).concat(protobuf.varint_field(5, 4096i64)))
-}
-
 // A lake, a road, a railway in a tunnel, a border, and the names of a town and of
 // the road.
 function open_tile(): u8[] {
   let line = [9, 200, 2000, 10, 7000, 0];
-  let lake = layer("water", [(3, [("class", "lake")], [9, 0, 0, 26, 200, 0, 0, 200, 199, 0, 15])]);
-  let roads = layer("transportation", [(2, [("class", "primary")], line), (2, [("class", "rail"), ("brunnel", "tunnel")], line)]);
-  let border = layer("boundary", [(2, [("admin_level", "2")], line)]);
-  let places = layer("place", [(1, [("class", "city"), ("name", "City"), ("name:de", "Stadt")], [9, 2000, 2000])]);
-  let names = layer("transportation_name", [(2, [("class", "primary"), ("name", "Road")], line)]);
+  let lake = drawn.layer("water", [(3, [("class", "lake")], [9, 0, 0, 26, 200, 0, 0, 200, 199, 0, 15])]);
+  let roads = drawn.layer("transportation", [(2, [("class", "primary")], line), (2, [("class", "rail"), ("brunnel", "tunnel")], line)]);
+  let border = drawn.layer("boundary", [(2, [("admin_level", "2")], line)]);
+  let places = drawn.layer("place", [(1, [("class", "city"), ("name", "City"), ("name:de", "Stadt")], [9, 2000, 2000])]);
+  let names = drawn.layer("transportation_name", [(2, [("class", "primary"), ("name", "Road")], line)]);
   lake.concat(roads).concat(border).concat(places).concat(names)
 }
 
@@ -194,6 +176,18 @@ function main(): i32 {
     let count = (group: i32): i32 => t.parts[group].count;
     let land = covers(t, style.EARTH, 3000.0, 2000.0) && covers(t, style.WATER, 50.0, 20.0) && !covers(t, style.WATER, 3000.0, 2000.0);
     test.assert_eq(f"{t.parts.len() == style.groups(style.Protomaps).len()} {land} {count(style.MAJOR) > 0} {count(style.RAIL)} {count(style.COUNTRY) > 0} {t.labels.map((l: build.Label): string => l.text).join(",")}", "true true true 0 true Stadt,Road")
+  });
+  r = r.it("a trail is not a way of a town", (): test.TestOutcome => {
+    let line = [9, 200, 2000, 10, 7000, 0];
+    let count = (pairs: (string, string)[]): string => {
+      let t = build.tile(drawn.layer("transportation", [(2, pairs, line)]), style.OpenMapTiles, 14, "en");
+      f"{t.parts[style.PATH].count > 0} {t.parts[style.TRAILS].count > 0}"
+    };
+    let trails = [[("class", "path"), ("subclass", "path")], [("class", "track")], [("class", "path"), ("subclass", "footway"), ("surface", "unpaved")]].map(count).join(",");
+    let town = [[("class", "path"), ("subclass", "footway")], [("class", "path"), ("subclass", "steps"), ("surface", "paved")]].map(count).join(",");
+    let none = [[("class", "path"), ("subclass", "platform")], [("class", "minor")]].map(count).join(",");
+    let file = build.tile(drawn.layer("roads", [(2, [("kind", "path"), ("kind_detail", "bridleway")], line)]), style.Protomaps, 14, "en");
+    test.assert_eq(f"{trails}; {town}; {none}; {file.parts[style.TRAILS].count > 0}", "false true,false true,false true; true false,true false; false false,false false; true")
   });
   r = r.it("a railway below the streets does not show", (): test.TestOutcome => {
     let t = build.tile(lines(), style.Protomaps, 14, "en");

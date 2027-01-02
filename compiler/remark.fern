@@ -1,0 +1,144 @@
+import "./sourcepos";
+import "./util";
+import "core/cmp";
+
+// A remark says what one pass did at one place, or why it did nothing.
+
+@derive(cmp.Eq)
+pub enum Pass { Inline, Bounds, Reuse, Registers, Kernels, Fusion }
+
+pub function all_passes(): Pass[] {
+  [Inline, Bounds, Reuse, Registers, Kernels, Fusion]
+}
+
+pub function pass_name(p: Pass): string {
+  match p {
+    Inline => "inline",
+    Bounds => "bounds",
+    Reuse => "reuse",
+    Registers => "registers",
+    Kernels => "kernels",
+    Fusion => "fusion",
+  }
+}
+
+// The passes that `text` names, with a comma after each one, or the name that
+// is no pass.
+pub function passes_of(text: string): Result[Pass[], string] {
+  let out: Pass[] = [];
+  for name in text.split(",") {
+    if name == "all" {
+      return Ok(all_passes());
+    }
+    let found = false;
+    for p in all_passes() {
+      if pass_name(p) == name {
+        out = out.append(p);
+        found = true;
+      }
+    }
+    if !found {
+      return Err(name);
+    }
+  }
+  Ok(out)
+}
+
+pub function has_pass(passes: Pass[], p: Pass): bool {
+  for q in passes {
+    if q == p {
+      return true;
+    }
+  }
+  false
+}
+
+pub struct Datum { key: string, value: string }
+
+pub function counted(n: i32, what: string): string {
+  util.i32_to_string(n) + " " + what + (if n == 1 { "" } else { "s" })
+}
+
+pub function number(key: string, value: i32): Datum {
+  Datum { key: key, value: util.i32_to_string(value) }
+}
+
+// `done` says that the pass changed the program here. `reason` is a code, and
+// `data` has its numbers and names. `group`, `plan`, `stage` and `storage`
+// are the parts of an array decision, and are empty in the other remarks.
+pub struct Remark { pass: Pass, owner: string, done: bool, reason: string, text: string, data: Datum[], at: sourcepos.SourcePos, group: string, plan: string, stage: string, storage: string }
+
+pub function remark(pass: Pass, owner: string, done: bool, reason: string, text: string, data: Datum[], at: sourcepos.SourcePos): Remark {
+  Remark { pass: pass, owner: owner, done: done, reason: reason, text: text, data: data, at: at, group: "", plan: "", stage: "", storage: "" }
+}
+
+// The value of the datum `key`, or "".
+pub function (r: Remark) datum(key: string): string {
+  for d in r.data {
+    if d.key == key {
+      return d.value;
+    }
+  }
+  ""
+}
+
+// The remark on a call of `callee` that its body replaces.
+pub function inlined(owner: string, callee: string, at: sourcepos.SourcePos): Remark {
+  remark(Inline, owner, true, "inlined", "`" + source_name(callee) + "` is inlined: its body replaces the call", [Datum { key: "callee", value: callee }], at)
+}
+
+// The name that the source gives to the function `name` of the compiler.
+pub function source_name(name: string): string {
+  let end = __memchr(name, b'$', 0);
+  let base = if end > 0 { slice_unchecked(name, 0, end).to_owned() } else { name };
+  for head in ["__arrm_", "__viewm_", "__smm_", "__assoc_"] {
+    if base.starts_with(head) {
+      return without_types(slice_unchecked(base, head.len(), base.len()).to_owned());
+    }
+  }
+  without_types(util.demangle(base))
+}
+
+// `name` without the types that an instance adds after two underscores.
+function without_types(name: string): string {
+  // The name of a helper starts with two underscores, after its module too.
+  let start = name.len();
+  while start > 0 && name[start - 1] != b'.' {
+    start -= 1;
+  }
+  if name.starts_with("__") || slice_unchecked(name, start, name.len()).starts_with("__") {
+    return name;
+  }
+  let cut = util.index_of_sub(name, "__");
+  if cut < 0 {
+    return name;
+  }
+  let dot = __memchr(name, b'.', cut);
+  slice_unchecked(name, 0, cut) + slice_unchecked(name, if dot < 0 { name.len() } else { dot }, name.len())
+}
+
+// The remarks of a build, for the passes that the build asks about.
+pub struct Log { passes: Pass[], got: Cell[Remark[]] }
+
+pub function log(passes: Pass[]): Log {
+  Log { passes: passes, got: cell_new([]) }
+}
+
+pub function (l: Log) on(): bool {
+  l.passes.len() > 0
+}
+
+pub function (l: Log) wants(p: Pass): bool {
+  has_pass(l.passes, p)
+}
+
+// The log, when it takes the remarks of `p`.
+pub function (l: Log) sink(p: Pass): Option[Log] {
+  if l.wants(p) { Some(l) } else { None }
+}
+
+pub function (l: Log) add(more: Remark[]): () {
+  if more.len() > 0 {
+    l.got.set(util.append_all(l.got.get(), more));
+  }
+}

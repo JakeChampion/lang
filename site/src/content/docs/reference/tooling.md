@@ -60,13 +60,14 @@ to compile with E066 instead of failing at run time.
 | `-sections` | off | `-target` for Linux and Android executables: add a section header table that gives the range of the code as `.text`, so that `objdump -d` reads the image. The code and the data do not change. A `-g` image has the table without this flag. |
 | `-size` | off | Build for size over speed, and leave the backtrace walk out unless `-backtrace` asks for it. `FERN_SIZE=1` makes it the default. |
 | `-harden` | off | `arm64-linux` and `x86-64-linux` executables: stack canaries. ARM64 also uses BTI landing pads and signed return addresses. An ARM64 Linux executable also gives each block a memory tag where the kernel offers MTE. `wasm32-wasi` and `wasm32-wasi-http`: a zero fill of each released block. |
-| `-backtrace` | on | Print a frame-pointer backtrace under a fatal abort's cause line. `-backtrace=false` leaves the walk out of the binary. |
+| `-backtrace` | on | Print a backtrace with names and lines under a fatal abort's cause line. `-backtrace=false` leaves the walk out of the binary. |
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
 | `-crash-report` | off | Compile in a child process. When the compiler stops with a trap, a signal or no memory, write a report and exit 70. See [Internal errors](#internal-errors). |
 | `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
 | `-jobs N` | processors, 4 at most | The largest number of processes that check the program and make the code of a native target, from 1 to 64. The output does not depend on it. |
+| `-remarks PASSES` | none | Tell on stderr what the passes did at each place, and why not. `PASSES` is `all` or a list of `inline`, `bounds`, `reuse`, `registers`, `kernels` and `fusion`, with commas. The output file does not change. See [Optimization remarks](#optimization-remarks). |
 | `-size-report FORM` | none | Print the bytes of each function, each literal and each part of the file format, with the largest first. The bytes add up to the size of the image. `FORM` is `text` or `json`. With `-o`, the compiler also writes the image. Not with `-run` or `-emit asm`. |
 | `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
 | `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
@@ -167,16 +168,40 @@ run the same command again with `-crash-report`.
 | `file` | The path of the source file. Empty when the diagnostic has no position. |
 | `line`, `col` | The position, counted from 1. `line` is 0 when the diagnostic has no position. |
 | `length` | The number of columns that the diagnostic marks. 0 when it marks one point. |
-| `severity` | `error` or `warning`. |
+| `severity` | `error`, `warning`, or `remark` for a remark of `-remarks`. |
 | `code` | The diagnostic code, such as `E001`, or the name of the lint rule. |
 | `message` | The text of the diagnostic. |
 | `related` | The notes of the diagnostic. Each one has `file`, `line`, `col`, `length` and `message`. |
 | `fix` | The change that repairs the cause, when the compiler knows one. It has a `title`, `safe`, and the list `edits`. Each edit has `file`, `line`, `col`, `length` and `text`: the `length` bytes at the position become `text`. |
+| `remark` | Only for a remark of `-remarks`: the `pass`, the `function`, `done`, the `reason` and the `data` of the decision. |
 
 The exit code is the same as in the other formats. `-lint` does not print
 its summary line in this format. Some messages are not diagnostics
 of a source file, such as an unknown flag or a file that cannot be read.
 Each of these stays a plain `fern:` line.
+
+### Optimization remarks
+
+`-remarks` tells why the compiler did not make a place faster:
+
+```text
+app.fern:26:5: remark[bounds/length-unknown]: the bounds check of this read stays: the index is not negative, but no test before it compares it with the length
+      xs[i]
+        ^
+```
+
+| Pass | What it tells |
+| --- | --- |
+| `inline` | Each call that the body of its function replaces, and each call that stays. |
+| `bounds` | Each access that still tests its index. |
+| `reuse` | Whether an array or a value changes in place, or the compiler makes a new one. |
+| `registers` | Each value that stays in memory because no register is free. Not on wasm. |
+| `kernels` | Each loop and array operation that a vector kernel does, or does not do. |
+| `fusion` | Each chain of array operations that becomes one loop, or does not. |
+
+The remarks are about code after the optimizations, so give `-O` too. The
+code in the brackets is the pass and the reason. In an editor, the code action
+"show the optimization remarks" shows them on their lines.
 
 ### Fixes
 
@@ -349,9 +374,29 @@ is an error rather than an uninstrumented build.
 ## Debugging
 
 A fatal abort — an out-of-range index, an exhausted arena — names its
-cause on stderr and prints a frame-pointer backtrace under it. Build
-with `-g` and the addresses resolve to function names through `nm` or
-`addr2line`.
+cause on stderr and prints a backtrace under it. Each line of the backtrace
+has the address, the function, and the file and the line of the call:
+
+```text
+fern: array index out of range
+backtrace:
+  0x0000000000401234 shop.Basket.price at shop.fern:12
+  0x0000000000401290 main at main.fern:31
+```
+
+A path starts at the directory of the file that you compile.
+`-remap-path-prefix` sets a different start. `-size` leaves the names and the
+lines out.
+
+GDB and LLDB stop a `-g` program at a source line and show its variables. Load
+[`fern_debugger.py`](https://github.com/jakechampion/lang/blob/main/scripts/fern_debugger.py)
+to show a map, a set, an option or an array as Fern text:
+
+```sh
+fern -g -o app app.fern
+gdb -x fern_debugger.py ./app
+lldb -o "command script import fern_debugger.py" ./app
+```
 
 `-sanitize` turns on the heap checks together. Each of these findings is a
 `fern-sanitizer:` line plus a backtrace:
@@ -390,7 +435,7 @@ a file's path relative to `DIR` with `/` separators. Like `filesystem.read` and
 | `__fern_assets()` | every file as a `(name, text)` pair, sorted by name; any file that is not valid UTF-8 is a compile error |
 | `__fern_assets_bytes()` | every file as a `(name, bytes)` pair, sorted by name |
 
-```fern
+```fern fragment
 const PAGE: string = __fern_asset("html/index.html");
 const ICON: u8[] = __fern_asset_bytes("img/favicon.png");
 

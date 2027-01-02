@@ -6,11 +6,13 @@ This module draws triangles from memory of the GPU on a canvas of `std/android/g
 
 A `Mesh` has vertices and triangles in the memory of the GPU. The app sends them one time, and each frame then draws them at a different place, with a different size or with a different turn. Thus a frame costs the CPU a few calls for each mesh.
 
-A `Painter` has the two programs that draw: `fill` draws polygons and `line` draws lines. `begin` starts the draws of a painter, and `finish` gives the canvas its own state again.
+A `Painter` has the four programs that draw: `fill` draws polygons, `line` draws lines, `shade` draws light and shade, and `picture` draws a texture. `begin` starts the draws of a painter, and `finish` gives the canvas its own state again.
 
 A matrix of 16 numbers puts the units of a mesh on the window. It is in the order of OpenGL: column after column. The result has the place -1 to 1 from the left to the right and from the bottom to the top. `flat` makes the matrix for a move, a size and a turn.
 
 `line` gives a line its width in pixels, so the width does not change with the size of the mesh. Its edges are smooth over one pixel. The edges of a polygon are not smooth, so an app draws a thin line of the same colour around a polygon that needs it.
+
+`shade` puts a texture with one number for each pixel over polygons, for example the light on the hills of a map. The number 128 of 255 changes nothing. A smaller number adds one colour, and a larger number adds another colour. `picture` puts a texture over polygons, for example the photo of a part of the earth.
 
 A `Bounds` is a rectangle in the units of the mesh. Nothing shows outside it. A tile of a map has shapes that go past its edge. With the bounds of the tile, each pixel belongs to one tile only.
 
@@ -91,6 +93,12 @@ function gl_enable_attrib(index: i32): ();
 @import("libGLESv2.so", "glDisableVertexAttribArray")
 function gl_disable_attrib(index: i32): ();
 
+@import("libGLESv2.so", "glUniform1f")
+function gl_uniform1f(location: i32, a: f32): ();
+
+@import("libGLESv2.so", "glBindTexture")
+function gl_bind_texture(target: i32, id: i32): ();
+
 @import("libGLESv2.so", "glScissor")
 function gl_scissor(x: i32, y: i32, width: i32, height: i32): ();
 ```
@@ -106,6 +114,10 @@ The line program moves each vertex by the half width and half a pixel more. The 
 const FILL_VERTEX: string = "attribute vec2 a_pos;\nuniform mat4 u_matrix;\nvarying vec2 v_at;\nvoid main() {\n  v_at = a_pos;\n  gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);\n}\n";
 
 const FILL_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_color;\nuniform vec4 u_bounds;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  gl_FragColor = u_color * (on.x * on.y);\n}\n";
+
+const SHADE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec4 u_dark;\nuniform vec4 u_bright;\nuniform vec4 u_bounds;\nuniform float u_scale;\nuniform sampler2D u_light;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  float light = texture2D(u_light, v_at * u_scale).r * 255.0 / 127.0 - 128.0 / 127.0;\n  gl_FragColor = (u_dark * max(-light, 0.0) + u_bright * max(light, 0.0)) * (on.x * on.y);\n}\n";
+
+const PICTURE_FRAGMENT: string = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform float u_alpha;\nuniform vec4 u_bounds;\nuniform float u_scale;\nuniform sampler2D u_picture;\nvarying vec2 v_at;\nvoid main() {\n  vec2 on = step(u_bounds.xy, v_at) * (1.0 - step(u_bounds.zw, v_at));\n  gl_FragColor = texture2D(u_picture, v_at * u_scale) * (u_alpha * on.x * on.y);\n}\n";
 
 const LINE_VERTEX: string = "attribute vec2 a_pos;\nattribute vec2 a_way;\nattribute float a_along;\nattribute vec2 a_side;\nuniform mat4 u_matrix;\nuniform vec3 u_width;\nvarying vec2 v_at;\nvarying vec3 v_tag;\nvarying float v_px;\nvoid main() {\n  v_at = a_pos + a_way * u_width.x;\n  v_tag = vec3(a_along, a_side / 127.0);\n  gl_Position = u_matrix * vec4(v_at, 0.0, 1.0);\n  v_px = u_width.y * u_width.z / gl_Position.w;\n}\n";
 
@@ -186,10 +198,14 @@ pub function free(m: Mesh): () {
 <<drawing>>=
 struct FillPlaces { program: i32, matrix: i32, color: i32, bounds: i32 }
 
+struct ShadePlaces { program: i32, matrix: i32, dark: i32, bright: i32, bounds: i32, scale: i32 }
+
+struct PicturePlaces { program: i32, matrix: i32, alpha: i32, bounds: i32, scale: i32 }
+
 struct LinePlaces { program: i32, matrix: i32, color: i32, bounds: i32, width: i32, dash: i32 }
 
 // The programs that draw meshes.
-pub opaque struct Painter { fill: FillPlaces, line: LinePlaces }
+pub opaque struct Painter { fill: FillPlaces, line: LinePlaces, shade: ShadePlaces, picture: PicturePlaces }
 
 // A rectangle in the units of a mesh. A point at x1 or y1 is outside it.
 pub struct Bounds { x0: f64, y0: f64, x1: f64, y1: f64 }
@@ -210,21 +226,29 @@ pub function painter(): Option[Painter] {
   }
   let f = gl.program(FILL_VERTEX, FILL_FRAGMENT, ["a_pos"]);
   let l = gl.program(LINE_VERTEX, LINE_FRAGMENT, ["a_pos", "a_way", "a_along", "a_side"]);
-  if f == 0 || l == 0 {
+  let s = gl.program(FILL_VERTEX, SHADE_FRAGMENT, ["a_pos"]);
+  let t = gl.program(FILL_VERTEX, PICTURE_FRAGMENT, ["a_pos"]);
+  if f == 0 || l == 0 || s == 0 || t == 0 {
     // 0 is not a program, and its delete does nothing.
     gl_delete_program(f);
     gl_delete_program(l);
+    gl_delete_program(s);
+    gl_delete_program(t);
     return None;
   }
   let fill = FillPlaces { program: f, matrix: gl.uniform(f, "u_matrix"), color: gl.uniform(f, "u_color"), bounds: gl.uniform(f, "u_bounds") };
   let line = LinePlaces { program: l, matrix: gl.uniform(l, "u_matrix"), color: gl.uniform(l, "u_color"), bounds: gl.uniform(l, "u_bounds"), width: gl.uniform(l, "u_width"), dash: gl.uniform(l, "u_dash") };
-  Some(Painter { fill: fill, line: line })
+  let shade = ShadePlaces { program: s, matrix: gl.uniform(s, "u_matrix"), dark: gl.uniform(s, "u_dark"), bright: gl.uniform(s, "u_bright"), bounds: gl.uniform(s, "u_bounds"), scale: gl.uniform(s, "u_scale") };
+  let picture = PicturePlaces { program: t, matrix: gl.uniform(t, "u_matrix"), alpha: gl.uniform(t, "u_alpha"), bounds: gl.uniform(t, "u_bounds"), scale: gl.uniform(t, "u_scale") };
+  Some(Painter { fill: fill, line: line, shade: shade, picture: picture })
 }
 
 // Frees the programs.
 pub function (p: Painter) close(): () {
   gl_delete_program(p.fill.program);
   gl_delete_program(p.line.program);
+  gl_delete_program(p.shade.program);
+  gl_delete_program(p.picture.program);
 }
 
 // Starts draws on the whole canvas.
@@ -255,6 +279,8 @@ const BYTE: i32 = 5120;
 const UNSIGNED_INT: i32 = 5125;
 
 const TRIANGLES: i32 = 4;
+
+const TEXTURE: i32 = 3553;
 
 function set_matrix(place: i32, m: [f64]): () {
   unsafe {
@@ -287,11 +313,50 @@ pub function (p: Painter) fill(m: Mesh, at: Part, matrix: [f64], b: Bounds, colo
   set_matrix(p.fill.matrix, matrix);
   set_bounds(p.fill.bounds, b);
   set_color(p.fill.color, color, alpha);
+  places_only(m);
+  draw(m, at);
+}
+
+// The vertices of a mesh of polygons have a place and nothing else.
+function places_only(m: Mesh): () {
   gl_disable_attrib(1);
   gl_disable_attrib(2);
   gl_disable_attrib(3);
   gl_bind_buffer(ARRAY, m.vertices);
   gl_attrib_pointer(0, 2, SHORT, 0, m.stride, 0 as usize);
+}
+
+// Draws the part `at` of a mesh of polygons with the light of `gl.numbers`. The
+// texture covers the square from 0 to `side` units of the mesh. The number 0 gives
+// the colour `dark`, 128 gives no colour, and 255 gives the colour `bright`.
+pub function (p: Painter) shade(m: Mesh, at: Part, light: gl.Texture, side: f64, matrix: [f64], b: Bounds, dark: i32, bright: i32): () {
+  if at.count <= 0 || m.count == 0 || light.id == 0 {
+    return;
+  }
+  gl_use_program(p.shade.program);
+  set_matrix(p.shade.matrix, matrix);
+  set_bounds(p.shade.bounds, b);
+  set_color(p.shade.dark, dark, 1.0);
+  set_color(p.shade.bright, bright, 1.0);
+  gl_uniform1f(p.shade.scale, (1.0 / side) as f32);
+  gl_bind_texture(TEXTURE, light.id);
+  places_only(m);
+  draw(m, at);
+}
+
+// Draws the part `at` of a mesh of polygons with the texture `t`, which covers the
+// square from 0 to `side` units of the mesh.
+pub function (p: Painter) picture(m: Mesh, at: Part, t: gl.Texture, side: f64, matrix: [f64], b: Bounds, alpha: f64): () {
+  if at.count <= 0 || m.count == 0 || t.id == 0 {
+    return;
+  }
+  gl_use_program(p.picture.program);
+  set_matrix(p.picture.matrix, matrix);
+  set_bounds(p.picture.bounds, b);
+  gl_uniform1f(p.picture.alpha, alpha as f32);
+  gl_uniform1f(p.picture.scale, (1.0 / side) as f32);
+  gl_bind_texture(TEXTURE, t.id);
+  places_only(m);
   draw(m, at);
 }
 

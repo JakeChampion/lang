@@ -6,12 +6,13 @@ import "./semzerofill";
 import "./semlength";
 import "./typeinfo";
 import "./sourcepos";
+import "./remark";
 import "./semarrayreport";
 import "./util";
 import "./ir";
 import "core/cmp";
 
-pub struct Reserved { f: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }
+pub struct Reserved { f: ssasem.Func, changed: bool, sites: remark.Remark[] }
 
 // When length_of is present, bound is the length of that array, read in the loop
 // header, and the reservation reads the length again before the loop. `read`
@@ -68,7 +69,7 @@ pub function candidate(f: ssasem.Func): bool {
 pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled: bool, report: bool, name: string): Reserved {
   let out = f;
   let count = 0;
-  let sites: semarrayreport.Site[] = [];
+  let sites: remark.Remark[] = [];
   let counted = false;
   if enabled {
     let c = semlength.counted(out);
@@ -86,7 +87,7 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled
           out = reserved(out, plan);
         }
         if report {
-          sites = sites.append(site(name, plan, reason));
+          sites = sites.append(site(f, name, plan, reason));
         }
         count += 1;
       } else {
@@ -100,12 +101,12 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled
   Reserved { f: out, changed: counted || count > 0, sites: sites }
 }
 
-pub function render(sites: semarrayreport.Site[]): string {
-  semarrayreport.render("counted append capacity", reasons(), reason_tag, sites)
+pub function render(sites: remark.Remark[]): string {
+  semarrayreport.render(semarrayreport.RESERVES, reasons(), reason_tag, sites)
 }
 
-function site(name: string, p: Plan, reason: Reason): semarrayreport.Site {
-  semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if reason == ZeroFilled { "zeroed" } else if reason == ScalarFilled || reason == ReferenceFilled { "filled" } else if reason == Reason.Reserved { "reserved" } else { "append" } }
+function site(f: ssasem.Func, name: string, p: Plan, reason: Reason): remark.Remark {
+  semarrayreport.decided(semarrayreport.Decision { pass: remark.Reuse, group: semarrayreport.RESERVES, owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if reason == ZeroFilled { "zeroed" } else if reason == ScalarFilled || reason == ReferenceFilled { "filled" } else if reason == Reason.Reserved { "reserved" } else { "append" } }, sourcepos.at(f.source_positions.values, p.phi))
 }
 
 function scalar_array(t: typeinfo.Type): bool {
@@ -167,8 +168,8 @@ function first(f: ssasem.Func, index: util.NameIndex, bad: bool[]): Option[Plan]
   None
 }
 
-function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: string, enabled: bool, budget: bool): semarrayreport.Site[] {
-  let sites: semarrayreport.Site[] = [];
+function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: string, enabled: bool, budget: bool): remark.Remark[] {
+  let sites: remark.Remark[] = [];
   let d = ssa.def_sites_of(f.graph);
   let positions = ssa.block_positions(f.graph);
   for bi in 0..f.graph.blocks.len() {
@@ -183,7 +184,7 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: str
           } else if reason == Reason.Reserved && budget {
             reason = Budget;
           }
-          sites = sites.append(site(name, p, reason));
+          sites = sites.append(site(f, name, p, reason));
         }
       }
     }

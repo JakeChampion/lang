@@ -1,6 +1,11 @@
 package e2ecompiler
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // Each `f` runs four times. `allocs` counts the boxes that stay on the heap.
 func TestSelfHostFrameBox(t *testing.T) {
@@ -60,6 +65,39 @@ function main(): i32 { let s = 0; for i in 0..4 { s += f(i); } s }`
 				})
 			}
 		})
+	}
+}
+
+// Only a function that drops an array in its frame needs the function that
+// drops the parts. An array of constants has no drop.
+func TestSelfHostFrameBoxPartsDropOnlyWithACaller(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, tc := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"constants", `struct Row { names: string[], size: i32 }
+function rows(): Row[] { [Row { names: ["a", "b"], size: 1 }, Row { names: ["c", "d"], size: 2 }] }
+function main(): i32 { rows()[1].size }`, false},
+		{"made-in-the-frame", `@noinline function text(i: i32): string { if i % 2 == 0 { "abcdefghijkl" } else { "mnopqrstuvwx" } + "!" }
+@noinline function total(xs: string[]): i32 { xs[0].len() + xs[1].len() }
+function main(): i32 { total([text(0), text(1)]) }`, true},
+	} {
+		for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+			t.Run(tc.name+"/"+target, func(t *testing.T) {
+				src := filepath.Join(t.TempDir(), "main.fern")
+				if err := os.WriteFile(src, []byte(tc.src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				asm, err := os.ReadFile(cli.emit(t, src, target))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(string(asm), "__sem_drop_"); got != tc.want {
+					t.Errorf("the program has a function that drops parts: %v, want %v", got, tc.want)
+				}
+			})
+		}
 	}
 }
 

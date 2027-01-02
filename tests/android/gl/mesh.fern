@@ -4,6 +4,8 @@
 import "std/android/draw";
 import "std/android/gl";
 import "std/android/mesh";
+import "std/etc2";
+import "std/result";
 import "std/tessellate";
 
 const SIDE: i32 = 64;
@@ -121,6 +123,51 @@ function rounded(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
   digit_of(c, [(10, 20, draw.over(draw.rgba(0, 0, 0, 250), bg)), (14, 13, black), (11, 11, bg), (11, 28, bg), (52, 12, bg), (50, 14, black), (53, 20, black), (36, 58, bg), (38, 56, black), (44, 58, black), (33, 31, bg)], 10000)
 }
 
+// 100000 when a texture of numbers gives one colour below 128 and the other
+// colour above it, each with its own alpha. Three numbers in a row are not a
+// multiple of 4.
+function shaded(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let box = [0, 0, 48, 0, 48, 48, 0, 48];
+  let m = mesh.polygons(box, tessellate.fill([], box, [0], 0));
+  let t = gl.numbers(3, 2, [1, 128, 255, 255, 128, 1]);
+  let short = gl.numbers(3, 2, [1, 128, 255, 255, 128]);
+  let (dark, bright) = (draw.rgba(0, 0, 80, 128), draw.rgb(255, 250, 0));
+  c.clear(bg);
+  p.begin(c);
+  p.shade(m, m.all(), t, 48.0, mesh.flat(32.0, 32.0, 1.0, 0.0, SIDE, SIDE), mesh.Bounds { ...everywhere(), y1: 46.0 }, dark, bright);
+  p.shade(m, m.all(), short, 48.0, mesh.flat(32.0, 32.0, 1.0, 0.0, SIDE, SIDE), everywhere(), dark, bright);
+  p.finish(c);
+  gl.free(t);
+  mesh.free(m);
+  let shade = draw.over(dark, bg);
+  digit_of(c, [(2, 2, shade), (45, 2, bright), (2, 44, bright), (45, 44, shade), (2, 47, bg), (50, 2, bg)], if short.id == 0 { 100000 } else { 0 })
+}
+
+// 1000000 when the blocks of a picture give a texture with its colours, on its part of
+// a mesh and with an alpha. Blocks of a wrong length give no texture.
+function pictured(c: gl.Canvas, p: mesh.Painter, bg: i32): i32 {
+  let box = [0, 0, 48, 0, 48, 48, 0, 48];
+  let m = mesh.polygons(box, tessellate.fill([], box, [0], 0));
+  let pixels: u8[] = [];
+  for y in 0..8 {
+    for x in 0..8 {
+      pixels = pixels.append(if x < 4 { 255u8 } else { 0u8 }).append(0u8).append(if y < 4 { 255u8 } else { 0u8 }).append(255u8);
+    }
+  }
+  let blocks = etc2.encode(8, 8, pixels).unwrap_or([]);
+  let t = gl.compressed(8, 8, blocks);
+  let short = gl.compressed(8, 8, blocks[1:32]);
+  c.clear(bg);
+  p.begin(c);
+  p.picture(m, m.all(), t, 48.0, mesh.flat(32.0, 32.0, 1.0, 0.0, SIDE, SIDE), mesh.Bounds { ...everywhere(), x1: 46.0 }, 1.0);
+  p.picture(m, m.all(), t, 48.0, mesh.flat(32.0, -22.0, 1.0, 0.0, SIDE, SIDE), everywhere(), 0.5);
+  p.finish(c);
+  gl.free(t);
+  mesh.free(m);
+  let half = draw.over(draw.rgba(255, 0, 255, 128), bg);
+  digit_of(c, [(4, 4, draw.rgb(255, 0, 255)), (44, 4, draw.rgb(0, 0, 255)), (4, 44, draw.rgb(255, 0, 0)), (44, 44, draw.rgb(0, 0, 0)), (47, 4, bg), (4, 62, half)], if short.id == 0 && t.id != 0 { 1000000 } else { 0 })
+}
+
 pub function check(): i32 {
   let Some(c) = gl.open_offscreen(SIDE, SIDE) else {
     return 0;
@@ -129,7 +176,7 @@ pub function check(): i32 {
     return 0;
   };
   let bg = draw.rgb(240, 240, 240);
-  let n = filled(c, p, bg) + placed(c, p, bg) + lined(c, p, bg) + dashed(c, p, bg) + rounded(c, p, bg);
+  let n = filled(c, p, bg) + placed(c, p, bg) + lined(c, p, bg) + dashed(c, p, bg) + rounded(c, p, bg) + shaded(c, p, bg) + pictured(c, p, bg);
   p.close();
   gl.close(c);
   n

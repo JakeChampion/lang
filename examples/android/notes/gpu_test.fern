@@ -9,6 +9,7 @@ import "std/clock";
 import "std/f64";
 import "std/i32";
 import "std/option";
+import "./ahead";
 import "./hand";
 import "./ink";
 import "./paper";
@@ -35,7 +36,7 @@ function wave(y: f64, kind: ink.Kind, n: i32, color: i32): ink.Stroke {
 }
 
 function scene(strokes: ink.Stroke[], live: Option[ink.Stroke], cam: hand.Cam, dark: bool): stage.Scene {
-  stage.Scene { strokes: strokes, live: live, cam: cam, d: 2.625, dark: dark, moving: false }
+  stage.Scene { strokes: strokes, held: None, live: live, marks: [], picked: ink.no_box(), cam: cam, d: 2.625, dark: dark, moving: false }
 }
 
 // The picture when each tile is ready.
@@ -75,8 +76,49 @@ function same(a: draw.Frame, b: draw.Frame, name: string): bool {
   n == 0
 }
 
+// A selection has a box around it, and its strokes go with the finger. The
+// clock `later` is then 10 ms on at each look, so a frame makes one tile.
+function drags(st: stage.Stage, c: gl.Canvas, a: ink.Stroke, m: ink.Stroke, b: ink.Stroke, later: Cell[i64]): bool {
+  let home = hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 };
+  let full = scene([a, m, b], None, home, false);
+  let both = m.box.join(b.box);
+  stage.show(st, stage.Scene { ...full, picked: both }, [hand.Part(both)]);
+  let chosen = picture(st, c, "chosen");
+  let edge = chosen.pixel(((both.x0 + both.x1) / 2.0 * 2.625) as i32, (both.y0 * 2.625).round() as i32) != paper.sheet(false);
+  draw.release(chosen);
+  // 80 by 160 pixels from their place, after a frame at another place.
+  let (dx, dy) = (80.0 / 2.625, 160.0 / 2.625);
+  let down = scene([a, m.shifted(dx, dy), b.shifted(dx, dy)], None, home, false);
+  let held = (x: f64, y: f64): stage.Scene => stage.Scene { ...full, strokes: [a], held: Some(hand.Held { strokes: [m, b], dx: x, dy: y }) };
+  stage.show(st, held(3.0, 4.0), [hand.Part(both)]);
+  stage.paint(st, c, false);
+  stage.show(st, held(dx, dy), []);
+  let goes = same(picture(st, c, "drags"), whole(down), "drags");
+  // The finger lifts, and no frame is without the strokes.
+  stage.show(st, down, [hand.Part(both.join(down.strokes[1].box).join(down.strokes[2].box))]);
+  later.set(-1i64);
+  c.clear(draw.rgb(255, 0, 255));
+  stage.paint(st, c, false);
+  let first = c.read();
+  saved(first, "drop");
+  let end = down.strokes[2].dots[10];
+  let there = first.pixel((end.x * 2.625) as i32, (end.y * 2.625) as i32) != paper.sheet(false) && stage.busy(st);
+  draw.release(first);
+  let lands = same(picture(st, c, "drop"), whole(down), "drop");
+  later.set(0i64);
+  edge && goes && there && lands
+}
+
 function checks(c: gl.Canvas): bool[] {
-  let st = stage.new((): i64 => clock.monotonic_nanos());
+  let later = cell_new(0i64);
+  let steps = cell_new(0i64);
+  let now = (): i64 => {
+    if later.get() < 0i64 {
+      steps.set(steps.get() + 10000000i64);
+    }
+    clock.monotonic_nanos() + steps.get() + later.get().max(0i64)
+  };
+  let st = stage.new(now);
   let home = hand.Cam { x: 0.0, y: 0.0, zoom: 1.0 };
   let (a, b, m) = (wave(60.0, ink.Pen, 60, 0), wave(140.0, ink.Pen, 200, 4), wave(100.0, ink.Marker, 40, 2));
   let out: bool[] = [];
@@ -93,8 +135,24 @@ function checks(c: gl.Canvas): bool[] {
     }
   }
   let drawn = scene([a, m], Some(live), home, false);
-  stage.show(st, drawn, []);
-  out = out.append(same(picture(st, c, "live"), whole(drawn), "live"));
+  // The guess goes down from the end of the line. It is not there when the
+  // finger stops.
+  let end = live.dots[live.dots.len() - 1];
+  let marks: ahead.Mark[] = [];
+  for k in 0..4 {
+    let back = (3 - k) as f64;
+    marks = ahead.with_mark(marks, ahead.Mark { x: end.x, y: end.y - back * 16.0, ns: now() - (3 - k) as i64 * 8000000i64 });
+  }
+  stage.show(st, stage.Scene { ...drawn, marks: marks }, []);
+  c.clear(draw.rgb(255, 0, 255));
+  stage.paint(st, c, false);
+  let guessed = c.read();
+  saved(guessed, "guessed");
+  let (px, py) = ((end.x * 2.625) as i32, ((end.y + 20.0) * 2.625) as i32);
+  let there = guessed.pixel(px, py) != paper.sheet(false) && stage.busy(st);
+  draw.release(guessed);
+  later.set(100000000i64);
+  out = out.append(same(picture(st, c, "live"), whole(drawn), "live") && there);
   // The line ends, and the page has it.
   let kept = scene([a, m, live], None, home, false);
   stage.show(st, kept, [hand.Drew(live)]);
@@ -102,7 +160,9 @@ function checks(c: gl.Canvas): bool[] {
   // The eraser takes the marker away.
   let less = scene([a, live], None, home, false);
   stage.show(st, less, [hand.Part(m.box)]);
-  out = out.append(same(picture(st, c, "less"), whole(less), "less"));
+  let erased = same(picture(st, c, "less"), whole(less), "less");
+  out = out.append(erased && drags(st, c, a, m, live, later));
+  stage.show(st, less, [hand.All]);
   // A line that Android takes away leaves nothing.
   stage.show(st, scene([a, live], Some(wave(200.0, ink.Pen, 30, 1)), home, false), []);
   stage.paint(st, c, false);

@@ -178,6 +178,7 @@ which ones.
 | Doc | Status | What it is |
 | --- | --- | --- |
 | `ALLOCATION-OBSERVABLE.md` | [policy] | The contract for the allocation observable (`__heap_bump_bytes`): what the number means, what is portable across backends, and the AL-* conformance cases. |
+| `REMARKS.md` | [reference] | `fern -remarks`: the record that each optimization pass writes for a decision, its reasons, and the forms on the command line and in an editor. |
 | `REUSE-CONTRACT.md` | [policy] | The reuse and move shapes RC guarantees to fire, their taints and runtime guards, the fbip/E068 contract, and the tests that lock each. |
 | `FIP-APPLICATION-GUIDE.md` | [reference] | Building bounded applications with FIP and FBIP: what own/fip/fbip guarantee, capacity design, and measuring. |
 | `RC-DESIGN.md` | [reference] | How the self-host compiler decides and emits reference counting: semantic graph, ownership inference, unit plan, physical lowering, certifier, runtime box contract. |
@@ -301,6 +302,7 @@ which ones.
 | `HARDENING.md` | [reference] | Binary hardening: opt-in `-harden` for BTI and PAC on arm64-linux, and the default W^X segment layout. |
 | `STACK-REPORT.md` | [reference] | `fern -stack-report`: the largest stack of a program and of each interrupt handler, the check against a stack size, and the bounds of a recursion. |
 | `SIZE-REPORT.md` | [reference] | `fern -size-report`: the bytes of each function, literal and format part of an image, as text or JSON, and the size gate of four real programs. |
+| `DEBUGGING.md` | [reference] | A `-g` program in gdb and LLDB: the script that shows each type, what a debugger can see, and where the compiler makes the data. |
 | `LINT.md` | [reference] | `fern -lint`: why it runs on the parse tree, its rules including cyclomatic complexity, `[lint]` config and allow comments. |
 | `FMT-CHECK.md` | [reference] | The check that `fern -fmt` makes on its output: the tokens, comments and syntax tree that must stay, and each difference that it permits (#20661). |
 | `LITERATE.md` | [reference] | Literate programming: `.fern.md` documents, the chunk grammar, tangle and weave, and diagnostic line remapping. |

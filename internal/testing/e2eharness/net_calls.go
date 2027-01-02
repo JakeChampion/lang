@@ -13,7 +13,7 @@ const netBuiltins = `function net_listen(ip: u8[], port: i32, backlog: i32, reus
 }
 
 function net_listen_any(port: i32): Socket {
-    return tcp_listen(port);
+    return tcp_listen_with([0u8, 0u8, 0u8, 0u8], port, 128, false);
 }
 
 function net_dial(ip: u8[], port: i32, nonblocking: bool): Socket {

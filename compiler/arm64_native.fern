@@ -817,6 +817,7 @@ pub struct Arm64Asm {
   loc_inlines: i32[],
   // The operands of each .fern_inline row.
   inlines: string[],
+  dtypes: string[],
   dvars: string[],
   lab_head: i32[],
   lab_next: i32[],
@@ -888,7 +889,7 @@ function arm64_asm_new(): Arm64Asm {
 
 function arm64_asm_vacant(): Arm64Asm {
   Arm64Asm {
-    code: builder.new(0), text: [], patq: builder.new(0), lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
+    code: builder.new(0), text: [], patq: builder.new(0), lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dtypes: [], dvars: [],
     lab_head: gas.empty_buckets(), lab_next: [], lab_tail: gas.empty_buckets(),
     fixq: builder.new(0), fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
     relax: false, far: [], far_at: 0, cond_ats: [], far_next: [],
@@ -6956,6 +6957,8 @@ pub struct Arm64GasProg {
   // The .rodata words that hold the distance between two text labels.
   diff_offs: i32[],
   diff_exprs: string[],
+  short_offs: i32[],
+  short_exprs: string[],
   bind_offs: i32[],
   bind_syms: string[],
   bss_size: i32,
@@ -6974,7 +6977,7 @@ function arm64_gas_prog_new(): Arm64GasProg {
     dlab_head: gas.empty_buckets(), dlab_next: [], dlab_tail: gas.empty_buckets(),
     pf_sites: [], pf_syms: [], pf_kinds: [],
     lit_sites: [], lit_vals: [],
-    dref_offs: [], dref_syms: [], rref_offs: [], rref_syms: [], diff_offs: [], diff_exprs: [], bind_offs: [], bind_syms: [],
+    dref_offs: [], dref_syms: [], rref_offs: [], rref_syms: [], diff_offs: [], diff_exprs: [], short_offs: [], short_exprs: [], bind_offs: [], bind_syms: [],
     bss_size: 0, bss_names: [], bss_offs: [],
     unknown: [],
     cfi: gas.cfi_new(cfi_profile_arm64()),
@@ -7529,6 +7532,8 @@ function arm64_gas_data_directive(own p: Arm64GasProg, line: string, sec: gas.Se
         } else {
           if width == 4 && gas.label_distance(vals[vi]).is_some() {
             p = arm64_note_distance(p, vals[vi], sec);
+          } else if width == 2 {
+            p = arm64_note_short(p, vals[vi], sec);
           }
           p = arm64_gas_data_le(p, arm64_gas_atoi64(vals[vi]), width);
         }
@@ -7558,6 +7563,14 @@ function arm64_note_distance(own p: Arm64GasProg, expr: string, sec: gas.Section
   Arm64GasProg { ...p, diff_offs: p.diff_offs.append(p.data.len()), diff_exprs: p.diff_exprs.append(expr) }
 }
 
+// A `.short` holds a label distance alone, as in the table of lines.
+function arm64_note_short(own p: Arm64GasProg, expr: string, sec: gas.Section): Arm64GasProg {
+  if sec != gas.RodataSection || gas.label_distance(expr).is_none() {
+    return Arm64GasProg { ...p, unknown: p.unknown.append(".short " + expr + ": not a label distance in .rodata") };
+  }
+  Arm64GasProg { ...p, short_offs: p.short_offs.append(p.data.len()), short_exprs: p.short_exprs.append(expr) }
+}
+
 function arm64_fill_distances(own p: Arm64GasProg, a: Arm64Asm): Arm64GasProg {
   for i in 0..p.diff_offs.len() {
     let (to, from) = gas.label_distance(p.diff_exprs[i]).unwrap_or(("", ""));
@@ -7567,6 +7580,16 @@ function arm64_fill_distances(own p: Arm64GasProg, a: Arm64Asm): Arm64GasProg {
       p = Arm64GasProg { ...p, unknown: p.unknown.append("unresolved symbol in .long " + p.diff_exprs[i]) };
     } else {
       p = Arm64GasProg { ...p, ro: gas.with_le32(p.ro, p.diff_offs[i], t - f) };
+    }
+  }
+  for i in 0..p.short_offs.len() {
+    let (to, from) = gas.label_distance(p.short_exprs[i]).unwrap_or(("", ""));
+    let t = arm64_asm_label_off(a, to);
+    let f = arm64_asm_label_off(a, from);
+    if t < 0 || f < 0 || t < f || t - f > 65535 {
+      p = Arm64GasProg { ...p, unknown: p.unknown.append("no 16-bit distance for .short " + p.short_exprs[i]) };
+    } else {
+      p = Arm64GasProg { ...p, ro: gas.with_le16(p.ro, p.short_offs[i], t - f) };
     }
   }
   p
@@ -7672,6 +7695,9 @@ function arm64_gas_data_width(line: string): i32 {
   if line.starts_with(".4byte") || line.starts_with(".word") || line.starts_with(".long") {
     return 4;
   }
+  if line.starts_with(".short") {
+    return 2;
+  }
   if line.starts_with(".byte") {
     return 1;
   }
@@ -7725,6 +7751,7 @@ function arm64_gas_literal_value(operand: string): Option[i64] {
   gas.number(s)
 }
 
+// The loads of one value share its quad.
 function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   if p.lit_sites.len() == 0 {
     return aw;
@@ -7732,12 +7759,17 @@ function arm64_gas_ltorg(p: Arm64GasProg, own aw: Arm64Asm): Arm64Asm {
   while (aw.code.len() & 7) != 0 {
     aw.code.push_byte(0);
   }
+  let pool = aw.code.len();
+  let vals: i64[] = [];
   for i in 0..p.lit_sites.len() {
+    let at = vals.index_of(p.lit_vals[i]).unwrap_or(vals.len());
     let site = p.lit_sites[i];
-    let rel = aw.code.len() - site;
-    aw = arm64_queue_patch(aw, site, CompareBranch, rel);
-    arm64_push_word(aw.code, p.lit_vals[i]);
-    arm64_push_word(aw.code, p.lit_vals[i] >> 32);
+    aw = arm64_queue_patch(aw, site, CompareBranch, pool + at * 8 - site);
+    if at == vals.len() {
+      vals = vals.append(p.lit_vals[i]);
+      arm64_push_word(aw.code, p.lit_vals[i]);
+      arm64_push_word(aw.code, p.lit_vals[i] >> 32);
+    }
   }
   aw
 }
@@ -8375,6 +8407,8 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
         p = Arm64GasProg { ...p, records: p.records.append(a.code.len()) };
       } else if line.starts_with(".fern_var ") {
         a = Arm64Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
+      } else if line.starts_with(".fern_type ") {
+        a = Arm64Asm { ...a, dtypes: a.dtypes.append(slice_unchecked(line, 11, line.len()).to_owned()) };
       } else if line.starts_with(".file ") {
         a = arm64_file_entry(a, line);
       } else if line.starts_with(".cfi_") {

@@ -61,6 +61,13 @@ function main(): i32 {
     }
     if found[0].name == "51.50070, -0.12460" { test.pass() } else { test.fail(found[0].name) }
   });
+  r = r.it("the saved places as text", (): test.TestOutcome => {
+    let all = [places.saved("Home\tof é", 51.5010101, -0.1415601), places.saved("2 High Street, SW1A 1AA", -1.0, 2.0)];
+    let back = places.read_kept(places.kept(all) + "\nno place\n\t1\t2\nBad\tx\t2");
+    let found = places.search(back, "home of e", 5);
+    let address = places.search(back, "2 high street sw1a1aa", 5).len() + places.search(back, "2 high street sw1a 1aa", 5).len();
+    if back.len() == 2 && address == 2 && found.len() == 1 && found[0].name == "Home of é" && (found[0].latitude - 51.5010101).abs() < 1.0e-7 && back[1].longitude == 2.0 { test.pass() } else { test.fail(places.kept(back)) }
+  });
   r = r.it("numbers that are no place", (): test.TestOutcome => if places.search(ps, "91, 5", 20).len() + places.search(ps, "nan, 5", 20).len() + places.search(ps, "", 20).len() == 0 { test.pass() } else { test.fail("a place") });
   let t = clock.monotonic_nanos();
   let n = places.search(ps, "a", 30).len();
