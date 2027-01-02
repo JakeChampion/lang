@@ -1153,14 +1153,19 @@ func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos
 			c.linkLitPart(ll, e, pos)
 			return
 		}
-		other := c.litReadPart(e, rest)
-		if call, ok := e.(*ast.Call); ok {
-			other = c.litCallLeader(call, rest)
-		}
-		if other != nil {
+		if other := c.litPartGroup(e, rest); other != nil {
 			c.linkLitLocals(ll, other, pos)
 		}
 	})
+}
+
+// litPartGroup is the open literal group of the part at path of e, a read of a
+// composite local or a generic call.
+func (c *checker) litPartGroup(e ast.Expr, path []int) *litLocal {
+	if call, ok := e.(*ast.Call); ok {
+		return c.litCallLeader(call, path)
+	}
+	return c.litReadPart(e, path)
 }
 
 // litCallLeader is the open literal group that the type argument of the
@@ -2840,7 +2845,7 @@ func (c *checker) litPartLocalsAll(parts []argPart, acc []*litLocal, float bool)
 	for _, p := range parts {
 		c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
 			if len(rest) > 0 {
-				ll := c.litReadPart(e, rest)
+				ll := c.litPartGroup(e, rest)
 				if ll == nil || ll.float != float {
 					open = false
 					return

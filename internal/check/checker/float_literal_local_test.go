@@ -953,7 +953,7 @@ func TestLambdaLiteralResultFollowsAMethodResult(t *testing.T) {
 }
 
 func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
-	const pre = "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction opt[T](f: () => T): Option[T] { return Some(f()); }\nfunction wrap[T](f: () => T): () => T { return f; }\n"
+	const pre = "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction opt[T](f: () => T): Option[T] { return Some(f()); }\nfunction wrap[T](f: () => T): () => T { return f; }\nfunction (o: Option[T]) or(d: T): T { match o { Some(v) => v, None => d } }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
@@ -976,6 +976,11 @@ func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
 		{"captured local out of range", "let n = 300; let b: Box[u8] = make(() => n); print(b.v);", "E047"},
 		{"struct local out of range", "let b = make(() => 300); let d: Box[u8] = b; print(d.v);", "E047"},
 		{"function result settles", "let h = wrap(() => 300); let y: u8 = h(); print(y);", "E003"},
+		{"float through a method", "let a = opt(() => 2.5).or(4.5); let b: f32 = a; print(b);", ""},
+		{"captured float through a method", "let n = 2.5; let a = opt(() => n).or(4.5); let b: f32 = a; print(b);", ""},
+		{"float through a method keeps the default", "let a = opt(() => 2.5).or(4.5); let b: f64 = a; print(b);", ""},
+		{"two uses of a float through a method differ", "let a = opt(() => 2.5).or(4.5); let b: f32 = a; let d: f64 = a; print(b); print(d);", ""},
+		{"float through a method at an integer", "let a = opt(() => 2.5).or(4.5); let b: i32 = a; print(b);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")

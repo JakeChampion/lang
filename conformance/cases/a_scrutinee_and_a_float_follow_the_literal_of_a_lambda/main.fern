@@ -1,0 +1,57 @@
+// The literal that a lambda argument returns stays open when the call is the
+// value that a match reads, and when the literal is a float.
+import "std/option";
+
+function wrapf[T](f: () => T): Option[T] {
+  Some(f())
+}
+
+function first(): u8 {
+  let Some(v) = wrapf(() => 250) else {
+    return 0;
+  };
+  let r: u8 = v;
+  r + 10
+}
+
+function main(): i32 {
+  let q = match wrapf(() => 250) {
+    Some(v) => v,
+    None => 3,
+  };
+  let r: u8 = q;
+  print(f"{r + 10} {first()}");
+
+  let s: i64 = match wrapf(() => 5) {
+    Some(v) => v,
+    None => 3,
+  };
+  print(f"{s + 5000000000}");
+
+  if let Some(v) = wrapf(() => 251) {
+    let w: u8 = v;
+    print(f"{w + 10}");
+  }
+
+  let a = wrapf(() => 0.1).unwrap_or(4.5);
+  let b: f32 = a;
+  let wide: f64 = b as f64;
+  print(f"{wide == 0.1}");
+
+  let c = wrapf(() => 2.5).or(Some(4.5));
+  let d: Option[f32] = c;
+  print(f"{d.unwrap_or(0.0)}");
+
+  let n = 0.1;
+  let e = wrapf(() => n).unwrap_or(4.5);
+  let g: f32 = e;
+  print(f"{g == 0.1} {n == g}");
+
+  let h = match wrapf(() => 2.5) {
+    Some(v) => v,
+    None => 3.5,
+  };
+  let k: f32 = h;
+  print(f"{k}");
+  0
+}
