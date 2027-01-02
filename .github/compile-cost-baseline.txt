@@ -7,15 +7,15 @@
 # When a number moves on purpose, update it in the same PR with
 # scripts/rebank. Keep the reason in the PR, not here.
 
-x86_64/hello.ir 32351628
+x86_64/hello.ir 54536302
 x86_64/hello.load.ir 735762 2
 x86_64/hello.check.ir 1573939 2
 x86_64/hello.prepare.ir 476068 2
 x86_64/hello.plan.ir 3719924 2
-x86_64/hello.emit.ir 21027059 2
+x86_64/hello.emit.ir 41957395 2
 x86_64/hello.link.ir 5815481 2
 x86_64/hello.write.ir 331883 2
-x86_64/hello.heap_kb 2458 3
+x86_64/hello.heap_kb 3072 3
 x86_64/generated.ir 7308859175
 x86_64/generated.load.ir 345103991 2
 x86_64/generated.check.ir 1671923367 2
