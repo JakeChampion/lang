@@ -2,6 +2,7 @@ import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/io";
+import "std/process";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -728,7 +729,7 @@ function check_operands(a: Args, operands: string[]): () {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let parsed: (Args, string[]) = parse_args(argv);
   let a = parsed.0;
   let operands = parsed.1;

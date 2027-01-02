@@ -20,17 +20,21 @@ var oobBranchRangeCases = []struct {
 }{
 	{"arr-get", "function main(): i32 { let xs: i32[] = [1, 2, 3]; let i: i32 = 2; return xs[i]; }", "main", false, 3, false},
 	{"arr-set", "function main(): i32 { let xs: i32[] = [1, 2, 3]; let i: i32 = 1; xs = xs.with(i, 9); return xs[1]; }", "main", false, 9, false},
-	{"runtime-arr-get", `@noinline function probe(i: i32): i32 {
+	{"runtime-arr-get", `import "std/process";
+
+@noinline function probe(i: i32): i32 {
     let xs: i32[] = [1, 2, 3];
     return xs[i];
 }
-function main(): i32 { return probe(args().len() - 2); }`, "probe", true, 0, true},
-	{"runtime-arr-set", `@noinline function probe(i: i32): i32 {
+function main(): i32 { return probe(process.arguments().len() - 2); }`, "probe", true, 0, true},
+	{"runtime-arr-set", `import "std/process";
+
+@noinline function probe(i: i32): i32 {
     let xs: i32[] = [1, 2, 3];
     xs = xs.with(i, 9);
     return xs[1];
 }
-function main(): i32 { return probe(args().len() - 2); }`, "probe", true, 0, true},
+function main(): i32 { return probe(process.arguments().len() - 2); }`, "probe", true, 0, true},
 }
 
 func TestSelfHostOOBBranchRangeArm64(t *testing.T) {

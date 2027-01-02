@@ -51,7 +51,7 @@ function run(k: tools.Kit, input: string): string {
 const GREET: string = "import \"std/io\";\nimport \"std/string\";\n\nfunction main(): i32 {\n  let Ok(Some(name)) = io.read_line(io.stdin()) else {\n    return 1;\n  };\n  print(\"Hello, \" + name.trim());\n  3\n}\n";
 
 function test_run(): test.TestOutcome {
-  let k = kit(env("FERN").unwrap_or(""), GREET);
+  let k = kit(process.variable("FERN").unwrap_or(""), GREET);
   let out = built(k) + "; " + run(k, "Ada\n");
   // The system does not let this file run.
   let _ = filesystem.remove_tree(k.cache + "/program");
@@ -62,7 +62,7 @@ function test_run(): test.TestOutcome {
 }
 
 function test_errors(): test.TestOutcome {
-  let k = kit(env("FERN").unwrap_or(""), "function main(): i32 {\n  missing()\n}\n");
+  let k = kit(process.variable("FERN").unwrap_or(""), "function main(): i32 {\n  missing()\n}\n");
   let out = built(k);
   let _ = filesystem.remove_tree(k.root);
   test.assert_contains_all(out, ["a.fern:2:3: error[E0", "missing", "status 1"])
@@ -70,7 +70,7 @@ function test_errors(): test.TestOutcome {
 
 // A build of an app writes one APK, for one ABI, with the key of the kit.
 function test_app(): test.TestOutcome {
-  let k = kit(env("FERN").unwrap_or(""), filesystem.read("samples/taps.fern").unwrap_or(""));
+  let k = kit(process.variable("FERN").unwrap_or(""), filesystem.read("samples/taps.fern").unwrap_or(""));
   let first = built(k);
   let pem = filesystem.read(k.key).unwrap_or("");
   let second = built(k);

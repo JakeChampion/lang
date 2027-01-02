@@ -16,6 +16,7 @@ import "std/ai/sample";
 import "std/ai/scene";
 import "std/ai/session";
 import "std/png";
+import "std/process";
 import "std/result";
 import "std/test";
 import "std/utf8";
@@ -31,7 +32,7 @@ const LONG: string = "What is a fern? It is a plant. Why?";
 const RAW: string = "344 403 403 130 354 139 139 284 205 86 86 284";
 
 function dir(): string {
-  args()[1]
+  process.arguments()[1]
 }
 
 function shown(event: session.Event): string {
@@ -425,7 +426,7 @@ const PLAIN: string = "187 53 440 309 238 144 94 300 282 457 296 18";
 const ABOUT: string = "What is in this picture?";
 
 function house(): u8[] {
-  filesystem.read_bytes(args()[3]).unwrap_or([])
+  filesystem.read_bytes(process.arguments()[3]).unwrap_or([])
 }
 
 // The PNG file of the second picture of testdata/make_viewer.py.
@@ -470,9 +471,9 @@ function look(file: u8[], prompt: string): u8[] {
 function test_a_worker_reads_a_picture(): test.TestOutcome {
   let first = picture.asked([], ABOUT);
   let second = picture.asked([picture.Turn { question: ABOUT, answer: "A fern." }], "Why?");
-  let (new1, alone) = seen_of(session.held_viewer(args()[2]), look(house(), second));
+  let (new1, alone) = seen_of(session.held_viewer(process.arguments()[2]), look(house(), second));
   let all = new1.read;
-  let (h1, a) = seen_of(session.held_viewer(args()[2]), look(house(), first));
+  let (h1, a) = seen_of(session.held_viewer(process.arguments()[2]), look(house(), first));
   let (h2, b) = seen_of(h1, look(house(), second));
   let fewer = h2.read < all && h2.read > 0;
   let (h3, c) = seen_of(h2, look(other_picture(), first));
@@ -494,7 +495,7 @@ const SCENE_SECOND: string = "368 285 168 446 285 168 285 368 285 168 453 285";
 function test_a_worker_reads_a_scene(): test.TestOutcome {
   let first = scene.asked([], ABOUT);
   let second = scene.asked([picture.Turn { question: ABOUT, answer: "A fern." }], "Why?");
-  let (h1, a) = seen_of(session.held_viewer(args()[4]), look(house(), first));
+  let (h1, a) = seen_of(session.held_viewer(process.arguments()[4]), look(house(), first));
   let whole = h1.read;
   let (h2, b) = seen_of(h1, look(house(), second));
   let fewer = h2.read < whole;
@@ -509,7 +510,7 @@ function test_a_worker_reads_a_scene(): test.TestOutcome {
 // picture.
 function test_a_worker_refuses_a_picture(): test.TestOutcome {
   let prompt = picture.asked([], ABOUT);
-  let (h1, bad) = seen_of(session.held_viewer(args()[2]), look([1u8, 2u8, 3u8], prompt));
+  let (h1, bad) = seen_of(session.held_viewer(process.arguments()[2]), look([1u8, 2u8, 3u8], prompt));
   let (h2, low) = seen_of(h1, session.look_request(house(), prompt, 0, sample.greedy()));
   let (h3, good) = seen_of(h2, look(house(), prompt));
   let parts: string[] = [];
@@ -541,7 +542,7 @@ function look_of(own s: session.Session, file: u8[], prompt: string): (session.S
 // A session with a worker that reads pictures, and a scripted session
 // that gets a picture.
 function test_a_session_looks_at_a_picture(): test.TestOutcome {
-  let (s1, first) = look_of(session.start_viewer(args()[2]), house(), picture.asked([], ABOUT));
+  let (s1, first) = look_of(session.start_viewer(process.arguments()[2]), house(), picture.asked([], ABOUT));
   let (s2, plain) = answer_of(s1, "<|im_start|>User: " + ABOUT + "<end_of_utterance>\nAssistant:", 12);
   let status = s2.close();
   let (t1, said) = text_to_end(session.scripted([session.Line { has: "picture", text: "a house" }]).look(house(), picture.asked([], ABOUT), 12, sample.greedy()));
@@ -550,7 +551,7 @@ function test_a_session_looks_at_a_picture(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if args().len() != 5 {
+  if process.arguments().len() != 5 {
     eprint("usage: session_test DIR VIEWER PICTURE SCENE");
     return 2;
   }

@@ -17,8 +17,9 @@ func TestSelfHostMapPackedWideKeysRunInLinearTime(t *testing.T) {
 	dir := t.TempDir()
 	src, bin := filepath.Join(dir, "packed.fern"), filepath.Join(dir, "packed")
 	program := `import "core/map";
+import "std/process";
 function main(): i32 {
-  let n = (args().len() - 1) * 20000;
+  let n = (process.arguments().len() - 1) * 20000;
   let m: Map[i64, i32] = map_new(16);
   for i in 0..n {
     let x = i as i64;

@@ -18,6 +18,7 @@ pub function outcome(flag: bool, message: string): Outcome {
 }
 `
 	const source = `import "./lib";
+import "std/process";
 enum Inner { Data(string), Empty }
 enum Outer { Wrapped(Inner), Other }
 function generic(value: Result[i32, lib.Wrap[string]]): lib.Outcome {
@@ -33,7 +34,7 @@ function packed[T](value: Result[i32, lib.Wrap[T]], seed: T): lib.Box[T] {
   return match (value) { Err(lib.Problem(item)) => lib.Boxed(item), _ => lib.Boxed(seed) };
 }
 function main(): i32 {
-  let text = args()[0] + "-owned";
+  let text = process.arguments()[0] + "-owned";
   for result in [generic(Err(lib.Problem(text))), ordinary(Outer.Wrapped(Inner.Data(text))), early(Err(lib.Problem(text)), false)] {
     match (result) { lib.Pass(n) => { if (n != 7) { return 1; } }, lib.Fail(_) => { return 2; } }
   }

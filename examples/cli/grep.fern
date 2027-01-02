@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/i32";
 import "std/io";
@@ -13,7 +14,7 @@ function matches(line: string, pat: string, ci: bool): bool {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { ignore_case: false, invert: false, show_num: false, count_only: false };
   let pat = "";
   let have_pat = false;

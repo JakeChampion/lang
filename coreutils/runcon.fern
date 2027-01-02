@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -111,7 +112,7 @@ pub function main(): i32 {
 
   let seen = Seen { role: false, type_: false, user: false, range: false };
   let compute = false;
-  let g = gnu.getopt_new(args(), opts, "runcon", help_text(), canceled()).in_order();
+  let g = gnu.getopt_new(process.arguments(), opts, "runcon", help_text(), canceled()).in_order();
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

@@ -8,6 +8,7 @@ import "std/audio/mp3";
 import "std/audio/aac";
 import "std/audio/mp4";
 import "std/io";
+import "std/process";
 
 function quantize_aac(samples: [f32], rate: i32, channels: i32, channel_config: i32, bits: i32, limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
   if channel_config == 4 || channel_config == 7 {
@@ -17,7 +18,7 @@ function quantize_aac(samples: [f32], rate: i32, channels: i32, channel_config: 
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 4 || argv[1] != "wav" && argv[1] != "qoa" && argv[1] != "flac" {
     print("usage: audio-convert wav|qoa|flac INPUT OUTPUT");
     return 1;

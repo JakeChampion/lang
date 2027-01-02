@@ -3,6 +3,7 @@ import "std/filesystem";
 import "std/array";
 import "core/cmp";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/u64";
 import "std/io_buffered";
@@ -192,7 +193,7 @@ function complement_of(r: setfields.Ranges): setfields.Ranges {
 struct Settings { r: setfields.Ranges, characters: bool, no_partial: bool, fields: bool, delim: u8[], decode_delim: bool, term: i32, suppress: bool, out_delim: u8[], out_delim_set: bool, ws: bool, wide_blanks: bool, trim: bool }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("b", "bytes", opt_bytes()));
   opts = opts.append(gnu.valued("c", "characters", opt_chars()));

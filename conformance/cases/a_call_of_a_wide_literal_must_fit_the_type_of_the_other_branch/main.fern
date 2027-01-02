@@ -1,9 +1,11 @@
+import "std/process";
+
 function id[T](x: T): T {
   x
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let r = if k > 1 { k } else { id(3000000000) };
   print(r);
   0

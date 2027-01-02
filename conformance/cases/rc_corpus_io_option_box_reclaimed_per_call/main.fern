@@ -12,6 +12,8 @@
 
 
 
+import "std/process";
+
 function sink(o: Option[string]): i32 {
     match (o) { Some(_) => { return 1; }, None => { return 0; } }
 }
@@ -19,14 +21,14 @@ function main(): i32 {
     let acc: i32 = 0;
     let i: i32 = 0;
     while (i < 200) {
-        match (env("FERN_RC_CORPUS_NEVER_SET_A")) {
+        match (process.variable("FERN_RC_CORPUS_NEVER_SET_A")) {
             Some(v) => { acc = acc + v.len(); },
             None => { acc = acc + 1; }
         }
-        let o: Option[string] = env("FERN_RC_CORPUS_NEVER_SET_B");
+        let o: Option[string] = process.variable("FERN_RC_CORPUS_NEVER_SET_B");
         match (o) { Some(_) => { acc = acc + 1000; }, None => {} }
-        acc = acc + sink(env("FERN_RC_CORPUS_NEVER_SET_C"));
-        env("FERN_RC_CORPUS_NEVER_SET_D");
+        acc = acc + sink(process.variable("FERN_RC_CORPUS_NEVER_SET_C"));
+        process.variable("FERN_RC_CORPUS_NEVER_SET_D");
         i = i + 1;
     }
     return (acc - 200) + __rc_underflow_count();

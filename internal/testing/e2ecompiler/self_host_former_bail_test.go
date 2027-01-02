@@ -30,13 +30,15 @@ function main(): i32 {
     return (u as i32) & 255i32;
 }
 `, 5, "main"},
-		{"iife-runtime-value-block", `enum W { Wide(i64[]), Empty }
+		{"iife-runtime-value-block", `import "std/process";
+
+enum W { Wide(i64[]), Empty }
 @noinline function probe(n: i64): i32 {
     let w: W = Wide([n + 4i64, n + 5i64]);
     let u: i64 = (match (w) { Wide(xs) => xs[0], Empty => 9i64 });
     return (u as i32) & 255i32;
 }
-function main(): i32 { return probe(args().len() as i64); }
+function main(): i32 { return probe(process.arguments().len() as i64); }
 `, 5, "probe"},
 	} {
 		for _, target := range []string{"x86-64-linux", "arm64-linux"} {

@@ -20,6 +20,7 @@ import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
 import "./wasmframing";
+import "std/process";
 
 // Locals 0..3 hold lane values: a = [3.0, -2.5], b = [1.5, 4.0], the f32x4
 // c = [1.5, 1.5, 1.5, -4.0], and a scratch.
@@ -311,7 +312,7 @@ function int_checks(own m: ir.Op[]): ir.Op[] {
   return icheck(m, [ir.op_load_local(12), vi(ir.VibitmaskKind)], 0, 46);
 }
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let m: ir.Op[] = [f("3.0"), v(ir.VsplatKind), f("-2.5"), ir.op_lane_at(ir.VreplaceKind, 64, 1), ir.op_store_local(0),
     f("1.5"), v(ir.VsplatKind), f("4.0"), ir.op_lane_at(ir.VreplaceKind, 64, 1), ir.op_store_local(1),
     f("1.5"), v32(ir.VsplatKind), f("-4.0"), ir.op_lane_at(ir.VreplaceKind, 32, 3), ir.op_store_local(2)];

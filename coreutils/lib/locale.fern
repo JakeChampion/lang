@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "core/cmp";
+import "std/process";
 import "std/string";
 import "std/u8";
 import "./gnulib_tables";
@@ -23,7 +24,7 @@ function darwin_categories(): string[] {
 // of the category and LANG that is not empty.
 pub function category_name(category: string): string {
   for name in ["LC_ALL", category, "LANG"] {
-    if let Some(v) = env(name) {
+    if let Some(v) = process.variable(name) {
       if v.len() > 0 {
         return v;
       }
@@ -291,7 +292,7 @@ function plain_name(name: string): bool {
 function glibc_dirs(): (string[], bool) {
   let dirs: string[] = [];
   let from_env = false;
-  if let Some(lp) = env("LOCPATH") {
+  if let Some(lp) = process.variable("LOCPATH") {
     if lp.len() > 0 {
       from_env = true;
       let start = 0;
@@ -597,7 +598,7 @@ function darwin_groups(spec: string): string {
 function darwin_numeric(name: string, grouping: bool): Numeric {
   let need = darwin_need(name, "LC_NUMERIC");
   if need.file != "" && load_darwin(false) {
-    for dir in darwin_dirs(env("PATH_LOCALE")) {
+    for dir in darwin_dirs(process.variable("PATH_LOCALE")) {
       if let Ok(bytes) = filesystem.read_bytes(dir + "/" + need.file) {
         let fields = unsafe { string_from_bytes_unchecked(bytes) }.split("\n");
         if fields.len() >= 3 {
@@ -1061,7 +1062,7 @@ function darwin_file(dirs: string[], file: string, ctype: bool): bool {
 
 function load_darwin(ctype_only: bool): bool {
   let categories = if ctype_only { ["LC_CTYPE"] } else { darwin_categories() };
-  let dirs = darwin_dirs(env("PATH_LOCALE"));
+  let dirs = darwin_dirs(process.variable("PATH_LOCALE"));
   for category in categories {
     let need = darwin_need(category_name(category), category);
     if need.refused || dirs.len() == 0 {

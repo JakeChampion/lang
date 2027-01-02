@@ -2,9 +2,10 @@ import "std/filesystem";
 import "../../compiler/lexer";
 import "../../compiler/parser";
 import "std/i64";
+import "std/process";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 3 {
     return 1;
   }

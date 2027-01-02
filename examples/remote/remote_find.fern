@@ -12,6 +12,7 @@
 // checks the key.
 import "std/number_parse";
 import "./discovery";
+import "std/process";
 
 function usage(): i32 {
   eprint("usage: remote_find [MILLISECONDS [INTERFACE]]");
@@ -19,7 +20,7 @@ function usage(): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let millis = 1000;
   if argv.len() > 1 {
     let Ok(n) = argv[1].parse[i32]() else {

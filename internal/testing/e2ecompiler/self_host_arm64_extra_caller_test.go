@@ -97,32 +97,38 @@ function main(): i32 {
 }
 `
 
-const armFloatArgumentBoundary = `@noinline function sum9(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64): f64 {
+const armFloatArgumentBoundary = `import "std/process";
+
+@noinline function sum9(a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64, i: f64): f64 {
   return a + b + c + d + e + f + g + h + i;
 }
 @noinline function indirect(f: (f64, f64, f64, f64, f64, f64, f64, f64, f64) => f64, x: f64): f64 {
   return f(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0) + x;
 }
 function main(): i32 {
-  let salt = args().len() as f64;
+  let salt = process.arguments().len() as f64;
   let got = indirect(sum9, salt + 10.5);
   if (got != salt + 55.5) { return 1; }
   return 0;
 }
 `
 
-const armLinkRegisterHome = `@noinline function sum13(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64): i64 {
+const armLinkRegisterHome = `import "std/process";
+
+@noinline function sum13(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64): i64 {
   return a + b + c + d + e + f + g + h + i + j + k + l + m;
 }
 function main(): i32 {
-  let seed = args().len() as i64;
+  let seed = process.arguments().len() as i64;
   let result = sum13(seed, seed + 1, seed + 2, seed + 3, seed + 4, seed + 5, seed + 6, seed + 7, seed + 8, seed + 9, seed + 10, seed + 11, seed + 12);
   if (result != seed * 13 + 78) { return 1; }
   return 0;
 }
 `
 
-const armPairedResultPressure = `@noinline function pair13(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64): (i64, i32) {
+const armPairedResultPressure = `import "std/process";
+
+@noinline function pair13(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64): (i64, i32) {
   return (a+b+c+d+e+f+g+h+i+j+k+l+m,77);
 }
 @noinline function caller13(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64, k: i64, l: i64, m: i64): i64 {
@@ -130,7 +136,7 @@ const armPairedResultPressure = `@noinline function pair13(a: i64, b: i64, c: i6
   return value + (tag as i64);
 }
 function main(): i32 {
-  let seed = args().len() as i64;
+  let seed = process.arguments().len() as i64;
   let got = caller13(seed,seed+1,seed+2,seed+3,seed+4,seed+5,seed+6,seed+7,seed+8,seed+9,seed+10,seed+11,seed+12);
   if (got != seed*13+155) { return 1; }
   return 0;

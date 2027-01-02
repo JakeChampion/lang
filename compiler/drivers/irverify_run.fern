@@ -14,6 +14,7 @@ import "../irverifygate";
 import "../ssa_lift";
 import "../rccertify";
 import "../util";
+import "std/process";
 
 function no_sigs(): irverify.NameIndex {
   irverify.sig_index([])
@@ -1739,7 +1740,7 @@ function rc_checks(): i32 {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   for ai in 0..av.len() {
     if av[ai] == "-refuse" {
       return refuse_probe();

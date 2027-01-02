@@ -9,6 +9,7 @@ import "../packages/codecs/icc/quadratic_inverse";
 import "../packages/codecs/icc/tag_data";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 function mapped_curv_inverse(error: curv_inverse.InvertError): inverse.InvertError {
   match error { curv_inverse.InvertError.Limit => inverse.InvertError.Limit, curv_inverse.InvertError.Input => inverse.InvertError.Input, curv_inverse.InvertError.Shape => inverse.InvertError.Shape, curv_inverse.InvertError.Value => inverse.InvertError.Value, curv_inverse.InvertError.Unsupported => inverse.InvertError.Unsupported, curv_inverse.InvertError.NonInvertible => inverse.InvertError.NonInvertible, curv_inverse.InvertError.Numeric => inverse.InvertError.Numeric, curv_inverse.InvertError.Cancelled => inverse.InvertError.Cancelled }
@@ -95,7 +96,7 @@ function emit(path: string): i32 {
 }
 
 pub function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

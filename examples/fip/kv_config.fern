@@ -6,6 +6,7 @@ import "core/cmp";
 import "std/bench";
 import "std/i32";
 import "std/i64";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -303,7 +304,7 @@ function run_pmap(c: kv_workload.Config): i32 {
 }
 
 function main(): i32 {
-  let Some(c) = kv_workload.parse(args()) else {
+  let Some(c) = kv_workload.parse(process.arguments()) else {
     return 2;
   };
   match c.representation { "fip" => run_core(c), "map" => run_map(c), _ => run_pmap(c) }

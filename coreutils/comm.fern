@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -164,7 +165,7 @@ function next_line_slow(r: Reader, chunk0: u8[], pos0: i32, eof0: bool, term: i3
 struct Cfg { only1: bool, only2: bool, both: bool, sep: string, check: i32, total: bool, term: i32 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("1", "", opt_only1()));
   opts = opts.append(gnu.flag("2", "", opt_only2()));

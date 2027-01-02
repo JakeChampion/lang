@@ -86,10 +86,12 @@ func TestSelfHostInlineReaderLeaf(t *testing.T) {
 
 func TestSelfHostInlineReaderLeafBounds(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	const source = `function pair(bs: [u8], at: i32): i32 { return bs[at] as i32 + bs[at + 1] as i32; }
+	const source = `import "std/process";
+
+function pair(bs: [u8], at: i32): i32 { return bs[at] as i32 + bs[at + 1] as i32; }
 function main(): i32 {
   let xs: u8[] = [1u8, 2u8, 3u8];
-  return pair(xs[0:3], args().len() + 1);
+  return pair(xs[0:3], process.arguments().len() + 1);
 }`
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {

@@ -23,6 +23,7 @@ import "std/hex";
 import "std/io";
 import "std/option";
 import "std/path";
+import "std/process";
 import "std/rand";
 import "std/workdir";
 import "./cli";
@@ -1443,7 +1444,7 @@ function run(argv: string[], o: cli.Opts): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() == 1 {
     eprint(cli.USAGE.join("\n"));
     return 1;

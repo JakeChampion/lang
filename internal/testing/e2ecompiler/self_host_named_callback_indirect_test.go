@@ -14,11 +14,13 @@ function main(): i32 {
     let action = Action { run: (value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; } };
     return action.run(42, never) - 42;
 }`},
-	{"nested", `struct Action { run: (string, () => bool) => string }
+	{"nested", `import "std/process";
+
+struct Action { run: (string, () => bool) => string }
 struct Outer { action: Action }
 function never(): bool { return false; }
 function main(): i32 {
-    let suffix = args()[0] + ": callback";
+    let suffix = process.arguments()[0] + ": callback";
     let outer = Outer { action: Action { run: (value: string, stop: () => bool): string => { if (stop()) { return "bad"; } return value + suffix; } } };
     if (outer.action.run("ok", never) != "ok" + suffix) { return 1; }
     return 0;
@@ -33,13 +35,15 @@ function main(): i32 {
     let actions: ((i32, () => bool) => i32)[] = [(value: i32, stop: () => bool): i32 => { if (stop()) { return 1; } return value; }];
     return actions[0](42, never) - 42;
 }`},
-	{"generic", `struct Action[T] { run: (T, () => bool) => T }
+	{"generic", `import "std/process";
+
+struct Action[T] { run: (T, () => bool) => T }
 function never(): bool { return false; }
 function dispatch[T](action: Action[T], value: T): T { return action.run(value, never); }
 function main(): i32 {
     let number = Action[i32] { run: (value: i32, stop: () => bool): i32 => { if (stop()) { return 0; } return value; } };
     let text = Action[string] { run: (value: string, stop: () => bool): string => { if (stop()) { return "bad"; } return value; } };
-    let expected = args()[0] + ": generic";
+    let expected = process.arguments()[0] + ": generic";
     if (dispatch(number, 42) != 42 || dispatch(text, expected) != expected) { return 1; }
     return 0;
 }`},

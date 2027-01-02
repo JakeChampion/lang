@@ -9,6 +9,7 @@ import "std/io";
 import "std/number_parse";
 import "core/cmp";
 import "std/clock";
+import "std/process";
 
 struct Pass { decoder: aac.Decoder, output: f32[], frames: i64, samples: i64, packets: i32, observed: i32 }
 
@@ -112,7 +113,7 @@ function rounds_of(argv: [string]): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let rounds = rounds_of(argv);
   if rounds == 0 {
     return 1;

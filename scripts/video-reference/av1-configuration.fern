@@ -1,11 +1,12 @@
 // Emit independently comparable AV1 configuration fields.
 import "std/filesystem";
+import "std/process";
 import "std/video/av1/configuration";
 import "std/video/frame";
 import "../../tests/stdlib/video_av1_configuration_fields" as fields;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

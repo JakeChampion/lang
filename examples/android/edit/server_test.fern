@@ -117,7 +117,7 @@ function asked(c: server.Client, a: server.Ask, fresh: bool, child: process.Chil
 }
 
 function test_compiler(): test.TestOutcome {
-  let Ok(child) = process.spawn(env("FERN").unwrap_or(""), ["-lsp"]) else {
+  let Ok(child) = process.spawn(process.variable("FERN").unwrap_or(""), ["-lsp"]) else {
     return test.fail("the server did not start");
   };
   let d = document.open(SOURCE);

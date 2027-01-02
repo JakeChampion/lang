@@ -1,5 +1,6 @@
 import "./lib/canon";
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/u64";
 import "std/i64";
@@ -869,7 +870,7 @@ function declare_options(): gnu.Opt[] {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts = declare_options();
 
   let c = Conf { all: false, apparent: false, block_size: 1024 as u64, suffix: "", human: 0 as u64, numeric: locale.plain_numeric(), total: false, deref: deref_none(), max_depth: 0 as u64 - 1 as u64, inodes: false, count_links: false, separate_dirs: false, threshold: 0 as i64, has_threshold: false, time_kind: time_none(), time_format: timefmt.compile("%Y-%m-%d %H:%M"), zone: tz.utc_zone(), excludes: [], one_file_system: false, terminator: "\n" };
@@ -1001,7 +1002,7 @@ pub function main(): i32 {
     if have_style {
       c = Conf { ...c, time_format: timefmt.compile(style_format(style)) };
     } else {
-      match env("TIME_STYLE") {
+      match process.variable("TIME_STYLE") {
         Some(v) => {
           c = Conf { ...c, time_format: timefmt.compile(env_style(v)) };
         },

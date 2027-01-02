@@ -51,14 +51,16 @@ const floatConvertFuncs = `@noinline function scale(a: i32, t: f64): f64 {
 
 // A NaN from a division has a sign that the processor chooses, so each NaN
 // has one code.
-const floatConvertMain = `function code(v: f64): i64 {
+const floatConvertMain = `import "std/process";
+
+function code(v: f64): i64 {
     if (v != v) { return 7i64; }
     return f64_bits(v) % 1000003i64;
 }
 function main(): i32 {
-    let zero = (args().len() - 1) as f64;
+    let zero = (process.arguments().len() - 1) as f64;
     let nan = zero / zero;
-    let one = args().len();
+    let one = process.arguments().len();
     let ints: i64[] = [0i64, 1i64, -1i64, 255i64, 2147483647i64, -2147483648i64, 4294967295i64, 9007199254740993i64, 9223372036854775807i64, -9223372036854775807i64 - 1i64];
     let acc: i64 = code(total(1000 * one, 0.25));
     for v in ints {
@@ -108,7 +110,7 @@ func TestSelfHostFloatConversionsAgreeWithInterp(t *testing.T) {
 func TestSelfHostFloatConversionInstructions(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "convert.fern")
-	program := floatConvertFuncs + "function main(): i32 { let n = args().len(); return (scale(n + 2, 0.5) + scale64(3i64, 0.5) + scale_u32(3u32, 0.5) + scale_u64(3u64, 0.5) + scale32(n + 2, 0.5 as f32) as f64 + total(n + 3, 0.5)) as i32 + whole(1.0, 2.0) + whole64(1.0, 2.0) as i32 + whole_u32(1.0, 2.0) as i32 + whole_u64(1.0, 2.0) as i32; }\n"
+	program := floatConvertFuncs + "import \"std/process\";\n\nfunction main(): i32 { let n = process.arguments().len(); return (scale(n + 2, 0.5) + scale64(3i64, 0.5) + scale_u32(3u32, 0.5) + scale_u64(3u64, 0.5) + scale32(n + 2, 0.5 as f32) as f64 + total(n + 3, 0.5)) as i32 + whole(1.0, 2.0) + whole64(1.0, 2.0) as i32 + whole_u32(1.0, 2.0) as i32 + whole_u64(1.0, 2.0) as i32; }\n"
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}

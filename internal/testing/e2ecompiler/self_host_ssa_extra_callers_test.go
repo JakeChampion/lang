@@ -47,7 +47,7 @@ func extraCallerSource(n int, colored bool) string {
 			fmt.Fprintf(&out, " + %c", 'a'+p)
 		}
 	}
-	out.WriteString(";\n}\nfunction main(): i32 { let seed = args().len() as u64;\n")
+	out.WriteString(";\n}\nimport \"std/process\";\nfunction main(): i32 { let seed = process.arguments().len() as u64;\n")
 	if colored {
 		out.WriteString("print(combine(seed")
 		for p := range extraCallerParams {

@@ -90,7 +90,9 @@ func TestSelfHostOwnedFrameReaderWasm(t *testing.T) {
 
 func TestSelfHostOwnedFrameReaderRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	source := "import \"std/string\";\n" + ownedFrameDecls + `function work(flag: bool, name: string): i32 {
+	source := "import \"std/string\";\n" + ownedFrameDecls + `import "std/process";
+
+function work(flag: bool, name: string): i32 {
   let s = State { buffer: Buffer { bytes: name.bytes() }, other: [] };
   let n = match (number(s.other, flag)) { Ok(value) => value, Err(_) => { return take(s); } };
   let next = s.buffer.advance();
@@ -102,7 +104,7 @@ function rebuild(own s: State, flag: bool): Result[State, Failure] {
   return Ok(State { ...s, buffer: s.buffer.maybe(flag)? });
 }
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let name = argv[0];
   let flag = argv.len() == 1;
   if (work(flag, name) + work(!flag, name) != 2 * name.len()) { return 1; }

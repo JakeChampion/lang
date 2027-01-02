@@ -17,13 +17,15 @@ func TestExternImportWithBuiltinEnvArgsViaCLI(t *testing.T) {
 	dir := t.TempDir()
 
 	const want = "env-args-ok"
-	src := `@import("wasi:random/random@0.2.0", "get-random-bytes")
+	src := `import "std/process";
+
+@import("wasi:random/random@0.2.0", "get-random-bytes")
 function rand_bytes(n: u64): u8[];
 
 function main(): i32 {
-	let a: string[] = args();
+	let a: string[] = process.arguments();
 	let g: string = "MISS";
-	match (env("GREETING")) { Some(v) => { g = v; }, None => {} }
+	match (process.variable("GREETING")) { Some(v) => { g = v; }, None => {} }
 	let b: u8[] = rand_bytes(8 as u64);
 	if (b.len() == 8 && a.len() == 3 && g == "` + want + `") { write(g); } else { write("bad"); }
 	return 0;

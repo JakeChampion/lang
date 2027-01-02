@@ -27,6 +27,7 @@ import "std/filesystem";
 import "std/classfile";
 import "std/jni/bind";
 import "std/option";
+import "std/process";
 import "std/string";
 import "std/zip";
 
@@ -135,7 +136,7 @@ function run(jar_paths: string[], spec_path: string): Result[string, string] {
 
 function main(): i32 {
   // The name of the program is the first argument.
-  let a = args();
+  let a = process.arguments();
   if a.len() < 3 {
     eprint("usage: jnibind JAR... SPEC");
     return 2;

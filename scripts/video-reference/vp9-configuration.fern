@@ -1,11 +1,12 @@
 // Emit independently comparable VP9 configuration fields.
 import "std/filesystem";
+import "std/process";
 import "std/video/vp9/configuration";
 import "std/video/frame";
 import "../../tests/stdlib/video_vp9_configuration_fields" as fields;
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

@@ -21,7 +21,9 @@ import (
 // returns the byte array from the key, so that array must keep its bytes. A
 // freed block can hold a stack address with a byte of 65, so the scan counts
 // a byte only when the other byte of its pair is also 65.
-const secretSrc = `@secret
+const secretSrc = `import "std/process";
+
+@secret
 struct Key { bytes: u8[], words: u64[], n: i32 }
 
 struct Plain { bytes: u8[], words: u64[], n: i32 }
@@ -74,8 +76,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983744u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983744u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -96,7 +98,9 @@ function main(): i32 {
 // record without the attribute. An array holds each record, so both records
 // get the box that the scan reads. The scan counts a byte only when the other
 // byte of its pair is also 65, because a freed block can hold a stack address.
-const secretScalarsSrc = `@secret
+const secretScalarsSrc = `import "std/process";
+
+@secret
 struct Key { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: bool }
 
 struct Plain { a: u64, b: i64, c: i32, d: f64, e: u64, f: u64, g: bool }
@@ -149,8 +153,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else {
@@ -171,7 +175,9 @@ function main(): i32 {
 // fields. The scan
 // counts whole words that equal the secret word, because a freed block can
 // hold a stack address with a byte of 65.
-const secretNestedSrc = `struct Half { a: u64, b: u64, c: u64, words: u64[] }
+const secretNestedSrc = `import "std/process";
+
+struct Half { a: u64, b: u64, c: u64, words: u64[] }
 
 @secret
 struct Key { half: Half, pair: (u64, u64, u64[]), n: i32 }
@@ -229,8 +235,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -253,6 +259,7 @@ function main(): i32 {
 // attribute. "shared" returns the enum value from the key, so that value
 // must keep its fields.
 const secretEnumSrc = `import "std/option";
+import "std/process";
 
 enum Part { Words(u64, u64, u64[]), Small(i32, u64), Empty }
 
@@ -351,8 +358,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -373,7 +380,9 @@ function main(): i32 {
 // read-only and must keep its bytes. "shared" returns the string from the
 // key, so that string must keep its bytes. The control is the same record
 // without the attribute.
-const secretStringSrc = `@secret
+const secretStringSrc = `import "std/process";
+
+@secret
 struct Key { text: string, label: string, n: i32 }
 
 struct Plain { text: string, label: string, n: i32 }
@@ -433,8 +442,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let n: i32 = 46 + args().len();
+  let mode: string = process.arguments()[1];
+  let n: i32 = 46 + process.arguments().len();
   if (mode == "secret") {
     let m = key(n);
   } else if (mode == "shared") {
@@ -459,6 +468,7 @@ function main(): i32 {
 // file: the drop must leave it, and the file keeps its bytes. KEYFILE holds
 // 56 bytes "A".
 const secretBuiltStringSrc = `import "std/filesystem";
+import "std/process";
 import "std/string";
 
 @secret
@@ -530,8 +540,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let n: i32 = 54 + args().len();
+  let mode: string = process.arguments()[1];
+  let n: i32 = 54 + process.arguments().len();
   if (mode == "mapped") {
     let m = mapped();
     match (filesystem.read("KEYFILE")) {
@@ -556,7 +566,9 @@ function main(): i32 {
 // released blocks of each size class. "shared" returns one row from the key,
 // so that row must keep its bytes. The control is the same record without
 // the attribute.
-const secretElementsSrc = `struct Sub { bytes: u8[], tag: u64 }
+const secretElementsSrc = `import "std/process";
+
+struct Sub { bytes: u8[], tag: u64 }
 
 @secret
 struct Key { rows: u8[][], subs: Sub[], n: i32 }
@@ -607,8 +619,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -630,7 +642,9 @@ function main(): i32 {
 // so the drop of the enum must run the wipe of Seed. "shared" returns the
 // Pass from the key, so the Pass must keep its fields. The control is the
 // same record without the attribute.
-const secretVariantSrc = `struct Pass { a: u64, b: u64, ws: u64[] }
+const secretVariantSrc = `import "std/process";
+
+struct Pass { a: u64, b: u64, ws: u64[] }
 
 struct Token { t: u64, n: i32 }
 
@@ -724,8 +738,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "held") {
@@ -797,6 +811,7 @@ function main(): i32 {
 // hold a stack address with a byte of 65, so the scan counts whole words that
 // equal the secret word.
 const secretFinalizedSrc = `import "core/mem";
+import "std/process";
 
 struct Res { a: u64, b: u64, words: u64[] }
 
@@ -871,8 +886,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -889,6 +904,7 @@ function main(): i32 {
 // secretDeepFinalizedSrc holds a record with a finalizer inside a nested
 // record, a tuple, an array, an enum and a recursive enum.
 const secretDeepFinalizedSrc = `import "core/mem";
+import "std/process";
 
 struct Res { a: u64, b: u64, words: u64[] }
 
@@ -955,8 +971,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word);
   } else if (mode == "shared") {
@@ -973,7 +989,9 @@ function main(): i32 {
 // The drop of a @secret record wipes each level of a recursive type: each node
 // of a list, which the chain loop takes, and each node of a tree, which the
 // wipe helper takes through a call for each level.
-const secretRecursiveSrc = `enum List { Node(u64, u64, List), Nil }
+const secretRecursiveSrc = `import "std/process";
+
+enum List { Node(u64, u64, List), Nil }
 
 struct Tree { a: u64, b: u64, kids: Tree[] }
 
@@ -1055,8 +1073,8 @@ function stale(): i32 {
 }
 
 function main(): i32 {
-  let mode: string = args()[1];
-  let word: u64 = 4702111234474983745u64 + (args().len() as u64) - 2u64;
+  let mode: string = process.arguments()[1];
+  let word: u64 = 4702111234474983745u64 + (process.arguments().len() as u64) - 2u64;
   if (mode == "secret") {
     let n = key(word, 4);
   } else if (mode == "deep") {

@@ -436,7 +436,7 @@ function fmt_file(st: DiagStyle, path: string, fmt_write: bool, fmt_diff: bool, 
 // FERN_DEBUG_FMT_FAULT=OLD=>NEW puts NEW in place of the first OLD of the
 // formatted text. A test uses it to give the formatter a fault.
 function with_debug_fault(formatted: string): string {
-  match env("FERN_DEBUG_FMT_FAULT") {
+  match process.variable("FERN_DEBUG_FMT_FAULT") {
     Some(spec) => {
       let cut = util.index_of_sub(spec, "=>");
       if cut < 1 {
@@ -493,7 +493,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
   let color = mode == "always";
   if mode == "auto" {
     color = terminal.is_terminal(2);
-    match env("NO_COLOR") {
+    match process.variable("NO_COLOR") {
       Some(v) => {
         if v.len() > 0 {
           color = false;
@@ -505,7 +505,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
   let ascii = true;
   if !force_ascii {
     for k in ["LC_ALL", "LC_CTYPE", "LANG"] {
-      match env(k) {
+      match process.variable(k) {
         Some(v) => {
           if v.len() > 0 {
             let up = v.to_upper();
@@ -521,7 +521,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
 }
 
 function diag_format_from_env(): string {
-  match env("FERN_DIAG_FORMAT") {
+  match process.variable("FERN_DIAG_FORMAT") {
     Some(value) => {
       if value == "terse" || value == "json" {
         return value;
@@ -4851,7 +4851,7 @@ function check_status(st: DiagStyle, c: Checked): i32 {
   let code = report_checked(st, c);
   for f in c.findings {
     if checker.is_internal(f.diag) {
-      let _ = internalerror.report("check", f.diag.message, args());
+      let _ = internalerror.report("check", f.diag.message, process.arguments());
       return internalerror.INTERNAL_ERROR_EXIT;
     }
   }
@@ -6431,7 +6431,7 @@ function violation_diag(merged: ast.Module, v: caps.Violation): util.Diag {
 }
 
 function find_on_path(name: string): string {
-  match env("PATH") {
+  match process.variable("PATH") {
     Some(path) => {
       let start = 0;
       for i in 0..=path.len() {
@@ -6594,7 +6594,7 @@ function explain(dir: string, code: string): i32 {
 function explain_text(canonical: string, body: string): string {
   let header = "error " + canonical + ":";
   if terminal.is_terminal(1) {
-    match env("NO_COLOR") {
+    match process.variable("NO_COLOR") {
       Some(_) => {},
       None => {
         header = "\x1b[1;31m" + header + "\x1b[0m";
@@ -6875,7 +6875,7 @@ function run_output(target: platforms.Target, emit: emitforms.Form, shared: bool
     return (out_path, "", 0);
   }
   let tmp = "/tmp";
-  match env("TMPDIR") {
+  match process.variable("TMPDIR") {
     Some(t) => {
       if t.len() > 0 {
         tmp = t;
@@ -7226,7 +7226,7 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
 }
 
 function run(): i32 {
-  run_with(args(), "", no_fetcher())
+  run_with(process.arguments(), "", no_fetcher())
 }
 
 pub struct Fetched { hash: string, dir: string, err: string }

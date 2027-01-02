@@ -6,6 +6,7 @@
 // only prints the public key line of that seed.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -16,7 +17,7 @@ import "./ssh";
 import "./store";
 
 function unpinned(): ssh.Server {
-  let parts = env("FILES_SFTP_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_SFTP_SERVER").unwrap_or("").split(" ");
   if parts.len() != 4 {
     return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "", key: "" };
   }
@@ -35,7 +36,7 @@ function test_host_key(): test.TestOutcome {
   let refused = sftp.list(s, "").err().unwrap_or("");
   let wrong = sftp.list(ssh.Server { ...s, pin: "00" }, "").err().unwrap_or("");
   let shown = ssh.shown_fingerprint(ssh.fingerprint(s));
-  let want = env("FILES_SFTP_FINGERPRINT").unwrap_or("");
+  let want = process.variable("FILES_SFTP_FINGERPRINT").unwrap_or("");
   test.assert_eq(refused + " | " + wrong + " | " + (shown == want).to_string(), ssh.UNTRUSTED + " | " + ssh.UNTRUSTED + " | true")
 }
 
@@ -109,7 +110,7 @@ function test_folders(): test.TestOutcome {
 // server does not know gets its note, and then the password signs in.
 function test_key(): test.TestOutcome {
   let s = server();
-  let key = env("FILES_SFTP_KEY").unwrap_or("");
+  let key = process.variable("FILES_SFTP_KEY").unwrap_or("");
   let with_key = sftp.list(ssh.Server { ...s, password: "", key: key }, "").is_ok();
   let other = ssh.new_key();
   let refused = sftp.list(ssh.Server { ...s, password: "", key: other }, "").err().unwrap_or("");
@@ -118,7 +119,7 @@ function test_key(): test.TestOutcome {
 }
 
 function main(): i32 {
-  if let Some(seed) = env("FILES_SFTP_LINE_OF") {
+  if let Some(seed) = process.variable("FILES_SFTP_LINE_OF") {
     print(ssh.public_line(seed));
     return 0;
   }

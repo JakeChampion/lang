@@ -28,7 +28,7 @@ func bigFrameSrc() string {
 		fmt.Fprintf(&b, " + v%d", i)
 	}
 	b.WriteString(";\n  if (depth > 0) { let r: i32 = big(depth - 1); return r + f(depth); }\n  return total;\n}\n")
-	b.WriteString("function main(): i32 { print(big(args().len() + 599).to_string()); return 0; }\n")
+	b.WriteString("import \"std/process\";\n\nfunction main(): i32 { print(big(process.arguments().len() + 599).to_string()); return 0; }\n")
 	return b.String()
 }
 

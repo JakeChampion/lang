@@ -8,6 +8,7 @@
 import "std/io";
 import "std/io_buffered" as io_buffered;
 import "std/number_parse";
+import "std/process";
 
 const WORDS: string[] = [
   "the", "of", "and", "a", "to", "in", "is", "you", "that", "it", "he", "was",
@@ -38,7 +39,7 @@ function pick(x: u64, n: i32): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let mib = 200;
   if argv.len() > 1 {
     let Ok(n) = argv[1].parse[i32]() else {

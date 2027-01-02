@@ -5,6 +5,7 @@
 import "std/filesystem";
 import "core/cmp";
 import "std/array";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -13,7 +14,7 @@ import "./smb";
 import "./store";
 
 function server(): s3.Server {
-  let parts = env("FILES_S3_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_S3_SERVER").unwrap_or("").split(" ");
   if parts.len() != 5 {
     return s3.Server { url: "", region: "", bucket: "", key: "", secret: "" };
   }

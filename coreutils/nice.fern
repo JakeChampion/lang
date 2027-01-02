@@ -155,7 +155,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.valued("n", "adjustment", opt_adjust()));
 
   let adjustment: Option[string] = None;
-  let g = gnu.getopt_new(rewrite_obsolete(args()), opts, "nice", help_text(), 125).in_order();
+  let g = gnu.getopt_new(rewrite_obsolete(process.arguments()), opts, "nice", help_text(), 125).in_order();
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

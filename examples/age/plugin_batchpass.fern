@@ -86,8 +86,8 @@ function passphrase_from_fd(fd: i32): Result[u8[], string] {
 // age-plugin-batchpass's passphrase: AGE_PASSPHRASE, or the file descriptor
 // of AGE_PASSPHRASE_FD.
 function passphrase(): Result[u8[], string] {
-  let value = env("AGE_PASSPHRASE").unwrap_or("");
-  let fd = env("AGE_PASSPHRASE_FD").unwrap_or("");
+  let value = process.variable("AGE_PASSPHRASE").unwrap_or("");
+  let fd = process.variable("AGE_PASSPHRASE_FD").unwrap_or("");
   if value.len() > 0 && fd.len() > 0 {
     return Err("AGE_PASSPHRASE and AGE_PASSPHRASE_FD are mutually exclusive");
   }
@@ -108,7 +108,7 @@ function passphrase(): Result[u8[], string] {
 
 // A work factor from the environment: the default when it is not set.
 function work_factor(name: string, default: i32): Result[i32, string] {
-  let v = env(name).unwrap_or("");
+  let v = process.variable(name).unwrap_or("");
   if v.len() == 0 {
     return Ok(default);
   }
@@ -176,7 +176,7 @@ function unwrap(own s: pluginserver.Session, p: Pass, stanzas: format.Stanza[]):
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let flags = match pluginserver.flags(goflag.Names { bools: [], values: [] }, USAGE, array.slice(argv, 1, argv.len())) {
     Ok(f) => f,
     Err(code) => {

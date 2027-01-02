@@ -18,6 +18,7 @@ import (
 // path with its own literals. It prints the image's own text mapping so a
 // test can see the base the kernel chose.
 const pieSrc = `import "std/filesystem";
+import "std/process";
 import "std/string";
 struct P { a: i32, b: i32 }
 trait Shape { function (self: Self) area(): i32; }
@@ -40,7 +41,7 @@ function main(): i32 {
   let f: (i32) => i32 = pick();
   let p: P = mk();
   print(s + " " + k[1] + " " + d.area().to_string() + " " + f(p.a + p.b).to_string());
-  match (kind(args().len())) {
+  match (kind(process.arguments().len())) {
     Kind.Circle(r) => { print("circle " + r.to_string()); },
     Kind.Square(a, b) => { print("square " + (a * b).to_string()); },
     Kind.Empty => { print("empty"); }

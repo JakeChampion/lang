@@ -1,12 +1,13 @@
 import "std/filesystem";
 import "../x86_native";
 import "../arm64_native";
+import "std/process";
 
 // Feeds a text file to one in-process assembler and prints each line it
 // refuses. Exit 2 is a usage or read error.
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 {
     eprint("usage: asm_refusals_run x86|arm64 FILE");
     return 2;

@@ -1,10 +1,11 @@
 // Emit AV1 packet metadata and original OBU bytes for an independent decoder.
+import "std/process";
 import "std/video/mp4";
 import "std/io";
 import "./mp4-packet-input" as packets;
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() != 3 {
     return 1;
   }

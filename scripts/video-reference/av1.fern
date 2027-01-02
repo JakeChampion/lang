@@ -1,11 +1,12 @@
 // Emit AV1 OBU metadata and payloads for independent reference checks.
 import "std/filesystem";
+import "std/process";
 import "std/video/av1";
 import "std/video/frame";
 import "std/hex";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

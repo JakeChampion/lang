@@ -1,13 +1,14 @@
 import "std/builder";
 import "std/filesystem";
 import "../asmcore";
+import "std/process";
 
 // Writes the units named by the arguments as one stream, as the spawned
 // per-module emit does.
 function main(): i32 {
   let h = builder.new(4096);
   let seen: string[] = [];
-  let argv = args();
+  let argv = process.arguments();
   for ai in 1..argv.len() {
     match filesystem.read(argv[ai]) {
       Ok(text) => {

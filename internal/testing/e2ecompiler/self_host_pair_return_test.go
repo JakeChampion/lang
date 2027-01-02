@@ -2249,6 +2249,7 @@ function main(): i32 {
 `
 
 const pairRecordHeapAliasProg = `import "std/bench";
+import "std/process";
 
 struct Last { n: i32, s: string }
 struct Both { a: string[], b: string[] }
@@ -2262,7 +2263,7 @@ struct Both { a: string[], b: string[] }
 }
 
 function main(): i32 {
-  let s: string = "held" + args()[0];
+  let s: string = "held" + process.arguments()[0];
   let xs: string[] = [s];
   let before: i64 = bench.alloc_count();
   for i in 0..50 {
@@ -2313,6 +2314,7 @@ function main(): i32 {
 `
 
 const pairValueProg = `import "std/bench";
+import "std/process";
 
 struct Box2 { n: i32, s: string }
 
@@ -2515,7 +2517,7 @@ struct Visitor { visit: (i32, i32) => (i32, i32), bias: i32 }
 }
 
 function main(): i32 {
-  let odd: i32 = args().len() % 2;
+  let odd: i32 = process.arguments().len() % 2;
   let even: i32 = odd + 1;
   let s: string = "hey" + "".to_string();
   let b: Box2 = Box2 { n: 3, s: s };
@@ -2559,6 +2561,7 @@ function main(): i32 {
 const pairValueOutsideProg = `import "core/map";
 import "std/array";
 import "std/async";
+import "std/process";
 import "std/time";
 import "std/clock";
 
@@ -2660,7 +2663,7 @@ function drive[T](t: async.Task[T]): T {
 }
 
 function main(): i32 {
-  let odd: i32 = args().len() % 2;
+  let odd: i32 = process.arguments().len() % 2;
   let even: i32 = odd + 1;
   let s: string = "hey" + "".to_string();
   let b: Box2 = Box2 { n: 3, s: s };

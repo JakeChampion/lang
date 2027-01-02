@@ -19,6 +19,7 @@ import "std/clock";
 import "std/i64";
 import "std/number_parse";
 import "std/path";
+import "std/process";
 import "std/string";
 import "./agenda";
 import "./answer";
@@ -172,7 +173,7 @@ function asked(a: cli.CliArgs): Option[Asked] {
 
 function main(): i32 {
   let spec = cli.new("measure", "Measures the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no function.").option("seed", "", "The seed for the choice of each token.").option("least-function", "", "The least score of the choice of a function.").option("least-answer", "", "The least score of the answers.").option("files", "", "A directory with the files of the person.");
-  let Ok(a) = spec.parse(args()) else {
+  let Ok(a) = spec.parse(process.arguments()) else {
     eprint(USAGE);
     return 2;
   };

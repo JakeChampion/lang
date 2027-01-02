@@ -26,6 +26,7 @@ import "./rcmemo";
 import "./valueclass";
 import "std/builder";
 import "std/envflag";
+import "std/process";
 import "std/string";
 import "std/option";
 import "core/cmp";
@@ -887,7 +888,7 @@ pub function san_misaligned_message(): string {
 }
 
 pub function backtrace_on(): bool {
-  match env("FERN_BACKTRACE") {
+  match process.variable("FERN_BACKTRACE") {
     Some(v) => {
       return envflag.value_on(v);
     },

@@ -2,12 +2,13 @@ import "std/filesystem";
 import "std/array";
 import "std/binary";
 import "std/io";
+import "std/process";
 import "std/result";
 import "../encoder";
 import "../transform";
 
 function run(): Result[i32, string] {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return Err("expected raw input and trace output");
   }

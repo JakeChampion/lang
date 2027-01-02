@@ -122,7 +122,9 @@ import "std/tls/server";
 import "std/tls/verify";
 
 import "std/rand";
-` + e2eharness.NetImports + e2eharness.NetCalls + `function identity_of(): Result[identity.Identity, string] {
+` + e2eharness.NetImports + e2eharness.NetCalls + `import "std/process";
+
+function identity_of(): Result[identity.Identity, string] {
   let cert: string = "";
   let key: string = "";
   match (filesystem.read("@CERT@")) {
@@ -226,7 +228,7 @@ function main(): i32 {
     }
   }
   let count: i32 = @N@;
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   if (argv.len() > 0 && argv[argv.len() - 1] == "client-auth") {
     count = @M@;
     match (verify.roots_from_file("@CA@")) {

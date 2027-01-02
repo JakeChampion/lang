@@ -24,6 +24,7 @@ The landing route redirects visitors to the owning server before they open a soc
 
 ```fern
 <<Directory>>=
+import "std/process";
 import "std/time";
 import "core/map";
 import "std/array";
@@ -45,10 +46,10 @@ pub struct WorldHost { name: string, server: string, origin: string }
 pub struct State { instance: string, server: string, directory: string, hosts: WorldHost[], error: string, worlds: model.World[] }
 
 pub function state(instance: string): State {
-  let server = env("FERN_BLOCKYARD_SERVER").unwrap_or("local");
+  let server = process.variable("FERN_BLOCKYARD_SERVER").unwrap_or("local");
   let hosts = [WorldHost { name: "commons", server: server, origin: "" }, WorldHost { name: "meadow", server: server, origin: "" }, WorldHost { name: "harbor", server: server, origin: "" }];
   let error = "";
-  if let Some(config) = env("FERN_BLOCKYARD_WORLDS") {
+  if let Some(config) = process.variable("FERN_BLOCKYARD_WORLDS") {
     match json.decode_array[WorldHost](config) {
       Ok(values) => {
         hosts = values;
@@ -77,7 +78,7 @@ pub function state(instance: string): State {
   if error != "" {
     eprint(error);
   }
-  let folder = env("FERN_BLOCKYARD_DATA").unwrap_or("");
+  let folder = process.variable("FERN_BLOCKYARD_DATA").unwrap_or("");
   let worlds: model.World[] = [];
   if error == "" {
     for entry in hosts {

@@ -5209,7 +5209,7 @@ function walk_top(p: Prog, own r1: Run, path: string): Run {
 function opts_new(): Opts {
   let ms = clock.unix_millis();
   let ns = clock.unix_nanos();
-  Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: env("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 }
+  Opts { follow: FOLLOW_NEVER, maxdepth: 2147483647, mindepth: 0, depth_first: false, xdev: false, warn: false, posixly_correct: process.variable("POSIXLY_CORRECT") != None, ignore_race: false, regextype: RX_EMACS, now: ns / 1000000000i64, now_nsec: ns % 1000000000i64, daystart: false, files0: "", has_files0: false, delete: false, prune: false, explicit_depth: false, dbg: 0, level: 2 }
 }
 
 // The options before the paths: -H, -L, -P, -D and -O.
@@ -5390,7 +5390,7 @@ function open_outputs(outs: OutSpec[]): io_buffered.BufWriter[] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = opts_new();
   if io.stdin().isatty() {
     o = Opts { ...o, warn: !o.posixly_correct };

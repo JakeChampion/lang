@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-const callerBelowProg = `@noinline function at(a: i32[], i: i32): i32 {
+const callerBelowProg = `import "std/process";
+
+@noinline function at(a: i32[], i: i32): i32 {
     return a[i];
 }
 @noinline function signed_at(a: i32[], i: i32): i32 {
@@ -23,9 +25,9 @@ function main(): i32 {
     for k in 0..a.len() {
         t += at(a, k) + near(a, k);
     }
-    let j = args().len() - 1;
+    let j = process.arguments().len() - 1;
     if (j < a.len()) { t += signed_at(a, j); }
-    return t + near(a, a.len() - 1 + args().len());
+    return t + near(a, a.len() - 1 + process.arguments().len());
 }
 `
 

@@ -9,8 +9,10 @@ import (
 	"testing"
 )
 
-const argsEchoProgram = `function main(): i32 {
-    let av: string[] = args();
+const argsEchoProgram = `import "std/process";
+
+function main(): i32 {
+    let av: string[] = process.arguments();
     print("argv0=" + av[0]);
     let i: i32 = 1;
     while (i < av.len()) {

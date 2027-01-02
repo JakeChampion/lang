@@ -4,6 +4,7 @@ import "testing"
 
 const runtimeStringClassSrc = `import "std/filesystem";
 import "std/i32";
+import "std/process";
 
 function main(): i32 {
     let path: string = "/tmp/fern_string_class_test.txt";
@@ -20,7 +21,7 @@ function main(): i32 {
         Ok(s) => { if (s.len() == 0) { return 4; } },
         Err(_) => { return 5; }
     }
-    match (env("FERN_STRING_CLASS_PROBE")) {
+    match (process.variable("FERN_STRING_CLASS_PROBE")) {
         Some(v) => { if (v != "abcdefgh") { return 6; } },
         None => { return 7; }
     }

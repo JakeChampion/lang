@@ -1,12 +1,13 @@
 import "std/filesystem";
 import "std/filemode";
 import "std/identity";
+import "std/process";
 import "std/terminal";
 import "./filetype";
 import "./gnu";
 
 pub function run(bracket: bool, name: string, help: string): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let argc = argv.len();
   if bracket {
     gnu.sole_help_version_with(argv, name, help, 0, 2);

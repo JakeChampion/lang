@@ -3,6 +3,7 @@ import "./fern";
 import "./pkgfetch";
 import "./util";
 import "core/error";
+import "std/process";
 import "std/rand";
 import "std/string";
 
@@ -11,7 +12,7 @@ function main(): i32 {
   if root.len() == 0 {
     return 1;
   }
-  util.arr_push_cliff_report("fern", fern.run_with(args(), root, fern.Fetcher { fetch: pkgfetch.fetch }))
+  util.arr_push_cliff_report("fern", fern.run_with(process.arguments(), root, fern.Fetcher { fetch: pkgfetch.fetch }))
 }
 
 function stdlib_installed(root: string): bool {

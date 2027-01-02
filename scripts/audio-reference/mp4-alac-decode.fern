@@ -4,9 +4,10 @@ import "std/audio/wire";
 import "std/io";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

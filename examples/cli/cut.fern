@@ -1,3 +1,4 @@
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/utf8";
@@ -63,7 +64,7 @@ function slurp(path: string): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let delim = "\t";
   let spec = "";
   let mode = "";

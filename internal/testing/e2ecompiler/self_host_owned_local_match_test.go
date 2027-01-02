@@ -89,6 +89,8 @@ func TestSelfHostOwnedLocalMatchWasm(t *testing.T) {
 func TestSelfHostOwnedLocalMatchRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedLocalMatchDecls + `
+import "std/process";
+
 function run(own bytes: u8[], flag: bool): Result[i32, string] {
  let cursor = Cursor { index: Index { entries: [0i64], limit: 1 }, entry: 0, target: 0i64, window: if (flag) { Some(Window { bytes: bytes, ready: flag }) } else { None } };
  let Cursor { index, entry, target, window } = cursor;
@@ -99,7 +101,7 @@ function run(own bytes: u8[], flag: bool): Result[i32, string] {
  return Ok(n);
 }
 function main(): i32 {
- let Ok(a) = run([args().len() as u8], true) else { return 1; };
+ let Ok(a) = run([process.arguments().len() as u8], true) else { return 1; };
  let Ok(b) = run([], false) else { return 2; };
  return if (a == 1 && b == 1) { 0 } else { 3 };
 }`

@@ -6,6 +6,7 @@ import "./ssa";
 import "./util";
 import "./passing";
 import "std/envflag";
+import "std/process";
 import "std/string";
 
 // The file that a compile reads its certified bodies from. `stamp` is a digest
@@ -127,7 +128,7 @@ function own_binary(): string {
   if target_os() == "linux" || target_os() == "android" {
     return "/proc/self/exe";
   }
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() > 0 && has_slash(argv[0]) {
     return argv[0];
   }

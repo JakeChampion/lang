@@ -16636,6 +16636,12 @@ function stdlib_only_wrapper(name: string): string {
   if name == "write_file_bytes" {
     return "filesystem.write_bytes from \"std/filesystem\"";
   }
+  if name == "args" {
+    return "process.arguments from \"std/process\"";
+  }
+  if name == "env" {
+    return "process.variable from \"std/process\"";
+  }
   if name == "stdin" {
     return "io.stdin from \"std/io\"";
   }
@@ -21100,17 +21106,14 @@ function open_calls_tier(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): i
 // number_composite_literal is true for a tuple, array or struct literal of
 // literals that holds a number literal.
 function number_composite_literal(e: ast.Expr): bool {
-  if !literal_only(e) {
-    return false;
-  }
   if let ast.ExprTuple(t) = e {
-    return any_number_part(t.elements);
+    return literal_only(e) && any_number_part(t.elements);
   }
   if let ast.ExprArray(a) = e {
-    return any_number_part(a.elements);
+    return literal_only(e) && any_number_part(a.elements);
   }
   if let ast.ExprStructLit(sl) = e {
-    return sl.written.len() == 0 && any_number_part(sl.field_values);
+    return sl.written.len() == 0 && literal_only(e) && any_number_part(sl.field_values);
   }
   false
 }
@@ -30743,7 +30746,7 @@ function declares_nominal(mod: ast.Module, name: string): bool {
 
 function main_signature_diags(fd: ast.FuncDecl, out: util.Diag[]): util.Diag[] {
   if fd.params.len() > 0 {
-    out = out.append(dg_at("E084", "main takes no parameters; read the command line with args()", fd.line, fd.col));
+    out = out.append(dg_at("E084", "main takes no parameters; read the command line with process.arguments()", fd.line, fd.col));
   }
   if fd.ret_type != "" && !main_result_ty(fd.ret_type) {
     out = out.append(dg_at("E084", "main returns an integer, a bool or (), not " + fd.ret_type, fd.line, fd.col));
@@ -73742,7 +73745,7 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(cid) = c.callee {
-      if lit_any_literal_arg(c.args) && util.has_str(sc.generics, cid.name) {
+      if util.has_str(sc.generics, cid.name) && lit_any_literal_arg(c.args) {
         return LitScan { ...sc, found: true };
       }
     }

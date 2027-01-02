@@ -12,6 +12,7 @@ import "./parser";
 import "./lexer";
 import "./util";
 import "./drivers/rundriver";
+import "std/process";
 
 function emit_signature(sh:lspassist.Signature):() {
  let text=sh.label+"|"+util.i32_to_string(sh.active);
@@ -27,7 +28,7 @@ function main():i32 {
  let source=rundriver.read_stdin("signature_probe");
  let mod=parser.parse_module(lexer.tokenize(source));
  let p=lspquery.program(mod,mod,[],[source]);
- let av=args();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
+ let av=process.arguments();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
 match(lspassist.signature_help(p,line,col)){Some(sh)=>{emit_signature(sh);},None=>{print("NONE");}}
  let v=lspquery.view_of(p);let toks=lspquery.module_toks(p,0);let quals=lspquery.quals_of(v,0);
  let site:lspquery.Site=match(lspquery.site_at(toks,quals,util.digits_to_i32(av[3]),util.digits_to_i32(av[4]))){Some(value)=>value,None=>{print("NO_SITE");return 0;}};

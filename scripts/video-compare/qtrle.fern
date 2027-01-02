@@ -1,6 +1,7 @@
 // Time the public QTRLE decoder without allocation instrumentation.
 import "std/filesystem";
 import "./corpus";
+import "std/process";
 import "std/video/frame";
 import "std/video/qtrle";
 import "std/clock";
@@ -28,7 +29,7 @@ function measure(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 3 {
     return 1;
   }

@@ -6,6 +6,7 @@ import "std/android/audio";
 import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
+import "std/process";
 import "std/test";
 import "../look";
 import "./control";
@@ -77,7 +78,7 @@ function centre(r: screen.Rect): (i32, i32) {
 }
 
 function save(f: draw.Frame, name: string): () {
-  if let Some(dir) = env("STOPWATCH_CONTROL_PNG") {
+  if let Some(dir) = process.variable("STOPWATCH_CONTROL_PNG") {
     let saved = testkit.save_png(f, dir + "/" + name + ".png");
   }
 }

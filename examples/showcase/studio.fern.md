@@ -27,6 +27,7 @@ import "std/http";
 import "std/http/websocket";
 import "std/json";
 import "std/array";
+import "std/process";
 import "std/result";
 import "std/option";
 import "std/time";
@@ -55,7 +56,7 @@ pub struct State { directory: string, projects: Cell[Project[]], live: live.Stat
 pub struct Room { state: State, at: i32 }
 
 pub function state(): State {
-  State { directory: env("FERN_LABS_DATA").unwrap_or(""), projects: cell_new([] as Project[]), live: live.state(), inputs: cell_new(0i64) }
+  State { directory: process.variable("FERN_LABS_DATA").unwrap_or(""), projects: cell_new([] as Project[]), live: live.state(), inputs: cell_new(0i64) }
 }
 
 pub function room(state: State, app: string, name: string): Result[Room, http.HttpError] {

@@ -31,7 +31,7 @@ func extraCallerReadSource(n int, kind string) string {
 	if kind == "record" {
 		source = "struct Item { a: u64, b: u64, c: u64, d: u64, e: u64 }\n" + source
 	}
-	return source + fmt.Sprintf("function main(): i32 { let seed = args().len() as u64; let data = %s; print(combine(seed, data).to_string()); return 0; }\n", value)
+	return source + fmt.Sprintf("import \"std/process\";\n\nfunction main(): i32 { let seed = process.arguments().len() as u64; let data = %s; print(combine(seed, data).to_string()); return 0; }\n", value)
 }
 
 func TestSelfHostSSAFixedMemoryReads(t *testing.T) {

@@ -4,6 +4,7 @@
 // certificate and key.
 import "std/filesystem";
 import "std/http";
+import "std/process";
 import "std/serve";
 import "std/platform";
 import "std/result";
@@ -17,10 +18,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 }
 
 function tls_config(): Result[serve.Config, string] {
-  let Some(cert_path) = env("TLS_CERT") else {
+  let Some(cert_path) = process.variable("TLS_CERT") else {
     return Err("TLS_CERT is not set");
   };
-  let Some(key_path) = env("TLS_KEY") else {
+  let Some(key_path) = process.variable("TLS_KEY") else {
     return Err("TLS_KEY is not set");
   };
   let Ok(cert) = filesystem.read(cert_path) else {

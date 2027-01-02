@@ -145,7 +145,7 @@ function main(): i32 {
   b.push_decimal(chacha_sealed_len());
   b.push(" ");
   b.push_bytes_range("framed bytes".bytes(), 0, 6);
-  if (args().len() > 9) {
+  if (process.arguments().len() > 9) {
     let r: ProcessResult = process.run_text("/bin/true", [], "");
     b.push_decimal(r.exit_code as u64);
   }

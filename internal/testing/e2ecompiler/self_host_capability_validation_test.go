@@ -87,7 +87,7 @@ func TestSelfHostCapabilityGrantKeyRecognition(t *testing.T) {
 				"app/main.fern":                "import \"helper\";\nfunction main(): i32 { return helper.one(); }\n",
 				"app/fern.toml":                "[package]\nname = \"app\"\n[dependencies]\nhelper = { " + fields + " }\n",
 				"capabilities/[env]/fern.toml": "[package]\nname = \"helper\"\n",
-				"capabilities/[env]/lib.fern":  "pub function one(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\n",
+				"capabilities/[env]/lib.fern":  "import \"std/process\";\n\npub function one(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\n",
 			})
 			if _, _, err := modload.Load(entry); err != nil {
 				t.Fatal(err)

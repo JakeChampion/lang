@@ -1,3 +1,4 @@
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/io";
@@ -37,7 +38,7 @@ function sort_numeric(lines: string[]): string[] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { reverse: false, numeric: false, uniq: false, fold: false };
   let inputs: string[] = [];
 

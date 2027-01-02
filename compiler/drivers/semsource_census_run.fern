@@ -15,6 +15,7 @@ import "../semsource";
 import "../ssaunits";
 import "../ssarc";
 import "../suspend";
+import "std/process";
 
 struct Hist { keys: string[], counts: i32[] }
 
@@ -186,7 +187,7 @@ function embedded_stdlib(): modloader.Overlay {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 2 {
     eprint("usage: semsource_census_run <entry.fern>");
     return 2;

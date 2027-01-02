@@ -9,14 +9,16 @@ import (
 	"testing"
 )
 
-const dwarfEntrySrc = `struct Point { x: i32, y: i32 }
+const dwarfEntrySrc = `import "std/process";
+
+struct Point { x: i32, y: i32 }
 @noinline function sum(p: Point, k: i32): i32 { return p.x + p.y + k; }
 @noinline function total(p: Point): i32 {
   let t = p.x * p.y;
   return t;
 }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   return sum(Point { x: n, y: n + 1 }, n) + total(Point { x: n, y: 2 });
 }
 `
@@ -32,7 +34,7 @@ func TestSelfHostDWARFFunctionEntry(t *testing.T) {
 	if err := os.WriteFile(src, []byte(dwarfEntrySrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	decls := map[string]int{"sum": 2, "total": 3, "main": 7}
+	decls := map[string]int{"sum": 4, "total": 5, "main": 9}
 	bins := map[string]string{}
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
@@ -66,7 +68,7 @@ func TestSelfHostDWARFFunctionEntry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, o)
 	}
-	for _, want := range []string{"Breakpoint 1, sum (", "entry.fern:2", "Breakpoint 2, total (", "4\t  let t = p.x * p.y;"} {
+	for _, want := range []string{"Breakpoint 1, sum (", "entry.fern:4", "Breakpoint 2, total (", "6\t  let t = p.x * p.y;"} {
 		if !strings.Contains(string(o), want) {
 			t.Errorf("gdb output has no %q\n%s", want, o)
 		}

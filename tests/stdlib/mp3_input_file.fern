@@ -4,6 +4,7 @@ import "std/audio/source";
 import "std/hex";
 import "mp3_seek_smoke_vectors";
 import "mp3_input_check";
+import "std/process";
 
 function event(own state: input.Input, reader: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), source.ReadError] {
   if cooperative {
@@ -41,7 +42,7 @@ function read_file(path: string, ref: mp3_input_check.Reference, bytes: i32, coo
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

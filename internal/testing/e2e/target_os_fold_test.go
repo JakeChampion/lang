@@ -132,7 +132,7 @@ function pick(n: i32): i32 {
 }
 
 function main(): i32 {
-  print(pick(args().len()));
+  print(pick(process.arguments().len()));
   0
 }
 `), 0o644); err != nil {

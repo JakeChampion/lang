@@ -4,6 +4,7 @@ import "./dsp_direct";
 import "core/cmp";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -97,7 +98,7 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 6 || argv.len() > 7 {
     return 2;
   }

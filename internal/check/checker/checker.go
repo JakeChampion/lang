@@ -11110,6 +11110,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_exclusive":         "filesystem.new_writer from \"std/filesystem\"",
 	"open_reader_with":       "filesystem.reader_with from \"std/filesystem\"",
 	"open_writer_with":       "filesystem.writer_with from \"std/filesystem\"",
+	"args":                   "process.arguments from \"std/process\"",
+	"env":                    "process.variable from \"std/process\"",
 	"stdin":                  "io.stdin from \"std/io\"",
 	"stdout":                 "io.stdout from \"std/io\"",
 	"stderr":                 "io.stderr from \"std/io\"",
@@ -23166,7 +23168,7 @@ func (c *checker) reservedFunctionNames(prog *ast.Program) bool {
 func (c *checker) checkMainSignature(fn *ast.FuncDecl) {
 	mod := fn.BodyModule()
 	if len(fn.Params) > 0 {
-		c.report(mod, fn.P, "E084", "main takes no parameters; read the command line with args()")
+		c.report(mod, fn.P, "E084", "main takes no parameters; read the command line with process.arguments()")
 	}
 	switch fn.ReturnType.(type) {
 	case ast.NumberType, ast.BoolType, ast.VoidType:

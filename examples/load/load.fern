@@ -177,7 +177,7 @@ struct Run {
 struct Seen { status: i32, http: i32, fields: fields.Field[], body: u8[] }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let rest: string[] = [];
   for i in 1..argv.len() {
     rest = rest.append(argv[i]);
@@ -614,7 +614,7 @@ function shown(job: Job): report.Tally {
 }
 
 function env_set(name: string): bool {
-  env(name).unwrap_or("").len() > 0
+  process.variable(name).unwrap_or("").len() > 0
 }
 
 // Draws a frame of the live display when one is due, and gives the wait to
@@ -1167,7 +1167,7 @@ function http09_abort(): () {
     Ok(b) => unsafe { string_from_bytes_unchecked(b) }.split(" ")[0],
     Err(_) => "0",
   };
-  let trace = env("RUST_BACKTRACE").unwrap_or("0");
+  let trace = process.variable("RUST_BACKTRACE").unwrap_or("0");
   let note = if trace == "0" || trace == "" {
     "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace"
   } else {

@@ -71,8 +71,9 @@ func TestSelfHostBuiltinErrorImportAdviceWasm(t *testing.T) {
 	testBuiltinErrorImportAdvice(t, bin, []string{wasmtime, "run"})
 }
 
-const builtinErrorImportRuntime = `function main(): i32 {
- let names = args();
+const builtinErrorImportRuntime = `import "std/process";
+function main(): i32 {
+ let names = process.arguments();
  let e: IoError = Other("read", names[0], 5);
  if (e.message() != names[0] || e.to_string() != names[0]) { return 1; }
  let interrupted: IoError = Interrupted;

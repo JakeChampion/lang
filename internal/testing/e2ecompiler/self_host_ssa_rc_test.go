@@ -11,6 +11,8 @@ import (
 )
 
 const physicalRCHelpers = `
+import "std/process";
+
 function legacy_lower(outcome: Result[Option[irtables.Lowered], irtables.LowerState]): irtables.LowerResult {
     return match (outcome) {
         Ok(body) => match (body) {
@@ -109,7 +111,7 @@ function main(): i32 {
     let p = ssaunits.plan(f, modes, view);
     let lowered = legacy_lower(ssarc.lower(f, modes, p, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), view, suspend.none(), ssaunits.reuse_switches()));
     if (!lowered.ok) { eprint(lowered.why); return 1; }
-    let options = args();
+    let options = process.arguments();
     if (options.len() > 3 && options[3] == "omit-retains") {
         let broken: ir.Op[] = [];
         let removed: bool = false;
@@ -125,7 +127,7 @@ function main(): i32 {
     }
     let src: string = "function produce(): i32[] { return [7]; } @noinline function exercise(): i32 { let j = 0; while (j < 32) { let xs = produce(); let churn = [91, 92, 93]; if (xs.len() != 1 || xs[0] != 7 || churn[0] != 91) { return 2; } j = j + 1; } return 0; } function main(): i32 { let result = exercise(); if (result != 0) { return result; } if (__rc_underflow_count() != 0) { return 99; } return 0; }";
     let mod = parser.parse_module(lexer.tokenize(src));
-    let av = args();
+    let av = process.arguments();
     // The rest of the program is the typed lowering's, as the emit entries
     // gate it; produce's body is the fixture's.
     let Some(target) = platforms.named(av[1]) else { return 2; };
@@ -1412,7 +1414,7 @@ func physicalRCBundle(cases []physicalRCCase) string {
 	prefix := strings.Split(base, "function fixture():")[0]
 	main := "function main(): i32 {" + strings.SplitN(base, "function main(): i32 {", 2)[1]
 	var functions, selection, sources strings.Builder
-	selection.WriteString("let selection = args(); let f = fixture_0(); let modes: passing.Mode[] = [];\n")
+	selection.WriteString("let selection = process.arguments(); let f = fixture_0(); let modes: passing.Mode[] = [];\n")
 	for i, tc := range cases {
 		source := physicalRCSource(tc.setup, tc.modes)
 		fixture := "function fixture():" + strings.Split(strings.Split(source, "function fixture():")[1], "function main(): i32 {")[0]

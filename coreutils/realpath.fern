@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -140,7 +141,7 @@ pub function main(): i32 {
   let rel_base = "";
   let have_rel_base = false;
 
-  let g = gnu.getopt_new(args(), opts, "realpath", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "realpath", help_text(), 1);
   while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = r.1;

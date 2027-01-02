@@ -11,6 +11,7 @@ import "std/clock";
 import "std/option";
 import "std/pdf/read";
 import "std/pdf/render";
+import "std/process";
 import "std/result";
 
 // The decimal number of a text, or 1.
@@ -85,7 +86,7 @@ function line_of(path: string, runs: i32, scale: f64): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 4 {
     print("usage: render RUNS PERCENT FILE...");
     return 2;

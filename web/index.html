@@ -924,11 +924,12 @@
 </script>
 <script type="module">
 const examples = {
-  cli: `import "std/string";
+  cli: `import "std/process";
+import "std/string";
 import "std/io";
 
 function main(): i32 {
-    let argv: string[] = args();
+    let argv: string[] = process.arguments();
     if (argv.len() < 2) {
         eprint("usage: grep PATTERN");
         return 2;

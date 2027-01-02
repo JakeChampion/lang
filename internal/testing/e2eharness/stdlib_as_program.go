@@ -12,13 +12,14 @@ var stdlibOnlyWrapper = regexp.MustCompile(`^(\w+)\.(\w+) from "([\w/]+)"$`)
 
 // StdlibAsProgram makes the source of a standard library module compile as a
 // user program. Each call of a builtin that checker.StdlibOnlyBuiltins
-// reserves becomes a call of the std function the table names.
+// reserves becomes a call of the std function the table names, unless the
+// module declares its own function of that name.
 func StdlibAsProgram(t *testing.T, src string) string {
 	t.Helper()
 	imports := ""
 	for builtin, wrapper := range checker.StdlibOnlyBuiltins {
 		call := regexp.MustCompile(`(^|[^\w.])` + builtin + `\(`)
-		if !call.MatchString(src) {
+		if !call.MatchString(src) || strings.Contains(src, "function "+builtin+"(") {
 			continue
 		}
 		m := stdlibOnlyWrapper.FindStringSubmatch(wrapper)

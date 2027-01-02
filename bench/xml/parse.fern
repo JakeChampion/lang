@@ -6,6 +6,7 @@
 import "std/filesystem";
 import "std/clock";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/xml";
 
@@ -50,7 +51,7 @@ function measured(text: string, runs: i32): string {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 3 {
     print("usage: parse RUNS FILE...");
     return 2;

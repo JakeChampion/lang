@@ -2,6 +2,7 @@ import "./broker_core";
 import "core/cmp";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -138,7 +139,7 @@ function run(subscribers: i32, occupancy: i32, turns: i32, mode: string, sharing
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 6 || argv.len() > 7 {
     return 2;
   }

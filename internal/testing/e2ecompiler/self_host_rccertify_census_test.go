@@ -846,7 +846,9 @@ function main(): i32 {
 func TestSelfHostRcCertifyFunctionValueThatReadsItsArgument(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `enum T { Leaf(i32), Arr(T) }
+	prog := `import "std/process";
+
+enum T { Leaf(i32), Arr(T) }
 
 @noinline
 function kinds(t: T): i32 {
@@ -872,7 +874,7 @@ function check(own ts: T[], at: i32, b: T, size: (T) => i32): i32 {
 }
 
 function main(): i32 {
-  let base = args().len();
+  let base = process.arguments().len();
   let size = (t: T): i32 => kinds(t) + base;
   return check([Leaf(4), Leaf(base)], 0, Leaf(4), size) + check([Leaf(4), Arr(Arr(Leaf(5)))], 1, Leaf(5), size);
 }
@@ -1268,7 +1270,8 @@ func TestSelfHostRcCertifyConditionalUpdates(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const updates = 40
 	var b strings.Builder
-	b.WriteString(`struct E { a: i32[], n: i32 }
+	b.WriteString(`import "std/process";
+struct E { a: i32[], n: i32 }
 struct Walk { e: E, v: i32 }
 @noinline function mk(own w: Walk, d: i32): Walk { if d > 0 { let c = mk(w, d - 1); return Walk { ...c, v: c.v + 1 }; } w }
 @noinline function step(own w0: Walk, i: i32): Walk {
@@ -1279,7 +1282,7 @@ struct Walk { e: E, v: i32 }
 	}
 	b.WriteString(`  w
 }
-function main(): i32 { step(Walk { e: E { a: [1, 2, 3, 4], n: 0 }, v: 0 }, args().len()).e.n }
+function main(): i32 { step(Walk { e: E { a: [1, 2, 3, 4], n: 0 }, v: 0 }, process.arguments().len()).e.n }
 `)
 	src := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
@@ -1305,7 +1308,9 @@ function main(): i32 { step(Walk { e: E { a: [1, 2, 3, 4], n: 0 }, v: 0 }, args(
 func TestSelfHostRcCertifyJoinOfTwoTokens(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `struct Origins { origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
+	prog := `import "std/process";
+
+struct Origins { origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
 struct Base { on: bool, origin: i32[], why: i32[], opened: i32[], tag: i32[], mask: i32[], pair_words: i32[] }
 
 function outside(n: i32, v: i32): bool {
@@ -1347,7 +1352,7 @@ function mk(): Origins {
 }
 
 function main(): i32 {
-  let b = Base { on: args().len() > 0, origin: [3, 2, 1], why: [1, 1, 1], opened: [5], tag: [0, 1, 2], mask: [4], pair_words: [1] };
+  let b = Base { on: process.arguments().len() > 0, origin: [3, 2, 1], why: [1, 1, 1], opened: [5], tag: [0, 1, 2], mask: [4], pair_words: [1] };
   let r = inherited(mk(), b, [0, 2], 2);
   let r2 = inherited(mk(), b, [1], 3);
   print(r.pair_words.len().to_string() + " " + r2.origin[1].to_string());
@@ -1433,7 +1438,7 @@ function main(): i32 {
 func TestSelfHostRcCertifyNoDeletionMutantOnAPathToExit(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `@noinline
+	prog := `import "std/process"; @noinline
 function f(own s: string, n: i32): string {
   if (n > 100) {
     exit(3);
@@ -1442,7 +1447,7 @@ function f(own s: string, n: i32): string {
 }
 
 function main(): i32 {
-  let t = f("a" + "b", args().len());
+  let t = f("a" + "b", process.arguments().len());
   return t.len();
 }
 `

@@ -17,7 +17,9 @@ import (
 
 var backtraceHexRe = regexp.MustCompile(`0x[0-9a-f]{16}`)
 
-const deepAbortSrc = `@noinline function step(n: i64): i64 { return n + 1; }
+const deepAbortSrc = `import "std/process";
+
+@noinline function step(n: i64): i64 { return n + 1; }
 @noinline function inner(xs: i32[]): i32 {
   let a: i64 = step(xs.len() as i64);
   let b: i64 = step(a);
@@ -51,7 +53,7 @@ const deepAbortSrc = `@noinline function step(n: i64): i64 { return n + 1; }
   return ((inner(xs)) as i64 + a + b + c + d + e + f + g + h + i + j + k + l + m) as i32;
 }
 function main(): i32 {
-  let a: i64 = step(args().len() as i64);
+  let a: i64 = step(process.arguments().len() as i64);
   let b: i64 = step(a);
   let c: i64 = step(b);
   let d: i64 = step(c);

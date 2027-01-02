@@ -302,6 +302,7 @@ const rawTextDecls = `@noinline function raw_new(n: i32): usize { unsafe { let h
 
 var dropOrderCases = []dropCase{
 	{"handle-from-a-branch-a-loop-and-a-call", `import "core/mem";
+import "std/process";
 ` + rawTextDecls + `struct Blk { h: usize }
 impl mem.Drop for Blk {
     function (self: Blk) drop(): () { print("drop"); raw_free(self.h); }
@@ -310,9 +311,9 @@ enum Pick { A, B, C }
 @noinline function make(n: i32): Blk { return Blk { h: raw_new(n) }; }
 @noinline function same(h: usize): usize { return h; }
 @noinline function either(a: usize, b: usize, first: bool): usize { if (first) { return a; } return b; }
-@noinline function yes(): bool { return args().len() < 5; }
+@noinline function yes(): bool { return process.arguments().len() < 5; }
 @noinline function pick(): Pick {
-    let n = args().len();
+    let n = process.arguments().len();
     if (n > 7) { return Pick.A; }
     if (n < 5) { return Pick.B; }
     return Pick.C;
@@ -379,7 +380,7 @@ function two(): i32 {
 function main(): i32 {
     print("= " + branch().to_string());
     print("= " + arms(pick()).to_string());
-    print("= " + turns(args().len() + 3).to_string());
+    print("= " + turns(process.arguments().len() + 3).to_string());
     print("= " + wide().to_string());
     print("= " + result().to_string());
     print("= " + two().to_string());

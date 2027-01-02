@@ -76,7 +76,9 @@ func TestSelfHostUnsignedBoundsGuardShape(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "unsigned_guard.fern")
 	// n is 0 with no arguments, and no caller can prove its range, so only
 	// the guard of each function proves its index.
-	source := unsignedBoundsGuardFunctions + `function main(): i32 { let n = args().len() - 1; let data: u8[] = [7u8]; return guarded(data,n)+reversed(data,n)+positive(data,n)+greater(data,n)+unrelated(data,n,n+1)+inclusive(data,n)+wide(data,n as u64); }`
+	source := unsignedBoundsGuardFunctions + `import "std/process";
+
+function main(): i32 { let n = process.arguments().len() - 1; let data: u8[] = [7u8]; return guarded(data,n)+reversed(data,n)+positive(data,n)+greater(data,n)+unrelated(data,n,n+1)+inclusive(data,n)+wide(data,n as u64); }`
 	if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
 	}

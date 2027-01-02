@@ -114,7 +114,7 @@ function run(header: bool, prefix: Option[string]): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let header = false;
   let bench = false;
   let prefix: Option[string] = None;

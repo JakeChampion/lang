@@ -1,11 +1,12 @@
 // Emit packet ranges and bytes for independent VP9 split comparisons.
 import "std/filesystem";
+import "std/process";
 import "std/video/vp9";
 import "std/video/frame";
 import "std/hex";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

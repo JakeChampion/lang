@@ -9,10 +9,11 @@ import "../wasmframing";
 import "../util";
 import "../semlower";
 import "../treeshake";
+import "std/process";
 
 function main(): i32 {
   let decide = false;
-  let av = args();
+  let av = process.arguments();
   for ai in 1..av.len() {
     if av[ai] == "-decide" {
       decide = true;

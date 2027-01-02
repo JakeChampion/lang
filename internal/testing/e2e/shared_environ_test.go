@@ -12,7 +12,7 @@ import (
 
 const sharedEnvironSource = `import "std/process";
 pub function state(): i32 {
-  match (env("FERN_SHARED_ENV_PROBE")) {
+  match (process.variable("FERN_SHARED_ENV_PROBE")) {
     Some(v) => {
       if (v == "before") { return 11; }
       if (v == "after") { return 12; }

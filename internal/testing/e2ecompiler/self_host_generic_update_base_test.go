@@ -10,13 +10,15 @@ func TestSelfHostGenericUpdateBase(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	cases := []struct{ name, source string }{
 		{"empty-array-assignment", `
+import "std/process";
+
 struct Box[T] { items: T[], count: i32 }
 function (b: Box[T]) clear(): Box[T] {
     b = Box { ...b, items: [] };
     return b;
 }
 function main(): i32 {
-    let text: string = "retained" + args()[0];
+    let text: string = "retained" + process.arguments()[0];
     let b: Box[string] = Box { items: [text], count: 1 };
     let c: Box[string] = b.clear();
     if (c.items.len() != 0 || c.count != 1) { return 1; }

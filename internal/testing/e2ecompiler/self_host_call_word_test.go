@@ -96,7 +96,7 @@ func TestSelfHostCallWordWasm(t *testing.T) {
 func TestSelfHostCallWordSavesNothing(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "walk.fern")
-	prog := callWordWalk + "function main(): i32 { let t = args()[1]; let n = args().len(); return walk(t, t.len(), n + 8, n - 1, n + 7, n, n + 1, n + 2) % 256; }\n"
+	prog := callWordWalk + "import \"std/process\";\n\nfunction main(): i32 { let t = process.arguments()[1]; let n = process.arguments().len(); return walk(t, t.len(), n + 8, n - 1, n + 7, n, n + 1, n + 2) % 256; }\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ import "core/cmp";
 import "std/pmap";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -322,7 +323,7 @@ function options(argv: string[]): (string, i32, i32) {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let (mix_name, load_pct, rounds) = options(argv);
   let shared = argv.len() > 4 && argv[4] == "shared";
   let variant = if shared { "pmap-shared" } else { "pmap" };

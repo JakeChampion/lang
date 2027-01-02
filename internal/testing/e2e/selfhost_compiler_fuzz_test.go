@@ -42,11 +42,11 @@ func FuzzSelfHostCompiler(f *testing.F) {
 		`struct P { x: i32, y: i32 } function main(): i32 { let p = P { x: 1, y: 2 }; return p.x; }`,
 		`enum E { A, B } function main(): i32 { match (E.A) { E.A => { return 0; }, E.B => { return 1; } } }`,
 		`function main(): i32 { return true; }`,
-		"import \"std/string\";\nfunction main(): i32 { let s = args().len().to_string(); print(s" + strings.Repeat(".trim()", 500) + "); return 0; }",
+		"import \"std/process\";\nimport \"std/string\";\nfunction main(): i32 { let s = process.arguments().len().to_string(); print(s" + strings.Repeat(".trim()", 500) + "); return 0; }",
 		`function main(): i32 { return nope; }`,
 		`function (`,
 		"function main(): i32 { return " + strings.Repeat("(", 3000) + "0" + strings.Repeat(")", 3000) + "; }",
-		"function main(): i32 { " + strings.Repeat("if args().len() > 3 { ", 1000) + strings.Repeat("}", 1000) + " return 0; }",
+		"import \"std/process\";\nfunction main(): i32 { " + strings.Repeat("if process.arguments().len() > 3 { ", 1000) + strings.Repeat("}", 1000) + " return 0; }",
 		"function main(): i32 { let a: i32" + strings.Repeat("[]", 1000) + " = []; return a.len(); }",
 		"function f[T](n: i32, x: T): i32 { if n == 0 { return 0; } return f(n - 1, [x]); } function main(): i32 { return f(3, 1); }",
 	}

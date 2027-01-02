@@ -238,11 +238,13 @@ function main(): i32 {
 }
 `
 
-const condBareNameBlockSrc = `function sum(xs: i32[]): i32 { let t: i32 = 0; for x in xs { t = t + x; } return t; }
+const condBareNameBlockSrc = `import "std/process";
+
+function sum(xs: i32[]): i32 { let t: i32 = 0; for x in xs { t = t + x; } return t; }
 function main(): i32 {
     let t: i32 = 0;
     let j: i32 = 0;
-    while (j < args().len() + 2) {
+    while (j < process.arguments().len() + 2) {
         let a = [j, 7];
         t = t + sum({ a });
         t = t + ({ a }).len() + ({ a })[1];
@@ -374,14 +376,16 @@ function main(): i32 {
 }
 `
 
-const condHandbackFreshSrc = `struct P { x: i32, y: i32 }
+const condHandbackFreshSrc = `import "std/process";
+
+struct P { x: i32, y: i32 }
 @noinline function idg[T](v: T): T { return v; }
 function mkp(j: i32): P { return P { x: 1000, y: j }; }
 function main(): i32 {
     let t: i32 = 0;
     let j: i32 = 0;
     let b: P = P { x: 0, y: 0 };
-    while (j < args().len() + 9) {
+    while (j < process.arguments().len() + 9) {
         b = idg(mkp(j + 1));
         t = t + b.y;
         j = j + 1;

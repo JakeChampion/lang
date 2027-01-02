@@ -13,83 +13,103 @@ func TestSelfHostQualifiedTypeVariantHeads(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	oracle := buildLangBinForInterp(t)
 	for _, tc := range []struct{ name, source string }{
-		{"nullary", `enum Direction { North, South }
+		{"nullary", `import "std/process";
+
+enum Direction { North, South }
 enum Problem { Direction, Bad }
 function choose(flag: bool): Direction { return if (flag) { Direction.North } else { Direction.South() }; }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  if (match (choose(true)) { North => false, _ => true }) { return 1; }
  return match (choose(false)) { South => 0, _ => 2 };
 }`},
-		{"generic-payload", `enum Packet[T] { Item(T), End }
+		{"generic-payload", `import "std/process";
+
+enum Packet[T] { Item(T), End }
 enum Problem { Packet, Bad }
-function make(flag: bool): Packet[string] { return if (flag) { Packet.Item(args()[0] + "-owned-payload-for-qualified-constructors") } else { Packet.End }; }
+function make(flag: bool): Packet[string] { return if (flag) { Packet.Item(process.arguments()[0] + "-owned-payload-for-qualified-constructors") } else { Packet.End }; }
 function main(): i32 {
  match (make(true)) { Item(value) => { if (value.len() < 30) { return 1; } }, End => { return 2; } }
  return match (make(false)) { End => 0, _ => 3 };
 }`},
-		{"multiple-owners", `enum Direction { North, South }
+		{"multiple-owners", `import "std/process";
+
+enum Direction { North, South }
 enum Left { Direction(string), Other }
 enum Right { Direction, Different }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  let direction = Direction.North;
  let payload = Left.Direction(seed + "-left-payload-is-owned");
  if (match (payload) { Left.Direction(value) => value.len() < 20, _ => true }) { return 1; }
  return match (direction) { North => 0, _ => 2 };
 }`},
-		{"local-shadow", `enum Direction { North, South }
+		{"local-shadow", `import "std/process";
+
+enum Direction { North, South }
 enum Problem { Direction, Bad }
 struct Holder { North: i32 }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  let Direction = Holder { North: 17 };
  return Direction.North - 17;
 }`},
-		{"parameter-shadow", `enum Direction { North, South }
+		{"parameter-shadow", `import "std/process";
+
+enum Direction { North, South }
 enum Problem { Direction, Bad }
 struct Holder { North: i32 }
 function read(Direction: Holder): i32 { return Direction.North; }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  return read(Holder { North: 19 }) - 19;
 }`},
-		{"captured-shadow", `enum Direction { North, South }
+		{"captured-shadow", `import "std/process";
+
+enum Direction { North, South }
 enum Problem { Direction, Bad }
 struct Holder { North: i32 }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  let Direction = Holder { North: 23 };
  let read: () => i32 = (): i32 => Direction.North;
  return read() - 23;
 }`},
-		{"constructor-value-method", `enum State { Ready, Other }
-function (value: State) code(): i32 { return match (value) { Ready => 7, Other => 9 }; }
-function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
- return Ready.code() - 7;
-}`},
-		{"constructor-before-struct-method", `enum State { Ready, Other }
-struct Ready { number: i32 }
-function (value: State) code(): i32 { return match (value) { Ready => 7, Other => 9 }; }
-function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
- let record: Ready = Ready { number: 11 };
- return Ready.code() + record.number - 18;
-}`},
-		{"struct-before-constructor-method", `struct Ready { number: i32 }
+		{"constructor-value-method", `import "std/process";
+
 enum State { Ready, Other }
 function (value: State) code(): i32 { return match (value) { Ready => 7, Other => 9 }; }
 function main(): i32 {
- let seed = args()[0]; if (seed.len() == 0) { return 90; }
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
+ return Ready.code() - 7;
+}`},
+		{"constructor-before-struct-method", `import "std/process";
+
+enum State { Ready, Other }
+struct Ready { number: i32 }
+function (value: State) code(): i32 { return match (value) { Ready => 7, Other => 9 }; }
+function main(): i32 {
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
  let record: Ready = Ready { number: 11 };
  return Ready.code() + record.number - 18;
 }`},
-		{"owned-record-payload", `struct Payload { bytes: u8[] }
+		{"struct-before-constructor-method", `import "std/process";
+
+struct Ready { number: i32 }
+enum State { Ready, Other }
+function (value: State) code(): i32 { return match (value) { Ready => 7, Other => 9 }; }
+function main(): i32 {
+ let seed = process.arguments()[0]; if (seed.len() == 0) { return 90; }
+ let record: Ready = Ready { number: 11 };
+ return Ready.code() + record.number - 18;
+}`},
+		{"owned-record-payload", `import "std/process";
+
+struct Payload { bytes: u8[] }
 enum Choice { Node(Payload), Empty }
 enum Problem { Choice, Bad }
 function main(): i32 {
- let bytes = __alloc_u8(args()[0].len() + 33);
+ let bytes = __alloc_u8(process.arguments()[0].len() + 33);
  let retained = bytes;
  let value = Choice.Node(Payload { bytes: bytes });
  bytes = bytes.with(0, 7 as u8);

@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -162,7 +163,7 @@ function scan_options(): (Settings, string[], bool, string) {
   opts = opts.append(gnu.flag("H", "", opt_comfollow()));
   opts = opts.append(gnu.flag("L", "", opt_logical()));
   opts = opts.append(gnu.flag("P", "", opt_physical()));
-  let g = gnu.getopt_new(args(), opts, "chcon", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "chcon", help_text(), 1);
   let s = Settings { recursive: false, preserve_root: false, verbose: false, walk: walk_physical(), deref: 0 - 1, referent: true, context: "", component: false, comps: ["", "", "", ""], set: [false, false, false, false] };
   let has_reference = false;
   let reference = "";

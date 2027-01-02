@@ -49,6 +49,7 @@ function main(): i32 {
 // An exclusive open must refuse both links, a no-follow read must refuse
 // the link to the file, and a plain read follows it, which is the control.
 const symlinkSrc = `import "std/filesystem";
+import "std/process";
 function kind(own r: Result[Reader, IoError]): string {
   match (r) {
     Ok(reader) => { match (reader.close()) { Ok(_) => { }, Err(_) => { } } return "ok"; },
@@ -76,7 +77,7 @@ function wkind(own r: Result[Writer, IoError]): string {
   }
 }
 function main(): i32 {
-  let d: string = args()[1];
+  let d: string = process.arguments()[1];
   print("exclusive link " + wkind(filesystem.new_writer(d + "/link")));
   print("exclusive dangling " + wkind(filesystem.new_writer(d + "/dangle")));
   print("nofollow link " + kind(filesystem.reader_with(d + "/link", 512)));
@@ -91,7 +92,7 @@ function main(): i32 {
 const cloexecSrc = `import "std/filesystem";
 import "std/process";
 function main(): i32 {
-  let path: string = args()[1];
+  let path: string = process.arguments()[1];
   match (filesystem.reader(path)) {
     Ok(r) => {
       let child: ProcessResult = process.run_text("/bin/sh", ["-c", "ls -l /proc/self/fd"], "");
@@ -110,7 +111,7 @@ function main(): i32 {
 const cloexecForkSrc = `import "std/filesystem";
 import "std/process";
 function main(): i32 {
-  let path: string = args()[1];
+  let path: string = process.arguments()[1];
   match (filesystem.reader(path)) {
     Ok(r) => {
       let Ok(forked) = process.fork() else { return 70; };

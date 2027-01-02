@@ -12,7 +12,9 @@ import (
 // byte first, in any order of the writes. le32_copy writes into a shared
 // array, which must stay unchanged. With an argument, main writes past the
 // end of an array.
-const wordStoreProgram = `@noinline
+const wordStoreProgram = `import "std/process";
+
+@noinline
 function le32(own d: u8[], at: i32, v: u32): u8[] {
   return d.with(at, (v & 255) as u8).with(at + 1, (v >> 8 & 255) as u8).with(at + 2, (v >> 16 & 255) as u8).with(at + 3, (v >> 24 & 255) as u8);
 }
@@ -151,12 +153,12 @@ function main(): i32 {
   let shared = held;
   let lc = lane(shared, 1, 0x0807060504030201u64, 9);
   if (sum(held) != 0 || lc[1] != 1u8 || lc[8] != 8u8) { return 16; }
-  if (args().len() > 1) {
-    if (args()[1] == "lane") {
-      return sum(lane(__alloc_u8(12), args().len() + 3, 7u64, 100));
+  if (process.arguments().len() > 1) {
+    if (process.arguments()[1] == "lane") {
+      return sum(lane(__alloc_u8(12), process.arguments().len() + 3, 7u64, 100));
     }
-    if (args()[1] == "loop") {
-      return sum(le64_loop(__alloc_u8(12), args().len() + 3, 7u64));
+    if (process.arguments()[1] == "loop") {
+      return sum(le64_loop(__alloc_u8(12), process.arguments().len() + 3, 7u64));
     }
     return sum(le32_copy(base, 17, 7u32));
   }

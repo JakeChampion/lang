@@ -13,6 +13,7 @@
 //
 // Showcases: chunking a string to a width, optional word-boundary
 // breaking via `last_index_of`.
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/io";
@@ -50,7 +51,7 @@ function fold_line(line: string, width: i32, at_spaces: bool): () {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let width = 80;
   let at_spaces = false;
   let inputs: string[] = [];

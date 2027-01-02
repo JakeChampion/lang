@@ -6,6 +6,7 @@ import "std/bench";
 import "std/io";
 import "std/clock";
 import "std/number_parse";
+import "std/process";
 
 struct Packets { cookie: u8[], frames: i64, packets: u8[][] }
 
@@ -79,7 +80,7 @@ function peak_rss(): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 1;
   }

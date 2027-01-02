@@ -4,6 +4,7 @@
 // set of dialects and signature rules.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -12,7 +13,7 @@ import "./smb";
 import "./store";
 
 function server(): smb.Server {
-  let parts = env("FILES_SMB_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_SMB_SERVER").unwrap_or("").split(" ");
   if parts.len() != 5 {
     return smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" };
   }

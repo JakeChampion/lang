@@ -25,8 +25,10 @@ const floatNumberFuncs = `import "std/f64";
 }
 `
 
-const floatNumberMain = `function main(): i32 {
-    let n = args().len();
+const floatNumberMain = `import "std/process";
+
+function main(): i32 {
+    let n = process.arguments().len();
     let zero = (n - 1) as f64;
     let nan = zero / zero;
     let acc = 0;

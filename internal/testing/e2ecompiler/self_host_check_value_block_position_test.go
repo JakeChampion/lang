@@ -698,7 +698,7 @@ func TestSelfHostCheckOpenCallComparedWithALiteralAgreesWithGo(t *testing.T) {
 // A literal takes the float type of a local on the other side of a
 // comparison, and a generic call that only literals bind acts as a literal.
 func TestSelfHostCheckLiteralReadUnderAnOperatorAgreesWithGo(t *testing.T) {
-	before := "struct Two[T] { a: T, b: T }\nfunction pr[T](a: T, b: T): T { a }\nfunction fl(a: f64): f64 { a }\nfunction wide(a: i64): i64 { a }\nfunction narrow(a: u8): u8 { a }\nfunction main(): i32 {\n  let c = args().len() > 5;\n  let k: i32 = 2;\n  let x = 1;\n  "
+	before := "import \"std/process\";\n\nstruct Two[T] { a: T, b: T }\nfunction pr[T](a: T, b: T): T { a }\nfunction fl(a: f64): f64 { a }\nfunction wide(a: i64): i64 { a }\nfunction narrow(a: u8): u8 { a }\nfunction main(): i32 {\n  let c = process.arguments().len() > 5;\n  let k: i32 = 2;\n  let x = 1;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let z: f64 = [2, 3][0] + 1;",
 		"let z: f64 = -[2, 3][0];",

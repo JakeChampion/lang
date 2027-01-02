@@ -13,8 +13,10 @@ func TestSelfHostComponentEmptyHostResults(t *testing.T) {
 	}
 	cli := buildSelfHostCLI(t)
 	cases := []struct{ name, source string }{
-		{"env", `function main(): i32 {
-  for i in 0..3 { match (env("FERN_MISSING_TEST_KEY")) { Some(_) => { return 1; }, None => {} } }
+		{"env", `import "std/process";
+
+function main(): i32 {
+  for i in 0..3 { match (process.variable("FERN_MISSING_TEST_KEY")) { Some(_) => { return 1; }, None => {} } }
   return 0;
 }`},
 		{"environ", `import "std/process";
@@ -22,9 +24,11 @@ function main(): i32 {
   for i in 0..3 { for value in process.environment() { if (value.len() == 0) { return 1; } } }
   return 0;
 }`},
-		{"args", `function main(): i32 {
+		{"args", `import "std/process";
+
+function main(): i32 {
   for i in 0..3 {
-    let values: string[] = args();
+    let values: string[] = process.arguments();
     if (values.len() == 0) { return 1; }
     for value in values { if (value == "unexpected") { return 1; } }
   }

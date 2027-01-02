@@ -1,9 +1,10 @@
 // Measure complete-view packet index memory with matched compiler and source trees.
+import "std/process";
 import "std/video/mp4";
 import "std/io";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 1;
   }

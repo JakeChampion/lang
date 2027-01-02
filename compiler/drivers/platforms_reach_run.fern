@@ -4,9 +4,10 @@ import "../parser";
 import "../flatten";
 import "../modloader";
 import "../platforms";
+import "std/process";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 2 {
     eprint("usage: platforms_reach_run <entry.fern>");
     return 2;

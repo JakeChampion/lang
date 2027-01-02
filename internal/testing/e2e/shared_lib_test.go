@@ -1809,7 +1809,7 @@ func TestSelfHostSharedRefusals(t *testing.T) {
 const sharedEnvSrc = `import "std/process";
 function probe(): i32 {
   let r: i32 = 0;
-  if let Some(v) = env("FERN_SHARED_PROBE") {
+  if let Some(v) = process.variable("FERN_SHARED_PROBE") {
     if (v == "yes") {
       r = r + 1;
     }
@@ -1819,7 +1819,7 @@ function probe(): i32 {
       r = r + 2;
     }
   }
-  if (args().len() == 3) {
+  if (process.arguments().len() == 3) {
     r = r + 4;
   }
   return r;

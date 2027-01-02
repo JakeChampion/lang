@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "../packages/codecs/jxl/boxes";
 import "core/cmp";
+import "std/process";
 
 function never(): bool {
   false
@@ -46,7 +47,7 @@ function inspect(path: string, index: i32): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 4;
   }
