@@ -29,7 +29,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    match (filesystem.read(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (filesystem.remove(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
-		"    match (env(\"PATH\")) { Some(_) => {}, None => {} }\n" +
+		"    match (process.variable(\"PATH\")) { Some(_) => {}, None => {} }\n" +
 		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
 		"    if (xs.reverse().concat(xs).len() != 4) { return 6; }\n" +
@@ -361,7 +361,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		}
 	}
 	if body := extractFuncBody(asm, "__fn___fern_arr_slice"); body != "" {
-		if !strings.Contains(body, "bl __fern_slice_abort\n") {
+		if !strings.Contains(body, "bl __fern_slice_abort_leaf\n") {
 			t.Error("arr_slice's range check does not abort through __fern_slice_abort")
 		}
 		if matchShape(body, pushedImm("93")) || matchShape(body, pushedImm("1")) {

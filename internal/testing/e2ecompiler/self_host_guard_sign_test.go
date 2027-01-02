@@ -132,9 +132,9 @@ func TestSelfHostGuardLeavesASignTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, fn := range []struct{ name, trap string }{{"spaces", "__fern_str_oob_abort_leaf"}, {"zeros", "__fern_oob_abort_leaf"}, {"wide", "__fern_oob_abort_leaf"}} {
+	for _, fn := range []struct{ name, trap string }{{"spaces", "__fern_str_oob_abort"}, {"zeros", "__fern_oob_abort"}, {"wide", "__fern_oob_abort"}} {
 		body := guardSignBody(t, armAsm, fn.name, ".ltorg")
-		if !regexp.MustCompile(`cmp w\d+, #0\n\s+b\.ge 1f\n\s+b ` + fn.trap + `\n`).MatchString(body) {
+		if !regexp.MustCompile(`cmp w\d+, #0\n\s+b\.lt \S+` + fn.trap + `\n`).MatchString(body) {
 			t.Errorf("arm64 %s: no sign test of the index before the read:\n%s", fn.name, body)
 		}
 		if strings.Contains(body, "b.lo ") {
@@ -199,7 +199,7 @@ func TestSelfHostGuardSignTestKeepsTheLeaf(t *testing.T) {
 	}
 	for _, tg := range []struct{ target, call, sign string }{
 		{"x86-64-linux", "call __fn_byte_at", `testl %\w+, %\w+\n\s+js __fern_str_oob_abort`},
-		{"arm64-linux", "bl __fn_byte_at", `cmp w\d+, #0\n\s+b\.ge 1f\n\s+b __fern_str_oob_abort`},
+		{"arm64-linux", "bl __fn_byte_at", `cmp w\d+, #0\n\s+b\.lt \S+__fern_str_oob_abort`},
 	} {
 		out := filepath.Join(dir, tg.target+".s")
 		if combined, err := exec.Command(h.cli, "-target", tg.target, "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {

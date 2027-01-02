@@ -1381,8 +1381,6 @@ function ssa_resolve_exits(text: string, framed: bool, saved: i32[], s: asmcore.
       } else {
         s = s.write("    b " + tail + "\n");
       }
-    } else if !framed && line.starts_with("    b ") && util.has_str(leaf_aborts(), slice_unchecked(line, 6, line.len()).to_owned()) {
-      s = s.write(line + "_leaf\n");
     } else {
       s = s.write(line + "\n");
     }
@@ -1624,14 +1622,40 @@ function ssa_and_imm(s: asmcore.EmitState, d: string, n: string, imm: i64, text:
   s.write("    and " + d + ", " + n + ", #" + text + "\n")
 }
 
+// Goes to the trap `abort` unless `cond` holds. In a body the jump goes to the
+// end of the function, where emit_trap_calls writes the call of the trap.
 function ssa_trap_guard(s: asmcore.EmitState, cond: arm64_native.Cond, abort: string): asmcore.EmitState {
-  if s.records() && arm64_native.arm64_rec_label(abort) {
-    let ln = asmcore.lab_new(s, "1");
-    s = ssa_bcond(ln.state, cond, ln.lab);
-    s = s.branch(arm64_native.arm64_rec_b(false), abort);
-    return s.lab_def(ln.lab);
+  if s.ssa_trap_base == "" {
+    return s.write("    b." + arm64_native.cond_name(cond) + " 1f\n    b " + abort + "\n1:\n");
   }
-  s.write("    b." + arm64_native.cond_name(cond) + " 1f\n    b " + abort + "\n1:\n")
+  if !util.has_str(s.ssa_trap_calls, abort) {
+    s = asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(abort) };
+  }
+  ssa_bcond(s, arm64_native.cond_not(cond), ssa_trap_label(s, abort))
+}
+
+function ssa_trap_label(s: asmcore.EmitState, abort: string): asmcore.Lab {
+  asmcore.Lab { id: s.ssa_trap_lab + util.index_of_str(leaf_aborts(), abort), pre: s.ssa_trap_base + abort, n: -1 }
+}
+
+// The calls that the checks of a body jump to. The return address of the call
+// names the function that failed. Without a backtrace it is a jump.
+function emit_trap_calls(s: asmcore.EmitState, framed: bool, leaf: bool): asmcore.EmitState {
+  for trap in s.ssa_trap_calls {
+    let label = ssa_trap_label(s, trap);
+    // The text of a leaf names its labels.
+    s = if leaf { s.write(label.text() + ":\n") } else { s.lab_def(label) };
+    if !s.backtrace {
+      s = ssa_b_sym(s, trap);
+    } else if framed {
+      s = ssa_bl_sym(s, trap + "_leaf");
+    } else {
+      s = ssa_cfi(s, cfikind.RememberStateCfi, "", 0);
+      s = ssa_bl_sym(ssa_frame_record(s), trap + "_leaf");
+      s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
+    }
+  }
+  s
 }
 
 function ssa_slot_off(v: i32): i32 {
@@ -3578,6 +3602,9 @@ function ssa_call(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitStat
     return ssa_rc_prim(ins, reg_of, lp, s);
   }
   s = asmcore.ssa_x0_forget(s);
+  if s.backtrace && ins.args.len() == 0 && util.has_str(leaf_aborts(), ins.str) {
+    return ssa_bl_sym(helper_call_needs(ins.str, s), ins.str + "_leaf");
+  }
   if (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size || ssa_box_release(ins, s) {
     return ssa_rc_dec(ins, reg_of, lp, 0, 0, s);
   }
@@ -4497,7 +4524,7 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   }
   s = ssa_load_abi_args(reg_of, ins.args, 2, s);
   if ins.str == "raw_alloc" {
-    s = s.write("    tbz w0, #31, 1f\n    b __fern_alloc_size_abort\n1:\n");
+    s = ssa_trap_guard(ssa_cmp_imm(s, "w0", 0), arm64_native.IfGe, "__fern_alloc_size_abort");
     s = s.write("    add x0, x0, #24\n");
   }
   if ins.str == "alloc" {
@@ -6661,7 +6688,8 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
   let bp = ssa.block_positions(f);
   let lbase = s.nlab;
-  s = s.lab_take(bp.len());
+  s = s.lab_take(bp.len() + leaf_aborts().len());
+  s = asmcore.EmitState { ...s, ssa_trap_base: lp, ssa_trap_lab: lbase + bp.len(), ssa_trap_calls: [] };
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
@@ -6820,7 +6848,11 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   }
   s = asmcore.close_inlines(asmcore.dbg_label(s, dbg, fn_label, end));
   if split.early.len() > 0 {
-    s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
+    // No block that runs before the frame has a trap.
+    if s.ssa_trap_calls.len() > 0 && !cfi_framed {
+      s = ssa_cfi_frame_record(s, if fr.compact > 0 { fr.compact } else { 16 });
+    }
+    s = ssa_cfi(emit_trap_calls(s, true, false), cfikind.RestoreStateCfi, "", 0);
   }
   let framed = !leaf;
   if leaf {
@@ -6832,7 +6864,10 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     }
     s = ssa_resolve_exits(text, framed, saved, s);
   }
-  s = asmcore.EmitState { ...s, ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
+  if split.early.len() == 0 {
+    s = emit_trap_calls(s, framed, leaf);
+  }
+  s = asmcore.EmitState { ...s, ssa_trap_base: "", ssa_trap_calls: [], ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
   s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg).write("    .ltorg\n");
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, fusions)
 }

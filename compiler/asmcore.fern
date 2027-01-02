@@ -120,6 +120,7 @@ pub struct EmitState {
   ssa_lane_slots: bool[],
   ssa_trap_base: string,
   ssa_trap_calls: string[],
+  ssa_trap_lab: i32,
   ssa_x0: i32,
   // The last 64-bit load from a frame slot, and the output position after
   // it. A store of that register to that slot at that position is redundant.
@@ -739,6 +740,7 @@ pub function new_state(): EmitState {
     ssa_lane_slots: [],
     ssa_trap_base: "",
     ssa_trap_calls: [],
+    ssa_trap_lab: 0,
     ssa_x0: -1,
     slot_load_at: -1,
     slot_load_reg: "",
