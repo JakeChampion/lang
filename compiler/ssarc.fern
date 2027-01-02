@@ -947,8 +947,15 @@ function elements_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState 
 function with_elements_helpers(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.ArrayNewSem && ssaunits.fits_frame(ins) && has_children(f.values[ins.result], f) && !done.has(drop_helper_name(f.values[ins.result])) {
-        out = with_row(out, elements_helper(f.values[ins.result], f), done);
+      if ins.kind_tag == ssa.ArrayNewSem && ssaunits.fits_frame(ins) {
+        let t = f.values[ins.result];
+        let row = out.rows.len();
+        if has_children(t, f) && !done.has(drop_helper_name(t)) {
+          out = with_row(out, elements_helper(t, f), done);
+        }
+        if out.rows.len() > row {
+          out = Fresh { ...out, types: out.types.append(HelperType { row: row, ty: t, children_only: true }) };
+        }
       }
     }
   }
