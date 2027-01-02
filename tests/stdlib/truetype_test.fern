@@ -743,6 +743,46 @@ function test_tuple_limit(): test.TestOutcome {
   test.assert_eq(heavy_width(1) + " " + heavy_width(5), "110 120")
 }
 
+// The `gvar` data of `variable_tables`, but the tuples share a list of
+// `listed` points, each one after the one before it.
+function listed_tables(tuples: i32, listed: i32): u8[][] {
+  let data = zeros(be16(be16([], 32768 | tuples), 4 + 4 * tuples), 4 * tuples);
+  data = be16(data, 32768 | listed);
+  let left = listed;
+  while left > 0 {
+    let run = left.min(128);
+    data = data.append((run - 1) as u8);
+    for i in 0..run {
+      data = data.append(if left == listed && i == 0 { 0u8 } else { 1u8 });
+    }
+    left -= run;
+  }
+  data = zero_deltas(cat(data, [1u8, 0u8, 10u8]), 2 * listed - 2);
+  let gvar = be32(be16(be16(be32([], 65536), 1), 1), 20);
+  gvar = be32(be32(be32(be16(be16(gvar, 1), 1), 28), 0), data.len());
+  [variable_tables(1, 1)[0], cat(gvar, data)]
+}
+
+// The width of the box of a triangle of 100 units at the weight 700.
+function listed_width(tuples: i32, listed: i32): string {
+  let glyf = triangle(100);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  let cmap: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 0u8, 4u8, 0u8, 0u8];
+  if let Some(f) = truetype.parse(font_of_tables(1000, 1, loca, glyf, ["fvar", "gvar"], listed_tables(tuples, listed), cmap)) {
+    if let Some(box) = f.at_axis("wght", 700.0).extents(0) {
+      return box.width.to_string();
+    }
+  }
+  "not a font"
+}
+
+// A tuple also takes 1 point for each 256 points that it lists, when the
+// glyph has fewer. With 32767 listed points a tuple takes 128, so 511 of the
+// 600 tuples apply after the 3 points of the glyph.
+function test_listed_point_limit(): test.TestOutcome {
+  test.assert_eq(listed_width(1, 7) + " " + listed_width(600, 7) + " " + listed_width(600, 32767), "110 6100 5210")
+}
+
 // A color glyph of COLR version 1 in a box of `side` by `side` units. Its
 // paint is a chain of `depth` composite paints. The source of each one is
 // the next one, and its backdrop is green. The source of the last one is
@@ -820,6 +860,7 @@ function main(): i32 {
   r = r.it("an incorrect part takes the points that it says it has", test_incorrect_part_takes_its_points);
   r = r.it("kern features with many lookups and subtables", test_kern_lookup_limits);
   r = r.it("more tuples than one outline can apply", test_tuple_limit);
+  r = r.it("the limit of the points that the tuples of a glyph list", test_listed_point_limit);
   r = r.it("a color bitmap and a nesting of paints above their limits", test_color_memory_limits);
   r.finish()
 }

@@ -1,0 +1,33 @@
+// An associated function has no receiver, so it does not hide a field. A local
+// that has the name of the type hides the type.
+trait Count {
+  function n(x: Self): i32;
+}
+
+struct Plain { v: i32, n: (i32) => i32 }
+
+struct Wrap[T] { v: T, n: (i32) => i32 }
+
+impl Count for Plain {
+  function n(x: Plain): i32 {
+    x.v
+  }
+}
+
+impl[T] Count for Wrap[T] {
+  function n(x: Wrap[T]): i32 {
+    1
+  }
+}
+
+function shadowed(): i32 {
+  let Wrap = Wrap { v: 7, n: (x: i32): i32 => x + 30 };
+  Wrap.n(2)
+}
+
+function main(): i32 {
+  let p = Plain { v: 3, n: (x: i32): i32 => x + 10 };
+  let w = Wrap { v: "a", n: (x: i32): i32 => x + 20 };
+  print(f"{Plain.n(p)} {p.n(2)} {Wrap.n(w)} {w.n(2)} {shadowed()}");
+  0
+}

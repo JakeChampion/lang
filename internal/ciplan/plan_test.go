@@ -450,6 +450,7 @@ func TestPerfPinFilesSelectOnlyThePerfLane(t *testing.T) {
 		".github/alloc-baseline.txt",
 		".github/certify-baseline.txt",
 		".github/cliff-baseline.txt",
+		".github/debug-census-baseline.txt",
 		".github/perf-baseline-selfhost.txt",
 		".github/perf-baseline.txt",
 		".github/profile-costs-baseline.txt",

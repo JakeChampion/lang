@@ -56,6 +56,10 @@ A generic parameter can hold a resource, so its signature cannot prove a result 
 This rule includes an ordinary result that wraps the parameter in an option or result.
 This also applies to nested matches and local aliases inside an arm.
 
+A block, an `if`, a `match`, an `if let` and a let-else can each give an owned value.
+Each path must give an owned value or leave.
+The `a_block_or_a_let_else_gives_an_owned_value` case covers these forms.
+
 A fresh aggregate can contain copied data parts when those parts cannot hold a handle.
 A reusable closure borrows its captures.
 This rule also applies to an outer owned parameter.
