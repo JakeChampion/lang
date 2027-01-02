@@ -987,6 +987,53 @@ function main(): i32 {
 	}
 }
 
+// The helpers that copy a sent value have a contract, so the certifier decides
+// their bodies. A new type of a sent value leaves nothing unproved.
+func TestSelfHostRcCertifySendHelpers(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `import "core/map";
+import "std/worker";
+enum Shape { Dot, Line(string), Group(Place[]) }
+struct Place { line: i32, name: string }
+struct Edit { at: Place, text: string, all: Place[], shape: Shape, tags: Map[string, Place], last: Option[Place], pair: (string, i32[]) }
+function work(e: Edit): Edit { Edit { ...e, text: e.text + "!" } }
+function main(): i32 {
+  let p = Place { line: 3, name: "a" + 1.to_string() };
+  let tags: Map[string, Place] = Map { };
+  tags = tags.insert("k", p);
+  let e = Edit { at: p, text: "x" + 2.to_string(), all: [p, p], shape: Group([p]), tags: tags, last: Some(p), pair: ("y", [1, 2]) };
+  let r = worker.spawn((): Edit => work(e)).join();
+  print(r.text + r.at.name);
+  0
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=report", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("report compile: exit %d\n%s", code, out)
+	}
+	lines := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census (__sem_(?:send|seen)\S*) .*$`).FindAllStringSubmatch(out, -1)
+	kinds := map[string]bool{}
+	for _, l := range lines {
+		if !strings.Contains(l[0], " unproved=0 findings=0 ") || strings.Contains(l[0], "abi=unknown") {
+			t.Errorf("want a contract, no unproved value and no finding: %s", l[0])
+		}
+		kind, _, _ := strings.Cut(strings.TrimPrefix(l[1], "__sem_"), "_")
+		if kind == "seen" {
+			kind = l[1]
+		}
+		kinds[kind] = true
+	}
+	for _, k := range []string{"send", "sendpart", "sendbody", "__sem_seen_new", "__sem_seen_get", "__sem_seen_put", "__sem_seen_insert", "__sem_seen_grow", "__sem_seen_free"} {
+		if !kinds[k] {
+			t.Errorf("no census line for %s:\n%s", k, out)
+		}
+	}
+}
+
 // A struct that starts as a literal and is built again in a loop: the reuse
 // token of a literal is zero, so its tests take one edge only.
 func TestSelfHostRcCertifyTokenOfALiteral(t *testing.T) {
