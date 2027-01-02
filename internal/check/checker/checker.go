@@ -7304,6 +7304,12 @@ func withSelf(params map[string]bool, more ...string) map[string]bool {
 }
 
 func (c *checker) validateKnownTypes(prog *ast.Program) {
+	withConsts := map[string]*ast.FuncDecl{}
+	for _, fn := range prog.Funcs {
+		if len(fn.ConstParams) > 0 {
+			withConsts[fn.Name] = fn
+		}
+	}
 	for _, fn := range prog.Funcs {
 		params := typeParamSet(fn.TypeParams)
 		if fn.ImplWritten != nil || fn.ImplTrait != "" || fn.TraitDefault != "" {
@@ -7329,6 +7335,9 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, pos ast.Position) {
 					if *t == nil {
+						return
+					}
+					if constArgSlot(withConsts, n, t) {
 						return
 					}
 					if inferredType(n, t) {
@@ -9148,7 +9157,7 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 				if aa == 0 {
 					return true
 				}
-				if ea == 0 {
+				if ea == 0 && !c.seededParams[p.Name] {
 					sub[p.Name] = actual
 					return true
 				}
@@ -15156,6 +15165,54 @@ func (c *checker) errE040StructUninferred(p ast.Position, tp, name string) {
 		tp, name, name, name)
 }
 
+// noTypeParams reports the type arguments that the call n writes for a callee
+// with no type parameter.
+func (c *checker) noTypeParams(n *ast.Call, callee string) {
+	if n.TypeArgsWritten && len(n.TypeArgs) > 0 {
+		c.errfCode(n.P, "E040", "%s", arityMsg(callee, 0, len(n.TypeArgs), "type argument"))
+	}
+}
+
+// constArgSlot reports whether t is the type argument that the call n gives to
+// a const parameter. It is no type, and constArgDiags examines it.
+func constArgSlot(generics map[string]*ast.FuncDecl, n ast.Node, t *ast.Type) bool {
+	call, ok := n.(*ast.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fn := generics[id.Name]
+	if fn == nil {
+		return false
+	}
+	for i := range call.TypeArgs {
+		if t == &call.TypeArgs[i] {
+			return i < len(fn.TypeParams) && slices.Contains(fn.ConstParams, fn.TypeParams[i])
+		}
+	}
+	return false
+}
+
+// calleeLabel names the function id that the call n calls, with the receiver
+// type of a method.
+func calleeLabel(n *ast.Call, id *ast.Ident) string {
+	if n.Method != nil {
+		if _, ok := n.Method.Receiver.(ast.ArrayType); ok {
+			return "Array." + n.Method.Field
+		}
+		if recv, ok := methodTypeName(n.Method.Receiver); ok {
+			return demangle(recv) + "." + n.Method.Field
+		}
+	}
+	if n.SourceCallee != "" {
+		return n.SourceCallee
+	}
+	return demangle(id.Name)
+}
+
 func callSiteName(fn *ast.FuncDecl) (display, spelling string) {
 	if fn.MethodRecv == "" || fn.MethodSimpleName == "" {
 		return fn.Name, fn.Name
@@ -16112,6 +16169,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.Args) == 1 && !c.boundLocally(id.Name, s) {
 			switch id.Name {
 			case "print", "write", "eprint":
+				c.noTypeParams(n, id.Name)
 				at := c.checkExpr(n.Args[0], s)
 				at = c.postSettleType(n.Args[0], at)
 				if at == nil {
@@ -16373,6 +16431,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if len(n.Args) != len(vr.payloads) {
 					c.errfCode(n.P, "E036", "%s", arityMsg("variant "+id.Name, len(vr.payloads), len(n.Args), "argument"))
+				}
+				if qualified {
+					c.noTypeParams(n, demangle(vr.enumName)+"."+id.Name)
+				} else {
+					c.noTypeParams(n, id.Name)
 				}
 				id.EnumName = vr.enumName
 				ed := c.info.Enums[vr.enumName]
@@ -16851,6 +16914,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
+		writtenParams := map[string]bool{}
 		recvRefused := false
 		// A type parameter that only a refused argument binds has its report
 		// in the error of that argument.
@@ -16900,8 +16964,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							continue
 						}
 						sub[fn.TypeParams[offset+i]] = ta
+						writtenParams[fn.TypeParams[offset+i]] = true
 					}
 				}
+			} else {
+				c.noTypeParams(n, calleeLabel(n, id))
 			}
 		}
 		var calleeOwnFlags []bool
@@ -17136,6 +17203,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if sub != nil {
 					hints := c.hintNames(genericFn, hintSub)
+					seeded := c.seededParams
+					c.seededParams = writtenParams
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
 					} else if al, isArr := n.Args[i].(*ast.ArrayLit); isArr && c.joinFailedArrays[al] && containsParamType(expected) {
@@ -17158,6 +17227,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
+					c.seededParams = seeded
 				} else if recvWidth {
 				} else {
 					c.litDefaulting = litRecv

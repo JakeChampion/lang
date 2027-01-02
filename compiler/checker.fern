@@ -22855,6 +22855,12 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
       out = util.append_diags(out, bare_receiver_diags(asig, c, mfa, dest, s));
     }
   }
+  if c.type_args.len() > 0 {
+    let declares = match h.generic_decl { Some(fd) => fd.all_type_params.len() > 0, None => s.lookup_assoc_sig(self_name, mfa.field).is_some_and((sig: FuncSig): bool => sig.all_type_params.len() > 0) };
+    if !declares {
+      out = util.append_diags(out, no_type_param_diags(c, mfa.field));
+    }
+  }
   if c.args.len() != pts.len() {
     return [dg_at("E004", util.arity_message("associated function \"" + mfa.field + "\"", pts.len(), c.args.len(), "argument"), c.line, c.col)];
   }
@@ -23455,6 +23461,7 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
           out = out.append(no_variant_diag(s, cqen, mfa.field, mfa.line, mfa.col));
         } else {
           out = util.append_diags(out, variant_ctor_diags(cqen + "." + mfa.field, c, dest, s));
+          out = util.append_diags(out, no_type_param_diags(c, util.demangle(cqen) + "." + mfa.field));
         }
         return call_argument_diags(c, dest, [], s, out);
       }
@@ -23500,6 +23507,9 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
           out = out.append(dg_at("E045", map_unit_value_msg(), expr_line(c.args[1]), expr_col(c.args[1])));
         }
       }
+      if c.type_args.len() > 0 && called_method(mfa.field, receiver, s).is_none() && method_receiver_label(receiver).len() > 0 && !s.method_missing(receiver, mfa.field) {
+        out = util.append_diags(out, no_type_param_diags(c, method_count_subject(receiver, method_receiver_label(receiver), mfa.field)));
+      }
       if c.args.len() > 0 && !s.method_missing(receiver, mfa.field) {
         out = call_argument_diags(c, dest, literal_insert_params(c, receiver, dest, s.field_call_param_types(c, mfa.field, receiver), s), s, out);
       }
@@ -23517,7 +23527,7 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
         return declared_call_diags(c, cid, sig, resolved, dest, s, out);
       }
       if resolved && c.args.len() > 0 {
-        out = call_argument_diags(c, dest, place_call_param_types(c, cid, s), s, out);
+        out = call_argument_diags(c, dest, place_call_param_types(c, cid, dest, s), s, out);
       }
     },
     _ => {
@@ -23532,8 +23542,8 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
   match c.callee {
     ast.ExprIdent(id) => {
       out = named_callee_diags(c, id, s, out);
+      out = util.append_diags(out, constructor_type_arg_diags(c, id, s));
       if s.ident_binding(id) < 0 {
-        out = util.append_diags(out, constructor_type_arg_diags(c, id));
         out = util.append_diags(out, callable_arg_diags(c, constructor_sig(c, id, s), s));
         out = util.append_diags(out, lane_index_diags(id.name, c));
         out = util.append_diags(out, sysreg_name_diags(id.name, c));
@@ -23622,7 +23632,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   }
   out = non_function_call_diags(c, check_expr(c.callee, s), out);
   out = named_callee_diags(c, id, s, out);
-  if sig.all_type_params.len() > 0 && c.type_args.len() > 0 && c.type_args.len() != sig.all_type_params.len() {
+  if c.type_args.len() > 0 && c.type_args.len() != sig.all_type_params.len() {
     out = out.append(dg_at("E040", util.arity_message(id.name, sig.all_type_params.len(), c.type_args.len(), "type argument"), c.line, c.col));
   } else if c.type_args.len() > 0 {
     out = util.append_diags(out, const_arg_diags(sig, c, s));
@@ -23688,10 +23698,15 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
 }
 
 // place_call_param_types is call_param_types, where the value of a place
-// assignment takes the type of the place.
-function place_call_param_types(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): typeinfo.Type[] {
+// assignment takes the type of the place. The value of a cell takes the type
+// argument that the call writes, or the element of the destination dest.
+function place_call_param_types(c: ast.ExprCall, id: ast.ExprIdent, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
   if (id.name == "__set_field" || id.name == "__set_index") && c.args.len() == 2 {
     return [t_unknown("no declared parameter"), check_expr(c.args[0], s)];
+  }
+  if id.name == "cell_new" && s.ident_binding(id) < 0 {
+    let written = constructor_type_args(c, 1, s);
+    return if written.len() == 0 && typeinfo.is_cell(dest) { [typeinfo.cell_elem(dest)] } else { written };
   }
   s.call_param_types(c)
 }
@@ -26936,12 +26951,37 @@ function constructor_sig(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): typeinfo
   free_builtin_sig(id.name, s)
 }
 
-function constructor_type_arg_diags(c: ast.ExprCall, id: ast.ExprIdent): util.Diag[] {
-  let count = if id.name == "map_new" { 2 } else if id.name == "cell_new" { 1 } else { return []; };
-  if c.type_args.len() == 0 || c.type_args.len() == count {
+function constructor_type_arg_diags(c: ast.ExprCall, id: ast.ExprIdent, s: Scope): util.Diag[] {
+  if c.type_args.len() == 0 || !is_resolvable_value(id.name, s) {
+    return [];
+  }
+  let bound = s.ident_binding(id) >= 0;
+  let count = if bound { 0 } else if id.name == "map_new" { 2 } else if id.name == "cell_new" { 1 } else { 0 };
+  if c.type_args.len() == count {
     return [];
   }
   [dg_at("E040", util.arity_message(id.name, count, c.type_args.len(), "type argument"), c.line, c.col)]
+}
+
+// The E040 of a call c that writes type arguments for subject, which has no
+// type parameter.
+function no_type_param_diags(c: ast.ExprCall, subject: string): util.Diag[] {
+  if c.type_args.len() == 0 {
+    return [];
+  }
+  [dg_at("E040", util.arity_message(subject, 0, c.type_args.len(), "type argument"), c.line, c.col)]
+}
+
+// The name of a receiver type whose builtin methods have no type parameter, or
+// "".
+function method_receiver_label(t: typeinfo.Type): string {
+  if typeinfo.is_array(t) || typeinfo.is_array_view(t) {
+    return "Array";
+  }
+  if let typeinfo.TypeString(_) = t {
+    return type_label(t);
+  }
+  if typeinfo.is_cell(t) { "Cell" } else { "" }
 }
 
 function cell_new_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
@@ -48646,12 +48686,10 @@ function body_depth_diags(fd: ast.FuncDecl, tparams: string[], cts: string[]): u
   for stmt in fd.body {
     if tparams.len() > 0 {
       written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_lambda, astwalk.descend_all);
+      written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
     } else {
       written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_expr, astwalk.descend_all);
     }
-  }
-  for stmt in fd.body {
-    written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
   }
   for an in written {
     let spelled = an.type_name;
@@ -48668,10 +48706,17 @@ function body_depth_diags(fd: ast.FuncDecl, tparams: string[], cts: string[]): u
 function type_args_of_call(e: ast.Expr, own acc: Annot[]): Annot[] {
   if let ast.ExprCall(c) = e {
     for ta in c.type_args {
-      acc = acc.append(Annot { type_name: ta, line: c.line, col: c.col });
+      acc = written_annot(ta, c.line, c.col, acc);
     }
   }
   acc
+}
+
+function written_annot(ta: string, line: i32, col: i32, own acc: Annot[]): Annot[] {
+  if ta.len() == 0 || typeref.is_const_arg(ta) {
+    return acc;
+  }
+  acc.append(Annot { type_name: ta, line: line, col: col })
 }
 
 function e064_unknown_name_tref(tr: typeref.TypeRef, tn: TypeNames, extra_known: string[], tparams: string[]): string {
@@ -48732,9 +48777,11 @@ struct Annot { type_name: string, line: i32, col: i32 }
 // The annotations of each function in focus, by its index in mod.funcs.
 function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   let out: Annot[][] = [];
+  let with_consts = mod.funcs.filter((fd: ast.FuncDecl): bool => const_tparams(fd).len() > 0);
+  let const_fns = util.name_index(with_consts.map((fd: ast.FuncDecl): string => fd.name));
   for fd in mod.funcs {
     if in_focus(focus, fd) {
-      out = out.append(collect_annots(fd.body));
+      out = out.append(collect_annots(fd.body, with_consts, const_fns));
     } else {
       let none: Annot[] = [];
       out = out.append(none);
@@ -48743,10 +48790,29 @@ function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   out
 }
 
-function collect_annots(stmts: ast.Stmt[]): Annot[] {
+// A type argument that a call gives to a const parameter is no type. It has an
+// E089 or an E090.
+function collect_annots(stmts: ast.Stmt[], with_consts: ast.FuncDecl[], const_fns: util.NameIndex): Annot[] {
+  let visit = (e: ast.Expr, own acc: Annot[]): Annot[] => {
+    if let ast.ExprCall(c) = e {
+      if let ast.ExprIdent(id) = c.callee {
+        let at = const_fns.find(id.name);
+        if c.type_args.len() > 0 && at >= 0 {
+          let consts = const_tparams(with_consts[at]);
+          for i in 0..c.type_args.len().min(with_consts[at].all_type_params.len()) {
+            if !util.has_str(consts, with_consts[at].all_type_params[i]) {
+              acc = written_annot(c.type_args[i], c.line, c.col, acc);
+            }
+          }
+          return acc;
+        }
+      }
+    }
+    annot_of_expr(e, acc)
+  };
   let acc: Annot[] = [];
   for stmt in stmts {
-    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, annot_of_expr, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, visit, astwalk.descend_all);
   }
   acc
 }
@@ -48783,7 +48849,7 @@ function annot_of_expr(e: ast.Expr, own acc: Annot[]): Annot[] {
     }
     return acc;
   }
-  annot_of_lambda(e, acc)
+  annot_of_lambda(e, type_args_of_call(e, acc))
 }
 
 function annot_of_lambda(e: ast.Expr, own acc: Annot[]): Annot[] {
