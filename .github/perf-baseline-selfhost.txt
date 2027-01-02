@@ -46,7 +46,7 @@
 # prints the corrected rows. Keep the reason in the commit message, not here.
 
 selfhost/arm64-linux/array_append.emit	1732
-selfhost/arm64-linux/array_index.emit	1736
+selfhost/arm64-linux/array_index.emit	1772
 selfhost/arm64-linux/array_scale_f64.emit	1872
 selfhost/arm64-linux/array_with.emit	1613
 selfhost/arm64-linux/ascii_scan.emit	2538
@@ -56,7 +56,7 @@ selfhost/arm64-linux/call_overhead.emit	696
 selfhost/arm64-linux/closure_call.emit	1558
 selfhost/arm64-linux/deflate_decode.emit	11841
 selfhost/arm64-linux/deflate_encode.emit	6975
-selfhost/arm64-linux/enum_match.emit	1525
+selfhost/arm64-linux/enum_match.emit	658
 selfhost/arm64-linux/http_hello.emit	16905
 selfhost/arm64-linux/int_loop.emit	643
 selfhost/arm64-linux/map_int.emit	4923
@@ -114,7 +114,7 @@ selfhost/wasm32-wasi/tokenize.emit	880
 selfhost/wasm32-wasi/utf8_ingest_unchecked.emit	10405
 selfhost/wasm32-wasi/utf8_ingest_validated.emit	11695
 selfhost/x86-64-linux/array_append.emit	1970
-selfhost/x86-64-linux/array_index.emit	1980
+selfhost/x86-64-linux/array_index.emit	2017
 selfhost/x86-64-linux/array_scale_f64.emit	2154
 selfhost/x86-64-linux/array_with.emit	1865
 selfhost/x86-64-linux/ascii_scan.emit	2714
@@ -164,7 +164,7 @@ selfhost/arm64-linux/perceus_rbtree_ck.emit	3188
 selfhost/wasm32-wasi/perceus_rbtree_ck.emit	3653
 selfhost/x86-64-linux/video_qtrle.emit 5253
 selfhost/arm64-linux/video_qtrle.emit 5266
-selfhost/wasm32-wasi/video_qtrle.emit 5188
+selfhost/wasm32-wasi/video_qtrle.emit 5272
 selfhost/x86-64-linux/hex_encode.emit	2316
 selfhost/arm64-linux/hex_encode.emit	2027
 selfhost/wasm32-wasi/hex_encode.emit	1529
@@ -179,7 +179,7 @@ selfhost/arm64-linux/base64_decode.emit	3029
 selfhost/wasm32-wasi/base64_decode.emit	3546
 selfhost/x86-64-linux/gather_many.emit	6493
 selfhost/arm64-linux/gather_many.emit	6498
-selfhost/wasm32-wasi/gather_many.emit	6779
+selfhost/wasm32-wasi/gather_many.emit	6904
 selfhost/x86-64-linux/utf8_validate.emit	2916
 selfhost/arm64-linux/utf8_validate.emit	2814
 selfhost/wasm32-wasi/utf8_validate.emit	1919

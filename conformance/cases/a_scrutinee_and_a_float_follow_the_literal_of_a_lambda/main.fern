@@ -71,5 +71,11 @@ function main(): i32 {
   let half: f32 = 0.5;
   let z: f32 = two(if half < 1.0 { two(1.5, () => 4).0 } else { 2.5 }, () => 4).0 * half;
   print(f"{z}");
+
+  // A float destination goes through the arithmetic.
+  let aa: f32 = two(1.5, () => 4.5).0 + 1.0;
+  let ab: f32 = -two(two(0.1, () => 2.0).0, () => 4.5).0;
+  let ac: f32 = two(2, () => 4).1 + 1;
+  print(f"{aa} {ab == -0.1} {ac}");
   0
 }
