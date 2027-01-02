@@ -136,8 +136,9 @@ function main(): i32 {
 }
 `
 
-// An edit in the body of a function gets a quick check, which finds what the
-// full check finds.
+// An edit in the body of a function or of a declaration gets a quick check,
+// which finds what the full check finds. An edit of a declaration and a parse
+// error need a new load of the document.
 func TestSelfHostLSPQuickCheckX86_64(t *testing.T) {
 	s := buildLSPServers(t)
 	dir := t.TempDir()
@@ -172,13 +173,20 @@ func TestSelfHostLSPQuickCheckX86_64(t *testing.T) {
 		{"both are good", lspChange(uri, liveMain), true, false, []placed{}},
 		{"a moved value", lspChange(uri, with("  print(lib.shown", "  print(one.name);\n  print(lib.shown")), true, false, []placed{at("E051", 23, 15, 23, 16)}},
 		{"a private name", lspChange(uri, with("lib.last([1, 2], 0)", "lib.hidden()")), true, false, []placed{at("E087", 26, 5, 26, 6)}},
-		{"a parse error", lspChange(uri, with("  let n = 0;\n", "  let n = ;\n")), false, false, []placed{at("P001", 6, 10, 6, 11)}},
+		{"a parse error", lspChange(uri, with("  let n = 0;\n", "  let n = ;\n")), true, false, []placed{at("P001", 6, 10, 6, 11)}},
 		{"a good text", lspChange(uri, liveMain), true, false, []placed{}},
 		{"a range", lspChangeRange(uri, span(22, 36, 22, 37), "x"), true, false, []placed{at("E001", 22, 36, 22, 37)}},
 		{"its repair as a range", lspChangeRange(uri, span(22, 36, 22, 37), "1"), true, false, []placed{}},
-		{"a brace that is not closed", lspChange(uri, with("  for it in items {\n", "  if n == 0 {\n  for it in items {\n")), false, false, nil},
+		{"a brace that is not closed", lspChange(uri, with("  for it in items {\n", "  if n == 0 {\n  for it in items {\n")), true, false, nil},
 		{"the brace closed", lspChange(uri, with("    n += it.size;\n  }\n", "    n += it.siz;\n  }\n")), true, false, []placed{at("E043", 8, 11, 8, 12)}},
-		{"a signature", lspChange(uri, with("function total(items: Item[])", "function total(items: i32[])")), false, true, nil},
+		{"a signature", lspChange(uri, with("function total(items: Item[])", "function total(items: i32[])")), true, true, []placed{at("E043", 8, 11, 8, 12), at("E038", 24, 24, 24, 25)}},
+		{"a space in its body", lspChange(uri, with("function total(items: Item[]): i32 {", "function total(items: i32[]): i32 { ")), true, false, []placed{at("E043", 8, 11, 8, 12), at("E038", 24, 24, 24, 25)}},
+		{"a field", lspChange(uri, with("size: i32 }", "sizes: i32 }")), true, true, nil},
+		{"a struct twice", lspChange(uri, with("struct Item {", "struct Item { name: string, size: i32 }\n\nstruct Item {")), true, true, []placed{at("E006", 5, 0, 5, 1)}},
+		{"a result of main", lspChange(uri, with("main(): i32 {", "main(): Item {")), true, true, nil},
+		{"and a space in main", lspChange(uri, with("main(): i32 {", "main(): Item { ")), true, false, nil},
+		{"a function twice", lspChange(uri, with("function main()", "function names(): i32 { 1 }\n\nfunction main()")), true, true, nil},
+		{"a new import", lspChange(uri, with("import \"./lib\";", "import \"./lib\";\nimport \"std/option\";")), false, true, nil},
 		{"live again", lspChange(uri, with("  let n = 0;\n", "  let n = q;\n")), false, true, []placed{at("E001", 6, 10, 6, 11)}},
 		{"and quick", lspChange(uri, liveMain), true, false, []placed{}},
 	} {
@@ -281,7 +289,7 @@ func TestSelfHostLSPNearCheckX86_64(t *testing.T) {
 		{"its repair", factsMain, true, false},
 		{"a call of a method that shares its name", with("counted(n - 2)", "counted(n - 3)"), true, false},
 		{"its repair", factsMain, true, false},
-		{"a struct and an error", with(added...), false, true},
+		{"a struct and an error", with(added...), true, true},
 		{"an edit of a document with an error", with(append(added, "  let out = first(p);", "  let out = first(q);")...), true, false},
 		{"its repair", with(added...), true, false},
 	} {
@@ -305,9 +313,13 @@ func TestSelfHostLSPNearCheckX86_64(t *testing.T) {
 
 var liveToken = regexp.MustCompile(`[A-Za-z_]\w*|\d+|"[^"]*"|[=!<>]=|&&|\|\||[+\-*/<>]`)
 
-// liveEdit gives a text with one changed line in a body: a word that another
-// word of its kind replaced, or a line that went, came or came twice.
-func liveEdit(r *rand.Rand, text string) string {
+// A line of a function, or of a variant of an enum.
+var liveDecl = regexp.MustCompile(`function|^  [A-Z]\w*(\(.*\))?,`)
+
+// liveEdit gives a text with one changed line: a word that another word of its
+// kind replaced, or a line that went, came or came twice. The line is in a body,
+// or in a declaration with decl.
+func liveEdit(r *rand.Rand, text string, decl bool) string {
 	kind := func(w string) int {
 		switch {
 		case slices.Contains([]string{"let", "if", "for", "while", "in", "return", "else", "match", "function"}, w):
@@ -322,7 +334,8 @@ func liveEdit(r *rand.Rand, text string) string {
 	lines := strings.Split(text, "\n")
 	for {
 		i := r.Intn(len(lines))
-		if !strings.HasPrefix(lines[i], "  ") || strings.Contains(lines[i], "function") {
+		body := strings.HasPrefix(lines[i], "  ") && !liveDecl.MatchString(lines[i])
+		if body == decl || len(lines[i]) < 2 || strings.HasPrefix(lines[i], "//") {
 			continue
 		}
 		switch n := r.Intn(8); n {
@@ -351,7 +364,7 @@ func liveEdit(r *rand.Rand, text string) string {
 }
 
 // The quick check of a random edit finds what the full check finds. The edits
-// of a session build on each other until one does not get a quick check.
+// build on each other until one does not parse or needs more than the facts.
 func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("testdata", "lsp", "live.fern"))
 	if err != nil {
@@ -370,10 +383,11 @@ func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	text, quick := good, 0
 	for i := range 250 {
-		next := liveEdit(r, text)
+		next := liveEdit(r, text, i%3 == 0)
 		if next == text {
 			continue
 		}
+		before := *talk.near
 		got, full := talk.checks(lspChange(uri, next), found)
 		found = full
 		if got != nil {
@@ -383,7 +397,7 @@ func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
 			}
 			text = next
 		}
-		if got == nil || i%12 == 11 {
+		if *talk.near == before || i%12 == 11 {
 			if back, full := talk.checks(lspChange(uri, good), found); len(back)+len(full) > 0 {
 				t.Fatalf("edit %d: the good text has the findings %+v and %+v", i, back, full)
 			}

@@ -411,6 +411,20 @@ Its time thus comes from the size of the whole program, and not from the functio
 A change of many functions without a full check between them takes longer, because the quick check reads all of them.
 With 31 changed functions, `files.fern` takes 270 ms.
 
+### Edits of a declaration
+
+An edit of a declaration also gets a quick check, which parses the new text and merges the modules first.
+
+| Document | Quick check, median | 90% | Most | Full check |
+| --- | ---: | ---: | ---: | ---: |
+| `internal/testing/e2ecompiler/testdata/lsp/live.fern` | 0.06 s | 0.13 s | 0.17 s | 0.3 s |
+| `examples/android/files/files.fern` | 1.6 s | 2.9 s | 3.3 s | 5 s |
+| `compiler/semsource.fern` | 2.4 s | 5.4 s | 5.7 s | 10 s |
+| `compiler/checker.fern` | 1.5 s | 2.9 s | 4.0 s | 4 s |
+
+Each row has 25 random changes of a declaration, on the same computer.
+The work comes from the text and from the number of functions that name the changed declaration.
+
 ## Current profile
 
 A production-mode compiler compiled the fixed checker and imports on Linux x86-64 with the proof cache disabled.
