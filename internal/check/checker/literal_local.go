@@ -386,7 +386,7 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 		return nil
 	}
-	if t := c.litStepArgParts(call.Args[at], s); t != nil {
+	if t := c.litStepArgParts(call.Args[at], typeAt(decl.Type, append(slices.Clone(base), 0)), s); t != nil {
 		c.settleLitCompositeLocal(id, withTypeAt(decl.Type, base, ast.ArrayType{Elem: t}))
 	}
 	if elem, ok := typeAt(decl.Type, base).(ast.ArrayType).Elem.(ast.FloatType); ok && elem.Polymorphic && c.intLiteralTree(call.Args[at]) {
@@ -490,7 +490,7 @@ func (c *checker) stepReceiverType(call *ast.Call, fa *ast.FieldAccess, recv, hi
 		return want
 	}
 	if isCompositeType(have.Elem) {
-		if elem := c.litStepArgParts(call.Args[at], s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
+		if elem := c.litStepArgParts(call.Args[at], have.Elem, s); elem != nil && sameButNumbers(have.Elem, elem) && !c.openSteps[call] {
 			return ast.ArrayType{Elem: elem}
 		}
 		return nil
@@ -659,11 +659,77 @@ func (c *checker) keepStepsOpen(e ast.Expr) {
 	}
 }
 
+// takesStepType is true for a stored argument that leaves a type parameter
+// open. It takes its type from the receiver, and gives it none. A typed
+// branch or element beside an open one gives its type.
+func (c *checker) takesStepType(arg ast.Expr, s *scope) bool {
+	var values []ast.Expr
+	switch n := arg.(type) {
+	case *ast.TryOp:
+		return c.takesStepType(n.Inner, s)
+	case *ast.BlockExpr:
+		return n.Tail != nil && c.takesStepType(n.Tail, s)
+	case *ast.IfExpr:
+		values = []ast.Expr{n.Then, n.Else}
+	case *ast.MatchExpr:
+		for _, arm := range n.Arms {
+			values = append(values, arm.Body)
+		}
+	case *ast.ArrayLit:
+		values = n.Elems
+	case *ast.Call:
+		id, named := n.Callee.(*ast.Ident)
+		if !named {
+			return c.givesOpenCall(arg, s)
+		}
+		if _, variant, _ := c.resolveVariant(id.Name, id.EnumName); !variant {
+			return c.givesOpenCall(arg, s)
+		}
+		values = n.Args
+	case *ast.StructLit:
+		sd, ok := c.info.Structs[n.TypeName]
+		if !ok || n.TypeArgsWritten {
+			return false
+		}
+		for _, f := range n.Fields {
+			if ft := structFieldDeclType(sd, f.Name); ft != nil && containsParamType(ft) {
+				values = append(values, f.Value)
+			}
+		}
+	default:
+		return c.givesOpenCall(arg, s)
+	}
+	open := false
+	for _, v := range values {
+		if c.takesStepType(v, s) {
+			open = true
+		} else if c.typedJoinValue(v) && !c.readsOpenLitLocal(v, s) {
+			return false
+		}
+	}
+	return open
+}
+
+// readsOpenLitLocal is true when v gives a literal local, or a part of one,
+// that has no type yet. v has no check yet, so litCompositeReads does not
+// have it.
+func (c *checker) readsOpenLitLocal(v ast.Expr, s *scope) bool {
+	id, path := c.litPlacePath(joinTail(v))
+	if id == nil {
+		return false
+	}
+	decl := s.lookupVarDecl(id.Name)
+	return decl != nil && decl.Type != nil && pathIn(decl.Type, path) && holdsPolymorphicNumeric(typeAt(decl.Type, path))
+}
+
 // litStepArgType is the element type that the stored argument of an append
 // or a with call gives a literal array: the type of a typed argument, or i64
 // for an integer literal that does not fit i32. The result is nil for another
 // argument, and for an integer literal of a call in openSteps.
 func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Type {
+	if c.takesStepType(arg, s) {
+		return nil
+	}
 	t := c.checkExpr(arg, s)
 	if settledNumeric(t) {
 		return t
@@ -681,8 +747,27 @@ func (c *checker) litStepArgType(call *ast.Call, arg ast.Expr, s *scope) ast.Typ
 
 // litStepArgParts is the type of a composite stored argument of an append or
 // a with call, with each wide literal at i64. Its typed and wide parts settle
-// the same parts of the literal array.
-func (c *checker) litStepArgParts(arg ast.Expr, s *scope) ast.Type {
+// the same parts of the literal array, which has elements of the type have. An
+// open part of a tuple has the type of the same part of have.
+func (c *checker) litStepArgParts(arg ast.Expr, have ast.Type, s *scope) ast.Type {
+	if c.takesStepType(arg, s) {
+		tuple, isTuple := arg.(*ast.TupleLit)
+		at, _ := have.(ast.TupleType)
+		if !isTuple || len(at.Elems) != len(tuple.Elems) {
+			return nil
+		}
+		parts := make([]ast.Type, len(at.Elems))
+		for i, el := range tuple.Elems {
+			if parts[i] = c.litStepArgParts(el, at.Elems[i], s); parts[i] == nil {
+				parts[i] = at.Elems[i]
+				if !c.takesStepType(el, s) {
+					parts[i] = c.checkExpr(el, s)
+					parts[i] = cmp.Or(c.widenCompositeByLiterals(parts[i], el), parts[i])
+				}
+			}
+		}
+		return ast.TupleType{Elems: parts}
+	}
 	t := c.checkExpr(arg, s)
 	if !isCompositeType(t) {
 		return nil
@@ -3716,7 +3801,120 @@ func (c *checker) giveLambdaResult(e ast.Expr, hint *ast.FuncType, number bool, 
 	})
 	if takes && returns {
 		n.ReturnType, n.ReturnUnannotated = hint.Result, false
+	} else if returns && isCompositeType(hint.Result) {
+		if c.lambdaPlaces == nil {
+			c.lambdaPlaces = map[*ast.Lambda]ast.Type{}
+		}
+		c.lambdaPlaces[n] = hint.Result
 	}
+}
+
+// settleLambdaAtPlace gives the results of the lambda n, checked as synth, the
+// type of its place. It reports false when they hold no number literal, or when
+// a part that is not a literal has a different type.
+func (c *checker) settleLambdaAtPlace(n *ast.Lambda, synth *ast.FuncDecl) bool {
+	want := c.lambdaPlaces[n]
+	if want == nil || synth.ReturnType == nil {
+		return false
+	}
+	var values []ast.Expr
+	takes, literal := true, false
+	ast.Walk(n.Body, func(nd ast.Node) bool {
+		switch x := nd.(type) {
+		case *ast.Lambda, *ast.FuncDecl:
+			return false
+		case *ast.Return:
+			values = append(values, x.Value)
+			takes = takes && x.Value != nil && c.partsTake(x.Value, synth.ReturnType, want, &literal)
+		}
+		return takes
+	})
+	if !takes || !literal {
+		return false
+	}
+	for _, v := range values {
+		c.settleNumeric(v, want)
+	}
+	synth.ReturnType = want
+	return true
+}
+
+// partsTake reports a value e of the type have whose number literals can take
+// the type want and whose other parts have it. It sets literal when e holds a
+// number literal.
+func (c *checker) partsTake(e ast.Expr, have, want ast.Type, literal *bool) bool {
+	all := func(es []ast.Expr, hs, ws func(int) ast.Type) bool {
+		for i, el := range es {
+			if !c.partsTake(el, hs(i), ws(i), literal) {
+				return false
+			}
+		}
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.IfExpr:
+		return c.partsTake(x.Then, have, want, literal) && c.partsTake(x.Else, have, want, literal)
+	case *ast.MatchExpr:
+		for _, arm := range x.Arms {
+			if !c.partsTake(arm.Body, have, want, literal) {
+				return false
+			}
+		}
+		return true
+	case *ast.BlockExpr:
+		return x.Tail != nil && c.partsTake(x.Tail, have, want, literal)
+	case *ast.TupleLit:
+		ht, ok := have.(ast.TupleType)
+		wt, same := want.(ast.TupleType)
+		return ok && same && len(ht.Elems) == len(x.Elems) && len(wt.Elems) == len(x.Elems) &&
+			all(x.Elems, func(i int) ast.Type { return ht.Elems[i] }, func(i int) ast.Type { return wt.Elems[i] })
+	case *ast.ArrayLit:
+		ht, ok := have.(ast.ArrayType)
+		wt, same := want.(ast.ArrayType)
+		return ok && same && all(x.Elems, func(int) ast.Type { return ht.Elem }, func(int) ast.Type { return wt.Elem })
+	case *ast.StructLit:
+		ht, ok := have.(ast.StructType)
+		wt, same := want.(ast.StructType)
+		sd := c.info.Structs[x.TypeName]
+		if !ok || !same || sd == nil || ht.Name != wt.Name || x.TypeArgsWritten || x.Base != nil || len(sd.TypeParams) != len(ht.Args) || len(sd.TypeParams) != len(wt.Args) {
+			break
+		}
+		hs, ws := map[string]ast.Type{}, map[string]ast.Type{}
+		for i, tp := range sd.TypeParams {
+			hs[tp], ws[tp] = ht.Args[i], wt.Args[i]
+		}
+		for _, f := range x.Fields {
+			ft := structFieldDeclType(sd, f.Name)
+			if ft == nil || !c.partsTake(f.Value, substituteType(ft, hs), substituteType(ft, ws), literal) {
+				return false
+			}
+		}
+		return true
+	case *ast.Call:
+		hp, ok := c.variantCallPayloads(x, have, nil)
+		wp, same := c.variantCallPayloads(x, want, nil)
+		if ok && same && len(hp) == len(x.Args) && len(wp) == len(x.Args) {
+			return all(x.Args, func(i int) ast.Type { return hp[i] }, func(i int) ast.Type { return wp[i] })
+		}
+	}
+	if isFloat(want) && c.floatLitTree(e) || (isInteger(want) || isFloat(want)) && c.intLiteralTree(e) {
+		if _, call := e.(*ast.Call); !call {
+			*literal = true
+		}
+		return true
+	}
+	if he, ok := have.(ast.EnumType); ok && len(he.Args) == 0 {
+		we, same := want.(ast.EnumType)
+		return same && we.Name == he.Name
+	}
+	if have == nil || !openPartsTake(have, want) {
+		return false
+	}
+	// An integer local does not become a float.
+	paths, _ := numberPartPaths(have, want, nil)
+	return !c.readsLitLocal(e) || !slices.ContainsFunc(paths, func(path []int) bool {
+		return isInteger(typeAt(have, path)) && isFloat(typeAt(want, path))
+	})
 }
 
 // literalTakes reports a literal e, or a composite of literals, that can take
