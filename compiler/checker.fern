@@ -68239,20 +68239,27 @@ function typed_value(e: ast.Expr, s: Scope): bool {
   !type_contains_unknown(t) && !holds_open_enum(t, s)
 }
 
-// open_arg is true when literals give a part of the type of the argument e, as
-// in `3`, or in `apply(() => 3)` where no typed argument gives the result.
-function open_arg(e: ast.Expr, s: Scope): bool {
-  if lit_open_arg(e, s) || lit_reads_open_call(e, s) {
-    return true;
+// fixed_type_value is true when e has a type of its own: a typed local or a
+// part of one, a call that is not generic, or an array or a tuple of such
+// values. No other form counts, because a composite can hold an open literal.
+function fixed_type_value(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprIdent(_) = e {
+    return typed_value(e, s);
   }
-  let (ce, _, ok) = gcall_of(e, t_unknown("open"), s);
-  if ok {
-    if let ast.ExprCall(c) = ce {
-      if let Some(sig) = gcall_sig(c, s) {
-        let ret = sig_ret_ref(sig);
-        return sig_type_params(sig).any((tp: string): bool => type_ref_names_any(ret, [tp]) && !typed_arg_gives(c, sig, tp, s));
-      }
-    }
+  if let ast.ExprFieldAccess(fa) = e {
+    return fixed_type_value(fa.obj, s);
+  }
+  if let ast.ExprIndex(ix) = e {
+    return fixed_type_value(ix.array, s);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.len() > 0 && a.elements.all((el: ast.Expr): bool => fixed_type_value(el, s));
+  }
+  if let ast.ExprTuple(tu) = e {
+    return tu.elements.all((el: ast.Expr): bool => fixed_type_value(el, s));
+  }
+  if let ast.ExprCall(c) = e {
+    return plain_call(e) && !variant_ctor_call(c, s) && !gcall_of(e, t_unknown("open"), s).2 && typed_value(e, s);
   }
   false
 }
@@ -68266,7 +68273,7 @@ function typed_arg_gives(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): b
       let gives = if let ast.ExprLambda(_) = c.args[k] {
         typeref.ref_fn_param_spellings(r).any((p: string): bool => util.has_str(typeref.type_str_vars(p, []), tp))
       } else {
-        typed_value(c.args[k], s) && !open_arg(c.args[k], s)
+        fixed_type_value(c.args[k], s)
       };
       if gives {
         return true;
