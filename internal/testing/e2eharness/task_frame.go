@@ -1,6 +1,7 @@
 package e2eharness
 
-const TaskFrameProgram = `import "std/time";
+const TaskFrameProgram = `import "std/process";
+import "std/time";
 import "std/async";
 import "std/poll";
 import "std/i32";
@@ -65,7 +66,7 @@ function counter(): i32 {
 }
 
 function body(): i32 {
-  return hold_views("hello") + counter() * 1000 + rounds(args().len() + 2) * 1000000;
+  return hold_views("hello") + counter() * 1000 + rounds(process.arguments().len() + 2) * 1000000;
 }
 
 function drive(t: async.Task[i32]): i32 {

@@ -306,11 +306,11 @@ func unitReplayCases() []unitCase {
 
 func unitSource(indices []int, named bool) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./passing\";\nimport \"./ir\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
+	source.WriteString("import \"std/process\";\nimport \"./passing\";\nimport \"./ir\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers + unitHelpers)
 	main.WriteString("function main(): i32 {\n")
 	if named {
-		main.WriteString("let name = args()[1];\n")
+		main.WriteString("let name = process.arguments()[1];\n")
 	}
 	cases := unitCases()
 	for _, i := range indices {

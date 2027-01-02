@@ -2,6 +2,7 @@ import "std/filesystem";
 import "std/audio/vorbisfile/input";
 import "std/audio/vorbisfile";
 import "std/audio/source";
+import "std/process";
 import "vorbis_file_check";
 import "vorbis_file_smoke_vectors";
 import "aac_kernel_check" as ref;
@@ -47,7 +48,7 @@ function read_file(path: string, encoded_bytes: i32, formats: [u8], expected: [u
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

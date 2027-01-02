@@ -23,15 +23,15 @@ function kind(e: IoError): string {
 
 function main(): i32 {
   unsafe {
-    let a: string[] = args();
+    let a: string[] = process.arguments();
     print(f"args: {a.len()}");
     process.set_arguments(["x", "y", "z"]);
-    print(f"set_args: {args().len()} {args()[1]}");
-    match (env("FERN_HOSTED_PROBE")) {
+    print(f"set_args: {process.arguments().len()} {process.arguments()[1]}");
+    match (process.variable("FERN_HOSTED_PROBE")) {
       Some(v) => { print("env: " + v); },
       None => { print("env: none"); }
     }
-    match (env("FERN_HOSTED_ABSENT")) {
+    match (process.variable("FERN_HOSTED_ABSENT")) {
       Some(v) => { print("env absent: " + v); },
       None => { print("env absent: none"); }
     }

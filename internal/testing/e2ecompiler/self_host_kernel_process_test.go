@@ -270,7 +270,9 @@ function main(): i32 {
 
 // hello reads its argument, fills the 16 GiB heap reservation of the runtime
 // page by page, and recurses deep into the 1 GiB stack reservation.
-const processHelloSrc = `function depth(n: i32): i32 {
+const processHelloSrc = `import "std/process";
+
+function depth(n: i32): i32 {
   if (n == 0) {
     return 0;
   }
@@ -278,7 +280,7 @@ const processHelloSrc = `function depth(n: i32): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   print("hello " + argv[1] + " from EL0");
   let parts: string[] = [];
   for i in 0..2000 {

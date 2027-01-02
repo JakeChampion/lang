@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/number_parse";
 
@@ -6,7 +7,7 @@ function width_of(n: i32): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let sep = "\n";
   let equal_width = false;
   let nums: i32[] = [];

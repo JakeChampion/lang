@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/terminal";
 import "./lib/gnu";
@@ -32,7 +33,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.flag("", "quiet", opt_silent()));
 
   let silent = false;
-  let g = gnu.getopt_new(args(), opts, "tty", help_text(), usage_status()).exit_failure(write_status());
+  let g = gnu.getopt_new(process.arguments(), opts, "tty", help_text(), usage_status()).exit_failure(write_status());
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

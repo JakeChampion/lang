@@ -20,6 +20,7 @@
 // thousand requests, which the others never do.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/http";
 import "std/serve";
@@ -48,7 +49,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 }
 
 function env_int(name: string, dflt: i32): i32 {
-  let Some(p) = env(name) else {
+  let Some(p) = process.variable(name) else {
     return dflt;
   };
   p.parse_radix[i32](10).unwrap_or(dflt)
@@ -65,26 +66,26 @@ function identity_from(cert_path: string, key_path: string): Result[identity.Ide
 }
 
 function secured(opts: serve.Config): Result[serve.Config, string] {
-  let Some(cert_path) = env("TLS_CERT") else {
+  let Some(cert_path) = process.variable("TLS_CERT") else {
     return Ok(opts);
   };
-  let Some(key_path) = env("TLS_KEY") else {
+  let Some(key_path) = process.variable("TLS_KEY") else {
     return Err("TLS_CERT is set without TLS_KEY");
   };
   let id = identity_from(cert_path, key_path)?;
   let cfg = server.config(id, rand.bytes(32)).map_err((e: tls.TlsError): string => e.message())?;
-  if env("TLS_NO_TICKETS").is_some() {
+  if process.variable("TLS_NO_TICKETS").is_some() {
     cfg = cfg.without_tickets();
   }
   let tls = opts.with_tls(client_roots(cfg)?).map_err((e: tls.TlsError): string => e.message())?;
-  if env("H3").is_some() {
+  if process.variable("H3").is_some() {
     return Ok(tls.with_h3());
   }
   Ok(tls)
 }
 
 function client_roots(cfg: server.Config): Result[server.Config, string] {
-  let Some(path) = env("TLS_CLIENT_CA") else {
+  let Some(path) = process.variable("TLS_CLIENT_CA") else {
     return Ok(cfg);
   };
   match verify.roots_from_file(path) { Ok(roots) => Ok(cfg.with_client_roots(roots)), Err(e) => Err(e.message()) }
@@ -92,7 +93,7 @@ function client_roots(cfg: server.Config): Result[server.Config, string] {
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), max_connections: 16384, max_connections_per_ip: 0, keep_alive_requests: 1000000000, workers: env_int("WORKERS", 0) };
-  if env("H2").is_some() {
+  if process.variable("H2").is_some() {
     opts = opts.with_h2();
   }
   match secured(opts) {

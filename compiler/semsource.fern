@@ -78,7 +78,7 @@ pub struct Request { key: string, name: string, binding: ssasem.Binding }
 // `records` and `enums` have the fields that sempair laid out as their parts.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins, hands: Hands }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -9112,7 +9112,38 @@ function enum_variant_names(mod: ast.Module): string[] {
   out
 }
 
-function handers(mod: ast.Module): Handers {
+// The parameters that each declaration hands back and stores, by its key.
+// `methods` and `statics` join them by name, as Handers does.
+pub struct Hands { keys: util.NameIndex, handed: i64[], stored: i64[], methods: NameMasks, statics: NameMasks }
+
+struct NameMasks { names: util.NameIndex, handed: i64[], stored: i64[] }
+
+function no_masks(): NameMasks {
+  NameMasks { names: util.name_index([]), handed: [], stored: [] }
+}
+
+pub function no_hands(): Hands {
+  Hands { keys: util.name_index([]), handed: [], stored: [], methods: no_masks(), statics: no_masks() }
+}
+
+function hands_of(h: Handers): Hands {
+  Hands {
+    keys: h.keys, handed: h.masks, stored: h.stores,
+    methods: NameMasks { names: h.methods, handed: h.method_masks, stored: h.method_stores },
+    statics: NameMasks { names: h.static_names, handed: h.static_masks, stored: h.static_stores },
+  }
+}
+
+// Whether `a` and `b` have the same masks for the declaration `key`.
+pub function same_hands(a: Hands, b: Hands, key: string): bool {
+  let (ai, bi) = (a.keys.find(key), b.keys.find(key));
+  let none = 0i64;
+  (if ai < 0 { none } else { a.handed[ai] }) == (if bi < 0 { none } else { b.handed[bi] }) && (if ai < 0 { none } else { a.stored[ai] }) == (if bi < 0 { none } else { b.stored[bi] })
+}
+
+// `known` has the masks of the functions in `given`. The module can lack methods
+// that share a name with these, so the masks of a name come from `known` too.
+function handers(mod: ast.Module, given: util.NameIndex, known: Hands): Handers {
   let bodies: FlowBody[] = [];
   for fd in mod.funcs {
     bodies = bodies.append(body_of(fd));
@@ -9129,19 +9160,26 @@ function handers(mod: ast.Module): Handers {
     }
   }
   let found = Handers {
-    keys: util.name_index(none), masks: [], stores: [], methods: util.name_index(none), method_masks: [], method_stores: [],
-    statics: util.name_index(statics), static_names: util.name_index(none), static_masks: [], static_stores: [],
+    keys: util.name_index(none), masks: [], stores: [], methods: known.methods.names, method_masks: known.methods.handed, method_stores: known.methods.stored,
+    statics: util.name_index(statics), static_names: known.statics.names, static_masks: known.statics.handed, static_stores: known.statics.stored,
     method_names: util.name_index(methods), closure_fields: util.name_index(closure_fields(mod)), variants: util.name_index(enum_variant_names(mod)),
   };
   let calls = call_graph(bodies);
   let dirty = __alloc_bool(bodies.len());
-  for i in 0..bodies.len() {
-    dirty = dirty.with(i, true);
+  let open: i32[] = [];
+  for i in calls.order {
+    let at = if given.has(bodies[i].key) { known.keys.find(bodies[i].key) } else { -1 };
+    if at < 0 {
+      dirty = dirty.with(i, true);
+      open = open.append(i);
+    } else if (known.handed[at] | known.stored[at]) != 0i64 {
+      found = handers_with(found, bodies[i].key, Kept { handed: known.handed[at], stored: known.stored[at] });
+    }
   }
   let moved = true;
   while moved {
     moved = false;
-    for i in calls.order {
+    for i in open {
       if dirty[i] {
         dirty = dirty.with(i, false);
         let r = handed(found, bodies[i]);
@@ -9159,7 +9197,7 @@ function handers(mod: ast.Module): Handers {
   let changed = true;
   while changed {
     changed = false;
-    for i in calls.order {
+    for i in open {
       let r = handed(found, bodies[i]);
       found = r.found;
       changed = changed || r.changed;
@@ -11002,15 +11040,16 @@ pub enum DebugRows { NoRows, LineRows, VariableRows }
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
-// given has the keys of the functions that are not built.
-pub struct BuildOpts { given: util.NameIndex, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
+// given has the keys of the functions that are not built, and hands the masks of
+// some of them.
+pub struct BuildOpts { given: util.NameIndex, hands: Hands, jobs: i32, debug: DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches, builtins: Builtins }
 
 pub function plain_build(): BuildOpts {
   plain_build_with(all_builtins())
 }
 
 pub function plain_build_with(builtins: Builtins): BuildOpts {
-  BuildOpts { given: util.name_index([]), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
+  BuildOpts { given: util.name_index([]), hands: no_hands(), jobs: 1, debug: NoRows, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes(), builtins: builtins }
 }
 
 pub function build_module(mod: ast.Module): Built {
@@ -11030,16 +11069,19 @@ function stores_view(all: Produced[]): bool {
   false
 }
 
-// The diagnostics of the bodies of `mod`, without the functions with a key in
-// `given`.
-pub function check_bodies(mod: ast.Module, given: util.NameIndex): util.Diag[] {
-  let opts = BuildOpts { ...plain_build(), given: given };
+// The diagnostics of the bodies of `mod`, and what its functions hand back.
+pub struct BodyCheck { diags: util.Diag[], hands: Hands }
+
+// The check of the bodies of `mod`, without the functions with a key in `given`.
+// `hands` has the masks of some of these functions.
+pub function check_bodies(mod: ast.Module, given: util.NameIndex, hands: Hands): BodyCheck {
+  let opts = BuildOpts { ...plain_build(), given: given, hands: hands };
   let built = produce_module(mod, false, opts);
   if stores_view(built.decls) || stores_view(built.instances) {
     // Only a build with debug lines has the position of the store.
     built = produce_module(mod, false, BuildOpts { ...opts, debug: VariableRows });
   }
-  body_diags(mod, built)
+  BodyCheck { diags: body_diags(mod, built), hands: built.hands }
 }
 
 function produce_module(mod: ast.Module, verify: bool, opts: BuildOpts): Built {
@@ -11056,7 +11098,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
   let builtins = opts.builtins;
   let table = contracts(mod, scopes, builtins);
   let envs = env_contracts(table.envs);
-  let handed_back = handers(mod);
+  let handed_back = handers(mod, opts.given, opts.hands);
   let shadows = shadowed_builtins(mod, builtins);
   let layout = layout_of(opts, finalizers, dyn_held, boxed, mod.funcs);
   let views: string[] = [];
@@ -11210,7 +11252,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     i += 1;
   }
   let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins, hands: hands_of(handed_back) }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {

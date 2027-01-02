@@ -5,6 +5,7 @@
 // A value in the block that uses the `usize` is valid.
 
 import "core/mem";
+import "std/process";
 
 @noinline
 function raw_new(n: i32): usize {
@@ -97,8 +98,8 @@ function valid(c: bool): string {
 }
 
 function main(): i32 {
-  print(from_a_branch(args().len() > 5));
-  print(from_a_loop(args().len()));
-  print(valid(args().len() > 5));
+  print(from_a_branch(process.arguments().len() > 5));
+  print(from_a_loop(process.arguments().len()));
+  print(valid(process.arguments().len() > 5));
   0
 }

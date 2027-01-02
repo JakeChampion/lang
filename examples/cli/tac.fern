@@ -1,9 +1,10 @@
+import "std/process";
 import "std/string";
 import "std/io";
 import "std/array";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let inputs = array.drop(argv, 1);
   if inputs.len() == 0 {
     inputs = inputs.append("-");

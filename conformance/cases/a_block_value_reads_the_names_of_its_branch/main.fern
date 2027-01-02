@@ -1,5 +1,7 @@
 // A value of an `if` or a `match` reads the locals of its branch, also when
 // a local outside has the same name and another type.
+import "std/process";
+
 struct Box[T] {
   v: T,
 }
@@ -13,7 +15,7 @@ function two[T](x: T, y: T): T[] {
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   let q = 1.5;
   let a = wrap(if (c) { let q = 3; q } else { 2 });
   print(a.v);

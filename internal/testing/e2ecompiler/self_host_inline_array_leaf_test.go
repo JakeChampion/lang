@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-const inlineArrayLeafProgram = `function add_pair(own xs: u64[], x: u64): u64[] {
+const inlineArrayLeafProgram = `import "std/process";
+
+function add_pair(own xs: u64[], x: u64): u64[] {
   return xs.append(x).append(x + 1u64);
 }
 
@@ -52,7 +54,7 @@ function append_box(box: ArrayBox, x: u64): u64[] {
   let next = add_pair(first, 3u64);
   let last = add_pair(next, 5u64);
   if (old.len() != 2 || old[0] != 1u64 || last.len() != 6 || last[5] != 6u64) { return 1; }
-  let seed: u64 = args().len() as u64;
+  let seed: u64 = process.arguments().len() as u64;
   let nested = nested_cases(seed);
   if (nested != 0) { return nested; }
   let heap = add_pair([], seed);
@@ -144,8 +146,9 @@ func TestSelfHostInlineScalarArrayLeaf(t *testing.T) {
 
 func TestSelfHostInlineScalarArrayLeafBounds(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	for _, index := range []string{"-1", "args().len() + 8"} {
-		source := fmt.Sprintf(`function place(own xs: u8[], at: i32): u8[] { return xs.with(at, 7u8); }
+	for _, index := range []string{"-1", "process.arguments().len() + 8"} {
+		source := fmt.Sprintf(`import "std/process";
+function place(own xs: u8[], at: i32): u8[] { return xs.with(at, 7u8); }
 function main(): i32 {
   let xs = place([1u8], 0);
   let ys = place(xs, %s);

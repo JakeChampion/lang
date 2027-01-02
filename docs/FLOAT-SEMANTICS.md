@@ -1,26 +1,44 @@
 # Floating-point semantics
 
-Status: [policy] decided float edge-case semantics. Resolves IMPROVEMENTS.md #16.
+Status: [policy] decided float semantics. Resolves IMPROVEMENTS.md #16.
 
 ## Summary
 
-Fern's float types (`f32`, `f64`) follow IEEE 754 for **ordinary
-arithmetic** but deliberately **under-specify** the edge cases:
+The basic operations on `f32` and `f64` obey IEEE 754 on each target. Only the
+bits of a NaN are not specified:
 
 | Behaviour                                  | Portable? |
 |--------------------------------------------|-----------|
 | `a + b`, `a - b`, `a * b`, `a / b`         | ✅        |
+| `sqrt`, `mul_add`, `-a`, `abs`, `trunc`, `floor`, `ceil` | ✅ |
+| Conversions between `f32`, `f64` and each integer type | ✅ |
 | Comparisons (`<`, `<=`, `==`, etc.)        | ✅        |
 | Float-to-int truncation (in-range value)   | ✅        |
 | Float-to-int truncation of NaN / out-of-range (saturating) | ✅ |
-| Sign of finite zero results                | ✅        |
+| Sign of a zero operand and of a zero result | ✅       |
+| Subnormal operands and results (kept, not changed to zero) | ✅ |
 | Default rounding (round-to-nearest-even)   | ✅        |
 | NaN production (any op that should produce NaN) | ✅   |
 | Inf production (any op that should overflow / divide by zero) | ✅ |
 | **NaN bit-pattern** (which exact qNaN)     | ❌        |
-| **Sign-of-zero round-tripping** (-0.0 vs +0.0 through arithmetic) | ❌ |
-| **Denormal handling** (subnormal → zero, or kept) | ❌ |
 | **Non-default rounding modes** (no API to switch — `RNE` only) | n/a |
+
+### The check of these rules
+
+`internal/testing/e2ecompiler/testdata/ieee754/reference.py` calculates each
+operation in exact rational arithmetic, and shares no code with Fern.
+`programs.py` writes Fern programs that compare each result with the reference,
+bit for bit. The inputs include zeros of each sign, subnormals, the largest
+finite value, halfway cases and the limits of each integer type.
+
+`TestSelfHostFloatIEEE754` runs the programs on x86-64, arm64 and WebAssembly.
+`TestSelfHostInterpFloatIEEE754` runs them in the two interpreters. There are
+four kinds of program:
+
+- `code`: each operation on values that the compiler does not know.
+- `constants`: each operation on literals, which the compiler can fold.
+- `patterns`: expressions that an optimizer can rewrite, such as `x * 2.0`.
+- `loops`: loops over arrays, which can use the lanes of a vector.
 
 ### Division by zero in a `const`
 
@@ -63,32 +81,22 @@ traps and never leaks a platform-specific sentinel.
 (`interp`, `arm64`, `arm64-darwin`, `x86_64`, `wasm`) for the same
 source bytes and same inputs.
 
-"Not portable" means: each backend gets to do what its hardware
-gives it. Code that depends on these edges is non-portable by
-spec — Fern won't add canonicalisation passes to make them agree.
+"Not portable" means that each target can give a different result. The bits of
+a NaN are the only such result of a basic operation. For example, `0.0 / 0.0`
+at run time sets the sign bit of the NaN on x86-64, and clears it on arm64:
 
-## Why under-specify
+| Target | `f64_bits` of `0.0 / 0.0` at run time |
+| --- | --- |
+| x86-64 | `0xfff8000000000000` |
+| arm64 | `0x7ff8000000000000` |
 
-Strict cross-backend bit-equality for IEEE edges requires:
+Thus the constant folder does not fold an operation that gives a NaN.
 
-- canonicalising NaN bit-patterns at every NaN-producing op (or at
-  storage / function-call / printout boundaries — cheaper but still
-  per-op cost on hot paths)
-- emulating `-0.0` preservation through arithmetic on backends
-  whose target ISA doesn't natively (rare in practice but real on
-  some flush-to-zero modes)
-- explicit denormal-handling shims on arm64 / x86 because the
-  hardware default may differ from wasm
+## Why the bits of a NaN are not specified
 
-That's a real ongoing maintenance tax — and parity bugs caught in
-review would block backend work. Fern's stated use cases (small
-CLIs, edge HTTP) almost never care about NaN bit-payloads or
-`-0.0`-vs-`+0.0` discrimination through arithmetic. The cost / value
-ratio comes out against strict mode.
-
-This is the same calculus that retired arm32 (see `CLAUDE.md` —
-the "ARM32 was retired" note): when parity costs outpace the user
-value, the responsible move is to scope down.
+To give the same bits on each target, the compiler must add an instruction to
+each operation that can give a NaN. That makes each float operation slower, and
+few programs read these bits.
 
 Fern is in good company here: C, C++, Rust, Go, Zig all under-specify
 NaN bit-patterns. Strict-IEEE Fern would be the outlier, not the
@@ -113,10 +121,6 @@ Don't write:
 // Reading a NaN's exact bit-pattern — non-portable
 let n: i32 = f32_bits(0.0f32 / 0.0f32);
 return n;   // each backend may give a different qNaN payload
-
-// Discriminating -0.0 from +0.0 after arithmetic — non-portable
-let z: f32 = -1.0f32 * 0.0f32;
-return f32_bits(z);   // sign bit not guaranteed across backends
 ```
 
 Note that `(0.0f32 / 0.0f32) as i32` is now **portable** — a NaN
@@ -213,9 +217,7 @@ Still deliberately unspecified:
 - **`Inf` / `NaN` spelling** is `"Inf"` / `"-Inf"` / `"NaN"`. Inf is
   detected via `n * 2.0 == n` (no `inf` literal), after sign extraction
   and a NaN pre-check.
-- **`-0.0` prints as `"0"`** — the sign of zero is one of the
-  deliberately non-portable edges, so it is not preserved through
-  formatting.
+- **`-0.0` prints as `"0"`**. Use `f64_bits` to read the sign of a zero.
 
 #### Cost
 
@@ -348,10 +350,7 @@ no verbatim parse, so `fern -fmt` there fails on the file instead.
   Floats are **deliberately excluded from every draw** — the type
   pool, `main`'s local pool, dynamic struct fields, and enum payload
   slots — because the oracle compares `main()`'s 1-byte return code
-  across backends and the non-portable float edges (NaN bit-patterns,
-  `-0.0`-vs-`+0.0`) would surface as mismatches if a generated program
-  reinterpreted a float's bits. (Float→int *conversion* is portable
-  — it saturates — but the bit-level edges above still aren't.)
+  across backends. A program that reads the bits of a NaN gives a mismatch.
   This isn't a workaround — it's the policy applied at the generator
   level so the oracle stays a clean signal for real codegen bugs, and
   `TestGenMainStaysFloatFree` pins it.

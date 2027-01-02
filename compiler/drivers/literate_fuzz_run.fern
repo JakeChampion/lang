@@ -2,6 +2,7 @@ import "std/filesystem";
 import "../literate";
 import "../util";
 import "../weave";
+import "std/process";
 
 // Feeds a document to the literate reader: the tangle of the root chunk and
 // of the file roots with the unused-chunk lint, or the weave to text and to
@@ -47,7 +48,7 @@ function tangle_summary(src: string): string {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 {
     eprint("usage: literate_fuzz_run tangle|weave FILE");
     return 2;

@@ -5,6 +5,7 @@
 // reads. It is a shared object: check() gives one digit for each check that
 // passes. With FLUID_WORK set, it writes the counts.
 import "std/android/gl";
+import "std/process";
 import "std/rand";
 import "./config";
 import "./fluid";
@@ -129,7 +130,7 @@ pub function check(): i32 {
   for s in [at60, at90, at120] {
     text += s.hz.to_string() + " Hz: app " + (s.app / 1000000i64).to_string() + " M, page " + (s.page / 1000000i64).to_string() + " M\n";
   }
-  if let Some(_) = env("FLUID_WORK") {
+  if let Some(_) = process.variable("FLUID_WORK") {
     print(text);
   }
   sim.close(f);

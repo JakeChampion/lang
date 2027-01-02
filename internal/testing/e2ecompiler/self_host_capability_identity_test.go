@@ -39,11 +39,11 @@ func TestSelfHostCapabilityPackageIdentity(t *testing.T) {
 				"app/fern.toml":    "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", capabilities = " + c.grant + " }\n",
 				"app/main.fern":    "import \"helper\";\nfunction main(): i32 { return helper.one(); }\n",
 				"helper/fern.toml": "[package]\nname = \"" + c.helperName + "\"\n",
-				"helper/lib.fern":  "pub function one(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\n",
+				"helper/lib.fern":  "import \"std/process\";\n\npub function one(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\n",
 			}
 			if c.local {
 				files["helper/lib.fern"] = "import \"./sub/inner\";\npub function one(): i32 { return 0; }\n"
-				files["helper/sub/inner.fern"] = "pub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\n"
+				files["helper/sub/inner.fern"] = "import \"std/process\";\n\npub function latent(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\n"
 				files["app/main.fern"] = "import \"./inner\"; import \"helper\";\nfunction main(): i32 { return helper.one(); }\n"
 				files["app/inner.fern"] = "pub function root_only(): i32 { return 0; }\n"
 			}
@@ -100,7 +100,7 @@ func TestSelfHostCapabilityPackageBoundaries(t *testing.T) {
 				"app/fern.toml":     "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", capabilities = " + c.grant + " }\n",
 				"app/main.fern":     "import \"" + ip + "\";\nfunction main(): i32 { return 0; }\n",
 				"helper/lib.fern":   "import \"./inner\";\npub function one(): i32 { return 0; }\n",
-				"helper/inner.fern": "pub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\n",
+				"helper/inner.fern": "import \"std/process\";\n\npub function latent(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\n",
 			}
 			if c.manifest {
 				files["helper/fern.toml"] = "[package]\nname = \"helper\"\n"
@@ -123,7 +123,7 @@ func TestSelfHostCapabilityPackageBoundaries(t *testing.T) {
 	t.Run("root-function-spelling", func(t *testing.T) {
 		entry := writeAttenuationProject(t, map[string]string{
 			"app/fern.toml":    "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", capabilities = [] }\n",
-			"app/main.fern":    "import \"helper\";\nfunction helper__root_only(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\nfunction main(): i32 { return helper.one(); }\n",
+			"app/main.fern":    "import \"helper\";\nimport \"std/process\";\nfunction helper__root_only(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\nfunction main(): i32 { return helper.one(); }\n",
 			"helper/fern.toml": "[package]\nname = \"helper\"\n",
 			"helper/lib.fern":  "pub function one(): i32 { return 0; }\n",
 		})
@@ -145,7 +145,7 @@ func TestSelfHostCapabilityPackageBoundaries(t *testing.T) {
 			"a/fern.toml":   "[package]\nname = \"shared\"\n",
 			"b/fern.toml":   "[package]\nname = \"shared\"\n",
 			"a/lib.fern":    "pub function one(): i32 { return 0; }\n",
-			"b/lib.fern":    "pub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); return 0; }\n",
+			"b/lib.fern":    "import \"std/process\";\n\npub function latent(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); return 0; }\n",
 		})
 		prog, _, err := modload.Load(entry)
 		if err != nil {
@@ -178,7 +178,7 @@ func TestSelfHostCapabilityPackageBoundaries(t *testing.T) {
 			"a/lib.fern":    "import \"c\"; pub function one(): i32 { return 0; }\n",
 			"b/lib.fern":    "import \"c\"; pub function one(): i32 { return 0; }\n",
 			"c/fern.toml":   "[package]\nname = \"c\"\n",
-			"c/lib.fern":    "import \"std/filesystem\";\npub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); let y = filesystem.read(\"unused\"); return 0; }\n",
+			"c/lib.fern":    "import \"std/filesystem\";\nimport \"std/process\";\npub function latent(): i32 { let x = process.variable(\"FERN_CAP_REPRO\"); let y = filesystem.read(\"unused\"); return 0; }\n",
 		})
 		prog, _, err := modload.Load(entry)
 		if err != nil {

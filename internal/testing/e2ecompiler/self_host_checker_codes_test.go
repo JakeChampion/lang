@@ -63,7 +63,7 @@ func goCheckerCodes(t *testing.T, dir, src string) []string {
 func goCheckerDiagCodes(t *testing.T, dir, src string) []string {
 	t.Helper()
 	p := filepath.Join(dir, "gocheck_input.fern")
-	if err := os.WriteFile(p, []byte(e2eharness.StubStdio(src)), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(e2eharness.StubStdlibCalls(src)), 0o644); err != nil {
 		t.Fatalf("write gocheck input: %v", err)
 	}
 	prog, _, err := modload.Load(p)
@@ -151,7 +151,7 @@ func hostDriverBin(t *testing.T, driverFile string) string {
 // checkerCodesOutput is what a checker driver binary prints for src on its stdin.
 func checkerCodesOutput(bin, src string) (string, error) {
 	cmd := exec.Command(bin)
-	cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
+	cmd.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(src))
 	out, err := cmd.Output()
 	if err == nil {
 		return string(out), nil
@@ -813,7 +813,7 @@ function main(): i32 { return f([1]); }`, []string{"E050"}},
 		{"stdlib-only-getuid", "function main(): i32 { return getuid() as i32; }", []string{"E097"}},
 		{"stdlib-only-setgroups", "function main(): i32 { let _ = setgroups([]); return 0; }", []string{"E097"}},
 		{"stdlib-only-udp-sendto", "function sent(s: Socket, ip: u8[]): i32 { return udp_sendto(s, ip, 1, \"x\"); } function main(): i32 { return 0; }", []string{"E097"}},
-		{"builtin-as-argument", "function apply(f: () => string[]): i32 { return f().len(); } function main(): i32 { if (apply(args) > 0) { return 0; } return 1; }", []string{"E098"}},
+		{"builtin-as-argument", "function apply(f: (string) => ()): i32 { f(\"a\"); return 1; } function main(): i32 { return apply(print); }", []string{"E098"}},
 		{"builtin-in-closure-is-a-call", "function main(): i32 { let f: (string) => () = (s: string): () => eprint(s); f(\"x\"); return 0; }", nil},
 		{"handle-literal", "function main(): i32 { let d: Dir = Dir { fd: 0 }; return d.fd; }", []string{"E099"}},
 		{"handle-literal-spread", "function main(): i32 { let w: Writer = stdout(); let copy: Writer = Writer { ...w }; return copy.fd; }", []string{"E099"}},
@@ -4661,7 +4661,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := driverCodes(out)
 
@@ -4690,7 +4690,7 @@ function main(): i32 { return 0; }
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(wrapped))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(wrapped))
 			got := driverCodes(runCheckerDriver(t, cmd, tc.name))
 			got = e2eharness.SharedCodes(got)
 			want := goCheckerCodes(t, dir, wrapped)
@@ -5513,7 +5513,7 @@ function main(): i32 { return 0; }`},
 			} else {
 				cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 			}
-			cmd.Stdin = strings.NewReader(e2eharness.StubStdio(tc.src))
+			cmd.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(tc.src))
 			out := runCheckerDriver(t, cmd, tc.name)
 			got := e2eharness.SharedCodes(driverCodes(out))
 			want := goCheckerCodes(t, dir, tc.src)
@@ -5533,7 +5533,7 @@ function main(): i32 { return 0; }`},
 		} else {
 			cmd = exec.Command(runner[0], append(runner[1:], checkerBin)...)
 		}
-		cmd.Stdin = strings.NewReader(e2eharness.StubStdio(src))
+		cmd.Stdin = strings.NewReader(e2eharness.StubStdlibCalls(src))
 		out := runCheckerDriver(t, cmd, "map-import-reported-once-per-program")
 		var mapDiags []driverDiag
 		for _, d := range driverDiags(out) {

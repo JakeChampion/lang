@@ -1,6 +1,7 @@
 // Native probe: rows, contracted extent, columns, rounds, mode (0 stdlib,
 // 1 packed scalar probe, 2 SIMD kernel). Check outputs and inputs outside timing.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/ndarray";
 import "std/array";
@@ -102,7 +103,7 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let rows = if argv.len() > 1 { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
   let extent = if argv.len() > 2 { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
   let columns = if argv.len() > 3 { argv[3].parse[i32]().unwrap_or(32) } else { 32 };

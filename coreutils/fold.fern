@@ -2,6 +2,7 @@ import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/io";
+import "std/process";
 import "std/u64";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -168,7 +169,7 @@ function character_step(buf: u8[], at: i32, column: u64, lastw: i32, mode: i32, 
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("b", "bytes", opt_bytes()));
   opts = opts.append(gnu.flag("c", "characters", opt_chars()));

@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1891,7 +1892,7 @@ function declare_options(): gnu.Opt[] {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let specs: Spec[] = [];
   let base = 8;
   let skip = 0 as u64;

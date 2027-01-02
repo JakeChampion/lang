@@ -1,6 +1,8 @@
 // The operand of a cast has its own type. A value block that gives a float
 // does not give that float type to an integer literal in the operand.
 
+import "std/process";
+
 struct Sizes { count: i32, samples: f64 }
 
 function (s: Sizes) module(): f64 {
@@ -16,7 +18,7 @@ function wide(n: i32, w: i64): i64 {
 }
 
 function main(): i32 {
-  let n = args().len() + 2;
+  let n = process.arguments().len() + 2;
   let s = Sizes { count: n, samples: 68.0 };
   print(s.module().to_string());
   print(scaled(n, 0.5).to_string());

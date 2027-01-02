@@ -17,6 +17,7 @@ import "../platforms";
 import "./rundriver";
 import "../ircore";
 import "../semlower";
+import "std/process";
 
 function shaken_program(typed: ast.Module, prune: bool): ast.Module {
   if !prune {
@@ -71,7 +72,7 @@ function decided(merged: ast.Module, prune: bool, target: platforms.Target): sem
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 2 {
     eprint("usage: asm_load_run <entry.fern> [stdlib-root]");
     return 2;

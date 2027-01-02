@@ -1,11 +1,13 @@
 // A wide literal gives its type to a literal local beside it in a generic
 // call that no `let` holds.
+import "std/process";
+
 function two[T](x: T, y: T): T {
   return y;
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   let a = 3;
   print(two(a, 5000000000));
   let b = 3;

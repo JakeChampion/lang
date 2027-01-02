@@ -5,6 +5,7 @@ import "../packages/pipeline/regions";
 import "../packages/pixels/pixels";
 import "../packages/resize/resize";
 import "./fixtures/png" as fixtures;
+import "std/process";
 import "std/test";
 
 function never_cancel(): bool {
@@ -237,7 +238,7 @@ function consumer_error(): test.TestOutcome {
   let Ok(graph) = make_source(fixtures.rgba4()) else {
     return test.fail("source");
   };
-  let text = args()[0] + ": consumer error";
+  let text = process.arguments()[0] + ": consumer error";
   let consume = (state: string, _row: pixels.Image): Result[string, string] => Err(state);
   let error = match pipeline.fold_rows_fused(graph, 0, 2, pipeline.default_limits(), 16, never_cancel, text, consume) { Err(pipeline.ConsumerFailure(e)) => e == text, _ => false };
   let fresh = match collect(graph, pipeline.default_limits(), 16, true, never_cancel) { Ok(v) => v.value.len() == 2, _ => false };

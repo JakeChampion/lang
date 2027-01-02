@@ -5,6 +5,7 @@
 //
 // The program writes the count and the milliseconds of the search.
 import "std/filesystem";
+import "std/process";
 import "std/regex";
 import "std/clock";
 
@@ -26,7 +27,7 @@ function count_lines(re: regex.Regex, text: string): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 4 {
     eprint("usage: regex_bench lines|find PATTERN FILE");
     return 2;

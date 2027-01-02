@@ -185,7 +185,7 @@ func TestSelfHostRcExitSweepX86_64(t *testing.T) {
 		heap            bool
 	}{
 		{"original", "function main(): i32 { let xs: i32[] = [1, 2]; return xs[0]; }", "main", false},
-		{"runtime", "@noinline function probe(n: i32): i32 { let xs: i32[] = [n, n + 1]; return xs[0]; } function main(): i32 { return probe(args().len()); }", "probe", true},
+		{"runtime", "import \"std/process\";\n\n@noinline function probe(n: i32): i32 { let xs: i32[] = [n, n + 1]; return xs[0]; } function main(): i32 { return probe(process.arguments().len()); }", "probe", true},
 	} {
 		t.Run("emits-exit-sweep/"+tc.name, func(t *testing.T) {
 			asm := cli.emit(t, "x86-64-linux", tc.src)

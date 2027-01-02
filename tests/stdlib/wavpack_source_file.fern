@@ -2,6 +2,7 @@ import "std/filesystem";
 import "std/audio/wavpack/input";
 import "std/audio/wavpack/file";
 import "aac_kernel_check" as ref;
+import "std/process";
 import "wavpack_smoke_vectors";
 
 function expected(): Result[u8[], string] {
@@ -89,7 +90,7 @@ function decode(path: string): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

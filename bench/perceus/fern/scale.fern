@@ -1,8 +1,9 @@
 import "std/number_parse";
+import "std/process";
 import "std/string";
 
 pub function read(maximum: i32): Option[i32] {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return None;
   }

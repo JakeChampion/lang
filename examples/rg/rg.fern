@@ -1335,7 +1335,7 @@ function hyperlink_logs(o: flags.Options): () {
   logs.debug(o.log, module, file, 1260, "found hostname for hyperlink configuration: " + o.hyperlink.host);
   if o.hyperlink.wsl != "" {
     logs.debug(o.log, module, file, 1264, "found wsl_prefix for hyperlink configuration: " + o.hyperlink.wsl);
-  } else if let Some(d) = env("WSL_DISTRO_NAME") {
+  } else if let Some(d) = process.variable("WSL_DISTRO_NAME") {
     logs.debug(o.log, module, file, 1390, "found WSL_DISTRO_NAME=" + logs.quoted(d, true) + ", but value is not UTF-8");
   }
   logs.debug(o.log, module, file, 1270, "hyperlink format: " + logs.quoted(o.hyperlink.text()));
@@ -1620,10 +1620,10 @@ function linked(ctx: Ctx, path: string): search.Printer {
 // Whether the terminal takes color, as termcolor asks for --color auto: a
 // TERM that is not "dumb", and no NO_COLOR.
 function term_color(): bool {
-  let Some(term) = env("TERM") else {
+  let Some(term) = process.variable("TERM") else {
     return false;
   };
-  term != "dumb" && env("NO_COLOR") == None
+  term != "dumb" && process.variable("NO_COLOR") == None
 }
 
 // The files to search and the messages of the walk, in the order of
@@ -1966,7 +1966,7 @@ function read_config(path: string): Result[string, string] {
 // it.
 function config_args(messages: bool, log: i32): string[] {
   let none: string[] = [];
-  let Some(path) = env("RIPGREP_CONFIG_PATH") else {
+  let Some(path) = process.variable("RIPGREP_CONFIG_PATH") else {
     return none;
   };
   if path == "" {
@@ -2022,7 +2022,7 @@ function options_of(cli: string[]): Result[flags.Options, string] {
 
 function main(): i32 {
   let t0 = clock.monotonic_nanos();
-  let argv = args();
+  let argv = process.arguments();
   let parsed = match options_of(argv.drop(1)) {
     Ok(v) => v,
     Err(why) => {

@@ -310,7 +310,7 @@ func TestSelfHostCheckCompositeFieldBesideATypedPartAgreesWithGo(t *testing.T) {
 		"function same[T](b: Box[T], o: Box[T]): Box[T] {\n  return o;\n}\n" +
 		"function ident[T](a: T): T {\n  return a;\n}\n" +
 		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
-		"function main(): i32 {\n  let c = args().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: (2, 1) };\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: (2, 1) };\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"print(same(a, Box { v: (y, 1) }).v.0);",
 		"print(a.sm(Box { v: (y, 1) }).v.0);",
@@ -338,7 +338,7 @@ func TestSelfHostCheckReadOfACallOfAnOpenStructAgreesWithGo(t *testing.T) {
 		"function same[T](b: Box[T], o: Box[T]): Box[T] {\n  return o;\n}\n" +
 		"function ident[T](a: T): T {\n  return a;\n}\n" +
 		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
-		"function main(): i32 {\n  let c = args().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: 2 };\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  let w: u8 = 3;\n  let a = Box { v: 2 };\n  "
 	linesAgreeWithGo(t, before, "\n  let z: i64 = a.v;\n  return 0;\n}\n", []string{
 		"print(a.me().v);",
 		"print(same(a, a).v);",
@@ -367,7 +367,7 @@ func TestSelfHostCheckCompositeArgumentFollowsItsLocalAgreesWithGo(t *testing.T)
 		"function (b: Bx[T]) get(): T {\n  return b.v;\n}\n" +
 		"function ident[T](x: T): T {\n  return x;\n}\n" +
 		"function two[T](x: T, y: T): T {\n  return y;\n}\n" +
-		"function main(): i32 {\n  let c0 = args().len() >= 0;\n  let y: i64 = 7;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c0 = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let q = 7; let r = 8; print(two((q, 1), (r, 1)).1); print(q + 5000000000); print(r + 5000000000);",
 		"let q = 7; let r = 8; print(two((q, 1), (r, 1)).0); let z: u8 = r; print(q + 255);",
@@ -404,7 +404,7 @@ func TestSelfHostCheckBranchLinksItsOpenLocalsAgreesWithGo(t *testing.T) {
 		"function (b: Bx[T]) get(): T {\n  return b.v;\n}\n" +
 		"function ident[T](x: T): T {\n  return x;\n}\n" +
 		"function two[T](x: T, y: T): T {\n  return y;\n}\n" +
-		"function main(): i32 {\n  let c0 = args().len() >= 0;\n  let y: i64 = 7;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c0 = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let a = 2; let b = 3; print(match y { 7 => a, _ => b }); print(b + 5000000000);",
 		"let a = (2, 1); let b = (3, 1); print(match y { 7 => a, _ => b }.0); print(b.0 + 5000000000);",
@@ -442,7 +442,7 @@ func TestSelfHostCheckLambdaResultReadsAnOpenPartAgreesWithGo(t *testing.T) {
 		"function (b: Bx[T]) get(): T {\n  return b.v;\n}\n" +
 		"function ident[T](x: T): T {\n  return x;\n}\n" +
 		"function two[T](x: T, y: T): T {\n  return y;\n}\n" +
-		"function main(): i32 {\n  let c0 = args().len() >= 0;\n  let y: i64 = 7;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c0 = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let b = (y, 7); let g = () => b.1; let z: u8 = g(); print(z);",
 		"let b = Bx { v: 7 }; let g = () => b.v; let z: u8 = g(); print(z);",
@@ -473,7 +473,7 @@ func TestSelfHostCheckPatternNameFollowsItsOpenPartAgreesWithGo(t *testing.T) {
 		"function (b: Bx[T]) get(): T {\n  return b.v;\n}\n" +
 		"function ident[T](x: T): T {\n  return x;\n}\n" +
 		"function two[T](x: T, y: T): T {\n  return y;\n}\n" +
-		"function main(): i32 {\n  let c0 = args().len() >= 0;\n  let y: i64 = 7;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c0 = process.arguments().len() >= 0;\n  let y: i64 = 7;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let b = Bx { v: 7 }; match b { Bx { v: q } => { print(q); } } print(b.v + 5000000000);",
 		"let b = Bx { v: (y, 7) }; match b { Bx { v: (p, q) } => { print(q); } } print(b.v.1 + 5000000000);",

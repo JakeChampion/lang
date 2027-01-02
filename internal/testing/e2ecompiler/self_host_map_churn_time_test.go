@@ -18,8 +18,9 @@ func TestSelfHostMapRemoveAndInsertRunInLinearTime(t *testing.T) {
 	dir := t.TempDir()
 	src, bin := filepath.Join(dir, "churn.fern"), filepath.Join(dir, "churn")
 	program := `import "core/map";
+import "std/process";
 function main(): i32 {
-  let live = (args().len() - 1) * 2000;
+  let live = (process.arguments().len() - 1) * 2000;
   let m: Map[i32, i32] = map_new(16);
   for i in 0..live {
     m = m.insert(i, i);

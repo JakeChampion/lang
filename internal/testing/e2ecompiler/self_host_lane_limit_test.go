@@ -11,6 +11,8 @@ import (
 // The arguments are the function, the length of the array, the first index
 // and the number of passes. Each pass moves the index by one group of lanes.
 const laneLimitProg = `
+import "std/process";
+
 @noinline function reads(a: u8[], at: i32, n: i32): i32 {
   let sum = 0;
   for k in 0..n {
@@ -73,7 +75,7 @@ function number(text: string): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let length = number(argv[2]);
   let at = number(argv[3]);
   let n = number(argv[4]);

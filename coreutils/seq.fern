@@ -1,4 +1,5 @@
 import "std/builder";
+import "std/process";
 import "std/unicode";
 import "std/string";
 import "std/array";
@@ -1423,7 +1424,7 @@ function use_fast_rendered(ldbl: ld.Format, first: ld.LD, step: ld.LD, last: ld.
 }
 
 pub function main(): i32 {
-  let a = parse_args(args());
+  let a = parse_args(process.arguments());
   let ops = a.operands;
   if ops.len() == 0 {
     gnu.die_usage("missing operand", 1);

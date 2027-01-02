@@ -22,8 +22,10 @@ const unsignedFloatFuncs = `@noinline function of_byte(v: [u8], i: i32): f64 {
 }
 `
 
-const unsignedFloatMain = `function main(): i32 {
-    let n = args().len();
+const unsignedFloatMain = `import "std/process";
+
+function main(): i32 {
+    let n = process.arguments().len();
     let v: u8[] = [(n * 255) as u8, (n * 128) as u8, 0u8];
     let big = n as u32 * 4000000000u32;
     let half = n as u32 * 2147483648u32;

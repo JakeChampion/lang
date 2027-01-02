@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/i64";
 import "std/io";
@@ -21,7 +22,7 @@ function report_problems(path: string, ps: check.Problem[]): () {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let a = report.parse_args(argv, 2);
   if argv.len() < 4 || !a.ok {
     eprint("usage: vclrun FILE.vcl METHOD URL [CLIENT_IP] [Name:Value ...] [-n COUNT]");

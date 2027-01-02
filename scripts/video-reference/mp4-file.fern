@@ -1,5 +1,6 @@
 // Emit file packet metadata and Annex B bytes for an independent decoder.
 import "std/filesystem";
+import "std/process";
 import "std/video/mp4";
 import "std/video/mp4/file" as mp4file;
 import "std/video/nal";
@@ -32,7 +33,7 @@ function emit(reader: Reader): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 {
     return 2;
   }

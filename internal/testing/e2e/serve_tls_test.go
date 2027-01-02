@@ -80,6 +80,7 @@ const serveTLSSource = `import "std/filesystem";
 import "std/http";
 import "std/number_parse";
 import "std/platform";
+import "std/process";
 import "std/serve";
 import "std/tls/identity";
 import "std/tls/server";
@@ -165,13 +166,13 @@ function main(): i32 {
       if let None = refusal.tls_error { return 8; }
       let Ok(tickets) = server.config(id, rand.bytes(32)) else { return 9; };
       let Ok(cfg) = serve.config().with_tls(tickets) else { return 10; };
-      match (env("SERVE_STREAM")) {
+      match (process.variable("SERVE_STREAM")) {
         Some(_) => {
           cfg = serve.Config { ...cfg, stream_bodies: true };
         },
         None => {}
       }
-      if let Some(ms) = env("RECV_DEADLINE_MS") {
+      if let Some(ms) = process.variable("RECV_DEADLINE_MS") {
         cfg = serve.Config { ...cfg, recv_deadline: time.duration_millis(ms.parse_radix[i32](10).unwrap_or(10000) as i64) };
       }
       return serve.exit_code(serve.run(0, cfg, handle));

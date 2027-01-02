@@ -35,9 +35,11 @@ func ServeAllocsServerSource(port, rounds int) string {
 // It reads its port from PORT when it starts, so a test can choose the port
 // after the compile.
 func ServeAllocsServerSourceOnEnvPort(rounds int) string {
-	return serveAllocsSource("env_port()", rounds, "serve.config()") + `function env_port(): i32 {
+	return serveAllocsSource("env_port()", rounds, "serve.config()") + `import "std/process";
+
+function env_port(): i32 {
     let p: i32 = 0;
-    match (env("PORT")) {
+    match (process.variable("PORT")) {
         Some(s) => {
             let i: i32 = 0;
             while (i < s.len()) {
@@ -324,9 +326,10 @@ function count(k: Cli): (Cli, i64) {
 // then its second argument's rounds of hello requests one at a time,
 // counted as serveAllocsRounds counts them. It prints `allocs TOTAL SECONDS`.
 var ServeAllocsH3ClientSource = serveAllocsH3ClientCommon + `
+import "std/process";
 import "std/rand";
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };
@@ -403,6 +406,7 @@ function main(): i32 {
 // the server grants 100 request streams, so a higher argument tops out
 // there.
 var ServeAllocsH3MuxClientSource = serveAllocsH3ClientCommon + `
+import "std/process";
 import "std/rand";
 // drive keeps up to m hello requests in flight until rounds are answered,
 // pumping the socket between top-ups, and returns the peak held at once and
@@ -456,7 +460,7 @@ function drive(k0: Cli, rounds: i32, m: i32): (Cli, i32, i32) {
 }
 
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };
@@ -588,6 +592,8 @@ import "std/time";
 import "std/number_parse";
 import "std/rand";
 ` + serveAllocsH3Identity + `
+import "std/process";
+
 function now(): time.Instant {
   return clock.instant();
 }
@@ -665,7 +671,7 @@ function get(k0: Cli, path: string): (Cli, string) {
 }
 
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   let Ok(port) = argv[1].parse[i32]() else {
     return 2;
   };

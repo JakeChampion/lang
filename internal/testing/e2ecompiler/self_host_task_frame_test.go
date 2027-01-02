@@ -35,7 +35,7 @@ func TestSelfHostTaskFrame(t *testing.T) {
 		}
 		shapes := map[string][2]string{
 			"x86-64-linux": {"call __fn___fern_task_reserve", `movq %\w+, 16\(%rax\)`},
-			"arm64-linux":  {"bl __fn___fern_task_reserve", `str x\d+, \[x0, #16\]`},
+			"arm64-linux":  {"bl __fn___fern_task_reserve", `st[rp] x\d+, (x\d+, )?\[x0, #16\]`},
 		}
 		for target, shape := range shapes {
 			asm, err := os.ReadFile(cli.emit(t, src, target))

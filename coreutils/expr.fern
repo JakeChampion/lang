@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -448,7 +449,7 @@ function sole_option(argv: string[]): () {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   sole_option(argv);
   let start = 1;
   if argv.len() > 1 && argv[1] == "--" {

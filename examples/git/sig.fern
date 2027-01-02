@@ -441,7 +441,7 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   if !known {
     return none;
   }
-  let dir = env("TMPDIR").unwrap_or("/tmp");
+  let dir = process.variable("TMPDIR").unwrap_or("/tmp");
   let stem = dir + "/.git_vtag_tmp" + objects.part(objects.hash_of(objects.SHA1, "blob", signature.concat(payload)), 0, 12);
   let sig_file = stem + "s";
   let payload_file = stem + "p";

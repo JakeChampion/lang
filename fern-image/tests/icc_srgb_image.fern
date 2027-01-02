@@ -5,6 +5,7 @@ import "../packages/codecs/icc/matrix_model";
 import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 import "../packages/pixels/pixels";
+import "std/process";
 
 function never(): bool {
   false
@@ -166,7 +167,7 @@ function emit(path: string): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

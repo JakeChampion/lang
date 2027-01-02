@@ -488,9 +488,11 @@ func TestSelfHostSandboxRefusesDarwin(t *testing.T) {
 }
 
 func TestSelfHostSandboxRefusesRunTimeSyscallNumber(t *testing.T) {
-	const src = `function main(): i32 {
+	const src = `import "std/process";
+
+function main(): i32 {
   unsafe {
-      let r: i64 = __syscall3(args().len() + 38, 0, 0, 0);
+      let r: i64 = __syscall3(process.arguments().len() + 38, 0, 0, 0);
       if (r > 0) { return 0; }
       return 1;
   }

@@ -391,6 +391,8 @@ func TestStreamBuiltinsAreStdlibOnly(t *testing.T) {
 // A program controls a process through std/process.
 func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{
+		{`args()`, `process.arguments()`},
+		{`env("N")`, `process.variable("N")`},
 		{`process_alive(1)`, `process.pid_of(1)`},
 		{`set_process_group(0, 0)`, `process.set_group(None, None)`},
 		{`priority()`, `process.niceness()`},

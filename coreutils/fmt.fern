@@ -6,6 +6,7 @@ import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/locale";
 import "./lib/libc_ctype";
+import "std/process";
 
 function opt_crown(): i32 {
   1
@@ -955,7 +956,7 @@ function digit_of(id: i32): string {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
 
   let obsolete = "";
   let have_obsolete = false;

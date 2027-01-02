@@ -1,10 +1,11 @@
 // Emit an audio-derived video anchor for an independent rational comparison.
+import "std/process";
 import "std/video/playback_clock";
 import "std/video/frame";
 import "std/number_parse";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 6 {
     return 1;
   }

@@ -2,6 +2,7 @@ import "std/bench";
 import "std/constmap";
 import "std/i32";
 import "std/i64";
+import "std/process";
 import "std/u64";
 import "std/result";
 import "./shared";
@@ -15,7 +16,7 @@ function values_of(n: i32): u64[] {
 }
 
 function main(): i32 {
-  let p = shared.params(args());
+  let p = shared.params(process.arguments());
   let keys = shared.string_keys(p.n);
   let values = values_of(p.n);
   let probe = shared.order(p.n);

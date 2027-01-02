@@ -30,7 +30,7 @@ var (
 	claimIDRe    = regexp.MustCompile("^`([A-Z]{2}-\\d{2})`$")
 	specMarkRe   = regexp.MustCompile(`^//\s*spec:\s*([A-Z]{2}-\d{2})\s*$`)
 	claimCountRe = regexp.MustCompile(`\*\*(\d+) of (\d+)\*\* claims are pinned`)
-	freedomRe    = regexp.MustCompile(`\*\*(\w+) are freedoms\*\*`)
+	freedomRe    = regexp.MustCompile(`\*\*(\w+) (?:is a freedom|are freedoms)\*\*`)
 )
 
 func readSemanticsIndex(t *testing.T) (string, []semanticClaim) {

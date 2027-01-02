@@ -9,10 +9,12 @@ import (
 	"testing"
 )
 
-const sharedLengthProg = `@noinline function pair(a: i32[], i: i32, j: i32): i32 { return a[i] + a[j]; }
+const sharedLengthProg = `import "std/process";
+
+@noinline function pair(a: i32[], i: i32, j: i32): i32 { return a[i] + a[j]; }
 @noinline function chars(s: string, i: i32, j: i32): i32 { return s[i] as i32 + s[j] as i32; }
 function main(): i32 {
-    let n: i32 = args().len();
+    let n: i32 = process.arguments().len();
     let a = [10, 20, 30];
     if (n == 2) {
         return pair(a, 0, 3);

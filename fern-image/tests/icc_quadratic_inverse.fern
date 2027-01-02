@@ -3,6 +3,7 @@ import "../packages/codecs/icc/quadratic_inverse";
 import "../packages/codecs/icc/tag_data";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
@@ -54,7 +55,7 @@ function emit(path: string): i32 {
 }
 
 pub function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

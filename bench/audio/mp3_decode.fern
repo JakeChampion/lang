@@ -4,9 +4,10 @@ import "std/audio/pcm";
 import "std/io";
 import "std/clock";
 import "std/audio/wire";
+import "std/process";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let timed = argv.len() == 3 && argv[1] == "--time-decode";
   let Ok(input) = io.read_input_bytes(argv[if timed { 2 } else { 1 }]) else {
     return 1;

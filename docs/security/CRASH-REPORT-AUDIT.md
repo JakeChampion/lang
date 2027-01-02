@@ -13,9 +13,13 @@ Every fatal condition ends in `__fern_report` (`emit_report` in `compiler/asm_ir
 The caller hands it the exit status, the cause line, and its length.
 It writes the cause line to descriptor 2 with one `write` system call.
 With the backtrace on, it continues into `__fern_bt_exit`, which writes `backtrace:` and one line per frame and exits.
+
+A line has the address and the name of the function that holds it.
+The helper `__fern_frame_name` reads the name from a table in the read-only data, which the program cannot change.
+
 With the backtrace off (`-backtrace=false` or `FERN_BACKTRACE=0`), it exits at once.
 
-Every step is a register move, a stack buffer of 32 bytes, or a system call.
+Every step is a register move, a stack buffer of 192 bytes, a read of the table, or a system call.
 No step allocates, takes a lock, or calls back into the program.
 
 The cause lines live in `compiler/aborts.fern`: array index, string index, slice range, stack overflow, stack mapping, stack guard, allocation size, out of memory, and map failure.
@@ -79,6 +83,7 @@ Under `-harden` on arm64 the walk strips the pointer authentication code from ea
 |---|---|
 | Every abort cause line and exit status on x86-64 and arm64 | `TestSelfHostAbortReportsX86_64`, `TestSelfHostAbortReportsArm64` |
 | The frames of an abort name the caller chain | `TestSelfHostAbortBacktraceX86_64`, `TestSelfHostAbortBacktraceArm64`, `TestSelfHostAbortHelperFrameAgrees` |
+| The name of each frame agrees with the symbol table, and the switches that drop the names keep the report | `TestSelfHostAbortBacktraceX86_64`, `TestSelfHostAbortBacktraceArm64`, `TestSelfHostBacktraceNames` |
 | A frameless leaf still reports its caller first | `TestSelfHostAbortBareFrameX86_64` |
 | The walk off leaves the cause line alone | `TestSelfHostAbortBacktraceOffX86_64`, `TestSelfHostAbortBacktraceOffArm64` |
 | Stack overflow, a deep control, and an unrelated fault | `TestSelfHostStackOverflow` |

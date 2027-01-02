@@ -1,4 +1,5 @@
 import "std/option";
+import "std/process";
 
 struct Box[T] { v: T }
 
@@ -15,7 +16,7 @@ function or_default[T](o: Option[T], d: T): T {
 }
 
 function yes(): bool {
-  return args().len() >= 0;
+  return process.arguments().len() >= 0;
 }
 
 function main(): i32 {

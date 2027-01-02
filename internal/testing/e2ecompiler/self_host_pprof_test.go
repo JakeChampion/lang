@@ -132,7 +132,9 @@ func TestSelfHostPprofExits(t *testing.T) {
 	}{
 		{`function main(): i32 { print("normal"); eprint("ordinary diagnostic"); return 7; }`, "ordinary diagnostic\n", 7},
 		{`function main(): i32 { exit(9); return 0; }`, "", 9},
-		{`function main(): i32 { let xs: i32[] = [1, 2]; return xs[args().len()+4]; }`, "fern: array index out of range", 134},
+		{`import "std/process";
+
+function main(): i32 { let xs: i32[] = [1, 2]; return xs[process.arguments().len()+4]; }`, "fern: array index out of range", 134},
 	} {
 		file := filepath.Join(t.TempDir(), "exit.pprof")
 		if err := os.WriteFile(file, bytes.Repeat([]byte{'x'}, 100000), 0o644); err != nil {
@@ -189,8 +191,10 @@ func TestSelfHostPprofBinarySymbolization(t *testing.T) {
   }
 `, i)
 	}
-	source.WriteString(`function main(): i32 {
-  let index = args().len() - 1;
+	source.WriteString(`import "std/process";
+
+function main(): i32 {
+  let index = process.arguments().len() - 1;
   let before = __heap_alloc_count();
   let sum = 0;
  `)

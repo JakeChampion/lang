@@ -6049,7 +6049,7 @@ pub function (s: Scope) visible_method(name: string, recv_type: string): Option[
 function (s: Scope) methods_in_namespace(ns: string): string[] {
   let out = preregistered_methods(ns);
   for method in s.methods.methods {
-    if method.receiver_type == ns || ns == "Map" && map_receiver_type(method.receiver_type) {
+    if receiver_in_namespace(method.receiver_type, ns) {
       out = push_str_unique_sorted(out, method.name);
     }
   }
@@ -6093,11 +6093,10 @@ function is_preregistered_symbol(symbol: string): bool {
   false
 }
 
-function map_receiver_type(rt: string): bool {
-  if rt == "Map" {
-    return true;
-  }
-  rt.len() > 4 && rt.starts_with("Map[")
+// receiver_in_namespace is true when the receiver spelling rt names the type
+// ns, with or without type arguments. An array of ns is not in ns.
+function receiver_in_namespace(rt: string, ns: string): bool {
+  rt == ns || rt.starts_with(ns + "[") && !rt.ends_with("[]")
 }
 
 function (s: Scope) namespace_is_exact(ns: string): bool {
@@ -6250,7 +6249,7 @@ function (s: Scope) method_fix_candidates(ns: string, recv: typeinfo.Type): stri
   }
   let out = preregistered_methods(ns);
   for method in s.methods.methods {
-    if (method.receiver_type == ns || ns == "Map" && map_receiver_type(method.receiver_type)) && s.method_visible(method) {
+    if receiver_in_namespace(method.receiver_type, ns) && s.method_visible(method) {
       let name = if ns == "Map" && method.name == "__iterator" { "iter" } else { method.name };
       if !name.starts_with("__") {
         out = push_str_unique_sorted(out, name);
@@ -6302,7 +6301,7 @@ function array_element_is_generic(rt: string): bool {
 // The note for a method of this name that its missing `pub` hides here.
 function (s: Scope) private_method_note(ns: string, method: string): string {
   for m in s.methods.methods {
-    let on_ns = m.receiver_type == ns || ns == "Array" && array_receiver_matches(m.receiver_type, false);
+    let on_ns = receiver_in_namespace(m.receiver_type, ns) || ns == "Array" && array_receiver_matches(m.receiver_type, false);
     if m.name == method && on_ns && m.impl_trait.len() == 0 && s.imports.sees(s.fn_module, m.module) && !s.method_scope_admits(m) {
       return " — \"" + method + "\" is declared without `pub` in module \"" + s.module_label(m.module) + "\", so only that module can call it";
     }
@@ -16681,6 +16680,12 @@ function stdlib_only_wrapper(name: string): string {
   if name == "write_file_bytes" {
     return "filesystem.write_bytes from \"std/filesystem\"";
   }
+  if name == "args" {
+    return "process.arguments from \"std/process\"";
+  }
+  if name == "env" {
+    return "process.variable from \"std/process\"";
+  }
   if name == "stdin" {
     return "io.stdin from \"std/io\"";
   }
@@ -21145,17 +21150,14 @@ function open_calls_tier(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): i
 // number_composite_literal is true for a tuple, array or struct literal of
 // literals that holds a number literal.
 function number_composite_literal(e: ast.Expr): bool {
-  if !literal_only(e) {
-    return false;
-  }
   if let ast.ExprTuple(t) = e {
-    return any_number_part(t.elements);
+    return literal_only(e) && any_number_part(t.elements);
   }
   if let ast.ExprArray(a) = e {
-    return any_number_part(a.elements);
+    return literal_only(e) && any_number_part(a.elements);
   }
   if let ast.ExprStructLit(sl) = e {
-    return sl.written.len() == 0 && any_number_part(sl.field_values);
+    return sl.written.len() == 0 && literal_only(e) && any_number_part(sl.field_values);
   }
   false
 }
@@ -25429,10 +25431,9 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if float_value_side(e, s) {
     return is_float(to);
   }
-  // A literal local with no type so far takes a number type of its kind.
   if let ast.ExprIdent(_) = e {
     let held = check_expr(e, s);
-    if is_poly_int(held) && is_integer(to) || is_poly_float(held) && is_float(to) {
+    if holds_poly_literal(held) && open_local_takes(held, to) {
       return true;
     }
   }
@@ -25543,11 +25544,21 @@ function call_args_take(sig: FuncSig, c: ast.ExprCall, from: typeinfo.Type, to: 
   let tps = sig_type_params(sig);
   let (names, have) = gc_bind_param(sig_ret_ref(sig), from, tps, s.type_names(), [], []);
   let (wanted, want) = gc_bind_param(sig_ret_ref(sig), to, tps, s.type_names(), [], []);
-  if names.len() == 0 || names.len() != wanted.len() || names.len() != tps.len() {
+  if names.len() == 0 || names.len() != wanted.len() || names.len() != tps.len() && !c.args.any(open_result_lambda) {
     return false;
   }
   for i in 0..sig.param_type_names.len().min(c.args.len()) {
     let param = sig_param_ref(sig, i);
+    if typeref.ref_is_fn_value(param) && open_result_lambda(c.args[i]) {
+      let result = typeref.ref_fn_result(param);
+      if !type_eq(from, to) && !lambda_literals_take(c.args[i], type_from_ref_subst(result, wanted, want, s.type_names()), s) {
+        return false;
+      }
+      continue;
+    }
+    if !type_ref_names_any(param, names) {
+      continue;
+    }
     let at = type_from_ref_subst(param, names, have, s.type_names());
     if !literal_parts_take(c.args[i], at, type_from_ref_subst(param, wanted, want, s.type_names()), s) {
       return false;
@@ -25677,6 +25688,40 @@ function open_args_take(open: typeinfo.Type[], from: typeinfo.Type[], to: typein
   }
   for i in 0..from.len() {
     if !open_parts_take(open[i], from[i], to[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+// open_local_takes is true when a literal local of the type held can take the
+// type to. Each open number in held takes a number type of its kind.
+function open_local_takes(held: typeinfo.Type, to: typeinfo.Type): bool {
+  if is_poly_int(held) {
+    return is_integer(to);
+  }
+  if is_poly_float(held) {
+    return is_float(to);
+  }
+  if let typeinfo.TypeArray(ha) = held {
+    if let typeinfo.TypeArray(ta) = to {
+      return ha.view == ta.view && open_local_takes(ha.elem, ta.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(ht) = held {
+    if let typeinfo.TypeTuple(tt) = to {
+      return open_locals_take(ht.elements, tt.elements);
+    }
+  }
+  type_eq(held, to) || same_nominal(held, to) && open_locals_take(nominal_args(held), nominal_args(to))
+}
+
+function open_locals_take(held: typeinfo.Type[], to: typeinfo.Type[]): bool {
+  if held.len() == 0 || held.len() != to.len() {
+    return false;
+  }
+  for i in 0..held.len() {
+    if !open_local_takes(held[i], to[i]) {
       return false;
     }
   }
@@ -27715,7 +27760,7 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
     owner = found.name;
   } else {
     owner = open_call_nominal(mfa.obj, s);
-    if owner.len() == 0 && constructs_variant(mfa.obj, s) {
+    if owner.len() == 0 && (constructs_variant(mfa.obj, s) || holds_open_enum(receiver, s)) {
       owner = typeinfo.union_name(receiver);
     }
     if owner.len() == 0 {
@@ -27742,6 +27787,10 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
   let (arg_names, arg_types) = receiver_vars_from_args(c, msig, vars, own_names, own_types, s);
   if binds_each(vars, arg_names) {
     return type_from_ref_subst(rref, arg_names, arg_types, s.type_names());
+  }
+  let (all_names, all_types) = gc_bind_param(typeref.parse_type_ref(msig.ret_type_name), dest, vars, s.type_names(), arg_names, arg_types);
+  if binds_each(vars, closed_bindings(all_names, all_types, s)) {
+    return type_from_ref_subst(rref, all_names, all_types, s.type_names());
   }
   if !binds_each(vars, names) {
     return none;
@@ -29817,7 +29866,17 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
 }
 
 // typed is the prepared module with each function annotated, when the check found no error.
-pub struct ModuleTypes { sigs: FuncSig[], all_well_typed: bool, diags: util.Diag[], typed: ast.Module }
+pub struct ModuleTypes { sigs: FuncSig[], all_well_typed: bool, diags: util.Diag[], typed: ast.Module, facts: Option[BodyFacts] }
+
+// What the check of a function reads of the bodies of other functions. `keys`
+// has the functions that the facts are of. A row of `rows` and of `parts` has
+// the result name of its function.
+pub struct BodyFacts { keys: util.NameIndex, views: util.NameIndex, view_rows: ViewSum[], lends: util.NameIndex, lend_rows: ViewSum[], noret: util.NameIndex, borrows: util.NameIndex, rows: OwnLend[], row_names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex }
+
+pub function no_facts(): BodyFacts {
+  let none = util.name_index([]);
+  BodyFacts { keys: none, views: none, view_rows: [], lends: none, lend_rows: [], noret: none, borrows: none, rows: [], row_names: none, parts: [], part_names: none }
+}
 
 function is_build_gate_code(code: string): bool {
   util.is_diagnostic_code(code)
@@ -29839,10 +29898,14 @@ pub struct GateResult { diags: util.Diag[], typed: ast.Module }
 // caller removed the body, or it only needs the facts that the other functions
 // read from the body. `jobs` is the largest number of processes that check the
 // module.
-pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32 }
+// `known` has facts of `unread` functions, which the check then does not take
+// from their bodies, except for the functions with a key in `changed`. The
+// check that gave these facts read the declarations, so the check reads them
+// again only with `decls`. With `facts`, the types have the facts of the module.
+pub struct GateInput { entry_file: string, raw_floor: bool, unread: bool[], jobs: i32, known: BodyFacts, changed: util.NameIndex, decls: bool, facts: bool }
 
 function one_process(entry_file: string, raw_floor: bool): GateInput {
-  GateInput { entry_file: entry_file, raw_floor: raw_floor, unread: [], jobs: 1 }
+  GateInput { entry_file: entry_file, raw_floor: raw_floor, unread: [], jobs: 1, known: no_facts(), changed: util.name_index([]), decls: false, facts: false }
 }
 
 pub function build_gate_with_file(mod: ast.Module, entry_file: string): GateResult {
@@ -29882,30 +29945,30 @@ pub function build_gate_beside[T](mod: ast.Module, input: GateInput, next: (ast.
   match type_pass(mod, input) {
     Closed(mt) => after_gate(named_diags(mod, mt.diags), mt.typed, next),
     Open(o) => {
-      let (diags, made) = open_beside(o, input, next);
+      let (found, made) = open_beside(o, input, next);
       match made {
         Some(_) => {
-          let found = filter_build_gate(named_diags(mod, diags));
-          (found, if found.len() == 0 { made } else { None })
+          let diags = filter_build_gate(named_diags(mod, found.diags));
+          (diags, if diags.len() == 0 { made } else { None })
         },
-        None => after_gate(named_diags(mod, diags), o.typed, next),
+        None => after_gate(named_diags(mod, found.diags), o.typed, next),
       }
     },
   }
 }
 
-// The diagnostics of open_diags, and the value of `next` when it ran beside
+// What open_diags gives, and the value of `next` when it ran beside
 // them.
-function open_beside[T](o: OpenCheck, input: GateInput, next: (ast.Module) => T): (util.Diag[], Option[T]) {
+function open_beside[T](o: OpenCheck, input: GateInput, next: (ast.Module) => T): (OpenFound, Option[T]) {
   // An instance that the limits refuse can have no end, so `next` waits.
   if o.made.refused.len() > 0 || worker_bounds(o.costs, input.jobs).len() < 3 {
     return (open_diags(o), None);
   }
   let beside = OpenCheck { ...o, work: PassWork { ...o.work, input: GateInput { ...input, jobs: input.jobs - 1 } } };
-  let rest = worker.spawn((): util.Diag[] => open_diags(beside));
+  let rest = worker.spawn((): OpenFound => open_diags(beside));
   let made = next(o.typed);
   match rest.outcome() {
-    Joined(diags) => (diags, Some(made)),
+    Joined(found) => (found, Some(made)),
     Ended(end) => {
       exit(worker.end_status(end));
     },
@@ -30826,7 +30889,7 @@ function declares_nominal(mod: ast.Module, name: string): bool {
 
 function main_signature_diags(fd: ast.FuncDecl, out: util.Diag[]): util.Diag[] {
   if fd.params.len() > 0 {
-    out = out.append(dg_at("E084", "main takes no parameters; read the command line with args()", fd.line, fd.col));
+    out = out.append(dg_at("E084", "main takes no parameters; read the command line with process.arguments()", fd.line, fd.col));
   }
   if fd.ret_type != "" && !main_result_ty(fd.ret_type) {
     out = out.append(dg_at("E084", "main returns an integer, a bool or (), not " + fd.ret_type, fd.line, fd.col));
@@ -38307,26 +38370,29 @@ function ow_any_slot_in(parts: string[], dx: OwnDecls, slotted: util.NameIndex, 
 
 // Adds each declaration with a field that has a slot, until no more change.
 // A variant gives its slot to its enum.
-function ow_slotted_decls(dx: OwnDecls): OwnDecls {
+function ow_slotted_decls(dx: OwnDecls, users: TypeUsers): OwnDecls {
   let slotted = util.name_index([]);
-  let grew = true;
-  while grew {
-    grew = false;
-    for sd in dx.structs {
+  let open: i32[] = [];
+  for row in 0..dx.structs.len() {
+    open = open.append(row);
+  }
+  while open.len() > 0 {
+    let next: i32[] = [];
+    for row in open {
+      let sd = dx.structs[row];
       if slotted.has(sd.name) && (sd.enum_owner.len() == 0 || slotted.has(sd.enum_owner)) {
         continue;
       }
-      for field in sd.fields {
-        if ow_slot_in(field.type_name, dx, slotted, sd.type_params) {
-          slotted = util.grown(slotted, sd.name);
-          if sd.enum_owner.len() > 0 {
-            slotted = util.grown(slotted, sd.enum_owner);
+      if sd.fields.any((field: ast.StructFieldDecl): bool => ow_slot_in(field.type_name, dx, slotted, sd.type_params)) {
+        for name in [sd.name, sd.enum_owner] {
+          if name.len() > 0 {
+            slotted = util.grown(slotted, name);
+            next = rows_using(users, name, next);
           }
-          grew = true;
-          break;
         }
       }
     }
+    open = next;
   }
   OwnDecls { ...dx, slotted: slotted }
 }
@@ -40214,13 +40280,14 @@ function (s: Scope) no_return_builtins(): util.NameIndex {
 // The names whose call never returns: the builtin exit, and each plain
 // function whose body never returns. Such a body ends on every path in a call
 // to one of these names, or in a loop that never breaks.
-function lu_no_return_funcs(mod: ast.Module): util.NameIndex {
-  let out = util.name_index(builtin_no_return(declares_exit(mod)));
+function lu_no_return_funcs(mod: ast.Module, fixed: bool[], known: BodyFacts): util.NameIndex {
+  let out = util.name_index(util.append_all(builtin_no_return(declares_exit(mod)), fixed_names(mod, fixed, known.noret)));
   let changed = true;
   while changed {
     changed = false;
-    for fn in mod.funcs {
-      if fn.receiver_name.len() > 0 || out.has(fn.name) {
+    for i in 0..mod.funcs.len() {
+      let fn = mod.funcs[i];
+      if skipped(fixed, i) || fn.receiver_name.len() > 0 || out.has(fn.name) {
         continue;
       }
       // A local can take the name of a function. Only the resolved body tells.
@@ -45129,7 +45196,8 @@ function ow_decls(mod: ast.Module, snames: util.NameIndex): OwnDecls {
     rows = rows.append(i);
   }
   let dx = OwnDecls { structs: structs, paths: callbackpaths.struct_table(structs), struct_keys: util.name_index(keys), struct_rows: rows, snames: snames, owned: util.pair_index(enum_owners(mod.structs), snames.names), consuming: util.name_index(names), consumers: consumers, no_handle: util.name_index(decl_names), handle: util.name_index(no), obligations: util.name_index(obligations), copy_results: util.name_index([]), slotted: util.name_index([]) };
-  ow_slotted_decls(ow_classify_decls(dx, decl_names))
+  let users = type_users(structs);
+  ow_slotted_decls(ow_classify_decls(dx, decl_names, users), users)
 }
 
 // A trait default that an impl inherits keeps the module of the trait, so
@@ -45348,28 +45416,74 @@ function ow_value_diags(dx: OwnDecls, proofs: Cell[OwnDataProofs]): util.Diag[] 
   out
 }
 
-function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
+// The rows of the structs by the words in the types of their fields.
+struct TypeUsers { words: util.NameIndex, rows: i32[] }
+
+function type_users(structs: ast.StructDecl[]): TypeUsers {
+  let words: string[] = [];
+  let rows: i32[] = [];
+  for i in 0..structs.len() {
+    for field in structs[i].fields {
+      let t = field.type_name;
+      let from = 0;
+      for at in 0..t.len() + 1 {
+        if at == t.len() || !lexer.is_alphanumeric(t[at] as i32) && t[at] != b'_' {
+          if at > from {
+            words = words.append(slice_unchecked(t, from, at).to_owned());
+            rows = rows.append(i);
+          }
+          from = at + 1;
+        }
+      }
+    }
+  }
+  TypeUsers { words: util.name_index(words), rows: rows }
+}
+
+// `out` with the row of each struct that has a field with a word `name`.
+function rows_using(u: TypeUsers, name: string, own out: i32[]): i32[] {
+  let at = u.words.chain(name);
+  while at >= 0 {
+    if u.words.names[at] == name {
+      out = out.append(u.rows[at]);
+    }
+    at = u.words.next[at];
+  }
+  out
+}
+
+function ow_classify_decls(dx: OwnDecls, yes: string[], users: TypeUsers): OwnDecls {
   let no: string[] = [];
+  let gone = util.name_index(no);
+  let open = yes;
   // Start with every declaration, then remove handle holders until stable.
   // Each field query uses the complete index instead of expanding a shared
   // child again. A recursive component stays handle-free only if all its
-  // other fields and arguments stay handle-free.
-  while true {
-    let next: string[] = [];
-    for name in yes {
-      if !dx.consuming.has(name) && !typeinfo.is_descriptor_name(name) && ow_decl_holds_no_handle(name, dx, [name]) {
-        next = next.append(name);
-      } else {
+  // other fields and arguments stay handle-free. A later round reads the
+  // declarations that name one that the round before it removed.
+  while open.len() > 0 {
+    let first = no.len();
+    for name in open {
+      if !gone.has(name) && (dx.consuming.has(name) || typeinfo.is_descriptor_name(name) || !ow_decl_holds_no_handle(name, dx, [name])) {
         no = no.append(name);
+        gone = util.grown(gone, name);
       }
     }
-    let stable: bool = next.len() == yes.len();
-    yes = next;
-    dx = OwnDecls { ...dx, no_handle: util.name_index(yes), handle: util.name_index(no) };
-    if stable {
-      return dx;
+    let left: string[] = [];
+    for name in yes {
+      if !gone.has(name) {
+        left = left.append(name);
+      }
+    }
+    dx = OwnDecls { ...dx, no_handle: util.name_index(left), handle: util.name_index(no) };
+    open = [];
+    for k in first..no.len() {
+      for row in rows_using(users, no[k], []) {
+        open = open.append(dx.struct_keys.names[row]);
+      }
     }
   }
+  dx
 }
 
 // A type that cannot hold a handle: a number, a boolean, a char, a string,
@@ -47001,13 +47115,14 @@ function ow_signature_fresh_owners(mod: ast.Module, ofuncs: OwnFuncs, builtins: 
   util.name_index(out)
 }
 
-function ow_result_borrows(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, lenders: OwnLenders): util.NameIndex {
+function ow_result_borrows(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, lenders: OwnLenders, fixed: bool[], known: BodyFacts): util.NameIndex {
   let none: string[] = [];
-  let borrows = util.name_index(none);
+  let borrows = util.name_index(fixed_names(mod, fixed, known.borrows));
   let pending: ast.FuncDecl[] = [];
   let pnames: string[] = [];
-  for fn in mod.funcs {
-    if fn.receiver_name.len() > 0 {
+  for i in 0..mod.funcs.len() {
+    let fn = mod.funcs[i];
+    if skipped(fixed, i) || fn.receiver_name.len() > 0 {
       continue;
     }
     if ow_decl_type_is_pointer(fn, fn.ret_type, ofuncs) {
@@ -47048,19 +47163,24 @@ function ow_result_borrows(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.Nam
 // its function can put it in the result, with a row for each part of a
 // result. The rows start with no lender and grow until no body adds one,
 // because a call in a body reads the rows of its callee.
-function ow_body_lenders(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs]): OwnLenders {
+function ow_body_lenders(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameIndex, borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs], fixed: bool[], known: BodyFacts): OwnLenders {
   let kind = lenders.rows;
   let rows = kind;
   for k in 0..rows.len() {
     rows = rows.with(k, OwnLend { ...kind[k], lend: ow_no_flags(kind[k].lend.len()) });
+  }
+  for name in fixed_names(mod, fixed, known.row_names) {
+    rows = rows.with(lenders.names.find(name), known.rows[known.row_names.find(name)]);
   }
   let parts: OwnLend[] = [];
   let part_names: string[] = [];
   for k in 0..rows.len() {
     if borrows.has(rows[k].name) {
       for part in rows[k].parts {
-        parts = parts.append(OwnLend { ...rows[k], name: rows[k].name + "#" + part });
-        part_names = part_names.append(rows[k].name + "#" + part);
+        let name = rows[k].name + "#" + part;
+        let at = known.part_names.find(name);
+        parts = parts.append(if at >= 0 { known.parts[at] } else { OwnLend { ...rows[k], name: name, lend: ow_no_flags(rows[k].lend.len()) } });
+        part_names = part_names.append(name);
       }
     }
   }
@@ -47069,8 +47189,9 @@ function ow_body_lenders(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameI
   while changed {
     changed = false;
     let now = borrow_context(OwnLenders { ...lenders, rows: rows, parts: parts, part_names: index });
-    for fn in mod.funcs {
-      if fn.receiver_name.len() > 0 || !borrows.has(fn.name) {
+    for f in 0..mod.funcs.len() {
+      let fn = mod.funcs[f];
+      if skipped(fixed, f) || fn.receiver_name.len() > 0 || !borrows.has(fn.name) {
         continue;
       }
       let k = lenders.names.find(fn.name);
@@ -47095,21 +47216,26 @@ function ow_body_lenders(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.NameI
       }
     }
   }
-  let held = ow_held_rows(mod, ofuncs, borrows, builtins, lenders, proofs);
+  let held = ow_held_rows(mod, ofuncs, borrows, builtins, lenders, proofs, fixed, known);
   for k in 0..rows.len() {
     rows = rows.with(k, OwnLend { ...rows[k], holds: held[k].holds });
   }
-  OwnLenders { ...lenders, rows: ow_shared_rows(mod, borrows, lenders.decls, rows, parts, index), parts: parts, part_names: index }
+  OwnLenders { ...lenders, rows: ow_shared_rows(mod, borrows, lenders.decls, rows, parts, index, fixed), parts: parts, part_names: index }
 }
 
 // The rows of `lenders` with `holds` set from the bodies. A call in a body
 // reads the row of its callee, so the rows grow until no body adds a
 // parameter. A function with no body can give each parameter to its result.
-function ow_held_rows(mod: ast.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs]): OwnLend[] {
+function ow_held_rows(mod: ast.Module, ofuncs: OwnFuncs, borrows: util.NameIndex, builtins: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs], fixed: bool[], known: BodyFacts): OwnLend[] {
   let rows = lenders.rows;
   let pending: ast.FuncDecl[] = [];
-  for fn in mod.funcs {
-    if fn.receiver_name.len() > 0 || !ow_spine_returns(fn.body) {
+  for name in fixed_names(mod, fixed, known.row_names) {
+    let k = lenders.names.find(name);
+    rows = rows.with(k, OwnLend { ...rows[k], holds: known.rows[known.row_names.find(name)].holds });
+  }
+  for i in 0..mod.funcs.len() {
+    let fn = mod.funcs[i];
+    if skipped(fixed, i) || fn.receiver_name.len() > 0 || !ow_spine_returns(fn.body) {
       continue;
     }
     let k = lenders.names.find(fn.name);
@@ -47162,7 +47288,7 @@ function ow_param_can_give(param: ast.ParamDecl, dx: OwnDecls, proofs: Cell[OwnD
 
 // The rows with `shared` set. A call in a result reads the row of its
 // callee, so the rows grow until no body adds a parameter.
-function ow_shared_rows(mod: ast.Module, borrows: util.NameIndex, dx: OwnDecls, own rows: OwnLend[], parts: OwnLend[], index: util.NameIndex): OwnLend[] {
+function ow_shared_rows(mod: ast.Module, borrows: util.NameIndex, dx: OwnDecls, own rows: OwnLend[], parts: OwnLend[], index: util.NameIndex, fixed: bool[]): OwnLend[] {
   let names: string[] = [];
   for row in rows {
     names = names.append(row.name);
@@ -47171,8 +47297,9 @@ function ow_shared_rows(mod: ast.Module, borrows: util.NameIndex, dx: OwnDecls, 
   let changed = true;
   while changed {
     changed = false;
-    for fn in mod.funcs {
-      if fn.receiver_name.len() > 0 || !borrows.has(fn.name) {
+    for f in 0..mod.funcs.len() {
+      let fn = mod.funcs[f];
+      if skipped(fixed, f) || fn.receiver_name.len() > 0 || !borrows.has(fn.name) {
         continue;
       }
       let k = by_name.find(fn.name);
@@ -47751,7 +47878,7 @@ function own_bodies(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): ast
 
 // The facts of a module that the ownership pass reads in each function.
 // bodies holds the body of each function, as own_bodies gives it.
-struct OwnFacts { mod: ast.Module, bodies: ast.Stmt[][], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders }
+struct OwnFacts { mod: ast.Module, bodies: ast.Stmt[][], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, borrows: util.NameIndex, body_lenders: OwnLenders, lenders: OwnLenders }
 
 // The facts of a module and the answers that the pass keeps. The answers are
 // in cells, so each worker starts with none.
@@ -47763,7 +47890,7 @@ function own_setup_of(facts: OwnFacts, env: ModuleEnv, kinds: Cell[OwnKindProofs
   OwnSetup { facts: facts, factories: factories, proofs: proofs }
 }
 
-function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
+function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[], fixed: bool[], known: BodyFacts): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
   let bodies = own_bodies(mod, env, typed);
   let builtins = util.name_index(ow_fresh_builtins());
@@ -47775,17 +47902,17 @@ function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnS
   let result_funcs = collect_own_funcs(result_mod);
   let kinds = ow_no_kind_proofs();
   let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
-  let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders);
-  let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs);
+  let borrows = ow_result_borrows(result_mod, result_funcs, builtins, result_lenders, fixed, known);
+  let body_lenders = ow_body_lenders(result_mod, result_funcs, builtins, borrows, result_lenders, proofs, fixed, known);
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
-  let facts = OwnFacts { mod: mod, bodies: bodies, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods } };
+  let facts = OwnFacts { mod: mod, bodies: bodies, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod, fixed, known), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), borrows: borrows, body_lenders: body_lenders, lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods } };
   own_setup_of(facts, env, kinds, proofs)
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
 // annotated.
 pub function interp_last_uses(mod: ast.Module): InterpLastUses {
-  let s = own_setup(mod, module_env(mod), mod.funcs);
+  let s = own_setup(mod, module_env(mod), mod.funcs, [], no_facts());
   let methods = s.facts.ofuncs.methods;
   for name in ["append", "with", "truncate", "swap"] {
     methods = util.grown(methods, name);
@@ -52064,8 +52191,8 @@ pub function check_module_beside[T](raw_mod: ast.Module, input: GateInput, next:
   let (mt, made) = match type_pass(raw_mod, input) {
     Closed(closed) => (closed, None),
     Open(o) => {
-      let (diags, early) = open_beside(o, input, next);
-      (open_types(o, diags), early)
+      let (found, early) = open_beside(o, input, next);
+      (open_types(o, found), early)
     },
   };
   let named = ModuleTypes { ...mt, diags: named_diags(raw_mod, mt.diags) };
@@ -52197,7 +52324,7 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   let functions = view_functions(mod, env, first, mod.funcs.len());
   let names = made.funcs.map((cl: ast.FuncDecl): string => cl.name);
   // No instance is a const, so the consts of mod are the consts of `work`.
-  let cwork = PassWork { mod: mod, input: GateInput { ...work.input, unread: [] }, facts: pass_facts(mod, env, names, work.facts.const_inits), sums: view_summaries(mod, functions, work.sums), first: first, lends: work.lends };
+  let cwork = PassWork { mod: mod, input: GateInput { ...work.input, unread: [] }, facts: pass_facts(mod, env, names, work.facts.const_inits, [], work.input.known), sums: view_summaries(mod, functions, work.sums, [], work.input.known), fixed: [], first: first, lends: work.lends };
   let parts = joined_pass([pass_part(cwork, env, functions, first, first + 1, mod.funcs.len() + 2)], made.written);
   let ownership: util.Diag[] = [];
   if parts.owned {
@@ -52210,6 +52337,9 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
 // the checks of its instances.
 struct OpenCheck { work: PassWork, parts: PassParts, typed: ast.Module, made: Clones, costs: i32[], sigs: FuncSig[] }
 
+// What the checks after the types find.
+struct OpenFound { diags: util.Diag[], facts: Option[BodyFacts] }
+
 enum TypePass { Closed(ModuleTypes), Open(OpenCheck) }
 
 function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
@@ -52219,8 +52349,8 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   }
 }
 
-function open_types(o: OpenCheck, diags: util.Diag[]): ModuleTypes {
-  ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && diags.len() == 0, diags: diags, typed: o.typed }
+function open_types(o: OpenCheck, found: OpenFound): ModuleTypes {
+  ModuleTypes { sigs: o.sigs, all_well_typed: o.parts.well_typed && found.diags.len() == 0, diags: found.diags, typed: o.typed, facts: found.facts }
 }
 
 function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
@@ -52229,7 +52359,7 @@ function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   let reserved = reserved_name_diags(mod);
   if reserved.len() > 0 {
     let no_sigs: FuncSig[] = [];
-    return Closed(ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod });
+    return Closed(ModuleTypes { sigs: no_sigs, all_well_typed: false, diags: reserved, typed: mod, facts: None });
   }
   let env = admission_env(mod, input);
   let valued = with_const_types(mod, env);
@@ -52239,26 +52369,28 @@ function type_pass(raw_mod: ast.Module, input: GateInput): TypePass {
   }
   let sigs = env.sigs.sigs;
   mod = route_defaults_in(qualify_variants_in(mod, env, whole_focus(mod)), env, whole_focus(mod));
-  let facts = pass_facts(mod, env, [], const_init(mod));
+  let fixed = fixed_rows(mod, input);
+  let facts = pass_facts(mod, env, [], const_init(mod), fixed, input.known);
   if facts.const_inits.diags.len() > 0 {
-    return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod });
+    return Closed(ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod, facts: None });
   }
   let functions = view_functions(mod, env, 0, mod.funcs.len());
-  let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, []), first: 0, lends: [] };
+  let work = PassWork { mod: mod, input: input, facts: facts, sums: view_summaries(mod, functions, [], fixed, input.known), fixed: fixed, first: 0, lends: [] };
   let costs = body_costs(mod.funcs);
   let (parts, typed) = checked_pass(work, env, functions, pass_bounds(read_costs(costs, input.unread), input.jobs), util.append_diags(fda_diags, written_depth_diags(filled)));
   if !pass_clean(parts) {
-    let ownership: util.Diag[] = [];
-    if parts.owned {
-      ownership = own_pass(own_setup(mod, env, typed.funcs), work, no_clones(), costs).functions;
+    if !parts.owned {
+      return Closed(pass_types(parts, [], sigs, typed, None));
     }
-    return Closed(pass_types(parts, ownership, sigs, typed));
+    let setup = own_setup(mod, env, typed.funcs, fixed, input.known);
+    let own_facts = body_facts(setup, work, parts.lends);
+    return Closed(pass_types(parts, own_pass(setup, work, no_clones(), costs).functions, sigs, typed, own_facts));
   }
   Open(OpenCheck { work: work, parts: parts, typed: typed, made: instantiated_clones(mod, filled, env, input.unread), costs: costs, sigs: sigs })
 }
 
 // The diagnostics of the ownership rules and of the instances.
-function open_diags(o: OpenCheck): util.Diag[] {
+function open_diags(o: OpenCheck): OpenFound {
   let mod = o.work.mod;
   let made = o.made;
   // One setup has the facts for the ownership rules of the functions and of
@@ -52267,10 +52399,12 @@ function open_diags(o: OpenCheck): util.Diag[] {
   if made.funcs.len() > 0 {
     mod = ast.Module { ...mod, funcs: util.append_all(mod.funcs, made.funcs) };
   }
-  let own = own_pass(own_setup(mod, admission_env(mod, o.work.input), o.typed.funcs), PassWork { ...o.work, lends: o.parts.lends }, made, o.costs);
+  let setup = own_setup(mod, admission_env(mod, o.work.input), o.typed.funcs, o.work.fixed, o.work.input.known);
+  let facts = body_facts(setup, o.work, o.parts.lends);
+  let own = own_pass(setup, PassWork { ...o.work, lends: o.parts.lends }, made, o.costs);
   let diags = pass_diags(o.parts, own.functions);
   if diags.len() > 0 || made.refused.len() == 0 {
-    return if diags.len() > 0 { diags } else { own.clones };
+    return OpenFound { diags: if diags.len() > 0 { diags } else { own.clones }, facts: facts };
   }
   // Only the type limit diagnostics are true: the calls with no instance are
   // calls of the generic functions.
@@ -52280,7 +52414,7 @@ function open_diags(o: OpenCheck): util.Diag[] {
       limit = limit.append(d);
     }
   }
-  if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }
+  OpenFound { diags: if limit.len() == 0 { [refused_diag(o.work.mod, made.refused)] } else { limit }, facts: facts }
 }
 
 function skipped(unread: bool[], i: i32): bool {
@@ -52344,16 +52478,16 @@ function pass_diags(p: PassParts, ownership: util.Diag[]): util.Diag[] {
 }
 
 // The types of a module that has the parts p and the ownership diagnostics.
-function pass_types(p: PassParts, ownership: util.Diag[], sigs: FuncSig[], typed: ast.Module): ModuleTypes {
+function pass_types(p: PassParts, ownership: util.Diag[], sigs: FuncSig[], typed: ast.Module, facts: Option[BodyFacts]): ModuleTypes {
   let dd = pass_diags(p, ownership);
-  ModuleTypes { sigs: sigs, all_well_typed: p.well_typed && dd.len() == 0, diags: dd, typed: typed }
+  ModuleTypes { sigs: sigs, all_well_typed: p.well_typed && dd.len() == 0, diags: dd, typed: typed, facts: facts }
 }
 
 // The facts of a module that the checks of its functions share. An empty
 // `focus` is the whole module.
 struct PassFacts { focus: util.NameIndex, const_inits: ConstInit, const_names: string[], annots: Annot[][], mc_on: bool, mc_structs: ast.StructDecl[], mc_noret: util.NameIndex, derive_diags: util.Diag[], derive_keys: string[], e064_extra: string[], e064_traits: string[], e064_owners: ConstOwner[], e064_tn: TypeNames }
 
-function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[], const_inits: ConstInit): PassFacts {
+function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[], const_inits: ConstInit, fixed: bool[], known: BodyFacts): PassFacts {
   let focus = util.name_index(focus_names);
   // The must-consume rule is a rule of the generic function, not of an instance.
   let mc_on = focus_names.len() == 0 && mc_any_marked(mod.structs, mod.enums);
@@ -52380,7 +52514,7 @@ function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[], cons
     e064_extra = e064_extra.append(resource.name);
   }
   let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), env.unions.index.names, env.structs.resources.names), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
-  PassFacts { focus: focus, const_inits: const_inits, const_names: const_names, annots: module_annots(mod, focus), mc_on: mc_on, mc_structs: mc_marked_structs(mod.structs), mc_noret: if mc_on { lu_no_return_funcs(mod) } else { util.name_index([]) }, derive_diags: derive_diags, derive_keys: derive_keys, e064_extra: e064_extra, e064_traits: e064_traits, e064_owners: const_owners(mod), e064_tn: e064_tn }
+  PassFacts { focus: focus, const_inits: const_inits, const_names: const_names, annots: module_annots(mod, focus), mc_on: mc_on, mc_structs: mc_marked_structs(mod.structs), mc_noret: if mc_on { lu_no_return_funcs(mod, fixed, known) } else { util.name_index([]) }, derive_diags: derive_diags, derive_keys: derive_keys, e064_extra: e064_extra, e064_traits: e064_traits, e064_owners: const_owners(mod), e064_tn: e064_tn }
 }
 
 // The scope and the view parameters of the functions from..to of mod.
@@ -52395,13 +52529,15 @@ function view_functions(mod: ast.Module, env: ModuleEnv, from: i32, to: i32): Sl
 
 // The view summary of each function of mod. `known` has the summaries of the
 // first functions, which do not call the other ones. `slc_functions` has the
-// other ones.
-function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: ViewSum[]): ViewSum[] {
+// other ones. The `fixed` functions have theirs in `facts`.
+function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: ViewSum[], fixed: bool[], facts: BodyFacts): ViewSum[] {
   let added: ViewSum[] = [];
   let funcs: ast.FuncDecl[] = [];
   for i in known.len()..mod.funcs.len() {
     funcs = funcs.append(mod.funcs[i]);
-    added = added.append(ViewSum { key: view_decl_key(mod.funcs[i]), flags: __alloc_bool(slc_functions[i - known.len()].params.len()), fresh: false });
+    let key = view_decl_key(mod.funcs[i]);
+    let none = ViewSum { key: key, flags: __alloc_bool(slc_functions[i - known.len()].params.len()), fresh: false };
+    added = added.append(if skipped(fixed, i) { known_sum(facts.view_rows, facts.views, none) } else { none });
   }
   let slc_sums = known.concat(added);
   let slc_ix = view_index(slc_sums);
@@ -52422,6 +52558,9 @@ function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: Vi
   while slc_again {
     slc_again = false;
     for sj in slc_order {
+      if skipped(fixed, known.len() + sj) {
+        continue;
+      }
       if slc_walked[sj] >= 0 && !slc_stale(slc_calls[sj], slc_names, slc_changed_at, slc_walked[sj]) {
         continue;
       }
@@ -52454,8 +52593,9 @@ function view_summaries(mod: ast.Module, slc_functions: SlcFunction[], known: Vi
 // The input of a pass over a module. A worker makes the scopes again from it,
 // because a scope has a cell. `sums` has the view summary of each function,
 // and `lends` the summaries of the owned results for the functions before
-// `first`, which this pass does not check.
-struct PassWork { mod: ast.Module, input: GateInput, facts: PassFacts, sums: ViewSum[], first: i32, lends: ViewSum[] }
+// `first`, which this pass does not check. `fixed` marks the functions whose
+// facts are in `input.known`.
+struct PassWork { mod: ast.Module, input: GateInput, facts: PassFacts, sums: ViewSum[], fixed: bool[], first: i32, lends: ViewSum[] }
 
 // What the checks of the declarations find. `leading` goes before the
 // diagnostics of the bodies, `trailing` after them, and `after` follows the
@@ -52511,6 +52651,103 @@ function body_costs(funcs: ast.FuncDecl[]): i32[] {
     out = out.append(n);
   }
   out
+}
+
+// The functions whose facts are in `input.known`.
+function fixed_rows(mod: ast.Module, input: GateInput): bool[] {
+  let out: bool[] = [];
+  if input.known.keys.names.len() == 0 {
+    return out;
+  }
+  for i in 0..mod.funcs.len() {
+    let key = ast.decl_key(mod.funcs[i]);
+    out = out.append(skipped(input.unread, i) && input.known.keys.has(key) && !input.changed.has(key));
+  }
+  out
+}
+
+// The names of the `fixed` functions of `mod` that are in `names`.
+function fixed_names(mod: ast.Module, fixed: bool[], names: util.NameIndex): string[] {
+  let out: string[] = [];
+  for i in 0..fixed.len() {
+    if fixed[i] && names.has(mod.funcs[i].name) {
+      out = out.append(mod.funcs[i].name);
+    }
+  }
+  out
+}
+
+// The row of `rows` with the key of `none`, or `none` when there is no such row.
+function known_sum(rows: ViewSum[], names: util.NameIndex, none: ViewSum): ViewSum {
+  let at = names.find(none.key);
+  if at < 0 { none } else { rows[at] }
+}
+
+// Whether two checks give the same facts of the function `fd`.
+pub function same_facts(a: BodyFacts, b: BodyFacts, fd: ast.FuncDecl): bool {
+  let key = view_decl_key(fd);
+  let name = if fd.receiver_name.len() > 0 { ow_receiver_ns(fd.receiver_type) + "." + fd.name } else { fd.name };
+  same_sum(known_sum(a.view_rows, a.views, no_sum(key)), known_sum(b.view_rows, b.views, no_sum(key)))
+    && same_sum(known_sum(a.lend_rows, a.lends, no_sum(key)), known_sum(b.lend_rows, b.lends, no_sum(key)))
+    && a.noret.has(fd.name) == b.noret.has(fd.name)
+    && a.borrows.has(name) == b.borrows.has(name)
+    && same_lends(a, b, name)
+}
+
+function no_sum(key: string): ViewSum {
+  ViewSum { key: key, flags: [], fresh: false }
+}
+
+function same_sum(a: ViewSum, b: ViewSum): bool {
+  a.flags == b.flags && a.fresh == b.fresh
+}
+
+function same_lends(a: BodyFacts, b: BodyFacts, name: string): bool {
+  let (ai, bi) = (a.row_names.find(name), b.row_names.find(name));
+  if ai < 0 || bi < 0 {
+    return ai == bi;
+  }
+  if !same_lend(a.rows[ai], b.rows[bi]) {
+    return false;
+  }
+  for part in a.rows[ai].parts {
+    let (ap, bp) = (a.part_names.find(name + "#" + part), b.part_names.find(name + "#" + part));
+    if ap < 0 != bp < 0 || ap >= 0 && !same_lend(a.parts[ap], b.parts[bp]) {
+      return false;
+    }
+  }
+  true
+}
+
+function same_lend(a: OwnLend, b: OwnLend): bool {
+  a.lend == b.lend && a.holds == b.holds && a.shared == b.shared
+}
+
+// The functions whose body a check of their callers reads for what a closure
+// holds: their result can hold a closure, or they can store into a cell.
+pub function closure_functions(mod: ast.Module): bool[] {
+  let containers = ocl_containers(ow_decls(mod, util.name_index(ow_struct_names(mod.structs))));
+  let out: bool[] = [];
+  for fn in mod.funcs {
+    out = out.append(ocl_container(typeref.fn_tag_spelling(fn.ret_type, fn.ret_sig), containers) || fn.params.len() > 1 && ocl_cell_params(fn).len() > 0);
+  }
+  out
+}
+
+// The facts of the module of `s`, when the input asks for them.
+function body_facts(s: OwnSetup, work: PassWork, lends: ViewSum[]): Option[BodyFacts] {
+  if !work.input.facts {
+    return None;
+  }
+  let keys: string[] = [];
+  for i in 0..work.mod.funcs.len() {
+    if !skipped(work.input.unread, i) || skipped(work.fixed, i) {
+      keys = keys.append(ast.decl_key(work.mod.funcs[i]));
+    }
+  }
+  let own = s.facts;
+  let sum_keys = (rows: ViewSum[]): util.NameIndex => util.name_index(rows.map((v: ViewSum): string => v.key));
+  Some(BodyFacts { keys: util.name_index(keys), views: sum_keys(work.sums), view_rows: work.sums, lends: sum_keys(lends), lend_rows: lends, noret: own.noret, borrows: own.borrows, rows: own.body_lenders.rows, row_names: own.body_lenders.names, parts: own.body_lenders.parts, part_names: own.body_lenders.part_names })
 }
 
 // `costs` with no cost for an `unread` function.
@@ -52659,6 +52896,52 @@ function function_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[
   PassPart { well_typed: well_typed, diags: body_diags, module: None }
 }
 
+// What the checks of the struct fields find. `resolved` is false when a field
+// names an unknown type.
+struct FieldChecks { diags: util.Diag[], resolved: bool }
+
+function field_checks(mod: ast.Module, env: ModuleEnv, facts: PassFacts): FieldChecks {
+  let body_diags: util.Diag[] = [];
+  let fld_scope = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
+  for esd in mod.structs {
+    for field in esd.fields {
+      let (fl, fc) = field_pos(field, esd.line, esd.col);
+      body_diags = util.append_diags(body_diags, e045_annot_diags(field.type_name, fl, fc, fld_scope));
+    }
+  }
+  let resolved = true;
+  let enames = enum_names(mod.enums);
+  let enum_ix = util.last_index_of(enames);
+  for esd in mod.structs {
+    let field_tparams = util.append_all(esd.type_params, esd.const_params);
+    let owner_at = enum_ix.find(enames, esd.enum_owner);
+    if esd.enum_owner.len() > 0 && owner_at >= 0 {
+      let owner = mod.enums[owner_at];
+      field_tparams = util.append_all(util.append_all(field_tparams, owner.type_params), owner.const_params);
+    }
+    for field in esd.fields {
+      let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.sig), facts.e064_tn, facts.e064_extra, field_tparams);
+      if fu.len() > 0 {
+        resolved = false;
+        let (fl, fc) = field_pos(field, esd.line, esd.col);
+        body_diags = body_diags.append(unknown_type_diag(fu, facts.e064_traits, fl, fc));
+      }
+    }
+    body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, enames, enum_ix, fld_scope));
+  }
+  FieldChecks { diags: body_diags, resolved: resolved }
+}
+
+function field_arity_diags(mod: ast.Module): util.Diag[] {
+  let out: util.Diag[] = [];
+  for sd in mod.structs {
+    for field in sd.fields {
+      out = util.append_diags(out, type_arity_diag(field.type_name, mod.structs, mod.enums));
+    }
+  }
+  out
+}
+
 // The diagnostics of the declarations and the signatures of a module, and of
 // the rules that read the bodies of more than one function.
 function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[], base: i32): ModuleChecks {
@@ -52667,16 +52950,12 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   let focus = facts.focus;
   let unions = env.unions.unions;
   let tsc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs).for_diagnostics();
-  let body_diags = unsafe_impl_diags(mod);
-  for sd in mod.structs {
-    for field in sd.fields {
-      body_diags = util.append_diags(body_diags, type_arity_diag(field.type_name, mod.structs, mod.enums));
-    }
-  }
+  let whole = work.fixed.len() == 0 || work.input.decls;
+  let body_diags = if whole { util.append_diags(unsafe_impl_diags(mod), field_arity_diags(mod)) } else { [] };
   let signature_diags: util.Diag[] = [];
   for ei in 0..mod.funcs.len() {
     let efn = mod.funcs[ei];
-    if in_focus(focus, efn) {
+    if in_focus(focus, efn) && !skipped(work.fixed, ei) {
       let efn_tps = e064_fn_tparams(efn, facts.e064_owners);
       for param in efn.params {
         let pu = e064_unknown_name(typeref.fn_tag_spelling(param.type_name, param.sig), facts.e064_tn, facts.e064_extra, efn_tps);
@@ -52690,12 +52969,10 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
         signature_diags = signature_diags.append(unknown_type_diag(ru, facts.e064_traits, efn.line, efn.col));
       }
       signature_diags = util.append_diags(signature_diags, e064_annot_diags(facts.annots[ei], facts.e064_tn, facts.e064_extra, efn_tps, facts.e064_traits));
-    }
-    if in_focus(focus, efn) {
       signature_diags = util.append_diags(signature_diags, e057_fn_diags(efn, facts.annots[ei], tsc, facts.e064_owners));
     }
   }
-  if focus.names.len() == 0 {
+  if whole && focus.names.len() == 0 {
     signature_diags = util.append_diags(signature_diags, trait_signature_diags(mod.trait_reqs, facts.e064_tn, facts.e064_extra, facts.e064_traits));
   }
   signature_diags = util.append_diags(signature_diags, handle_type_diags(mod, focus, facts.e064_tn, facts.annots));
@@ -52723,12 +53000,15 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   let e065_fns: ast.FuncDecl[] = [];
   let e065_scopes: Scope[] = [];
   let e065_sums = work.lends;
+  let e065_fixed: bool[] = [];
   for sfi in work.first..mod.funcs.len() {
     let sfn = mod.funcs[sfi];
     if e065_summarised(sfn, functions[sfi - base].scope) {
       e065_fns = e065_fns.append(sfn);
       e065_scopes = e065_scopes.append(functions[sfi - base].scope);
-      e065_sums = e065_sums.append(ViewSum { key: view_decl_key(sfn), flags: __alloc_bool(view_positions(sfn).len()), fresh: false });
+      let none = ViewSum { key: view_decl_key(sfn), flags: __alloc_bool(view_positions(sfn).len()), fresh: false };
+      e065_sums = e065_sums.append(if skipped(work.fixed, sfi) { known_sum(work.input.known.lend_rows, work.input.known.lends, none) } else { none });
+      e065_fixed = e065_fixed.append(skipped(work.fixed, sfi));
     }
   }
   let e065_ix = view_index(e065_sums);
@@ -52736,6 +53016,9 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   while e065_changed {
     e065_changed = false;
     for si in 0..e065_fns.len() {
+      if e065_fixed[si] {
+        continue;
+      }
       let sw = e065_diags(e065_fns[si], str_ret_names, e065_sums, e065_ix, e065_scopes[si]);
       let positions = view_positions(e065_fns[si]);
       let cur_sum = e065_sums[work.lends.len() + si];
@@ -52758,7 +53041,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   }
   for xi in work.first..mod.funcs.len() {
     let xfn = mod.funcs[xi];
-    if !in_focus(focus, xfn) {
+    if !in_focus(focus, xfn) || skipped(work.fixed, xi) {
       continue;
     }
     let xsc = functions[xi - base].scope;
@@ -52778,36 +53061,11 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
       body_diags = util.append_diags(body_diags, e065_diags(xfn, str_ret_names, e065_sums, e065_ix, xsc).diags);
     }
   }
-  let fld_scope = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-  for esd in mod.structs {
-    for field in esd.fields {
-      let (fl, fc) = field_pos(field, esd.line, esd.col);
-      body_diags = util.append_diags(body_diags, e045_annot_diags(field.type_name, fl, fc, fld_scope));
-    }
-  }
-  let unresolved_field = false;
-  let enames = enum_names(mod.enums);
-  let enum_ix = util.last_index_of(enames);
-  for esd in mod.structs {
-    let field_tparams = util.append_all(esd.type_params, esd.const_params);
-    let owner_at = enum_ix.find(enames, esd.enum_owner);
-    if esd.enum_owner.len() > 0 && owner_at >= 0 {
-      let owner = mod.enums[owner_at];
-      field_tparams = util.append_all(util.append_all(field_tparams, owner.type_params), owner.const_params);
-    }
-    for field in esd.fields {
-      let fu = e064_unknown_name(typeref.fn_tag_spelling(field.type_name, field.sig), facts.e064_tn, facts.e064_extra, field_tparams);
-      if fu.len() > 0 {
-        unresolved_field = true;
-        let (fl, fc) = field_pos(field, esd.line, esd.col);
-        body_diags = body_diags.append(unknown_type_diag(fu, facts.e064_traits, fl, fc));
-      }
-    }
-    body_diags = util.append_diags(body_diags, e057_struct_diags(esd, mod.enums, enames, enum_ix, fld_scope));
-  }
+  let fields = if whole { field_checks(mod, env, facts) } else { FieldChecks { diags: [], resolved: true } };
+  body_diags = util.append_diags(body_diags, fields.diags);
   body_diags = util.append_diags(body_diags, e085_decl_diags(mod, focus, facts.e064_tn, facts.annots));
   let decl_diags: util.Diag[] = [];
-  if focus.names.len() == 0 {
+  if whole && focus.names.len() == 0 {
     decl_diags = util.append_diags(util.append_diags(collect_decl_diags(mod), util.append_diags(orphan_impl_diags(mod), util.append_diags(e021_diags(mod), bound_decl_diags(mod)))), facts.derive_diags);
     decl_diags = util.append_diags(decl_diags, expanding_type_diags(mod));
   }
@@ -52816,7 +53074,7 @@ function module_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[],
   leading = util.append_diags(leading, e021_unknown_dyn_trait_diags(mod, focus));
   // Callback ownership depends on the types of captures held in records, so
   // a field of an unknown type stops the ownership rules.
-  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: !unresolved_field, lends: e065_sums }
+  ModuleChecks { well_typed: validate_union_sigs(unions, env.structs.index), leading: leading, trailing: body_diags, after: util.append_diags(e049_diags(mod, env, focus), e060_e062_diags(mod, focus)), owned: fields.resolved, lends: e065_sums }
 }
 
 function body_source_order(diags: util.Diag[]): util.Diag[] {
@@ -54304,7 +54562,7 @@ function with_literal_default(lm: ast.ExprLambda, s: Scope): ast.ExprLambda {
 // literal, joined is the type that the entries of the full literal give to its
 // open calls, or unknown.
 function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
-  let c = settle_literal_branches(written, s);
+  let c = receiver_before_annotate(settle_literal_branches(written, s), t_unknown("no destination"), s);
   let e = ast.ExprCall(c);
   let nargs: ast.Expr[] = [];
   for arg in args_before_annotate(c, s) {
@@ -54323,7 +54581,7 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   }
   let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(s.impl_selected_call(c), ct, s));
   let targs = stamped_type_args(c, s);
-  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: constructor_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: instance_args_at(c, nargs, targs, s), line: c.line, col: c.col, type_args: targs, ty: type_to_irtag(ct) });
   if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
     call = stamped_at_dest(call, ct, s);
   }
@@ -54336,11 +54594,11 @@ function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): 
   Typed { e: call, ty: ct, known: true }
 }
 
-// constructor_args_at is args, the annotated arguments of c, where the literal
-// payload of a constructor takes the type that the type arguments targs of c
-// give to its parameter.
-function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
-  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => constructor_arg(arg, s)) {
+// instance_args_at is args, the annotated arguments of c, where each one that
+// holds_instance takes the type that the type arguments targs of c give to its
+// parameter.
+function instance_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[], s: Scope): ast.Expr[] {
+  if targs.len() == 0 || !args.any((arg: ast.Expr): bool => holds_instance(arg, s)) {
     return args;
   }
   let Some(sig) = free_generic_sig(c, s) else {
@@ -54352,7 +54610,7 @@ function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[],
   let types = targs.map((t: string): typeinfo.Type => s.resolve_type(t));
   let out: ast.Expr[] = [];
   for i in 0..args.len() {
-    out = out.append(if constructor_arg(args[i], s) {
+    out = out.append(if holds_instance(args[i], s) {
       stamped_at_dest(args[i], type_from_ref_subst(sig_param_ref(sig, i), sig.all_type_params, types, s.type_names()), s)
     } else {
       args[i]
@@ -54361,9 +54619,20 @@ function constructor_args_at(c: ast.ExprCall, args: ast.Expr[], targs: string[],
   out
 }
 
-function constructor_arg(e: ast.Expr, s: Scope): bool {
+// holds_instance is true for a constructor call or a literal of a generic
+// struct, and for an array or a tuple that holds one.
+function holds_instance(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
     return variant_ctor_call(c, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return generic_struct_lit(sl, s);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any((part: ast.Expr): bool => holds_instance(part, s));
+  }
+  if let ast.ExprTuple(tu) = e {
+    return tu.elements.any((part: ast.Expr): bool => holds_instance(part, s));
   }
   false
 }
@@ -54601,7 +54870,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
   }
   if let ast.ExprStructLit(sl) = e {
-    let written = if open_struct_lit(sl, s) || generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
+    let written = if generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   if let ast.ExprUnary(u) = e {
@@ -54676,6 +54945,50 @@ function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
   sig.type_params.len() > 0 && struct_lit_args(sl, sig, s).any((arg: typeinfo.Type) => holds_open_enum(arg, s))
 }
 
+// with_literal_instances gives each literal of a generic struct in body that
+// has no type arguments yet the ones that its fields give. Each number literal
+// has its type by then, or takes its default type.
+function with_literal_instances(body: ast.Stmt[], s: Scope): ast.Stmt[] {
+  let open = (e: ast.Expr): bool => if let ast.ExprStructLit(sl) = e { sl.written.len() == 0 && generic_struct_lit(sl, s) } else { false };
+  if !body.any((st: ast.Stmt): bool => astwalk.fold_stmt(st, false, (e: ast.Expr, own found: bool): bool => found || open(e))) {
+    return body;
+  }
+  scoped_body(body, ScopedRewrite { s: s, rewrite: with_literal_instance })
+}
+
+function with_literal_instance(e: ast.Expr, s: Scope): ast.Expr {
+  if let ast.ExprCall(c) = e {
+    return with_call_instances(c, s);
+  }
+  let ast.ExprStructLit(sl) = e else {
+    return e;
+  };
+  if sl.written.len() > 0 || !generic_struct_lit(sl, s) {
+    return e;
+  }
+  let own = settled_literal_parts(check_expr(e, s));
+  if type_contains_unknown(own) {
+    return e;
+  }
+  // An enum that no payload settles has its name as its spelling.
+  ast.ExprStructLit(ast.ExprStructLit { ...sl, written: instance_spelling(own, s) })
+}
+
+// A value block gives its type to the literals that it yields, and a generic
+// call gives its type arguments to the literals in its arguments.
+function with_call_instances(c: ast.ExprCall, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprCall(c);
+  if ast.is_value_block(c) {
+    let t = settled_literal_parts(check_expr(e, s));
+    return if is_primitive_type(t) { e } else { stamped_at_dest(e, t, s) };
+  }
+  if c.type_args.len() > 0 || !c.args.any((arg: ast.Expr): bool => holds_instance(arg, s)) {
+    return e;
+  }
+  let targs = type_args_with(c, s, (_: FuncSig, _: string[], types: typeinfo.Type[]) => types.map(settled_literal_parts));
+  ast.ExprCall(ast.ExprCall { ...c, type_args: targs, args: instance_args_at(c, c.args, targs, s) })
+}
+
 // struct_lit_instance is the spelling of dest when it is a settled instance of
 // the struct of sl. In each other case it is what sl writes.
 function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): string {
@@ -54685,7 +54998,11 @@ function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scop
   if ts.name != sl.type_name || holds_open_enum(dest, s) || width_open(dest) {
     return sl.written;
   }
-  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([dest], s)[0]))
+  instance_spelling(dest, s)
+}
+
+function instance_spelling(t: typeinfo.Type, s: Scope): string {
+  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([t], s)[0]))
 }
 
 // open_call_receiver is true when c is a method call on a generic call that
@@ -54759,6 +55076,10 @@ function any_generic_call_value(es: ast.Expr[], s: Scope): bool {
 // variant_ctor_call is true when c makes a value of a variant.
 pub function constructs_variant(e: ast.Expr, s: Scope): bool {
   if let ast.ExprCall(c) = e {
+    if ast.is_value_block(c) {
+      let (leaves, _) = scoped_leaves(e, s);
+      return leaves.len() > 0 && !leaves.any((v: ScopedLeaf): bool => !constructs_variant(v.value, v.scope));
+    }
     return variant_ctor_call(c, s);
   }
   if let ast.ExprIdent(_) = e {
@@ -55498,11 +55819,7 @@ function annotate_var_init(v: ast.StmtVar, s: Scope): Typed {
   annotate_typed(settle_wide_beside_float(v.init, s), s)
 }
 
-// A literal of a generic struct with no written type arguments.
 function generic_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
-  if sl.written.len() > 0 {
-    return false;
-  }
   let Some(sig) = s.literal_struct(sl) else {
     return false;
   };
@@ -55646,6 +55963,42 @@ function call_lambdas_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ast.Ex
   ast.ExprCall(ast.ExprCall { ...c, args: args })
 }
 
+// receiver_before_annotate is the method call c of the type dest, where a
+// receiver whose type a lambda leaves open has the type that c gives it, such
+// as `run(() => None)` in `run(() => None).unwrap_or(1)`.
+function receiver_before_annotate(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ast.ExprCall {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return c;
+  };
+  if !lambda_in_chain(fa.obj) {
+    return c;
+  }
+  let plain = check_expr(fa.obj, s);
+  if !holds_open_enum(plain, s) {
+    return c;
+  }
+  let given = receiver_dest(c, fa, plain, dest, s);
+  if type_contains_unknown(given) {
+    return c;
+  }
+  ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settle_before_annotate(fa.obj, given, s) }) }
+}
+
+// lambda_in_chain is true for a chain of calls where a call has a lambda as its
+// callee or as an argument.
+function lambda_in_chain(e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if ast.is_value_block(c) {
+    return false;
+  }
+  if open_result_lambda(c.callee) || c.args.any(open_result_lambda) {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee { lambda_in_chain(fa.obj) } else { false }
+}
+
 // settle_before_annotate gives six forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
 // place, a read of a literal or a value block of such reads, at a number place,
@@ -55712,6 +56065,14 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
     if c.args.any((arg: ast.Expr): bool => open_enum_lambda(arg, s)) {
       return call_lambdas_at(c, t, s);
     }
+    if let ast.ExprLambda(lm) = c.callee {
+      if open_enum_lambda(c.callee, s) {
+        if let typeinfo.TypeFunc(f) = check_expr(c.callee, s) {
+          return ast.ExprCall(ast.ExprCall { ...c, callee: lambda_result_at(lm, typeinfo.TypeFunc { ...f, ret_type: t }, s) });
+        }
+      }
+    }
+    return ast.ExprCall(receiver_before_annotate(c, t, s));
   }
   let (read, obj, obj_want) = lit_read_base(e, t, s);
   if read {
@@ -55834,7 +56195,7 @@ function float_array_type(t: typeinfo.Type): bool {
 
 function annotate_func(fd: ast.FuncDecl, env: ModuleEnv): ast.FuncDecl {
   let s = build_func_scope(fd, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-  ast.FuncDecl { ...fd, body: annotate_block(fd.body, s) }
+  ast.FuncDecl { ...fd, body: with_literal_instances(annotate_block(fd.body, s), s) }
 }
 
 // The destination of a variant argument reads the written type arguments of
@@ -57507,86 +57868,84 @@ function route_defaults_in(mod: ast.Module, env: ModuleEnv, focus: Focus): ast.M
     let func = mod.funcs[i];
     if focus.funcs[i] && func.impl_trait.len() > 0 && typeinfer.is_inherited_default(mod.impls, mod.trait_reqs, func) {
       let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-      let d = DefaultBody { s: fs, funcs: mod.funcs, owner: typeref.receiver_namespace(func.receiver_type) };
-      func = ast.FuncDecl { ...func, body: routed_body(func.body, d) };
+      let owner = typeref.receiver_namespace(func.receiver_type);
+      func = ast.FuncDecl { ...func, body: scoped_body(func.body, ScopedRewrite { s: fs, rewrite: (e: ast.Expr, s: Scope): ast.Expr => routed_call(e, mod.funcs, owner, s) }) };
     }
     nfuncs = nfuncs.append(func);
   }
   ast.Module { ...mod, funcs: nfuncs }
 }
 
-// The scope in the body of an inherited default. owner is the namespace of the
-// receiver type.
-struct DefaultBody { s: Scope, funcs: ast.FuncDecl[], owner: string }
-
-function routed_body(stmts: ast.Stmt[], d: DefaultBody): ast.Stmt[] {
-  let out: ast.Stmt[] = [];
-  for st in stmts {
-    let (routed, _, _) = astwalk.map_stmt_where(st, d, routed_stmt, routed_expr, astwalk.descend_all);
-    out = out.append(routed);
-    d = DefaultBody { ...d, s: bind_stmt(routed, d.s) };
-  }
-  out
-}
-
-function routed_in(e: ast.Expr, d: DefaultBody): ast.Expr {
-  let (out, _, _) = astwalk.map_expr_where(e, d, routed_stmt, routed_expr, astwalk.descend_all);
-  out
-}
-
-function routed_stmt(st: ast.Stmt, d: DefaultBody): (ast.Stmt, DefaultBody, bool) {
-  if let ast.StmtIf(f) = st {
-    return (ast.StmtIf(ast.StmtIf { ...f, cond: routed_in(f.cond, d), then_body: routed_body(f.then_body, d), else_body: routed_body(f.else_body, d) }), d, true);
-  }
-  if let ast.StmtWhile(w) = st {
-    return (ast.StmtWhile(ast.StmtWhile { ...w, cond: routed_in(w.cond, d), body: routed_body(w.body, d) }), d, true);
-  }
-  if let ast.StmtFor(fr) = st {
-    let inner = DefaultBody { ...d, s: for_body_scope(fr, d.s) };
-    return (ast.StmtFor(ast.StmtFor { ...fr, iter: routed_in(fr.iter, d), body: routed_body(fr.body, inner) }), d, true);
-  }
-  if let ast.StmtMatch(m) = st {
-    let whole = check_expr(m.scrutinee, d.s);
-    let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
-      let inner = DefaultBody { ...d, s: annotate_arm_scope(arm, d.s, whole) };
-      ast.MatchArm { ...arm, body: routed_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => routed_in(g, inner)) }
-    });
-    return (ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: routed_in(m.scrutinee, d), arms: arms }), d, true);
-  }
-  (st, d, false)
-}
-
-function routed_expr(e: ast.Expr, d: DefaultBody): (ast.Expr, DefaultBody, bool) {
-  if let ast.ExprLambda(lm) = e {
-    let inner = DefaultBody { ...d, s: lambda_body_scope(lm, d.s) };
-    return (ast.ExprLambda(ast.ExprLambda { ...lm, body: routed_body(lm.body, inner) }), d, true);
-  }
-  if let ast.ExprCall(c) = e {
-    if let ast.ExprFieldAccess(fa) = c.callee {
-      let callee = ast.ExprFieldAccess { ...fa, obj: routed_in(fa.obj, d), field: default_method(fa, d) };
-      return (ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: c.args.map((a: ast.Expr): ast.Expr => routed_in(a, d)) }), d, true);
-    }
-  }
-  (e, d, false)
-}
-
-// The name of the method that the call of fa takes in an inherited default.
-function default_method(fa: ast.ExprFieldAccess, d: DefaultBody): string {
-  let owner = "";
+// The call e in an inherited default, with the name of the method that it takes.
+function routed_call(e: ast.Expr, funcs: ast.FuncDecl[], owner: string, s: Scope): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return e;
+  };
+  let on = "";
   let receiver = true;
   if let ast.ExprIdent(id) = fa.obj {
-    if !d.s.is_bound(id.name) {
+    if !s.is_bound(id.name) {
       receiver = false;
-      owner = id.name;
+      on = id.name;
     }
   }
   if receiver {
-    owner = checked_spelling(member_type(check_expr(fa.obj, d.s)));
+    on = checked_spelling(member_type(check_expr(fa.obj, s)));
   }
-  if owner.len() == 0 || typeref.receiver_namespace(owner) != d.owner {
-    return fa.field;
+  if on.len() == 0 || typeref.receiver_namespace(on) != owner {
+    return e;
   }
-  typeinfer.trait_provider_index(d.funcs, d.owner, [d.s.default_trait], fa.field, receiver).map((at: i32): string => typeinfer.method_spelling(d.funcs[at])).unwrap_or(fa.field)
+  let Some(at) = typeinfer.trait_provider_index(funcs, owner, [s.default_trait], fa.field, receiver) else {
+    return e;
+  };
+  ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, field: typeinfer.method_spelling(funcs[at]) }) })
+}
+
+// ScopedRewrite is a change of each expression of a body, with the scope at
+// the expression. A change is made before the parts of its result change.
+struct ScopedRewrite { s: Scope, rewrite: (ast.Expr, Scope) => ast.Expr }
+
+function scoped_body(stmts: ast.Stmt[], w: ScopedRewrite): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    let changed = scoped_stmt(st, w);
+    out = out.append(changed);
+    w = ScopedRewrite { ...w, s: bind_stmt(changed, w.s) };
+  }
+  out
+}
+
+function scoped_stmt(st: ast.Stmt, w: ScopedRewrite): ast.Stmt {
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, cond: scoped_expr(f.cond, w), then_body: scoped_body(f.then_body, w), else_body: scoped_body(f.else_body, w) });
+  }
+  if let ast.StmtWhile(l) = st {
+    return ast.StmtWhile(ast.StmtWhile { ...l, cond: scoped_expr(l.cond, w), body: scoped_body(l.body, w) });
+  }
+  if let ast.StmtFor(fr) = st {
+    return ast.StmtFor(ast.StmtFor { ...fr, iter: scoped_expr(fr.iter, w), body: scoped_body(fr.body, ScopedRewrite { ...w, s: for_body_scope(fr, w.s) }) });
+  }
+  if let ast.StmtMatch(m) = st {
+    let whole = check_expr(m.scrutinee, w.s);
+    let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
+      let inner = ScopedRewrite { ...w, s: annotate_arm_scope(arm, w.s, whole) };
+      ast.MatchArm { ...arm, body: scoped_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => scoped_expr(g, inner)) }
+    });
+    return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scoped_expr(m.scrutinee, w), arms: arms });
+  }
+  let (out, _, _) = astwalk.map_stmt_where(st, w, (x: ast.Stmt, at: ScopedRewrite): (ast.Stmt, ScopedRewrite, bool) => (x, at, false), (e: ast.Expr, at: ScopedRewrite): (ast.Expr, ScopedRewrite, bool) => (scoped_expr(e, at), at, true), astwalk.descend_all);
+  out
+}
+
+function scoped_expr(e: ast.Expr, w: ScopedRewrite): ast.Expr {
+  let changed = w.rewrite(e, w.s);
+  if let ast.ExprLambda(lm) = changed {
+    return ast.ExprLambda(ast.ExprLambda { ...lm, body: scoped_body(lm.body, ScopedRewrite { ...w, s: lambda_body_scope(lm, w.s) }) });
+  }
+  astwalk.map_expr_children(changed, (part: ast.Expr): ast.Expr => scoped_expr(part, w))
 }
 
 // qualify_variants_in rewrites a bare variant that two visible enums declare to
@@ -65957,19 +66316,22 @@ function chain_literal_lambda(e: ast.Expr): bool {
 }
 
 // returns_literals is true for a lambda with no written result type that
-// returns only numbers, or composites with a number literal in them.
+// returns only numbers, or a value that can hold an open number.
 function returns_literals(e: ast.Expr): bool {
   let ast.ExprLambda(lm) = e else {
     return false;
   };
   let values = lit_returned_values(lm.body, []);
-  lm.ret_type.len() == 0 && values.len() > 0 && (values.all((v: ast.Expr) => int_literal_tree(v) || float_literal_tree(v)) || values.any(composite_holds_number))
+  lm.ret_type.len() == 0 && values.len() > 0 && (values.all((v: ast.Expr) => int_literal_tree(v) || float_literal_tree(v)) || values.any((v: ast.Expr) => holds_open_number(v, lm.params)))
 }
 
-// composite_holds_number is true for a tuple, an array, a struct literal or a
-// variant with a number literal in it, and for a value block that yields one.
-function composite_holds_number(e: ast.Expr): bool {
-  let held = (x: ast.Expr) => int_literal_tree(x) || float_literal_tree(x) || composite_holds_number(x);
+// holds_open_number is true for a composite or a call with a number literal or
+// a local in it. A parameter in params has a type, so it does not count.
+function holds_open_number(e: ast.Expr, params: ast.ParamDecl[]): bool {
+  let held = (x: ast.Expr) => int_literal_tree(x) || float_literal_tree(x) || holds_open_number(x, params);
+  if let ast.ExprIdent(id) = e {
+    return !variant_shaped_callee(e) && !params.any((p: ast.ParamDecl) => p.name == id.name);
+  }
   if let ast.ExprTuple(t) = e {
     return t.elements.any(held);
   }
@@ -65979,10 +66341,23 @@ function composite_holds_number(e: ast.Expr): bool {
   if let ast.ExprStructLit(sl) = e {
     return sl.base.is_none() && sl.written.len() == 0 && sl.field_values.any(held);
   }
+  if let ast.ExprBinary(b) = e {
+    return ast.gives_integer(b.op) && (held(b.left) || held(b.right));
+  }
   if let ast.ExprCall(c) = e {
-    return variant_value(e) && c.args.any(held) || literals.branch_leaves(e, []).0.any(composite_holds_number);
+    if ast.is_value_block(c) {
+      return literals.branch_leaves(e, []).0.any(held);
+    }
+    if writes_ctor_types(c) {
+      return false;
+    }
+    return c.args.any((a: ast.Expr) => held(a) || returns_literals(a)) || method_receiver_holds(c, held);
   }
   false
+}
+
+function method_receiver_holds(c: ast.ExprCall, held: (ast.Expr) => bool): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee { held(fa.obj) } else { false }
 }
 
 // lit_ctor_elements_demand gives each variant literal of the array literal e,
@@ -66121,6 +66496,12 @@ function lit_composite_read_parts(e: ast.Expr): ast.Expr[] {
     }
   }
   parts
+}
+
+// writes_ctor_types is true for a constructor call with written type
+// arguments, as `Ok[i64, string](3)`. They close each literal payload.
+function writes_ctor_types(c: ast.ExprCall): bool {
+  c.type_args.len() > 0 && variant_shaped_callee(c.callee)
 }
 
 // variant_value is true for a constructor call that writes no type arguments,
@@ -66638,7 +67019,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     // The walk of the body of a lambda occurs one time, so it must have the result type.
     for i in 0..bn.len() {
       let hi = util.index_of_str(hn, bn[i]);
-      if c.args.any(returns_literals) && (hi < 0 || number_parts_only(ht[hi], bt[i])) {
+      if c.args.any(returns_literals) && (hi < 0 || number_parts_only(ht[hi], bt[i]) && others_take(c, sig, names, types.with(i, bt[i]), lit_typed_scope(ce, s, st))) {
         for k in 0..sig.param_type_names.len().min(c.args.len()) {
           if let ast.ExprLambda(lm) = c.args[k] {
             if let Some(result) = lambda_result_want(c, sig, k, bn[i], bt[i], names, types, lit_typed_scope(c.args[k], s, st)) {
@@ -66806,6 +67187,18 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
   st
 }
 
+// others_take is true when each argument of c that is not a lambda can take
+// the type that its parameter has under the bindings names and types.
+function others_take(c: ast.ExprCall, sig: FuncSig, names: string[], types: typeinfo.Type[], s: Scope): bool {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let want = type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names());
+    if !open_result_lambda(c.args[k]) && settled_type(want) && !binds_nothing(c.args[k], s) && !literal_parts_take(c.args[k], check_expr(c.args[k], s), want, s) {
+      return false;
+    }
+  }
+  true
+}
+
 // lambda_result_want is the result type that argument k takes where tp is w.
 // The argument is a lambda that returns literals, and its parameter is a
 // function whose result names tp.
@@ -66829,7 +67222,7 @@ function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
   let ast.ExprLambda(lm) = e else {
     return false;
   };
-  if lm.ret_type.len() > 0 || !lit_returned_values(lm.body, []).any(composite_holds_number) {
+  if !returns_literals(e) {
     return false;
   }
   scoped_returned_values(lm.body, lambda_body_scope(lm, s), []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
@@ -66860,9 +67253,23 @@ function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf
       },
       ast.StmtVar(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {}
     }
-    cur = lit_return_bind(stmt, cur, cur.lit_keys);
+    cur = open_local_bind(stmt, cur);
   }
   out
+}
+
+// open_local_bind is bind_stmt, but a literal local keeps its open type. A
+// literal that i32 does not hold gives its local a type.
+function open_local_bind(stmt: ast.Stmt, s: Scope): Scope {
+  if let ast.StmtVar(v) = stmt {
+    if v.type_name.len() == 0 && !ast.destructures(v) && !ast.var_binds_itself(v) {
+      let held = literal_marked(v.init, s);
+      if holds_poly_literal(held) && !value_leaf_any(v.init, wide_int_tree) {
+        return Scope { ...s.bind(v.name, held), lit_locals: s.lit_locals.added(v.name) };
+      }
+    }
+  }
+  lit_return_bind(stmt, s, s.lit_keys)
 }
 
 // gcall_arg_types is types, the types that the call c gives the type
@@ -70860,7 +71267,7 @@ function literal_only(e: ast.Expr): bool {
     if let ast.ExprLambda(_) = c.callee {
       return false;
     }
-    if c.type_args.len() > 0 && variant_shaped_callee(c.callee) {
+    if writes_ctor_types(c) {
       return false;
     }
     return all_literal_only(c.args);
@@ -73837,7 +74244,7 @@ function lit_scan_expr(e: ast.Expr, own sc: LitScan): LitScan {
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(cid) = c.callee {
-      if lit_any_literal_arg(c.args) && util.has_str(sc.generics, cid.name) {
+      if util.has_str(sc.generics, cid.name) && lit_any_literal_arg(c.args) {
         return LitScan { ...sc, found: true };
       }
     }

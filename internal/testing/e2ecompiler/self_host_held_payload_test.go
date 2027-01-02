@@ -50,6 +50,7 @@ function main(): i32 {
 // The same shape through unions of structs. A member has no box but that of
 // the union, and each field read out of it is a box of its own.
 const heldMemberProg = `import "std/i64";
+import "std/process";
 struct Lam { body: i32[], tag: string }
 struct Num { z: i32 }
 enum Ex { Lam(Lam), Num(Num) }
@@ -76,7 +77,7 @@ struct S { stmts: St[], reads: string[][], n: i32, a: i32, b: i32, c: i32 }
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let stmts: St[] = [];
   let reads: string[][] = [];
   for i in 0..8 {
@@ -103,6 +104,7 @@ function main(): i32 {
 // argument reads the element that the update replaces. The record is live on
 // the other path, so the update reads its list again.
 const heldConditionalUpdateProg = `import "std/i64";
+import "std/process";
 struct F { rows: string[][], n: i32, a: i32, b: i32, c: i32 }
 
 @noinline function merge(into: string[], from: string[]): string[] {
@@ -131,7 +133,7 @@ struct F { rows: string[][], n: i32, a: i32, b: i32, c: i32 }
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let rows: string[][] = [];
   for i in 0..8 {
     rows = rows.append([f"r{i}"]);
@@ -158,6 +160,7 @@ function main(): i32 {
 // The result of a call replaces a record, and a field of the record is read
 // after the call. The caller holds that field and not the record.
 const heldFieldAfterCallProg = `import "std/i64";
+import "std/process";
 struct S { vals: i32[], names: string[], cur: i32[], a: i32, b: i32, c: i32 }
 struct V { s: S, id: i32 }
 
@@ -188,7 +191,7 @@ function main(): i32 {
     vals = vals.append(i);
     names = names.append(f"n{i}");
   }
-  let s = run(S { vals: vals, names: names, cur: vals, a: 0, b: 0, c: args().len() }, 64);
+  let s = run(S { vals: vals, names: names, cur: vals, a: 0, b: 0, c: process.arguments().len() }, 64);
   let before: i64 = __heap_alloc_count();
   s = run(s, 1000);
   let allocs: i64 = __heap_alloc_count() - before;
@@ -204,7 +207,9 @@ function main(): i32 {
 // The list of an inner record changes on one arm of a branch, and the record is
 // built again after the branches join. A call that calls itself gives the outer
 // record, so the record is a box and not its fields.
-const heldArmUpdateProg = `import "std/i64";
+const heldArmUpdateProg = `import "std/process";
+
+import "std/i64";
 struct E { a: i32[], n: i32, p: i32, q: i32, r: i32 }
 struct Walk { e: E, v: i32, p: i32, q: i32, r: i32 }
 
@@ -229,7 +234,7 @@ struct Walk { e: E, v: i32, p: i32, q: i32, r: i32 }
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let a: i32[] = [];
   for i in 0..16 {
     a = a.append(i * k);

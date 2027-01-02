@@ -105,14 +105,16 @@ function main(): i32 {
     return total;
 }
 `, 20, false},
-	{"field_bind_call_holder_ints", `struct Bag { n: i32, grid: i32[][] }
+	{"field_bind_call_holder_ints", `import "std/process";
+
+struct Bag { n: i32, grid: i32[][] }
 function mk(i: i32): Bag {
     return Bag { n: i, grid: [[i, 1], [2]] };
 }
 function main(): i32 {
     let total: i32 = 0;
     let i: i32 = 0;
-    while (i < args().len() + 3) {
+    while (i < process.arguments().len() + 3) {
         let r = mk(i);
         let p = r.grid;
         total = total + p.len() + p[1].len() + p[0][0];

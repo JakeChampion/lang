@@ -2,6 +2,7 @@ import "std/builder";
 import "std/filesystem";
 import "std/envflag";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/i64";
 import "core/cmp";
@@ -1205,7 +1206,7 @@ pub function rc_underflow_guard(who: string, code: i32): i32 {
 
 // An explicitly set debug name takes precedence, including an empty value.
 pub function debug_env(name: string, legacy: string): Option[string] {
-  match env(name) { Some(value) => Some(value), None => env(legacy) }
+  match process.variable(name) { Some(value) => Some(value), None => process.variable(legacy) }
 }
 
 pub function debug_flag(name: string, legacy: string): bool {

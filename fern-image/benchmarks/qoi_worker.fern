@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "../packages/codecs/qoi/qoi";
 import "std/clock";
+import "std/process";
 import "std/time";
 import "std/number_parse";
 
@@ -82,7 +83,7 @@ function iterations(text: string): Result[i32, i32] {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() != 6 || av[1] != "encode" && av[1] != "decode" {
     return 1;
   }

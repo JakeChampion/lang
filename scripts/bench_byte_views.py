@@ -15,13 +15,14 @@ import subprocess
 import time
 
 
-SOURCE = '''import "std/string";
+SOURCE = '''import "std/process";
+import "std/string";
 @noinline function read(s: string, seed: i32): i32 {
   let v: [u8] = s.as_bytes();
   BODY
 }
 function main(): i32 {
-  let n: i32 = args()[1].parse_int_or(1) * 1000;
+  let n: i32 = process.arguments()[1].parse_int_or(1) * 1000;
   let s: string = "abcdefghijklmnop".repeat(256);
   let total: i64 = 0;
   let i: i32 = 0;

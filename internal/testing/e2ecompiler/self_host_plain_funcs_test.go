@@ -34,9 +34,10 @@ function main(): i32 { return get(Point { x: 1 }); }
 const plainFuncsProg = `import "./lexer";
 import "./monoplain";
 import "./parser";
+import "std/process";
 
 function main(): i32 {
-  let mod = parser.parse_module(lexer.tokenize(args()[1]));
+  let mod = parser.parse_module(lexer.tokenize(process.arguments()[1]));
   let plain = monoplain.plain_funcs(mod);
   for i in 0..mod.funcs.len() {
     if plain.calls[i] {

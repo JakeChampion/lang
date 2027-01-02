@@ -2,6 +2,7 @@
 import "std/filesystem";
 import "std/audio/source";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 
 function consume(reader: Reader, chunk: i32): Result[u32, string] {
@@ -25,7 +26,7 @@ function consume(reader: Reader, chunk: i32): Result[u32, string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     return 2;
   }

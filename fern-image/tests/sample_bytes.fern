@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "../packages/pixels/sample_bytes";
 import "std/i32";
+import "std/process";
 import "std/u64";
 
 function network(bytes: [u8], at: i32, width: i32): u64 {
@@ -64,7 +65,7 @@ function emit(path: string): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() != 2 {
     return 1;
   }

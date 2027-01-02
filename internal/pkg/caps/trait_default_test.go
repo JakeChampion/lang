@@ -18,7 +18,7 @@ type traitDefaultCase struct {
 }
 
 var traitDefaultCases = []traitDefaultCase{
-	{"env", "env", `env("HOME");`, "", nil},
+	{"env", "env", `process.variable("HOME");`, "import \"std/process\";\n", []string{"process__variable"}},
 	{"env", "hostname", `system.host_name();`, "import \"std/system\";\n", []string{"system__host_name"}},
 	{"fs", "read_file", `let _ = filesystem.read("/etc/hostname");`, "import \"std/filesystem\";\n", []string{"filesystem__read"}},
 	{"net", "tcp_listen_with", `let s = net.listen_with(1, net.listen_options());`, "import \"std/net\";\n", []string{"net__listen_with", "net__listen_at"}},

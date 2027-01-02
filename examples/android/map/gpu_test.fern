@@ -12,6 +12,7 @@ import "std/filesystem";
 import "std/i32";
 import "std/option";
 import "std/png";
+import "std/process";
 import "std/result";
 import "std/truetype";
 import "./archive";
@@ -40,7 +41,7 @@ function faces(): text.Fonts {
 }
 
 function saved(f: draw.Frame, name: string): () {
-  if let Some(out) = env("MAP_PNG") {
+  if let Some(out) = process.variable("MAP_PNG") {
     let _ = testkit.save_png(f, out + "/" + name + ".png");
   }
 }

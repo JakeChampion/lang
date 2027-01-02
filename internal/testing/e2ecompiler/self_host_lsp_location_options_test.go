@@ -15,6 +15,7 @@ import "./lexer";
 import "./docsummary";
 import "./util";
 import "./drivers/rundriver";
+import "std/process";
 
 function coords(line:i32,col:i32,width:i32):string{return util.i32_to_string(line)+":"+util.i32_to_string(col)+":"+util.i32_to_string(width);}
 function hover_text(h:lspquery.Hover):string{return docsummary.quote(h.text)+"|"+coords(h.line,h.col,h.len);}
@@ -23,7 +24,7 @@ function main():i32 {
  let source=rundriver.read_stdin("location_probe");
  let mod=parser.parse_module(lexer.tokenize(source));
  let p=lspquery.program(mod,mod,[],[source]);
- let av=args();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
+ let av=process.arguments();let line=util.digits_to_i32(av[1]);let col=util.digits_to_i32(av[2]);
  print("H|"+match(lspquery.hover(p,line,col)){Some(h)=>hover_text(h),None=>"NONE"});
  print("D|"+match(lspquery.definition(p,line,col)){Some(d)=>span_text(d),None=>"NONE"});
  print("ZERO|"+match(lspquery.decl_def(p,1,1,"")){Some(s)=>span_text(s),None=>"NONE"});

@@ -13,6 +13,7 @@ import "std/clock";
 import "std/f64";
 import "std/i64";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/vision";
 import "std/vision/page";
@@ -123,7 +124,7 @@ function chroma(width: i32, height: i32): (vision.Gray, vision.Gray) {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 3 {
     print("usage: page FRAME small|large");
     return 2;

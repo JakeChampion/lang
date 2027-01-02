@@ -226,6 +226,7 @@ function main(): i32 {
     // arm64: a pair mode the text fallback cannot spell, and a w register
     // beside sp, are refused rather than encoded.
     print("arm64_pair_mode2 " + util.i64_to_string(arm64_native.arm64_rec_pair(false, 2, "x19", "x20", "sp", 16)));
+    print("arm64_pair_mode4 " + util.i64_to_string(arm64_native.arm64_rec_pair(false, 4, "x19", "x20", "sp", 16)));
     print("arm64_pair_mode3 " + util.i64_to_string(arm64_native.arm64_rec_pair(false, 3, "x19", "x20", "sp", 0 - 16)));
     print("arm64_mov_w_sp " + util.i64_to_string(arm64_native.arm64_rec_mov("w0", "sp")));
     print("arm64_mov_sp_w " + util.i64_to_string(arm64_native.arm64_rec_mov("sp", "w0")));
@@ -314,7 +315,8 @@ func TestSelfHostRecordRefusals(t *testing.T) {
 		"\narm64_named_code_diff -1\n",
 		"\narm64_named_fixups 2\n",
 		"\narm64_named_fixups_text 2\n",
-		"\narm64_pair_mode2 -1\n",
+		"\narm64_pair_mode2 2835436531\n",
+		"\narm64_pair_mode4 -1\n",
 		"\narm64_pair_mode3 2847888371\n",
 		"\narm64_mov_w_sp -1\n",
 		"\narm64_mov_sp_w -1\n",

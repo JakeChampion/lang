@@ -9,7 +9,9 @@ import (
 // The program reads float lanes from a view: an array, a part of an array,
 // and a loop over a view. With an argument it reads lanes that are not all
 // inside the view.
-const floatLaneViewLoadProg = `function sum4(xs: [f32], at: i32): i32 {
+const floatLaneViewLoadProg = `import "std/process";
+
+function sum4(xs: [f32], at: i32): i32 {
   let v = __f32x4_load_view(xs, at);
   return (__f32x4_lane(v, 0) + __f32x4_lane(v, 1) + __f32x4_lane(v, 2) + __f32x4_lane(v, 3)) as i32;
 }
@@ -53,7 +55,7 @@ function main(): i32 {
   if (sum2(pair, 0) != 22 || sum2(pair, 1) != 26) {
     return 5;
   }
-  let a = args();
+  let a = process.arguments();
   if (a.len() > 1) {
     // 10 elements in the part: index 7 needs elements 7 to 10.
     if (a[1] == "past") {

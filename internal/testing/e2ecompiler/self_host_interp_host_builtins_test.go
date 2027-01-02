@@ -17,8 +17,10 @@ func TestSelfHostInterpHostBuiltins(t *testing.T) {
 	}{
 		{
 			name: "args",
-			src: `function main(): i32 {
-    let a: string[] = args();
+			src: `import "std/process";
+
+function main(): i32 {
+    let a: string[] = process.arguments();
     let i: i32 = 1;
     while (i < a.len()) {
         print(a[i]);

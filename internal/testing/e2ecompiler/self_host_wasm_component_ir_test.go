@@ -81,9 +81,13 @@ function main(): i32 { if (clock.monotonic_nanos() > 0) { write("m"); } return 0
 		{"noio-random-refused", false, `import "std/rand";
 function main(): i32 { return rand.next_i32() & 1; }`, nil},
 
-		{"io-env", true, `function main(): i32 { match (env("HOME")) { Some(v) => { write(v); }, None => { write("none"); } } return 0; }`,
+		{"io-env", true, `import "std/process";
+
+function main(): i32 { match (process.variable("HOME")) { Some(v) => { write(v); }, None => { write("none"); } } return 0; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:cli/environment@0.2.0 get-environment"}},
-		{"io-args", true, `function main(): i32 { let a: string[] = args(); write(a[0]); return 0; }`,
+		{"io-args", true, `import "std/process";
+
+function main(): i32 { let a: string[] = process.arguments(); write(a[0]); return 0; }`,
 			[]string{"wasi:cli/stderr@0.2.0 get-stderr", "wasi:io/streams@0.2.0 [method]output-stream.blocking-write-and-flush", "wasi:cli/stdout@0.2.0 get-stdout", "wasi:cli/environment@0.2.0 get-arguments"}},
 
 		{"io-read-file", true, `import "std/filesystem";

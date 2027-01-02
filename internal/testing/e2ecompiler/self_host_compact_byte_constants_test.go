@@ -29,6 +29,7 @@ import "./ir";
 import "./irfipverify";
 import "./byteconst";
 import "./util";
+import "std/process";
 
 function refused(f: ssasem.Func, block: i32, at: i32, ins: ssa.SInst): bool {
   let b = f.graph.blocks[block];
@@ -99,7 +100,7 @@ function main(): i32 {
   if (byteconst.words(byteconst.values(words)) != words) { return 15; }
   if (byteconst.words(byteconst.values("0xff,-1,0b101")) != "255,255,5") { return 16; }
   let source: string = "";
-  match (filesystem.read(args()[1])) { Ok(text) => { source = text; }, Err(_) => { return 17; } }
+  match (filesystem.read(process.arguments()[1])) { Ok(text) => { source = text; }, Err(_) => { return 17; } }
   let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(source))));
   let p = semsource.build_module(mod).decls[0];
   if (!p.ok || p.func.graph.nvals > 8) { return 18; }

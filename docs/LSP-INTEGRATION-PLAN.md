@@ -34,14 +34,30 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
 - **An edit in the body of one function gets a quick check first.** After a
   full check, the server loads the document (`Live` in `fern.fern`).
   `lspedit.edited` puts a change into that load: it parses only the changed
-  function again. The quick check then checks the changed functions and reads
-  the functions that these reach (`treeshake.part_of`). It publishes its
+  function again. The quick check then checks the bodies of the changed
+  functions. When one of them had a finding, the check reads the declarations
+  too. For each other function it uses facts that the full check found
+  in the body (`Facts` in `fern.fern`): what the function borrows, hands back
+  and stores, and if it returns. The check also finds the facts of the changed
+  functions. When these are new and a function that they call can reach
+  them, the check reads all functions that they reach
+  (`treeshake.part_of`). The server does the first kind of check itself,
+  because a worker copies each page of the document that it touches. The
+  second kind runs in a worker. The check publishes its
   findings together with the old findings of the other functions, at their new
-  lines. The full check runs after it, and its findings replace them. Thus a
+  lines. The full check starts when no change comes for 150 ms, and its
+  findings replace them. Thus a
   defect of the quick check cannot stay. The text of a finding can differ in
   the quick check: a list of methods has only the loaded ones. A
-  literate document gets only the full check. The same is true for a change
-  outside a body, in a trait's own method, or in a body that does not parse.
+  literate document gets only the full check.
+- **Any other edit gets a quick check that loads the text first.** This is an
+  edit of a declaration, of more than one function, or of a body that does not
+  parse. A worker parses the new text (`lsp_text_found`). When the imports are
+  the same, it merges the text with the modules that the server has. It then
+  checks the declarations, the functions that changed, and the functions that
+  name a changed declaration (`lspdecls.changed_names`). The other functions
+  keep their facts and findings. The full check alone reads a change that the
+  facts cannot hold.
 - **`FERN_DEBUG_LSP=1`** writes to stderr which check ran, and if its findings
   are new. `TestSelfHostLSPRandomEditsX86_64` uses it to compare the two
   checks after random edits.

@@ -2,6 +2,7 @@ import "std/builder";
 import "std/i64";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/simd";
 import "std/string";
 import "std/utf8";
@@ -1447,7 +1448,7 @@ function run_operands(operands: string[], o: Opts, out0: Out): Out {
 }
 
 pub function main(): i32 {
-  let parsed: (Opts, string[]) = options(args());
+  let parsed: (Opts, string[]) = options(process.arguments());
   let o = parsed.0;
   let operands = parsed.1;
   let out = Out { w: gnu.out_new(), status: 0, failed: false, stopped: false };

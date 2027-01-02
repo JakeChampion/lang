@@ -27,6 +27,7 @@ A render version identifies the binary so immutable tile URLs remain safe across
 ```fern
 <<Renderer state>>=
 import "std/filesystem";
+import "std/process";
 import "std/time";
 import "std/http";
 import "std/http/router";
@@ -395,8 +396,8 @@ function hex6(value: i32): string {
 
 function own_binary(): (i64, string) {
   let paths = ["/proc/self/exe"];
-  if args().len() > 0 {
-    paths = paths.append(args()[0]);
+  if process.arguments().len() > 0 {
+    paths = paths.append(process.arguments()[0]);
   }
   for path in paths {
     if let Ok(bytes) = filesystem.read_bytes(path) {

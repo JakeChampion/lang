@@ -5,6 +5,7 @@
 // certificate of a server that needs TLS.
 import "std/filesystem";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -14,7 +15,7 @@ import "./smb";
 import "./store";
 
 function unpinned(): ftp.Server {
-  let parts = env("FILES_FTP_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_FTP_SERVER").unwrap_or("").split(" ");
   if parts.len() != 4 {
     return ftp.Server { host: "", port: 0, user: "", password: "", root: "", secure: false, pin: "" };
   }
@@ -22,12 +23,12 @@ function unpinned(): ftp.Server {
 }
 
 function secure(): bool {
-  env("FILES_FTP_FINGERPRINT").unwrap_or("").len() > 0
+  process.variable("FILES_FTP_FINGERPRINT").unwrap_or("").len() > 0
 }
 
 function server(): ftp.Server {
   let s = unpinned();
-  ftp.Server { ...s, pin: env("FILES_FTP_FINGERPRINT").unwrap_or("") }
+  ftp.Server { ...s, pin: process.variable("FILES_FTP_FINGERPRINT").unwrap_or("") }
 }
 
 // A server with TLS: the client refuses a certificate that the person
@@ -43,7 +44,7 @@ function test_tls(): test.TestOutcome {
   let refused = ftp.list(s, "").err().unwrap_or("");
   let wrong = ftp.list(ftp.Server { ...s, pin: "00" }, "").err().unwrap_or("");
   let open = ftp.list(ftp.Server { ...server(), secure: false }, "").is_err();
-  test.assert_eq(refused + " | " + wrong + " | " + ftp.fingerprint(s) + " | " + open.to_string(), ftp.UNTRUSTED + " | " + ftp.UNTRUSTED + " | " + env("FILES_FTP_FINGERPRINT").unwrap_or("") + " | true")
+  test.assert_eq(refused + " | " + wrong + " | " + ftp.fingerprint(s) + " | " + open.to_string(), ftp.UNTRUSTED + " | " + ftp.UNTRUSTED + " | " + process.variable("FILES_FTP_FINGERPRINT").unwrap_or("") + " | true")
 }
 
 function test_wrong_password(): test.TestOutcome {

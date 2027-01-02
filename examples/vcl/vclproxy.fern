@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/io";
 import "std/http";
@@ -98,7 +99,7 @@ function serve(decls: ast.Decl[], port: i32): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 2 {
     eprint("usage: vclproxy FILE.vcl [PORT]");
     return 2;

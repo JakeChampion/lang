@@ -227,7 +227,9 @@ var unwrittenAtomics = []unwrittenCase{
 }
 
 // A read of an element of an array after the release of the array.
-const releasedElementSrc = `@noinline
+const releasedElementSrc = `import "std/process";
+
+@noinline
 function release(at: usize): () {
   unsafe {
     __fern_rc_dec(at);
@@ -235,7 +237,7 @@ function release(at: usize): () {
 }
 
 function main(): i32 {
-  let k = args().len();
+  let k = process.arguments().len();
   let a: ELEM[] = [];
   for i in 0..16 {
     a = a.append(i as ELEM);
@@ -402,9 +404,10 @@ const quarantinePlacementSrc = `function main(): i32 {
 // between two blocks, so the byte has the memory tag of the next block when
 // the next block starts there, and no tag when it does not.
 const quarantineGuardSrc = `import "std/number_parse";
+import "std/process";
 import "std/result";
 function main(): i32 {
-  let which: i32 = args()[1].parse_radix[i32](10).unwrap_or(0);
+  let which: i32 = process.arguments()[1].parse_radix[i32](10).unwrap_or(0);
   let i: i32 = 0;
   unsafe {
     let table: usize = __alloc(560);

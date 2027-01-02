@@ -209,7 +209,8 @@ func TestSelfHostWorkerImageFreeKeepsCensus(t *testing.T) {
 
 // The worker spins without end. The parent prints the pid of the worker and
 // then ends, by exit or by a bounds abort, while the worker runs.
-const workerOrphanProg = `import "std/worker";
+const workerOrphanProg = `import "std/process";
+import "std/worker";
 
 function spin(): i32 {
   let n: i64 = 0;
@@ -220,7 +221,7 @@ function spin(): i32 {
 function main(): i32 {
   let (w, pid) = worker.spawn((): i32 => spin()).pid();
   print(match pid { Some(p) => p.number(), None => 0 });
-  if (args().len() > 1) {
+  if (process.arguments().len() > 1) {
     let none: i32[] = [];
     print(none[3]);
   }

@@ -3,6 +3,7 @@ import "./etl_variants";
 import "core/cmp";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -24,7 +25,7 @@ function process(variant: i32, own s: etl_core.State, data: u8[], offset: i32, c
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 4 || argv.len() > 5 {
     return 2;
   }

@@ -1,6 +1,7 @@
 import "../packages/pipeline/pipeline";
 import "../packages/pixels/pixels";
 import "../packages/color/color";
+import "std/process";
 import "std/test";
 
 function never_cancel(): bool {
@@ -122,7 +123,7 @@ function consumer_errors(): test.TestOutcome {
   let Ok(input) = graph() else {
     return test.fail("graph");
   };
-  let av = args();
+  let av = process.arguments();
   let reason = av[0] + ": consumer stopped after retained rows";
   let expected = reason;
   let empty: pixels.Image[] = [];

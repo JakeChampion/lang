@@ -488,6 +488,8 @@ function main(): i32 {
 
 // put becomes one store of a word through the address of its array.
 const inlineWordStoreProgram = `
+import "std/process";
+
 @inline function put(own a: u8[], at: i32, v: i32): u8[] {
   let sum = (a[at] as i32 | a[at + 1] as i32 << 8 | a[at + 2] as i32 << 16 | a[at + 3] as i32 << 24) + v;
   return a.with(at, sum as u8).with(at + 1, (sum >> 8) as u8).with(at + 2, (sum >> 16) as u8).with(at + 3, (sum >> 24) as u8);
@@ -499,7 +501,7 @@ const inlineWordStoreProgram = `
   return a;
 }
 function main(): i32 {
-  let a = sums(__alloc_u8(32), 24 + args().len());
+  let a = sums(__alloc_u8(32), 24 + process.arguments().len());
   let sum = 0;
   for i in 0..8 {
     sum += a[4 * i] as i32 | a[4 * i + 1] as i32 << 8 | a[4 * i + 2] as i32 << 16;

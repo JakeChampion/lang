@@ -44,13 +44,14 @@ func TestReportsEffectsAroundTheBag(t *testing.T) {
 			src: `import "std/clock";
 import "std/http";
 import "std/platform";
+import "std/process";
 import "std/rand";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     eprint("hit");
     let a: i64 = clock.unix_millis();
     let b: i64 = clock.monotonic_nanos();
     let c: i32 = rand.next_i32();
-    match (env("HOME")) { Some(v) => { }, None => { } }` + handlerTail,
+    match (process.variable("HOME")) { Some(v) => { }, None => { } }` + handlerTail,
 			want: []string{"env@env", "eprint@log", "now_unix_ms@now", "random_i32@random"},
 		},
 		{
@@ -95,8 +96,9 @@ function main(): i32 { return helper(); }
 			name: "a builtin with no bag equivalent is still an effect",
 			src: `import "std/http";
 import "std/platform";
+import "std/process";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    let xs: string[] = args();` + handlerTail,
+    let xs: string[] = process.arguments();` + handlerTail,
 			want: []string{"args@args"},
 		},
 		{
@@ -271,8 +273,9 @@ function handle(req: HttpRequest, bag: platform.Platform): HttpResponse {
 	}
 	vs = enforce(t, `import "std/http";
 import "std/platform";
+import "std/process";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    let xs: string[] = args();`+handlerTail)
+    let xs: string[] = process.arguments();`+handlerTail)
 	if msg := vs[0].Message("/__fern_source__/main.fern"); !strings.Contains(msg, "nothing on the bag stands in for it") {
 		t.Errorf("a builtin without a bag equivalent should say so:\n%s", msg)
 	}

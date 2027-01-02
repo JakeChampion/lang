@@ -1,0 +1,409 @@
+// Keep f32 values in single precision on wasm.
+//
+// The lowered body holds each f32 value as the f64 of the same value, and each
+// f32 result is an f64 operation and an f32_round. `ssasingle.fern` gives the
+// reason why the f32 operation has the same bits. That pass works on the graph
+// of the native targets. This pass does the same work on the ops of a body.
+//
+// One op reads each value of the operand stack. Thus the pass can put a
+// conversion directly after the op that gives the value.
+import "std/array";
+import "./ir";
+import "./util";
+
+pub struct Body { ops: ir.Op[], n_locals: i32, f64_slots: i32[], f32_slots: i32[] }
+
+// The ops that give the first two operands of each op, the op that reads its
+// value, and the count of open loops. An index of -1 is no op.
+struct Flow { left: i32[], right: i32[], reader: i32[], loops: i32[] }
+
+// How the pass writes each op.
+struct Plan {
+  // The op gives an f32.
+  single: bool[],
+  // The op reads each of its operands as an f32.
+  reads_single: bool[],
+  // The op is an f32_round of a value that is an f32 value already.
+  dropped: bool[],
+}
+
+pub function singles(ops: ir.Op[], n_params: i32, n_locals: i32, f64_slots: i32[], f32_params: i32[]): Body {
+  let same = Body { ops: ops, n_locals: n_locals, f64_slots: f64_slots, f32_slots: [] };
+  if !has_f32_values(ops) {
+    return same;
+  }
+  let Some(flow) = flow_of(ops) else {
+    return same;
+  };
+  let (exact, exact_slots) = exact_values(ops, flow, float_slots(ops, n_params, n_locals, f64_slots, f32_params));
+  let held = held_slots(ops, flow, exact, exact_slots, n_params);
+  let plan = plan_of(ops, flow, exact, held);
+  rewritten(same, flow, plan, held, n_params)
+}
+
+function has_f32_values(ops: ir.Op[]): bool {
+  for o in ops {
+    if let ir.F32RoundKind | ir.F32BitsKind | ir.F32FromBitsKind | ir.IntToF32Kind = o.kind_tag {
+      return true;
+    }
+  }
+  false
+}
+
+// The operand stack in a walk over the ops. Each open scope has the height of
+// the stack at its start and the count of loops around its ops.
+struct Stack { values: i32[], bases: i32[], loops: i32[] }
+
+// The stack after the scope change of an op of the kind `t`.
+function scoped(st: Stack, t: ir.OpKind): Stack {
+  let top = st.bases.len() - 1;
+  if t == ir.BlockKind || t == ir.LoopKind || t == ir.IfKind {
+    let loops = st.loops[top] + (if t == ir.LoopKind { 1 } else { 0 });
+    return Stack { ...st, bases: st.bases.append(st.values.len()), loops: st.loops.append(loops) };
+  }
+  if t == ir.EndKind {
+    return Stack { values: st.values.truncate(st.bases[top]), bases: st.bases.truncate(top), loops: st.loops.truncate(top) };
+  }
+  if t == ir.ElseKind || ir.is_terminator_kind(t) { Stack { ...st, values: st.values.truncate(st.bases[top]) } } else { st }
+}
+
+// None for a body with an op whose count of operands is not known, or with an
+// end that closes no scope.
+function flow_of(ops: ir.Op[]): Option[Flow] {
+  let n = ops.len();
+  let (left, right, reader, loops) = (util.filled(n, -1), util.filled(n, -1), util.filled(n, -1), util.filled(n, 0));
+  let st = Stack { values: [], bases: [0], loops: [0] };
+  for i in 0..n {
+    let t = ops[i].kind_tag;
+    let pops = ir.op_pops(ops[i]);
+    if pops < 0 || t == ir.EndKind && st.bases.len() == 1 {
+      return None;
+    }
+    loops = loops.with(i, st.loops[st.loops.len() - 1]);
+    let first = st.values.len() - pops;
+    let from = max_i32(first, st.bases[st.bases.len() - 1]);
+    for k in from..st.values.len() {
+      reader = reader.with(st.values[k], i);
+    }
+    if pops > 0 && first >= from {
+      left = left.with(i, st.values[first]);
+    }
+    if pops > 1 && first + 1 >= from {
+      right = right.with(i, st.values[first + 1]);
+    }
+    st = scoped(Stack { ...st, values: st.values.truncate(from) }, t);
+    if ir.op_pushes(ops[i]) == 1 {
+      st = Stack { ...st, values: st.values.append(i) };
+    }
+  }
+  Some(Flow { left: left, right: right, reader: reader, loops: loops })
+}
+
+// The float slots whose values the pass can follow. A dynamic call reads its
+// slots as f64.
+function float_slots(ops: ir.Op[], n_params: i32, n_locals: i32, f64_slots: i32[], f32_params: i32[]): bool[] {
+  let slots = __alloc_bool(n_locals);
+  for s in f64_slots {
+    slots = slots.with(s, s >= n_params || util.index_of_i32(f32_params, s) >= 0);
+  }
+  for o in ops {
+    if o.kind_tag == ir.DynDispatchKind {
+      for k in 0..o.width {
+        slots = slots.with(o.i32_imm + k, false);
+      }
+    }
+  }
+  slots
+}
+
+// The values and the slots that always hold an f32 value.
+function exact_values(ops: ir.Op[], flow: Flow, slots: bool[]): (bool[], bool[]) {
+  let exact = __alloc_bool(ops.len());
+  let changed = true;
+  while changed {
+    changed = false;
+    for i in 0..ops.len() {
+      let o = ops[i];
+      exact = exact.with(i, gives_f32(o, flow.left[i], exact, slots));
+      if writes_slot(o) && slots[o.i32_imm] && !at(exact, flow.left[i]) {
+        slots = slots.with(o.i32_imm, false);
+        changed = true;
+      }
+    }
+  }
+  (exact, slots)
+}
+
+function gives_f32(o: ir.Op, left: i32, exact: bool[], slots: bool[]): bool {
+  let t = o.kind_tag;
+  if let ir.F32RoundKind | ir.F32FromBitsKind | ir.IntToF32Kind | ir.Ffma32Kind = t {
+    return true;
+  }
+  // The nearest integers of an f32 value are f32 values.
+  if let ir.TeeLocalKind | ir.FnegKind | ir.FabsKind | ir.FfloorKind | ir.FceilKind | ir.FtruncKind | ir.FroundKind = t {
+    return at(exact, left);
+  }
+  t == ir.VextractKind && o.width == 32 || t == ir.ConstF64Kind && exact_const(o) || t == ir.LoadLocalKind && slots[o.i32_imm]
+}
+
+// A constant that an f32 holds with no change.
+function exact_const(o: ir.Op): bool {
+  let d = f64_from_bits(ir.const_f64_bits(o));
+  (d as f32) as f64 == d
+}
+
+function at(set: bool[], i: i32): bool {
+  i >= 0 && set[i]
+}
+
+function max_i32(a: i32, b: i32): i32 {
+  if a > b { a } else { b }
+}
+
+function writes_slot(o: ir.Op): bool {
+  o.kind_tag == ir.StoreLocalKind || o.kind_tag == ir.TeeLocalKind
+}
+
+function is_compare(t: ir.OpKind): bool {
+  if let ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind = t {
+    return true;
+  }
+  false
+}
+
+function is_arithmetic(t: ir.OpKind): bool {
+  if let ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind = t {
+    return true;
+  }
+  false
+}
+
+function is_sign_op(t: ir.OpKind): bool {
+  t == ir.FnegKind || t == ir.FabsKind
+}
+
+// An operation on f32 values whose result goes to a round or to f32_bits.
+function rounds_once(ops: ir.Op[], flow: Flow, exact: bool[], i: i32): bool {
+  let t = ops[i].kind_tag;
+  let next = flow.reader[i];
+  if next < 0 || ops[next].kind_tag != ir.F32RoundKind && ops[next].kind_tag != ir.F32BitsKind {
+    return false;
+  }
+  at(exact, flow.left[i]) && (t == ir.FsqrtKind || is_arithmetic(t) && at(exact, flow.right[i]))
+}
+
+function both_exact(flow: Flow, exact: bool[], i: i32): bool {
+  at(exact, flow.left[i]) && at(exact, flow.right[i])
+}
+
+// What a slot gains when it holds an f32 and not an f64: 1 for each op that
+// reads the value as an f32, and -1 for each op that reads an f64.
+function read_gain(ops: ir.Op[], flow: Flow, exact: bool[], i: i32): i32 {
+  let next = flow.reader[i];
+  while next >= 0 && (ops[next].kind_tag == ir.F32RoundKind || is_sign_op(ops[next].kind_tag)) {
+    next = flow.reader[next];
+  }
+  if next < 0 || writes_slot(ops[next]) || ops[next].kind_tag == ir.DropKind {
+    return 0;
+  }
+  let t = ops[next].kind_tag;
+  if t == ir.F32BitsKind || rounds_once(ops, flow, exact, next) || is_compare(t) && both_exact(flow, exact, next) { 1 } else { -1 }
+}
+
+function write_gain(ops: ir.Op[], i: i32): i32 {
+  if i < 0 {
+    return 0;
+  }
+  let t = ops[i].kind_tag;
+  if let ir.ConstF64Kind | ir.LoadLocalKind | ir.TeeLocalKind | ir.FnegKind | ir.FabsKind = t {
+    return 0;
+  }
+  if t == ir.F32RoundKind || t == ir.F32FromBitsKind || t == ir.IntToF32Kind { 1 } else { -1 }
+}
+
+// What the op `i`, which reads or writes a slot, adds to the gain of the slot.
+function slot_gain(ops: ir.Op[], flow: Flow, exact: bool[], i: i32): i32 {
+  let t = ops[i].kind_tag;
+  let read = if t == ir.StoreLocalKind { 0 } else { read_gain(ops, flow, exact, i) };
+  read + (if t == ir.LoadLocalKind { 0 } else { write_gain(ops, flow.left[i]) })
+}
+
+// The slots that hold an f32. An op in a loop counts more than an op outside. A
+// parameter comes as an f64, so it needs one conversion at the start.
+function held_slots(ops: ir.Op[], flow: Flow, exact: bool[], slots: bool[], n_params: i32): bool[] {
+  let gain = util.filled(slots.len(), 0);
+  for i in 0..ops.len() {
+    let o = ops[i];
+    if (o.kind_tag == ir.LoadLocalKind || writes_slot(o)) && slots[o.i32_imm] {
+      let weight = if flow.loops[i] > 0 { 8 } else { 1 };
+      gain = gain.with(o.i32_imm, gain[o.i32_imm] + slot_gain(ops, flow, exact, i) * weight);
+    }
+  }
+  let held = __alloc_bool(slots.len());
+  for s in 0..slots.len() {
+    held = held.with(s, slots[s] && gain[s] >= (if s < n_params { 2 } else { 0 }));
+  }
+  held
+}
+
+// Whether the op `i` gives an f32, and whether it reads its operands as f32.
+// `some` is that one of its operands is an f32 already. An operation is single
+// in that case, or in a loop. Otherwise the conversions cost more than they
+// save.
+function forms_of(ops: ir.Op[], flow: Flow, exact: bool[], held: bool[], some: bool, i: i32): (bool, bool) {
+  let o = ops[i];
+  let t = o.kind_tag;
+  if rounds_once(ops, flow, exact, i) {
+    let pays = some || flow.loops[i] > 0;
+    return (pays, pays);
+  }
+  if t == ir.LoadLocalKind || writes_slot(o) {
+    return (held[o.i32_imm], held[o.i32_imm] && writes_slot(o));
+  }
+  if t == ir.F32FromBitsKind || t == ir.IntToF32Kind {
+    return (true, false);
+  }
+  (some && is_sign_op(t), some && (is_sign_op(t) || t == ir.F32BitsKind || is_compare(t) && both_exact(flow, exact, i)))
+}
+
+function plan_of(ops: ir.Op[], flow: Flow, exact: bool[], held: bool[]): Plan {
+  let n = ops.len();
+  let (single, reads_single, dropped) = (__alloc_bool(n), __alloc_bool(n), __alloc_bool(n));
+  for i in 0..n {
+    let some = at(single, flow.left[i]) || at(single, flow.right[i]);
+    if ops[i].kind_tag == ir.F32RoundKind {
+      let drop = some || at(exact, flow.left[i]);
+      dropped = dropped.with(i, drop);
+      single = single.with(i, some || !drop);
+    } else {
+      let (gives, reads) = forms_of(ops, flow, exact, held, some, i);
+      single = single.with(i, gives);
+      reads_single = reads_single.with(i, reads);
+    }
+  }
+  Plan { single: single, reads_single: reads_single, dropped: dropped }
+}
+
+// Each kind counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function single_kind(t: ir.OpKind): ir.OpKind {
+  if t == ir.FaddKind {
+    return ir.FsAddKind;
+  }
+  if t == ir.FsubKind {
+    return ir.FsSubKind;
+  }
+  if t == ir.FmulKind {
+    return ir.FsMulKind;
+  }
+  if t == ir.FdivKind {
+    return ir.FsDivKind;
+  }
+  if t == ir.FsqrtKind {
+    return ir.FsSqrtKind;
+  }
+  if t == ir.FnegKind {
+    return ir.FsNegKind;
+  }
+  if t == ir.FabsKind {
+    return ir.FsAbsKind;
+  }
+  if t == ir.FeqKind {
+    return ir.FsEqKind;
+  }
+  if t == ir.FneKind {
+    return ir.FsNeKind;
+  }
+  if t == ir.FltKind {
+    return ir.FsLtKind;
+  }
+  if t == ir.FleKind {
+    return ir.FsLeKind;
+  }
+  if t == ir.FgtKind {
+    return ir.FsGtKind;
+  }
+  if t == ir.FgeKind {
+    return ir.FsGeKind;
+  }
+  if t == ir.F32BitsKind {
+    return ir.FsBitsKind;
+  }
+  if t == ir.F32FromBitsKind {
+    return ir.FsFromBitsKind;
+  }
+  if t == ir.IntToF32Kind {
+    return ir.FsFromIntKind;
+  }
+  if t == ir.F32RoundKind {
+    return ir.FsNarrowKind;
+  }
+  t
+}
+
+// The ops that write the value of the op `i`, before a conversion for its
+// reader. A dropped round has none.
+function single_form(o: ir.Op, plan: Plan, home: i32[], wants: bool, i: i32): ir.Op[] {
+  let t = o.kind_tag;
+  if plan.dropped[i] {
+    return [];
+  }
+  if t == ir.ConstF64Kind && wants {
+    let word = ir.op_const_i32(f32_bits(f64_from_bits(ir.const_f64_bits(o)) as f32));
+    return [ir.Op { ...word, source: o.source }, ir.Op { ...ir.op_fs(ir.FsFromBitsKind), source: o.source }];
+  }
+  if t == ir.LoadLocalKind || writes_slot(o) {
+    return [ir.Op { ...o, i32_imm: home[o.i32_imm] }];
+  }
+  let single = plan.reads_single[i] || t == ir.F32FromBitsKind || t == ir.IntToF32Kind || t == ir.F32RoundKind;
+  [if single { ir.Op { ...o, kind_tag: single_kind(t) } } else { o }]
+}
+
+// Whether the value of the op `i` needs a conversion for its reader, which
+// reads an f32 when `wants` is true. A dropped round passes its operand on, and
+// converts it for its own reader.
+function converts(o: ir.Op, flow: Flow, plan: Plan, wants: bool, i: i32): bool {
+  let given = plan.single[i] || o.kind_tag == ir.ConstF64Kind && wants;
+  o.kind_tag != ir.StoreLocalKind && given != wants && !at(plan.dropped, flow.reader[i])
+}
+
+// The slot that holds the value of each slot. A parameter that becomes an f32
+// gets a new slot after the slots of the body.
+function homes(held: bool[], n_params: i32): i32[] {
+  let home: i32[] = [];
+  let next = held.len();
+  for s in 0..held.len() {
+    let moved = held[s] && s < n_params;
+    home = home.append(if moved { next } else { s });
+    next += if moved { 1 } else { 0 };
+  }
+  home
+}
+
+function rewritten(b: Body, flow: Flow, plan: Plan, held: bool[], n_params: i32): Body {
+  let home = homes(held, n_params);
+  let out: ir.Op[] = [];
+  let f32_slots: i32[] = [];
+  let n_locals = b.n_locals;
+  for s in 0..held.len() {
+    if held[s] {
+      f32_slots = f32_slots.append(home[s]);
+    }
+    if home[s] != s {
+      out = out.append(ir.op_load_local(s)).append(ir.op_fs(ir.FsNarrowKind)).append(ir.op_store_local(home[s]));
+      n_locals = home[s] + 1;
+    }
+  }
+  for i in 0..b.ops.len() {
+    let o = b.ops[i];
+    let wants = at(plan.reads_single, flow.reader[i]);
+    for w in single_form(o, plan, home, wants, i) {
+      out = out.append(w);
+    }
+    if converts(o, flow, plan, wants, i) {
+      out = out.append(ir.Op { ...ir.op_fs(if wants { ir.FsNarrowKind } else { ir.FsWidenKind }), source: o.source });
+    }
+  }
+  let f64_slots = b.f64_slots.filter((s: i32) => s < n_params || !held[s]);
+  Body { ops: out, n_locals: n_locals, f64_slots: f64_slots, f32_slots: f32_slots }
+}

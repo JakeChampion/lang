@@ -84,6 +84,7 @@ function main(): i32 {
 // A read-all that an interrupting signal ends after its first byte continues
 // to the end of the file.
 const interruptedReadAllSource = `import "std/filesystem";
+import "std/process";
 import "std/result";
 import "std/signal";
 import "std/i32";
@@ -91,7 +92,7 @@ function main(): i32 {
     let usr1 = signal.sigusr1();
     if (signal.catch_interrupting(usr1).is_err()) { return 10; }
     print("ready");
-    match (filesystem.read(args()[1])) {
+    match (filesystem.read(process.arguments()[1])) {
         Ok(s) => { print(s.len().to_string()); },
         Err(e) => {
             match (e) {

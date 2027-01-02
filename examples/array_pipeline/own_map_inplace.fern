@@ -25,6 +25,7 @@
 // at compile time rather than the measurement asserting it after the fact.
 // internal/testing/e2e/array_inplace_fip_test.go is `map_own` annotated `fip`.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "core/cmp";
 import "std/bench";
@@ -94,7 +95,7 @@ function digest(xs: i64[]): i64 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let name = if argv.len() > 1 { argv[1] } else { "map_own" };
   let variant = match name { "with_own" => 1, "with_borrowed" => 2, _ => 0 };
 

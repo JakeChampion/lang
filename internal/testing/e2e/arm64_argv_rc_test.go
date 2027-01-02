@@ -9,8 +9,9 @@ import (
 
 func TestArm64ArgvStringsRcSafe(t *testing.T) {
 	bin, qemu := compileArm64Bin(t, `import "std/filesystem";
+import "std/process";
 function main(): i32 {
-    let av: string[] = args();
+    let av: string[] = process.arguments();
     if (av.len() < 2) { return 2; }
     let entry: string = av[1];
     match (filesystem.read(entry)) {

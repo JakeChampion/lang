@@ -4,6 +4,7 @@ import "../packages/codecs/jxl/u32_fields";
 import "../packages/codecs/jxl/u64_fields";
 import "std/hex";
 import "core/cmp";
+import "std/process";
 
 function never(): bool {
   false
@@ -105,7 +106,7 @@ function inspect(path: string, index: i32): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 5;
   }

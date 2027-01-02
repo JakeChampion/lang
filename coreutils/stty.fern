@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "./lib/gnu";
 
@@ -1871,7 +1872,7 @@ function speed_near(want: i64[], asked: i64, got: i64): bool {
 }
 
 pub function main(): i32 {
-  let sc = scan(args());
+  let sc = scan(process.arguments());
   if sc.verbose && sc.save {
     gnu.error("the options for verbose and stty-readable output styles are\nmutually exclusive");
     exit(1);

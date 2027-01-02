@@ -47,7 +47,8 @@ func TestServeH3RebindX86_64(t *testing.T) {
 // The client: one HTTP/3 connection, a GET from the first socket, then a GET
 // from a second socket bound to another port, each answer read on the socket
 // it was asked from.
-const serveH3RebindClient = `import "std/time";
+const serveH3RebindClient = `import "std/process";
+import "std/time";
 import "std/clock";
 import "std/net";
 import "std/quic/conn";
@@ -134,7 +135,7 @@ function asked_on(leg: Leg, peer: net.SocketAddr): Leg {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };

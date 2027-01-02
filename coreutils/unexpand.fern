@@ -7,6 +7,7 @@ import "./lib/gnu";
 import "./lib/bre";
 import "./lib/locale";
 import "./lib/tabs";
+import "std/process";
 
 function opt_tabs(): i32 {
   1
@@ -62,7 +63,7 @@ function digit_of(id: i32): string {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("t", "tabs", opt_tabs()));
   opts = opts.append(gnu.flag("a", "all", opt_all()));

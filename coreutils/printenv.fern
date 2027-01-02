@@ -59,7 +59,7 @@ function indexed_values(o: gnu.Stdio, all: string[], names: string[], qstyle: i3
 
 pub function main(): i32 {
   let opts: gnu.Opt[] = [gnu.flag("0", "null", 1)];
-  let g = gnu.getopt_new(args(), opts, "printenv", help_text(), 2).in_order();
+  let g = gnu.getopt_new(process.arguments(), opts, "printenv", help_text(), 2).in_order();
   let zero = false;
   while true {
     let r: (Option[gnu.OptMatch], gnu.Getopt) = g.next();

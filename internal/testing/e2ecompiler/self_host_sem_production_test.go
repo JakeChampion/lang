@@ -4868,7 +4868,7 @@ import "std/system";
 import "std/workdir";
 function main(): i32 {
     let n: i32 = 0;
-    match (env("FERN_SEM_PROBE")) { Some(v) => { n = n + v.len(); }, None => { n = n + 100; } }
+    match (process.variable("FERN_SEM_PROBE")) { Some(v) => { n = n + v.len(); }, None => { n = n + 100; } }
     if (process.environment().len() > 0) { n = n + 1; }
     match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (system.host_name().len() > 0) { n = n + 1; }
@@ -6359,9 +6359,11 @@ function make(i: i32): dyn Show {
 `
 
 const semUsizeOperatorsSource = `
+import "std/process";
+
 struct Region { base: usize }
 function main(): i32 {
-    let n: i32 = args().len() + 69;
+    let n: i32 = process.arguments().len() + 69;
     let one: usize = (n - 69) as usize;
     let top: usize = one << ((n - 39) as usize);
     let a: usize = top + (n as usize);
@@ -6381,6 +6383,8 @@ function main(): i32 {
 `
 
 const semUsizeWideOperatorsSource = `
+import "std/process";
+
 struct Region { base: usize }
 function scaled(n: i32): usize { return ((n as i64) * 1000000000i64) as usize; }
 function addresses(n: i32): i32 {
@@ -6411,7 +6415,7 @@ function wide(n: i32): i32 {
     return got;
 }
 function main(): i32 {
-    let n: i32 = args().len() + 69;
+    let n: i32 = process.arguments().len() + 69;
     return addresses(n) + wide(n) * 64;
 }
 `
@@ -6425,9 +6429,11 @@ function main(): i32 {
 `
 
 const semUsizeWideProductSource = `
+import "std/process";
+
 function addr(x: i64): usize { return x as usize; }
 function main(): i32 {
-    let n: i64 = (args().len() as i64) * 70000000000i64;
+    let n: i64 = (process.arguments().len() as i64) * 70000000000i64;
     let a: usize = n as usize;
     let b: usize = addr(n * 2i64);
     let unit: usize = 100000000 as usize;
@@ -6436,6 +6442,8 @@ function main(): i32 {
 `
 
 const semCCallSource = `
+import "std/process";
+
 function run0(cb: usize): i32 { unsafe { return __c_call0(cb) as i32; } }
 function run1(cb: usize, a: usize): i32 { unsafe { return __c_call1(cb, a) as i32; } }
 function run2(cb: usize, a: usize, b: usize): i32 { unsafe { return __c_call2(cb, a, b) as i32; } }
@@ -6443,7 +6451,7 @@ function run3(cb: usize, a: usize, b: usize, c: usize): i32 { unsafe { return __
 function run4(cb: usize, a: usize, b: usize, c: usize, d: usize): i32 { unsafe { return __c_call4(cb, a, b, c, d) as i32; } }
 function runf(cb: usize, a: usize): f64 { unsafe { return __c_call1_f64(cb, a) + (__c_call2_f32(cb, a, a) as f64); } }
 function main(): i32 {
-    let n: i32 = args().len();
+    let n: i32 = process.arguments().len();
     if (n > 100) {
         let cb: usize = n as usize;
         return run0(cb) + run1(cb, cb) + run2(cb, cb, cb) + run3(cb, cb, cb, cb) + run4(cb, cb, cb, cb, cb) + (runf(cb, cb) as i32);

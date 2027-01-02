@@ -10,7 +10,9 @@ import (
 	"testing"
 )
 
-const bitfieldShapes = `@noinline function extract(x: i64): i64 { return x >> 5 & 1023; }
+const bitfieldShapes = `import "std/process";
+
+@noinline function extract(x: i64): i64 { return x >> 5 & 1023; }
 @noinline function extract_i32(x: i32): i32 { return x >> 5 & 1023; }
 @noinline function extract_u64(x: u64): u64 { return x >> 40 & 4095; }
 @noinline function extract_byte(x: u32): u8 { return (x >> 8) as u8; }
@@ -24,7 +26,7 @@ const bitfieldShapes = `@noinline function extract(x: i64): i64 { return x >> 5 
 @noinline function shared(x: i64): i64 { let y = x >> 5; return (y & 1023) * y; }
 @noinline function moved(x: i64): i64 { return (x >> 5 & 1023) << 3; }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let t = extract(99) + extract_i32(n) as i64 + extract_u64(99) as i64 + extract_byte(99) as i64 + extract_signed(99);
   t += extract_word(99) as i64 + insert(99) + insert_u32(99) as i64 + insert_wrapped(99) as i64 + insert_signed(n) as i64;
   t += clear_low(99) + shared(99) + moved(99);

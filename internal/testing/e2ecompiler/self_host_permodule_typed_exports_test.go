@@ -51,9 +51,10 @@ function main(): i32 { return leaf.score(["ab", "cb", "abc"]); }
 }
 `
 	const copyMain = `import "./leaf";
+import "std/process";
 function main(): i32 {
     let a: u8[] = [];
-    for word in args() { a = a.append((word.len() % 10) as u8); }
+    for word in process.arguments() { a = a.append((word.len() % 10) as u8); }
     let first: u8 = a[0];
     let saved = a;
     let changed = leaf.replace(a);

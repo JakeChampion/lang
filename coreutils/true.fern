@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "./lib/gnu";
 
@@ -13,6 +14,6 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  gnu.sole_help_version(args(), "true", help_text(), 0);
+  gnu.sole_help_version(process.arguments(), "true", help_text(), 0);
   0
 }

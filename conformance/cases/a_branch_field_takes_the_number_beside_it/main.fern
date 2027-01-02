@@ -1,6 +1,8 @@
 // A value block in the first field of a generic struct literal takes the
 // number type that a typed field gives, and so does a read of such a literal.
 
+import "std/process";
+
 struct Two[T] { a: T, b: T }
 
 function literals(c: bool, n: i64): i32 {
@@ -31,7 +33,7 @@ function reads(n: i64): i32 {
 }
 
 function main(): i32 {
-  let c = args().len() > 5;
+  let c = process.arguments().len() > 5;
   if literals(c, 2i64) != 12 {
     return 1;
   }

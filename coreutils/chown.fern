@@ -4,6 +4,7 @@ import "std/filesystem";
 import "./lib/filetype";
 import "./lib/gnu";
 import "./lib/owner";
+import "std/process";
 
 function opt_changes(): i32 {
   1
@@ -617,5 +618,5 @@ pub function run(argv: string[], chgrp_mode: bool, name: string): i32 {
 }
 
 pub function main(): i32 {
-  run(args(), false, "chown")
+  run(process.arguments(), false, "chown")
 }

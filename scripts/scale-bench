@@ -31,7 +31,7 @@ TARGETS = ["x86-64-linux", "arm64-linux", "wasm32-wasi"]
 # entry that no target needs fails the bench.
 KNOWN = {"loop_depth": "#22815"}
 
-ARG = "(args().len() as i32)"
+ARG = "(process.arguments().len() as i32)"
 
 DIMENSIONS = {}
 
@@ -51,7 +51,7 @@ def lines(n, make):
 
 
 def program(body, top="", result="0"):
-    return f"{top}\nfunction main(): i32 {{\n{body}\n  return {result};\n}}\n"
+    return f"import \"std/process\";\n{top}\nfunction main(): i32 {{\n{body}\n  return {result};\n}}\n"
 
 
 def counted(body, top=""):

@@ -8,10 +8,11 @@ import (
 	"testing"
 )
 
-const signalDispositionSrc = `import "std/signal";
+const signalDispositionSrc = `import "std/process";
+import "std/signal";
 function main(): i32 {
-    if (args().len() == 2) { let _ = signal.ignore(signal.SIGPIPE); }
-    if (args().len() == 3) { let _ = signal.ignore(signal.SIGPIPE); let _ = signal.default(signal.SIGPIPE); }
+    if (process.arguments().len() == 2) { let _ = signal.ignore(signal.SIGPIPE); }
+    if (process.arguments().len() == 3) { let _ = signal.ignore(signal.SIGPIPE); let _ = signal.default(signal.SIGPIPE); }
     let i: i32 = 0;
     while (i < 200000) {
         print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");

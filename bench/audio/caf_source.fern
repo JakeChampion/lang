@@ -4,6 +4,7 @@ import "std/audio/caf/file";
 import "std/audio/pcm";
 import "std/audio/source";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/result";
 import "std/clock";
@@ -173,7 +174,7 @@ function render_file(input: string, output: string): Result[(), string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() == 4 && argv[1] == "render-s16" {
     if let Err(e) = render_file(argv[2], argv[3]) {
       eprint(e);

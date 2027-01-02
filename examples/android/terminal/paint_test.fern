@@ -7,6 +7,7 @@ import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
+import "std/process";
 import "std/test";
 import "./paint";
 import "./term";
@@ -63,7 +64,7 @@ function frame_for(p: paint.Painter, rows: i32, cols: i32): draw.Frame {
 }
 
 function saved(f: draw.Frame, name: string): () {
-  if let Some(dir) = env("TERMINAL_PAINT_PNG") {
+  if let Some(dir) = process.variable("TERMINAL_PAINT_PNG") {
     let _ = testkit.save_png(f, dir + "/" + name + ".png");
   }
 }

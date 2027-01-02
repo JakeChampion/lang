@@ -150,7 +150,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<65 function __rules_of(no_proxy: string): __Rule[]>>
 
-<<66 function __rule_port(rest: string): i32>>
+<<66 function __rule_port(rest: string): Option[i32]>>
 
 <<67 struct __Proxy>>
 
@@ -956,7 +956,7 @@ pub function (sh: Shared) quiet(): bool {
 }
 
 pub function (sh: Shared) owns(fd: i32): bool {
-  __driven_at(sh.rows.get(), fd) >= 0
+  __driven_at(sh.rows.get(), fd).is_some()
 }
 
 pub function (sh: Shared) adopt(key: string, fd: i32, tls: client.Session, hc: h2.Conn, now: time.Instant): () {
@@ -976,10 +976,9 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
 // takes no more requests. A response body over `max_body` gives `BodyLimit`.
 pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Option[MailId] {
   let rows = sh.rows.get();
-  let at = __driven_at(rows, fd);
-  if at < 0 {
+  let Some(at) = __driven_at(rows, fd) else {
     return None;
-  }
+  };
   let d = rows[at];
   let (sent, opened) = d.h2.request(out);
   let Some(stream) = opened else {
@@ -1034,10 +1033,9 @@ pub function (sh: Shared) await_connection(key: string): MailId {
 
 pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
   let mail = sh.mail.get();
-  let at = __mail_at(mail, id);
-  if at < 0 {
+  let Some(at) = __mail_at(mail, id) else {
     return Some(Err(Protocol("HTTP/2: the stream's slot is gone")));
-  }
+  };
   match mail[at].answer {
     Some(a) => {
       sh.mail.set(__mail_without(mail, at));
@@ -1051,20 +1049,18 @@ pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
 
 pub function (sh: Shared) abandon(id: MailId): () {
   let mail = sh.mail.get();
-  let at = __mail_at(mail, id);
-  if at < 0 {
+  let Some(at) = __mail_at(mail, id) else {
     return;
-  }
+  };
   let m = mail[at];
   sh.mail.set(__mail_without(mail, at));
   let Some(stream) = m.stream else {
     return;
   };
   let rows = sh.rows.get();
-  let row = __driven_at(rows, m.fd);
-  if row < 0 {
+  let Some(row) = __driven_at(rows, m.fd) else {
     return;
-  }
+  };
   let d = rows[row];
   let step = d.h2.reset(stream, frame.Cancel);
   sh.rows.set(rows.with(row, Driven { ...d, h2: step.conn, out: d.out.concat(step.output), streams: d.streams - 1, since: clock.instant() }));
@@ -1235,10 +1231,9 @@ pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32] {
     return None;
   }
   let rows = sh.rows.get();
-  let at = __driven_at(rows, fd);
-  if at < 0 {
+  let Some(at) = __driven_at(rows, fd) else {
     return None;
-  }
+  };
   let d = rows[at];
   let bytes: u8[] = [];
   match __read_up_to(sh, fd, 65536) {
@@ -1356,8 +1351,7 @@ function __mail_deliver(sh: Shared, fd: i32, stream: frame.StreamId, answer: Res
 
 function __driven_failed(sh: Shared, fd: i32, e: FetchError): () {
   let rows = sh.rows.get();
-  let at = __driven_at(rows, fd);
-  if at >= 0 {
+  if let Some(at) = __driven_at(rows, fd) {
     sh.rows.set(__driven_without(rows, at));
   }
   let mail = sh.mail.get();
@@ -1376,15 +1370,15 @@ function __driven_failed(sh: Shared, fd: i32, e: FetchError): () {
   sh.mail.set(mail);
 }
 
-function __driven_at(rows: Driven[], fd: i32): i32 {
+function __driven_at(rows: Driven[], fd: i32): Option[i32] {
   let i = 0;
   while i < rows.len() {
     if rows[i].fd == fd {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __driven_without(rows: Driven[], skip: i32): Driven[] {
@@ -1395,15 +1389,15 @@ function __driven_without(rows: Driven[], skip: i32): Driven[] {
   rows.truncate(rows.len() - 1)
 }
 
-function __mail_at(mail: Mail[], id: MailId): i32 {
+function __mail_at(mail: Mail[], id: MailId): Option[i32] {
   let i = 0;
   while i < mail.len() {
     if mail[i].id.number == id.number {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __mail_without(mail: Mail[], skip: i32): Mail[] {
@@ -1606,26 +1600,26 @@ pub function (p: Idle) note_alt_svc(host: string, port: i32, value: string, now:
     __forget_h3(p, host, port);
     return;
   }
-  if (read.h3_port > 0) {
-    __offer_h3(p, host, port, read.h3_port, Some(now.add(read.max_age)));
+  if let Some(h3_port) = read.h3_port {
+    __offer_h3(p, host, port, h3_port, Some(now.add(read.max_age)));
   }
 }
 
 // h3_offered is the UDP port the origin at `host` and `port` serves HTTP/3
-// on at `now`, or 0 when it offers none.
-pub function (p: Idle) h3_offered(host: string, port: i32, now: time.Instant): i32 {
+// on at `now`. None when it offers none.
+pub function (p: Idle) h3_offered(host: string, port: i32, now: time.Instant): Option[i32] {
   for a in p.alternatives.get() {
     if (a.port == port && a.host == host) {
       if let Some(until) = a.until {
         if (now.cmp(until) >= 0) {
           __forget_h3(p, host, port);
-          return 0;
+          return None;
         }
       }
-      return a.h3_port;
+      return Some(a.h3_port);
     }
   }
-  return 0;
+  return None;
 }
 
 function __offer_h3(p: Idle, host: string, port: i32, h3_port: i32, until: Option[time.Instant]): () {
@@ -1671,25 +1665,24 @@ function __forget_h3(p: Idle, host: string, port: i32): () {
 }
 
 // AltSvc is what an Alt-Svc field value says about HTTP/3. `h3_port` is the
-// alternative's UDP port, 0 when the value names none this client can use.
+// alternative's UDP port, None when the value names none this client can use.
 // `max_age` is how long the alternative holds. `clear` says the origin
 // withdraws every alternative it named before.
-pub struct AltSvc { h3_port: i32, max_age: time.Duration, clear: bool }
+pub struct AltSvc { h3_port: Option[i32], max_age: time.Duration, clear: bool }
 
 // alt_svc reads an Alt-Svc field value (RFC 7838 section 3) sent by the
 // origin at `host`. The first `h3` alternative on the origin's own host
 // counts. One on another host does not: the certificate check stays with
 // the origin's name, and this client does not follow it there.
 pub function alt_svc(host: string, value: string): AltSvc {
-  let none = AltSvc { h3_port: 0, max_age: ALT_SVC_DAY, clear: false };
+  let none = AltSvc { h3_port: None, max_age: ALT_SVC_DAY, clear: false };
   if (value.trim() == "clear") {
     return AltSvc { ...none, clear: true };
   }
   for alt in value.split(",") {
     let parts = alt.split(";");
-    let port = __alt_h3_port(host, parts[0].trim());
-    if (port > 0) {
-      return AltSvc { ...none, h3_port: port, max_age: __alt_max_age(parts) };
+    if let Some(port) = __alt_h3_port(host, parts[0].trim()) {
+      return AltSvc { ...none, h3_port: Some(port), max_age: __alt_max_age(parts) };
     }
   }
   return none;
@@ -1700,30 +1693,30 @@ const ALT_SVC_DAY: time.Duration = time.Duration { sec: 86400, nsec: 0 };
 // TICKETS_KEPT bounds the session tickets a pool keeps, one for each origin.
 const TICKETS_KEPT: i32 = 64;
 
-function __alt_h3_port(host: string, alternative: string): i32 {
+function __alt_h3_port(host: string, alternative: string): Option[i32] {
   let Some(eq) = alternative.index_of("=") else {
-    return 0;
+    return None;
   };
   if (alternative.take(eq) != "h3") {
-    return 0;
+    return None;
   }
   let Some(authority) = alternative.drop(eq + 1).strip_quotes() else {
-    return 0;
+    return None;
   };
   let Some(colon) = authority.last_index_of(":") else {
-    return 0;
+    return None;
   };
   let alt_host = authority.take(colon);
   if (alt_host.len() > 0 && !alt_host.eq_ignore_ascii_case(host)) {
-    return 0;
+    return None;
   }
   let Ok(port) = i32.from_text(authority.drop(colon + 1)) else {
-    return 0;
+    return None;
   };
   if (port <= 0 || port > 65535) {
-    return 0;
+    return None;
   }
-  return port;
+  return Some(port);
 }
 
 function __alt_max_age(parts: string[]): time.Duration {
@@ -2074,7 +2067,7 @@ impl error.Error for AllowError {}
 
 impl cmp.Display for AllowError {}
 
-struct __AllowRule { host: string, sub: bool, port: i32 }
+struct __AllowRule { host: string, sub: bool, port: Option[i32] }
 ```
 
 ### `39 pub function allow(entries: string[]): Result[Allow, AllowError]`
@@ -2105,10 +2098,10 @@ function __allow_rule(e: string): Option[__AllowRule] {
   match __allow_parts(e) {
     Some(parts) => {
       let (named, port) = parts;
-      let p: i32 = 0 - 1;
+      let p: Option[i32] = None;
       if port.len() > 0 {
         p = __allow_port(port);
-        if p < 0 {
+        if p.is_none() {
           return None;
         }
       }
@@ -2119,7 +2112,7 @@ function __allow_rule(e: string): Option[__AllowRule] {
   None
 }
 
-function __allow_host(named: string, bracketed: bool, port: i32): Option[__AllowRule] {
+function __allow_host(named: string, bracketed: bool, port: Option[i32]): Option[__AllowRule] {
   let host = named;
   let sub = !bracketed && host.starts_with("*.");
   if sub {
@@ -2162,19 +2155,27 @@ function __allow_parts(e: string): Option[(string, string)] {
   Some((host, rest.drop(1)))
 }
 
-function __allow_port(s: string): i32 {
+function __allow_port(s: string): Option[i32] {
   if s.len() == 0 || s.len() > 5 || s.starts_with("0") || !s.contains_only("0123456789") {
-    return 0 - 1;
+    return None;
   }
   match i32.from_text(s) {
     Ok(n) => {
       if n <= 65535 {
-        return n;
+        return Some(n);
       }
     },
     Err(_) => {}
   }
-  0 - 1
+  None
+}
+
+// A rule that names no port covers each port.
+function __port_covered(named: Option[i32], port: i32): bool {
+  let Some(p) = named else {
+    return true;
+  };
+  p == port
 }
 
 function __permitted(policy: Policy, host: string, port: i32): Result[i32, FetchError] {
@@ -2192,7 +2193,7 @@ function __permitted(policy: Policy, host: string, port: i32): Result[i32, Fetch
         if r.sub {
           named = h.ends_with("." + r.host);
         }
-        if named && (r.port < 0 || r.port == port) {
+        if named && __port_covered(r.port, port) {
           return Ok(port);
         }
       }
@@ -3004,33 +3005,33 @@ function __shares(req: Request, t: __Target): bool {
 // connection before an HTTP/1.1 connection.
 function __take_idle_for[T: Transport](tr: T, place: __Place, req: Request): __Conn {
   let rows = __live_kept(tr);
-  let pick = -1;
+  let pick: Option[i32] = None;
   if !req.http1 {
     pick = __kept_at(rows, place, true);
   }
-  if pick < 0 {
+  if pick.is_none() {
     pick = __kept_at(rows, place, false);
   }
-  if pick < 0 {
+  let Some(at) = pick else {
     tr.idle().kept.set(rows);
     return __no_conn();
-  }
-  let conn = __kept_conn(rows[pick]);
-  tr.idle().kept.set(__kept_without(rows, pick));
+  };
+  let conn = __kept_conn(rows[at]);
+  tr.idle().kept.set(__kept_without(rows, at));
   conn
 }
 
 // The newest row of `rows` for `place` that is an HTTP/2 connection, or
-// that is not one, as `h2` says. -1 when there is none.
-function __kept_at(rows: Kept[], place: __Place, h2: bool): i32 {
+// that is not one, as `h2` says. None when there is none.
+function __kept_at(rows: Kept[], place: __Place, h2: bool): Option[i32] {
   let pick = rows.len() - 1;
   while pick >= 0 {
     if __place_eq(rows[pick].place, place) && rows[pick].h2.is_some() == h2 {
-      return pick;
+      return Some(pick);
     }
     pick -= 1;
   }
-  -1
+  None
 }
 
 function __from_file(req: Request): bool {
@@ -3356,10 +3357,9 @@ function __over_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64,
   if !t.tls || !t.direct {
     return None;
   }
-  let port = tr.idle().h3_offered(t.origin, t.port, tr.now());
-  if port <= 0 {
+  let Some(port) = tr.idle().h3_offered(t.origin, t.port, tr.now()) else {
     return None;
-  }
+  };
   __attempt_h3(tr, req, t, started, place, guard, roots, port, reuse)
 }
 
@@ -3995,7 +3995,7 @@ function __tunnel[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64): Res
   }
   __write_all(tr, fd, (ask + "\r\n").bytes())?;
   let got: u8[] = [];
-  while __head_end(got) < 0 {
+  while __head_end(got).is_none() {
     if got.len() > 16384 {
       return Err(Protocol("the proxy's answer to CONNECT is past the header budget"));
     }
@@ -4005,7 +4005,7 @@ function __tunnel[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64): Res
     }
     got = __append_bytes(got, __tunnel_read(__io(tr.read(fd, 16384, time.duration_millis(wait_ms)))?)?);
   }
-  if __head_end(got) != got.len() {
+  if __head_end(got) != Some(got.len()) {
     return Err(Protocol("the proxy sent bytes after its answer to CONNECT"));
   }
   unsafe {
@@ -4041,15 +4041,15 @@ function __tunnel_read(got: net.Recv): Result[u8[], FetchError] {
   }
 }
 
-function __head_end(b: [u8]): i32 {
+function __head_end(b: [u8]): Option[i32] {
   let i = 3;
   while i < b.len() {
     if b[i] == 10 && b[i - 1] == 13 && b[i - 2] == 10 && b[i - 3] == 13 {
-      return i + 1;
+      return Some(i + 1);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __tunnel_status(head: string): Result[(), FetchError] {
@@ -4863,7 +4863,7 @@ function __proxy_for_url(p: ProxyEnv, u: url.Url): Option[string] {
 // A global IPv4 literal cannot match a private or loopback address rule.
 // Name rules need only text; address and CIDR rules may need its value.
 function __global_rule_needs_address(rule: __Rule, port: i32): bool {
-  if rule.port != 0 && rule.port != port {
+  if !__port_covered(rule.port, port) {
     return false;
   }
   match rule.what {
@@ -4932,7 +4932,7 @@ function __canonical_ip(text: string): Option[net.IpAddr] {
 
 ```fern
 <<64 struct __Rule>>=
-struct __Rule { what: __Match, port: i32 }
+struct __Rule { what: __Match, port: Option[i32] }
 
 enum __Match { Every, Named(string), Under(string), Addr(net.IpAddr), Block(u8[], i32), Nothing }
 ```
@@ -4957,23 +4957,25 @@ function __rules_of(no_proxy: string): __Rule[] {
 
 function __rule_of(entry: string): __Rule {
   if entry == "*" {
-    return __Rule { what: Every, port: 0 };
+    return __Rule { what: Every, port: None };
   }
-  let split: (string, i32) = __entry_split(entry);
-  let name = __host_name(split.0);
+  let Some((host, port)) = __entry_split(entry) else {
+    return __Rule { what: Nothing, port: None };
+  };
+  let name = __host_name(host);
   if name.contains("/") {
-    return __Rule { what: __block_of(name), port: split.1 };
+    return __Rule { what: __block_of(name), port: port };
   }
   match __canonical_ip(name) {
     Some(a) => {
-      return __Rule { what: Addr(a), port: split.1 };
+      return __Rule { what: Addr(a), port: port };
     },
     None => {}
   }
   if name.starts_with(".") {
-    return __Rule { what: Under(name), port: split.1 };
+    return __Rule { what: Under(name), port: port };
   }
-  __Rule { what: Named(name), port: split.1 }
+  __Rule { what: Named(name), port: port }
 }
 
 function __block_of(block: string): __Match {
@@ -5002,7 +5004,7 @@ function __block_of(block: string): __Match {
 }
 
 function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[net.IpAddr]): bool {
-  if rule.port != 0 && rule.port != port {
+  if !__port_covered(rule.port, port) {
     return false;
   }
   match rule.what {
@@ -5032,12 +5034,13 @@ function __under(host: string, name: string): bool {
   at >= 0 && host[at] == 46 as u8 && host.ends_with(name)
 }
 
-function __entry_split(entry: string): (string, i32) {
+// The host and the port that a NO_PROXY entry names. None when it is malformed.
+function __entry_split(entry: string): Option[(string, Option[i32])] {
   let name = entry;
   let rest = "";
   if entry.starts_with("[") {
     let Some(close) = entry.index_of("]") else {
-      return (entry, -1);
+      return None;
     };
     name = slice_unchecked(entry, 1, close).to_owned();
     rest = slice_unchecked(entry, close + 1, entry.len()).to_owned();
@@ -5051,7 +5054,14 @@ function __entry_split(entry: string): (string, i32) {
       }
     }
   }
-  return (__without_zone(name), __rule_port(rest));
+  let port: Option[i32] = None;
+  if rest.len() > 0 {
+    port = __rule_port(rest);
+    if port.is_none() {
+      return None;
+    }
+  }
+  Some((__without_zone(name), port))
 }
 
 function __without_zone(name: string): string {
@@ -5066,26 +5076,23 @@ function __without_zone(name: string): string {
 }
 ```
 
-### `66 function __rule_port(rest: string): i32`
+### `66 function __rule_port(rest: string): Option[i32]`
 
 ```fern
-<<66 function __rule_port(rest: string): i32>>=
-function __rule_port(rest: string): i32 {
-  if rest.len() == 0 {
-    return 0;
-  }
+<<66 function __rule_port(rest: string): Option[i32]>>=
+function __rule_port(rest: string): Option[i32] {
   if !rest.starts_with(":") {
-    return -1;
+    return None;
   }
   match i32.from_radix(slice_unchecked(rest, 1, rest.len()), 10) {
     Ok(n) => {
       if n > 0 && n < 65536 {
-        return n;
+        return Some(n);
       }
-      return -1;
+      return None;
     },
     Err(_) => {
-      return -1;
+      return None;
     }
   }
 }

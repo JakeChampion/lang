@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/u64";
@@ -359,7 +360,7 @@ pub function human_unit(base: u64): Unit {
 pub function env_unit(names: string[]): Unit {
   let i = 0;
   while i < names.len() {
-    match env(names[i]) {
+    match process.variable(names[i]) {
       Some(v) => {
         let n = parse_num(v, false, true, false);
         if n.status == size_ok() {
@@ -378,7 +379,7 @@ pub function env_unit(names: string[]): Unit {
 }
 
 pub function posix_default(): Unit {
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       return plain_unit(512 as u64);
     },

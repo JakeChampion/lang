@@ -16,13 +16,15 @@ import (
 var appendLoopConcatCases = []struct {
 	name, fn, program string
 }{
-	{"u8", "cat_bytes", `@noinline function cat_bytes(own a: u8[], b: [u8], lo: i32, hi: i32): u8[] {
+	{"u8", "cat_bytes", `import "std/process";
+
+@noinline function cat_bytes(own a: u8[], b: [u8], lo: i32, hi: i32): u8[] {
   let i = lo;
   while (i < hi) { a = a.append(b[i]); i += 1; }
   return a;
 }
 function main(): i32 {
-  let src = __alloc_u8(args().len() + 199);
+  let src = __alloc_u8(process.arguments().len() + 199);
   for k in 0..src.len() { src = src.with(k, (k * 7 + 1) as u8); }
   let base: u8[] = [9];
   let kept = base;
@@ -35,13 +37,15 @@ function main(): i32 {
   if (big.len() != 60000 || big[59999] != src[199]) { return 4; }
   return 0;
 }`},
-	{"i32", "cat_words", `@noinline function cat_words(own a: i32[], b: i32[], lo: i32, hi: i32): i32[] {
+	{"i32", "cat_words", `import "std/process";
+
+@noinline function cat_words(own a: i32[], b: i32[], lo: i32, hi: i32): i32[] {
   for i in lo..hi { a = a.append(b[i]); }
   return a;
 }
 function main(): i32 {
   let w: i32[] = [];
-  for k in 0..args().len() + 63 { w = w.append(k * 3); }
+  for k in 0..process.arguments().len() + 63 { w = w.append(k * 3); }
   let base: i32[] = [7];
   let kept = base;
   let out = cat_words(base, w, 1, 40);
@@ -53,13 +57,15 @@ function main(): i32 {
   if (grown.len() != 6400 || grown[6399] != 189) { return 4; }
   return 0;
 }`},
-	{"bool", "cat_flags", `@noinline function cat_flags(own a: bool[], b: [bool], lo: i32, hi: i32): bool[] {
+	{"bool", "cat_flags", `import "std/process";
+
+@noinline function cat_flags(own a: bool[], b: [bool], lo: i32, hi: i32): bool[] {
   for i in lo..hi { a = a.append(b[i]); }
   return a;
 }
 function main(): i32 {
   let src: bool[] = [];
-  for k in 0..args().len() + 63 { src = src.append(k % 3 == 0); }
+  for k in 0..process.arguments().len() + 63 { src = src.append(k % 3 == 0); }
   let out = cat_flags([false], src, 1, 40);
   if (out.len() != 40 || out[0] || out[1] || !out[3] || !out[39]) { return 1; }
   let grown: bool[] = [];
@@ -67,14 +73,16 @@ function main(): i32 {
   if (grown.len() != 3200 || grown[3198] || !grown[3199]) { return 2; }
   return 0;
 }`},
-	{"f64", "cat_reals", `@noinline function cat_reals(own a: f64[], b: f64[], lo: i32, hi: i32): f64[] {
+	{"f64", "cat_reals", `import "std/process";
+
+@noinline function cat_reals(own a: f64[], b: f64[], lo: i32, hi: i32): f64[] {
   let i = lo;
   while (i < hi) { a = a.append(b[i]); i += 1; }
   return a;
 }
 function main(): i32 {
   let src: f64[] = [];
-  for k in 0..args().len() + 15 { src = src.append(k as f64 * 0.5); }
+  for k in 0..process.arguments().len() + 15 { src = src.append(k as f64 * 0.5); }
   let out = cat_reals([9.0], src, 2, 16);
   if (out.len() != 15 || out[0] != 9.0 || out[1] != 1.0 || out[14] != 7.5) { return 1; }
   return 0;
@@ -154,7 +162,9 @@ func TestSelfHostAppendLoopConcat(t *testing.T) {
 
 // Each of these loops does more than append b[i] for each i, so each keeps
 // its loop and gives the result the loop gives.
-const appendLoopKeptProgram = `@noinline function reads_a(own a: i32[], b: i32[]): i32[] {
+const appendLoopKeptProgram = `import "std/process";
+
+@noinline function reads_a(own a: i32[], b: i32[]): i32[] {
   let i = 0;
   while (i < b.len()) { a = a.append(b[i] + a.len()); i += 1; }
   return a;
@@ -188,7 +198,7 @@ function main(): i32 {
   let w: i32[] = [1, 2, 3, 4];
   let r1 = reads_a([5], w);
   if (r1.len() != 5 || r1[1] != 2 || r1[4] != 8) { return 1; }
-  let r2 = changes_b([], w, args().len() + 2);
+  let r2 = changes_b([], w, process.arguments().len() + 2);
   if (r2.len() != 3 || r2[2] != 3 || w.len() != 4) { return 2; }
   let r3 = step2([], w);
   if (r3.len() != 2 || r3[1] != 3) { return 3; }
@@ -266,6 +276,7 @@ func TestSelfHostAppendLoopConcatBounds(t *testing.T) {
 // to it pushes in place with no test of its count.
 func TestSelfHostConcatSourceStaysSole(t *testing.T) {
 	const program = `import "std/array";
+import "std/process";
 @noinline function grow(n: i32): i32 {
   let b: i32[] = [];
   for k in 0..n { b = b.append(k); }
@@ -275,7 +286,7 @@ func TestSelfHostConcatSourceStaysSole(t *testing.T) {
   return a.len() * 1000 + b.len();
 }
 function main(): i32 {
-  if (grow(args().len() + 4) != 6010) { return 1; }
+  if (grow(process.arguments().len() + 4) != 6010) { return 1; }
   return 0;
 }`
 	cli := buildSelfHostCLI(t)

@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -921,7 +922,7 @@ function max_back(pats: Pat[]): i64 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.valued("n", "digits", opt_digits()));
   opts = opts.append(gnu.flag("q", "quiet", opt_quiet()));

@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "std/io";
 import "std/array";
+import "std/process";
 
 function open_output(path: string, append: bool): Result[Writer, IoError] {
   if append {
@@ -33,7 +34,7 @@ function copy_outputs(data: u8[], files: string[], append: bool): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let append = false;
   let files: string[] = [];
 

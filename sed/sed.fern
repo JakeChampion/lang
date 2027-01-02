@@ -714,7 +714,7 @@ function compile_rx(c: Comp, pat: u8[], icase: bool, multi: bool, refs: i32, sub
     bad_prog(c, f"invalid reference \\{refs} on `s' command's RHS");
   }
   if rx.re.colon_class {
-    if let None = env("POSIXLY_CORRECT") {
+    if let None = process.variable("POSIXLY_CORRECT") {
       panic("character class syntax is [[:space:]], not [:space:]");
     }
   }
@@ -3877,9 +3877,9 @@ function apply_option(c: Comp, m: gnu.OptMatch): Comp {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let posix = POSIX_EXTENDED;
-  if let Some(_) = env("POSIXLY_CORRECT") {
+  if let Some(_) = process.variable("POSIXLY_CORRECT") {
     posix = POSIX_CORRECT;
   }
   let o = Opts { debug: false, quiet: false, extended: false, separate: false, in_place: false, suffix: "", posix: posix, zero: false, unbuffered: false, line_len: 70, follow: false, sandbox: false, utf8: locale.utf8() };

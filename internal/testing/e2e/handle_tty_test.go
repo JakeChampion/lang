@@ -13,8 +13,9 @@ import (
 )
 
 const handleTtySource = `import "std/filesystem";
+import "std/process";
 function main(): i32 {
-    let a: string[] = args();
+    let a: string[] = process.arguments();
     if (a.len() < 2) { return 9; }
     match (filesystem.reader_with(a[1], 2)) {
         Err(_) => { return 10; },

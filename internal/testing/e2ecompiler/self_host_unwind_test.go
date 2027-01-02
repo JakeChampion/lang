@@ -19,7 +19,7 @@ func TestSelfHostUnwindData(t *testing.T) {
 	if err := os.WriteFile(src, []byte(
 		"function fib(n: i32): i32 { if (n < 2) { return n; } return fib(n - 1) + fib(n - 2); }\n"+
 			"function fact(n: i32): i32 { if (n <= 1) { return 1; } return n * fact(n - 1); }\n"+
-			"function main(): i32 { return fib(9) + fact(1); }\n"), 0o644); err != nil {
+			"function main(): i32 { return fib(9) + fact(1) + fact(4); }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	stdlib := langSrcAbs(t, "internal/stdlib")
@@ -88,7 +88,11 @@ func TestSelfHostUnwindData(t *testing.T) {
 					if !strings.HasPrefix(s.Name, "__fn_") {
 						continue
 					}
-					want++
+					// The runtime helpers written in Fern need an FDE too, but are
+					// not functions of the program.
+					if !strings.HasPrefix(s.Name, "__fn___fern_") {
+						want++
+					}
 					end, ok := fdes[s.Value]
 					if !ok {
 						t.Errorf("%s at %#x has no FDE — unwinding stops there", s.Name, s.Value)
