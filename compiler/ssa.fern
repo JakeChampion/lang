@@ -2593,7 +2593,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let hard = hard_spans(f, bw, cold, lo, hi, weight, fl, Clobbering { cum: cum, crossing: crossing }, Clobbering { cum: cum_float, crossing: crossing_float });
   let sole = sole_readers(f);
 
-  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams, walk: cell_new(SiteWalk { table: [], walks: 0 }) };
+  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], pred_at: [], pred: [], phi_end: [], first: [], nparams: f.nparams, walk: cell_new(SiteWalk { table: [], walks: 0 }) };
   let phi_only: bool[] = [];
   let lent_to: bool[] = [];
   let wanted = MateStarts { start: [], lo: [] };
@@ -5680,11 +5680,13 @@ function still_in(occ: i32[], hi: i32[], from: i32): i32[] {
 // `first` has the position of the first instruction of each block.
 // `succ` has the positions of the distinct successors of each block. The
 // successors of block b are succ[succ_at[b]] to succ[succ_at[b + 1] - 1].
+// `pred_at` and `pred` have its predecessors in the same form.
 // `walk` is the work table of live_at_def, which each walk takes and gives back.
-struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], first: i32[], nparams: i32, walk: Cell[SiteWalk] }
+struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], pred_at: i32[], pred: i32[], phi_end: i32[], first: i32[], nparams: i32, walk: Cell[SiteWalk] }
 
-// The stack of blocks to visit, then the last walk that reached each block,
-// then the last walk whose value each block reads.
+// The blocks that the walk from the definition has to visit, then those that
+// the walk from the reads has to visit, then the last walk that reached each
+// block from the definition, then the last that reached it from a read.
 struct SiteWalk { table: i32[], walks: i32 }
 
 function cached_read_sites(f: SFunc, own sites: ReadSites, at: i32[], blk_start: i32[]): ReadSites {
@@ -5699,6 +5701,27 @@ function later_interval_end(a: i32, b: i32): i32 {
     return b;
   }
   a
+}
+
+// The predecessors of each block, in the form of `succ_at` and `succ`.
+function edges_back(succ_at: i32[], succ: i32[]): (i32[], i32[]) {
+  let pred_at = __alloc_i32(succ_at.len());
+  for s in succ {
+    pred_at = pred_at.with(s + 1, pred_at[s + 1] + 1);
+  }
+  for b in 1..pred_at.len() {
+    pred_at = pred_at.with(b, pred_at[b] + pred_at[b - 1]);
+  }
+  let pred = __alloc_i32(succ.len());
+  let fill = pred_at;
+  for b in 0..succ_at.len() - 1 {
+    for i in succ_at[b]..succ_at[b + 1] {
+      let s = succ[i];
+      pred = pred.with(fill[s], b);
+      fill = fill.with(s, fill[s] + 1);
+    }
+  }
+  (pred_at, pred)
 }
 
 function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
@@ -5724,6 +5747,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     phi_end = phi_end.append(blk_start[bi] + end);
   }
+  let (pred_at, pred) = edges_back(succ_at, succ);
   let pass = 0;
   let start: i32[] = [];
   let blk: i32[] = [];
@@ -5787,7 +5811,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     pass += 1;
   }
-  ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, first: blk_start, nparams: f.nparams, walk: cell_new(SiteWalk { table: __alloc_i32(3 * f.blocks.len()), walks: 0 }) }
+  ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, pred_at: pred_at, pred: pred, phi_end: phi_end, first: blk_start, nparams: f.nparams, walk: cell_new(SiteWalk { table: __alloc_i32(4 * f.blocks.len()), walks: 0 }) }
 }
 
 // keeps marks each phi. The copies of an edge write a phi before its block,
@@ -6019,29 +6043,48 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, last: i32, def_blk: i32[]
 }
 
 // Whether a path from block `ab` that does not go through block `rb` gets to a
-// block that reads r. `id` is the number of this walk.
+// block that reads r. `id` is the number of this walk. One walk goes forward
+// from `ab` and one goes back from the reads, a block at a time each, so the
+// cost is that of the shorter one.
 function walk_to_read(sites: ReadSites, own walk: i32[], id: i32, r: i32, ab: i32, rb: i32, last: i32): (i32[], bool) {
   let n = sites.succ_at.len() - 1;
+  let reads = 0;
   for i in sites.start[r]..sites.start[r + 1] {
-    walk = walk.with(2 * n + sites.blk[i], id);
+    let b = sites.blk[i];
+    if b != rb && walk[3 * n + b] != id {
+      walk = walk.with(3 * n + b, id).with(n + reads, b);
+      reads += 1;
+    }
   }
   let top = 0;
   let b = ab;
   while true {
     for i in sites.succ_at[b]..sites.succ_at[b + 1] {
       let s = sites.succ[i];
-      if s != rb && sites.first[s] <= last && walk[n + s] != id {
-        walk = walk.with(n + s, id).with(top, s);
+      if s != rb && sites.first[s] <= last && walk[2 * n + s] != id {
+        if walk[3 * n + s] == id {
+          return (walk, true);
+        }
+        walk = walk.with(2 * n + s, id).with(top, s);
         top += 1;
       }
     }
-    if top == 0 {
+    if top == 0 || reads == 0 {
       return (walk, false);
     }
     top -= 1;
     b = walk[top];
-    if walk[2 * n + b] == id {
-      return (walk, true);
+    reads -= 1;
+    let live = walk[n + reads];
+    for i in sites.pred_at[live]..sites.pred_at[live + 1] {
+      let p = sites.pred[i];
+      if p == ab || walk[2 * n + p] == id {
+        return (walk, true);
+      }
+      if p != rb && walk[3 * n + p] != id {
+        walk = walk.with(3 * n + p, id).with(n + reads, p);
+        reads += 1;
+      }
     }
   }
 }
@@ -6058,21 +6101,18 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
   let index = util.minus_ones(nvals);
   let uses = __alloc_i64(n * words);
   let kills = __alloc_i64(n * words);
-  let k = 0;
-  for v in values {
+  for k in 0..values.len() {
+    let v = values[k];
     index = index.with(v, k);
     let rb = def_blk[v];
     if rb >= 0 {
       kills = spill_bit(kills, rb * words, k);
     }
-    let i = sites.start[v];
-    while i < sites.start[v + 1] {
+    for i in sites.start[v]..sites.start[v + 1] {
       if sites.blk[i] != rb {
         uses = spill_bit(uses, sites.blk[i] * words, k);
       }
-      i += 1;
     }
-    k += 1;
   }
   // One sweep brings a change in block b to each block before it. Only an
   // edge from a later block needs one more.
@@ -12161,17 +12201,23 @@ function indexed_write(ins: SInst, defs: SInst[], nvals: i32): bool {
 // The arrays that the loop from `h` to `last` touches two times or more with
 // a read or a write that one instruction at the address of the elements can
 // take. That address holds a register for the loop, and each access gains
-// one instruction, so one access does not pay for it.
-function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32): bool[] {
-  let reads = __alloc_i32(nvals);
+// one instruction, so one access does not pay for it. `marks` is one table for
+// all the loops: it has touched_once(h) for an array that this loop touches one
+// time, and one more than that for two times or more.
+function marked_reads(own marks: i32[], blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32): i32[] {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (scaled_read(ins, defs, nvals) || indexed_write(ins, defs, nvals)) && ins.args[0] >= 0 && ins.args[0] < nvals {
-        reads = reads.with(ins.args[0], reads[ins.args[0]] + 1);
+        let before = marks[ins.args[0]];
+        marks = marks.with(ins.args[0], if before >= touched_once(h) { touched_once(h) + 1 } else { touched_once(h) });
       }
     }
   }
-  reads.map((n: i32): bool => n > 1)
+  marks
+}
+
+function touched_once(h: i32): i32 {
+  2 * h + 1
 }
 
 // Whether an instruction from block `h` to block `last` stores a group of
@@ -12209,6 +12255,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
   let defs = inst_defs(f);
   let preds = position_preds(f, at);
   let nulls = null_tests(f, defs, at);
+  let marks = __alloc_i32(f.nvals);
   let blocks = f.blocks;
   let made: i32[] = [];
   let moved = false;
@@ -12238,7 +12285,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       blocks = blocks.with(h, SBlock { ...blocks[h], insts: head });
       moved = true;
     }
-    let twice = read_twice(blocks, defs, h, last, f.nvals);
+    marks = marked_reads(marks, blocks, defs, h, last, f.nvals);
     for bi in h..=last {
       let insts: SInst[] = [];
       let changed = false;
@@ -12249,7 +12296,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
         // A byte read, or a repeated scaled access in the loop, loads
         // from the address of the elements,
         // which the block before the loop forms one time.
-        let touched = b >= 0 && b < f.nvals && invariant && twice[b] && (ins.imm == 1 || checked);
+        let touched = b >= 0 && b < f.nvals && invariant && marks[b] > touched_once(h) && (ins.imm == 1 || checked);
         let scaled = touched && scaled_read(ins, defs, f.nvals);
         let write = touched && indexed_write(ins, defs, f.nvals);
         let data = -1;

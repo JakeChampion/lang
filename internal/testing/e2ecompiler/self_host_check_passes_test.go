@@ -50,7 +50,7 @@ func TestSelfHostCheckPassesNamesTheBrokenPass(t *testing.T) {
 		t.Run(c.target+"/"+c.pass, func(t *testing.T) {
 			plant := "FERN_DEBUG_BREAK_PASS=" + c.pass
 			out, err := compileWithPassCheck(t, c.target, c.src, "FERN_DEBUG_CHECK_PASSES=1", plant)
-			want := regexp.MustCompile("^FERN_DEBUG_CHECK_PASSES: the pass `" + c.pass + "` broke `\\w+`: v\\d+ is used before its definition: v\\d+ = \\w+.* in b\\d+\n")
+			want := regexp.MustCompile("^fern: internal error: FERN_DEBUG_CHECK_PASSES: the pass `" + c.pass + "` broke `\\w+`: v\\d+ is used before its definition: v\\d+ = \\w+.* in b\\d+\n")
 			if err == nil || !want.MatchString(out) {
 				t.Fatalf("a fault in %s gave err %v and\n%s", c.pass, err, out)
 			}
