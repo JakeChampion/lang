@@ -16125,6 +16125,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				beside = nil
 				continue
 			}
+			if c.joinExpects(elemExpected) && c.elemsTake(n.Elems[:i+2], elemTypes, elemExpected) {
+				elemT = elemExpected
+				continue
+			}
 			invalid = true
 			if openArg && (holdsPolymorphicNumeric(elemT) || holdsPolymorphicNumeric(t)) {
 				// The call can still settle the literals, so it gives the label.

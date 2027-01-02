@@ -46,7 +46,7 @@ func (c *checker) destGivenCalls(call *ast.Call, want ast.Type, given []givenCal
 		have[tp] = call.TypeArgs[i]
 	}
 	result := c.resolveProj(substituteType(declared, have))
-	if result == nil || c.assignable(want, result) {
+	if result == nil || c.assignable(want, result) && !c.fillsBarePart(want, result) {
 		return nil, false
 	}
 	dest := map[string]ast.Type{}
@@ -160,6 +160,20 @@ func (c *checker) valueTakes(e ast.Expr, have, want ast.Type, given []givenCall)
 		return given, isFloat(want)
 	}
 	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want) && !c.intOnlyLitRead(e)) && c.intLiteralTree(e)
+}
+
+// elemsTake reports whether each of the values, of the types haves, can have
+// the type want. A typed part of a tuple literal can widen to it.
+func (c *checker) elemsTake(values []ast.Expr, haves []ast.Type, want ast.Type) bool {
+	for i, e := range values {
+		if haves[i] == nil {
+			return false
+		}
+		if _, ok := c.valueTakes(e, haves[i], want, nil); !ok && !ast.Equal(destElemType(haves[i], want, []ast.Expr{e}), want) {
+			return false
+		}
+	}
+	return true
 }
 
 // typedArgRefuses reports whether argument i is a composite literal for a bare

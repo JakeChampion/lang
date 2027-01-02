@@ -20,6 +20,8 @@ func TestSelfHostCheckDestGivenCallPartsAgreesWithGo(t *testing.T) {
 		"let w: Option[u8] = id(Some(x));",
 		"let w: f64[] = id([n]);",
 		"let w: u8 = Some(3.5).unwrap_or_else(() => n);",
+		"let w: (u16, u16)[] = [(k, k), (id(5), 1)];",
+		"let a = id(Some(None)); let b: Option[Option[u8]] = a;",
 		"let r = id((k, 2)) == (x, x);",
 		"let r = (x, x) == id((k, 2));",
 		"let r = id((2, 2)) == (x, x);",

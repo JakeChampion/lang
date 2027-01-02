@@ -12436,7 +12436,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         }
         return CheckResult { scope: s, ty: t };
       }
-      if !settles_to(r.value, s.ret_type, s) && !value_fits(r.value, t, s.ret_type, s) {
+      if !settles_to(r.value, s.ret_type, s) && !value_fits(r.value, t, s.ret_type, s) && !fits_at(r.value, s.ret_type, s) {
         return CheckResult { scope: s, ty: t_unknown("return type doesn't match declaration") };
       }
       return CheckResult { scope: s, ty: t };
@@ -12484,7 +12484,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
         }
         return CheckResult { scope: s, ty: vt };
       }
-      if !open_value(existing) && !settles_to(a.value, existing, s) && !value_fits(a.value, vt, existing, s) {
+      if !open_value(existing) && !settles_to(a.value, existing, s) && !value_fits(a.value, vt, existing, s) && !fits_at(a.value, existing, s) {
         return CheckResult { scope: s, ty: t_unknown("type mismatch in assign to `" + a.target + "`") };
       }
       return CheckResult { scope: s, ty: vt };
@@ -22039,9 +22039,6 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
         return true;
       }
       return vb_settles(body, want, s);
-    }
-    if dest_given_call(vc, check_expr(e, s), want, s).is_some() {
-      return true;
     }
   }
   if tried_operand(e).is_some() {
