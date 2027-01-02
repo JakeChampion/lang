@@ -10,13 +10,13 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// A server told to validate every client's address (h3_retry_above: 0)
+// A server told to validate every client's address (h3_retry_above: Some(0))
 // answers an Initial with a Retry and keeps no state: a spoofed Initial
 // gets a Retry and nothing else, an Initial carrying a token the server
 // did not issue gets a CONNECTION_CLOSE with INVALID_TOKEN, and a client
 // that echoes the token is served.
 func TestServeH3RetryX86_64(t *testing.T) {
-	w := newServeH3WorldWithConfig(t, "serve.Config { ...serve.config(), h3_retry_above: 0 }")
+	w := newServeH3WorldWithConfig(t, "serve.Config { ...serve.config(), h3_retry_above: Some(0) }")
 	out := filepath.Join(w.dir, "serve_h3.bin")
 	if o, err := exec.Command(w.fern, "-target", "x86-64-linux", "-o", out, w.src).CombinedOutput(); err != nil {
 		t.Fatalf("build failed: %v\n%s", err, o)
