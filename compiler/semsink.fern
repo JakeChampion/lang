@@ -1240,7 +1240,7 @@ function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
     // Keep the first read for consumed record and variant donors.
     // Array snapshots follow the same block-local rule as array updates.
     if typeinfo.has_fields(rd.types[x]) {
-      return !read_in(rd, bi, x) || child_spent_between_for(rd, bi, x, 0, true);
+      return !read_in(rd, bi, x) || !stays_in_array(rd, bi, x) && child_spent_between_for(rd, bi, x, 0, true);
     }
     return !read_in(rd, bi, x);
   }
@@ -1250,6 +1250,16 @@ function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
     }
   }
   false
+}
+
+// Whether x is an element of an array that bi grows and in which bi stores
+// no element. The array keeps x, so the plan cannot take a field out of x.
+function stays_in_array(rd: Reads, bi: i32, x: i32): bool {
+  if rd.at[x] < 0 || !typeinfo.is_array(rd.types[rd.par[x]]) {
+    return false;
+  }
+  let array = rd.first[rd.par[x]];
+  util.has_i32(rd.grown[array], bi) && !util.has_i32(rd.updated[array], bi)
 }
 
 // The update block reads the field of x that c reads.

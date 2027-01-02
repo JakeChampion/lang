@@ -67900,8 +67900,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       if giver == ByDest && receiver >= 0 {
         // The destination refuses a float literal in the receiver of a method.
         let (rn, rt) = gc_bind_param(sig_param_ref(sig, receiver), check_expr(c.args[receiver], s), [bn[i]], s.type_names(), [], []);
-        if rn.len() > 0 {
-          w = float_parts_kept(rt[0], w).0;
+        let at = util.index_of_str(rn, bn[i]);
+        if at >= 0 {
+          w = float_parts_kept(rt[at], w).0;
         }
       }
       let (lit, refused) = gcall_refused_binding(c, sig, bn[i], w, s);

@@ -1,0 +1,46 @@
+import "std/i32";
+import "std/f64";
+
+// A literal argument takes the type of its own type parameter, not of the
+// first type parameter of the receiver.
+struct Duo[K, V] { key: K, value: V }
+
+function make[T](key: T, value: i32): Duo[T, i32] {
+  Duo { key: key, value: value }
+}
+
+function make_second[T](value: i32, key: T): Duo[T, i32] {
+  Duo { key: key, value: value }
+}
+
+function (d: Duo[K, V]) value_or(key: K, other: V): V {
+  other
+}
+
+function (d: Duo[K, V]) key_or(other: K): K {
+  other
+}
+
+function both(k: f64): i32 {
+  make(k, 7).value_or(k, 3)
+}
+
+function literals(): i32 {
+  make(2.5, 7).value_or(2.5, -4)
+}
+
+function second(k: f32): i32 {
+  make_second(7, k).value_or(k, 5 + 1)
+}
+
+function key(): f64 {
+  make(2.5, 7).key_or(1.5)
+}
+
+function main(): i32 {
+  print(both(1.5).to_string());
+  print(literals().to_string());
+  print(second(1.5f32).to_string());
+  print(key().to_string());
+  0
+}
