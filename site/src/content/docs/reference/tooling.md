@@ -64,6 +64,7 @@ to compile with E066 instead of failing at run time.
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
+| `-crash-report` | off | Compile in a child process. When the compiler stops with a trap, a signal or no memory, write a report and exit 70. See [Internal errors](#internal-errors). |
 | `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
 | `-jobs N` | processors, 4 at most | The largest number of processes that check the program and make the code of a native target, from 1 to 64. The output does not depend on it. |
 | `-size-report FORM` | none | Print the bytes of each function, each literal and each part of the file format, with the largest first. The bytes add up to the size of the image. `FORM` is `text` or `json`. With `-o`, the compiler also writes the image. Not with `-run` or `-emit asm`. |
@@ -130,6 +131,25 @@ an empty value.
 
 The semantic census driver also accepts `FERN_DEBUG_CENSUS_LIST` to list
 functions with a given refusal reason. It falls back to `FERN_CENSUS_LIST`.
+
+### Internal errors
+
+An internal error is a fault of the compiler and not of the program. The
+compiler then writes a report, prints its path, and exits with code 70:
+
+```text
+fern: internal error: no instruction selection for IR op lane_add on the arm64 backend
+fern: the report is in /tmp/fern-internal-error-3a8add1aa524e486/report.txt
+fern: it holds your source, so read it before you send it
+```
+
+The report has the cause, the pass, the version of the compiler, the arguments
+and the `FERN_*` variables. It also has the source file, and each file that it
+imports with a relative path. `TMPDIR` names the directory for the report.
+
+A trap in the compiler exits with code 134, and a compile with no more memory
+exits with 125. Both stop before the compiler can write a report. To get one,
+run the same command again with `-crash-report`.
 
 ### Diagnostics as JSON
 

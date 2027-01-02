@@ -977,10 +977,10 @@ Every compile certifies every function it emits, through a memo keyed by a
 128-bit digest of the function's ops, contract and callee contracts
 (`rcmemo`, under the user's cache root). Thus a steady compile pays only for
 lowerings it has not seen. `FERN_RC_CERTIFY=0` leaves the certifier out. A
-refusal exits 5 and names the function and the unit.
+refusal exits 70 and names the function and the unit.
 
 A function that the
-certifier cannot decide is also a refusal with exit 5. The causes are ops
+certifier cannot decide is also a refusal with exit 70. The causes are ops
 that do not lift, no entry block, a liveness failure, a walk that does not
 settle, or a call to a callee that has no rc signature and no ABI.
 

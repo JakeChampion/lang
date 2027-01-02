@@ -40,7 +40,7 @@ A producer mistake is an explicit refusal of the whole function, never a partial
 ## The verifiers
 
 Each verifier runs on the op stream of every function before a backend emits it, from `irverifygate.verify_or_refuse`.
-A problem exits 4 and names the function, the op index, and the rule.
+A problem exits 70 and names the function, the op index, and the rule.
 
 | Verifier | Checks | Negative tests |
 |---|---|---|
@@ -49,7 +49,7 @@ A problem exits 4 and names the function, the op index, and the rule.
 | `ireffects.optimize_ops` | Runs on each call of the op-list passes (`ir.optimize_ops`), before the other verifiers. The passes keep the writes, allocations, traps, ordered accesses, count changes and calls of each basic block, in their order, or they leave out the whole block. They never leave out the first block | `compiler/drivers/ireffects_run.fern` (`TestSelfHostIREffects`) |
 | `irverifyrc.verify_rc_fn` | A reuse site's uniqueness gate, allocation token, and decline release name one donor; no call retains, releases, or moves the donor, or a local that copies it, through an argument on the reuse path between the gate and the reuse call; no donor box is claimed by two sites reachable from each other without a rebind. Where the donor's own local holds the token up to the reuse call, or is the token argument of the call, each path into the call must bring the box from the unique arm of a gate on that local, or bring null, with no count change after the gate. A reuse call whose token is the literal 0 claims no box. A path from the function entry brings null when the donor is not a parameter, because a local starts at zero. A resume that loads the donor from the task frame continues the path at each suspend that saves the donor to the same word with the same state, and the ops from that save to the suspend's return must not change the donor's count | `rc_checks`, `rc_held_checks` and `rc_resume_checks` in the same driver |
 | `ssadeps.verify`, `ssasem` schema check, `ssaunits.verify_planned` | The SSA graph is well formed; the record and enum schemas agree; the plan's tokens are held on every path into a block or on none | `TestSelfHostSSAPhysicalRCRejects`, `TestSelfHostSSADependencyVerification*` |
-| `rccertify.certify` | The emitted retains and releases balance per path, read back from the ops with no knowledge of the plan; exit 5 on a finding | `TestSelfHostRcCertify*`, the physical-RC driver |
+| `rccertify.certify` | The emitted retains and releases balance per path, read back from the ops with no knowledge of the plan; exit 70 on a finding | `TestSelfHostRcCertify*`, the physical-RC driver |
 
 The stack verifier skips a function that holds an op outside its arity table, and the compile-path gate counts the skip.
 The corpus sweep in `TestSelfHostIRVerifyProvidedCorpusClean` holds that count at zero for the typed lowering's bodies.

@@ -174,7 +174,9 @@ function __lines(s: string): string[] {
 
 ```fern
 <<6 pub struct Decoder>>=
-pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, retry: Option[time.Duration], started: bool }
+// `buf` is the line that did not end yet. Its first `seen` bytes have no
+// line break.
+pub struct Decoder { buf: u8[], seen: i32, data: string, name: string, last_id: string, retry: Option[time.Duration], started: bool }
 ```
 
 ### `7 pub function decoder(): Decoder`
@@ -183,16 +185,23 @@ pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, ret
 <<7 pub function decoder(): Decoder>>=
 pub function decoder(): Decoder {
   let none: u8[] = [];
-  Decoder { buf: none, data: "", name: "", last_id: "", retry: None, started: false }
+  Decoder { buf: none, seen: 0, data: "", name: "", last_id: "", retry: None, started: false }
 }
 
 pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
-  let unmarked = __unmarked(d, d.buf.concat(bytes));
+  // The record gives the line away, so that the new bytes extend it in place.
+  let held = d.buf;
+  let seen = if d.started { d.seen } else { 0 };
+  d = Decoder { ...d, buf: [], seen: 0 };
+  for b in bytes {
+    held = held.append(b);
+  }
+  let unmarked = __unmarked(d, held);
   d = unmarked.0;
   let buf = unmarked.1;
   let out: Event[] = [];
   let start = 0;
-  let i = 0;
+  let i = seen;
   while i < buf.len() {
     let brk = __break_at(buf, i);
     if brk < 0 {
@@ -212,7 +221,7 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
     }
     i += 1;
   }
-  (Decoder { ...d, buf: buf.slice(start, buf.len()) }, out)
+  (Decoder { ...d, buf: if start == 0 { buf } else { buf.slice(start, buf.len()) }, seen: i - start }, out)
 }
 ```
 

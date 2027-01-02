@@ -28,11 +28,14 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, buttons, crashes, dump, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, button_of, buttons, crashes, dump, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
 
 PACKAGE = "dev.fern.ble"
 
 FOLDER = "/sdcard/Download/Sensors"
+
+# The primary color of the light theme, which fills a button.
+PRIMARY = (0x67, 0x50, 0xA4)
 
 
 def saved_csv(out):
@@ -150,8 +153,14 @@ def main(apk, out):
         if not wait_for(r"ble: service true"):
             fail("the session did not start its foreground service")
         time.sleep(4)
-        screen(out, "recording")
-        if tap(out, "recording", "End the session"):
+        # The clock of the session changes each second. The one filled
+        # button of this screen ends the session.
+        width, _, pixels = screen(out, "recording")
+        end = button_of(width, pixels, PRIMARY)
+        if not end:
+            fail("recording: the screen does not show the button that ends the session")
+        else:
+            adb("shell", "input", "tap", str(end[0]), str(end[1]))
             if not wait_for(r"ble: service false"):
                 fail("the end of the session did not stop its foreground service")
             if not point_of(out, "summary", "Last session"):

@@ -1696,8 +1696,12 @@ function index_key(w: Walk, v: i32): i32 {
 // every value.
 function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: i32[], nvals: i32): i32[] {
   let keys = __alloc_i32(nvals);
-  // Each base heads a list of the offsets met on it and the first value with each.
-  let heads = util.minus_ones(nvals);
+  let ends = __alloc_i32(nvals);
+  let sums = __alloc_i32(nvals);
+  // A hash table of the pairs of a base and an offset, with the first value of each.
+  let mask = util.bucket_count(nvals) - 1;
+  let heads = util.minus_ones(mask + 1);
+  let bases: i32[] = [];
   let offsets: i32[] = [];
   let firsts: i32[] = [];
   let next: i32[] = [];
@@ -1709,9 +1713,16 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
       if step.base < 0 || step.base == base {
         break;
       }
-      base = step.base;
       off += step.offset;
+      if step.base < v {
+        off += sums[step.base];
+        base = ends[step.base];
+        break;
+      }
+      base = step.base;
     }
+    ends = ends.with(v, base);
+    sums = sums.with(v, off);
     base = root[base];
     let key = base;
     if kind_at(insts, base) == ssa.ConstIntIns {
@@ -1723,13 +1734,15 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
         key = nvals - 1 - c;
       }
     } else if off != 0 {
-      let e = heads[base];
-      while e >= 0 && offsets[e] != off {
+      let bucket = (base * 31 ^ off) & mask;
+      let e = heads[bucket];
+      while e >= 0 && (bases[e] != base || offsets[e] != off) {
         e = next[e];
       }
       if e < 0 {
-        next = next.append(heads[base]);
-        heads = heads.with(base, offsets.len());
+        next = next.append(heads[bucket]);
+        heads = heads.with(bucket, offsets.len());
+        bases = bases.append(base);
         offsets = offsets.append(off);
         firsts = firsts.append(v);
         key = v;
@@ -2412,10 +2425,19 @@ function pay_operand(own c: Payers, w: Walk, ins: ssa.SInst, i: i32): Payers {
   Payers { ...c, left: c.left.with(r, c.left[r] - 1) }
 }
 
+function reads_paid(w: Walk, paid: bool[], ins: ssa.SInst): bool {
+  for a in ins.args {
+    if a >= 0 && paid[w.root[a]] {
+      return true;
+    }
+  }
+  false
+}
+
 // At the end of a block, drops each phi that kept a unit it retained.
 function pay_block(own c: Payers, w: Walk, b: ssa.SBlock): Payers {
   for ins in b.insts {
-    if ins.kind_tag != ssa.PhiIns {
+    if ins.kind_tag != ssa.PhiIns && reads_paid(w, c.paid, ins) {
       c = pay_inst(c, w, ins);
     }
   }
@@ -2842,6 +2864,9 @@ function alias_deps(w: Walk): i32[][] {
     for ins in b.insts {
       for i in 0..2 {
         let at = box_read(ins, i);
+        if at < 0 {
+          continue;
+        }
         let box = addressed_box(w, at);
         if box >= 0 && box != w.root[at] && util.index_of_i32(deps[at], box) < 0 {
           deps = deps.with(at, deps[at].append(box));
@@ -2853,7 +2878,7 @@ function alias_deps(w: Walk): i32[][] {
 }
 
 // A set of slots: slot k is in it when mark[k] is `round`, so a new round is an
-// empty set.
+// empty set. `list` has the slots of each round, one round after the other.
 struct Marked { mark: i32[], round: i32, list: i32[] }
 
 function no_marks(n: i32): Marked {
@@ -2871,11 +2896,12 @@ function add_value(own m: Marked, w: Walk, v: i32): Marked {
   if v < 0 {
     return m;
   }
-  add_slot(m, w.idx[w.root[v]])
+  let k = w.idx[w.root[v]];
+  if k < 0 { m } else { add_slot(m, k) }
 }
 
-function clear_marks(own m: Marked): Marked {
-  Marked { mark: m.mark, round: m.round + 1, list: [] }
+function next_round(own m: Marked): Marked {
+  Marked { ...m, round: m.round + 1 }
 }
 
 function in_slots(w: Walk, fl: ssalive.Flow, own m: Marked, bi: i32): Marked {
@@ -2894,7 +2920,10 @@ function row_slots(w: Walk, takes: Takes, own m: Marked, bi: i32): Marked {
     }
   }
   for ins in b.insts {
-    m = add_value(m, w, ins.result);
+    let v = ins.result;
+    if v >= 0 && w.idx[w.root[v]] >= 0 {
+      m = add_slot(m, w.idx[w.root[v]]);
+    }
   }
   let i = takes.first[bi];
   while i >= 0 && i < takes.block.len() && takes.block[i] == bi {
@@ -2906,17 +2935,8 @@ function row_slots(w: Walk, takes: Takes, own m: Marked, bi: i32): Marked {
   m
 }
 
-struct Spans { slots: i32[], at: i32[], n: i32[] }
-
-function push_span(own sp: Spans, list: i32[]): Spans {
-  let at = sp.slots.len();
-  let slots = sp.slots;
-  for k in list {
-    slots = slots.append(k);
-  }
-  Spans { slots: slots, at: sp.at.append(at), n: sp.n.append(list.len()) }
-}
-
+// Adds a round with the slots of the row of block `bi` that are not live into
+// block `si`.
 function die_slots(lv: Live, own m: Marked, bi: i32, si: i32): Marked {
   let round = m.round + 1;
   let mark = m.mark;
@@ -2925,48 +2945,44 @@ function die_slots(lv: Live, own m: Marked, bi: i32, si: i32): Marked {
     mark = mark.with(lv.slots[lv.in_at[si] + j], round);
     j += 1;
   }
-  let dies: i32[] = [];
+  let list = m.list;
   j = 0;
   while j < lv.row_n[bi] {
     let k = lv.slots[lv.row_at[bi] + j];
     if mark[k] != round {
-      dies = dies.append(k);
+      list = list.append(k);
     }
     j += 1;
   }
-  Marked { mark: mark, round: round, list: dies }
+  Marked { mark: mark, round: round, list: list }
 }
 
 function no_live(why: string): Live {
   Live { ok: false, why: why, slots: [], in_at: [], in_n: [], row_at: [], row_n: [], die_at: [], die_n: [], out_at: [], nout: 0 }
 }
 
+// The row of a block starts with the slots that are live into it.
 function live_rows(w: Walk, fl: ssalive.Flow, takes: Takes): Live {
   let m = no_marks(w.tracked);
-  let ins = Spans { slots: [], at: [], n: [] };
-  let rows = Spans { slots: [], at: [], n: [] };
-  for bi in 0..w.f.blocks.len() {
-    m = in_slots(w, fl, m, bi);
-    ins = push_span(ins, m.list);
-    m = row_slots(w, takes, m, bi);
-    rows = push_span(rows, m.list);
-    m = clear_marks(m);
-  }
-  let slots = ins.slots;
-  let shift = slots.len();
-  for k in rows.slots {
-    slots = slots.append(k);
-  }
   let row_at: i32[] = [];
-  for at in rows.at {
-    row_at = row_at.append(at + shift);
+  let in_n: i32[] = [];
+  let row_n: i32[] = [];
+  for bi in 0..w.f.blocks.len() {
+    let at = m.list.len();
+    row_at = row_at.append(at);
+    m = in_slots(w, fl, m, bi);
+    in_n = in_n.append(m.list.len() - at);
+    m = row_slots(w, takes, m, bi);
+    row_n = row_n.append(m.list.len() - at);
+    m = next_round(m);
   }
-  Live { ok: true, why: "", slots: slots, in_at: ins.at, in_n: ins.n, row_at: row_at, row_n: rows.n, die_at: [], die_n: [], out_at: [], nout: 0 }
+  Live { ok: true, why: "", slots: m.list, in_at: row_at, in_n: in_n, row_at: row_at, row_n: row_n, die_at: [], die_n: [], out_at: [], nout: 0 }
 }
 
 function live_edges(w: Walk, own lv: Live): Live {
-  let m = no_marks(w.tracked);
-  let dies = Spans { slots: lv.slots, at: [], n: [] };
+  let m = Marked { ...no_marks(w.tracked), list: lv.slots };
+  let die_at: i32[] = [];
+  let die_n: i32[] = [];
   let out_at: i32[] = [];
   let nout = 0;
   let returns = returning(w);
@@ -2978,24 +2994,24 @@ function live_edges(w: Walk, own lv: Live): Live {
       if sid >= 0 {
         si = w.at[sid];
       }
+      let from = m.list.len();
       // A path that ends at exit, or in a loop with no end, never releases
       // what it holds. An edge into it that runs one time leaks nothing.
       if si >= 0 && returns[si] == 0 && (loops[bi] < 0 || loops[bi] != loops[si]) {
-        dies = push_span(dies, []);
         out_at = out_at.append(nout);
         nout += lv.in_n[si];
       } else if si >= 0 {
         m = die_slots(lv, m, bi, si);
-        dies = push_span(dies, m.list);
         out_at = out_at.append(nout);
         nout += lv.in_n[si];
       } else {
-        dies = push_span(dies, []);
         out_at = out_at.append(-1);
       }
+      die_at = die_at.append(from);
+      die_n = die_n.append(m.list.len() - from);
     }
   }
-  Live { ...lv, slots: dies.slots, die_at: dies.at, die_n: dies.n, out_at: out_at, nout: nout }
+  Live { ...lv, slots: m.list, die_at: die_at, die_n: die_n, out_at: out_at, nout: nout }
 }
 
 // Gives `mark` to the blocks of `work`, and to each block that reaches one

@@ -22,14 +22,15 @@ func TestSelfHostArm64UnsignedDivIR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/test\";\n" +
+	prog := "import \"std/process\";\nimport \"std/test\";\n" +
 		"@noinline function udiv_probe(a: u64, b: u64): u64 { return a / b; }\n" +
 		"@noinline function umod_probe(a: u64, b: u64): u64 { return a % b; }\n" +
 		"@noinline function sdiv_probe(a: i32, b: i32): i32 { return a / b; }\n" +
 		"function main(): i32 {\n" +
 		"    let q: u64 = udiv_probe(10 as u64, 3 as u64);\n" +
 		"    let m: u64 = umod_probe(10 as u64, 3 as u64);\n" +
-		"    let s: i32 = sdiv_probe(9, 2);\n" +
+		"    let n = process.arguments().len();\n" +
+		"    let s: i32 = sdiv_probe(n * 9, n * 2);\n" +
 		"    return (q as i32) + (m as i32) + s;\n" +
 		"}\n"
 	srcFile := filepath.Join(t.TempDir(), "u64_div_ast.fern")

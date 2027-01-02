@@ -1,0 +1,53 @@
+// The value of a block with a statement can leave a type argument open. The
+// place of the block or a later use gives it.
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+
+function parity(n: i32): Result[i32, string] {
+  let half: i32 = {
+    let rest = n % 2;
+    if rest == 0 { Ok(n / 2) } else { Err("odd") }
+  }?;
+  let next = {
+    let sum: i32 = half + 1;
+    Ok(sum)
+  }?;
+  Ok(next)
+}
+
+function later(text: string): (Result[i32, string], Option[string]) {
+  let good = {
+    let size = text.len();
+    Ok(size)
+  };
+  let none = {
+    let size = text.len();
+    print(size.to_string());
+    None
+  };
+  (good, none)
+}
+
+function main(): i32 {
+  match parity(8) {
+    Ok(n) => {
+      print(n.to_string());
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  match parity(7) {
+    Ok(n) => {
+      print(n.to_string());
+    },
+    Err(e) => {
+      print(e);
+    }
+  }
+  let (good, none) = later("a text on the heap".take(6));
+  print(good.unwrap_or(0).to_string() + " " + none.unwrap_or("none"));
+  0
+}

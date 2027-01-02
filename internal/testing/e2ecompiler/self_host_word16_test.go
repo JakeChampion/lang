@@ -58,21 +58,23 @@ function mix64(data: u8[], cur: i32, best: i32): u64 {
 
 function main(): i32 {
   let d: u8[] = [1u8, 2u8, 255u8, 128u8, 7u8, 9u8, 11u8, 13u8, 200u8];
+  if (process.arguments().len() > 99) { return le32(d, 2) as i32 + mix64(d, 2, 3) as i32; }
   let sum = 0;
   for i in 0..4 {
     sum = sum * 7 + le16(d, i, 1);
   }
   if (sum != 3607858) { return 1; }
   if (text16("ab\u{ff}", 1) != 50018) { return 2; }
-  if (le32(d, 1) != 125894402u32) { return 3; }
-  if (mix64(d, 1, 1) != 14415190115691331335u64) { return 4; }
+  let one = process.arguments().len();
+  if (one > 1) { return le16(d, one + 6, 1) + be16v(d, one + 6); }
+  if (le32(d, one) != 125894402u32) { return 3; }
+  if (mix64(d, one, one) != 14415190115691331335u64) { return 4; }
   if (le16(d, -2147483647, -2147483647 - 1) != 513) { return 5; }
   if (be16(d, 1) != 767) { return 6; }
   if (be16s("ab\u{ff}", 1) != 25283) { return 7; }
   if (be16v(d, 2) != 65408) { return 8; }
   if (le16v(d, 2) != 33023) { return 9; }
   if (be16v("a\u{7f}b".as_bytes(), 1) != 32610) { return 10; }
-  if (process.arguments().len() > 1) { return le16(d, 8, 1) + be16v(d, 8); }
   return 0;
 }
 `

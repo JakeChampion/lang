@@ -11,7 +11,9 @@ import (
 
 // The arms of each match have different code, so no arm is a constant in a
 // table of bytes. None of the arms compares.
-const integerMatchProg = `@noinline
+const integerMatchProg = `import "std/process";
+
+@noinline
 function dense(x: i32, a: i32): i32 {
   match x {
     0 => a + 3, 1 => a * 3, 2 => a ^ 5, 3 => a - 9, 4 => a + x * 2, 5 => a | 8,
@@ -48,7 +50,8 @@ function order(x: i32, a: i32): i32 {
 }
 
 function main(): i32 {
-  return dense(2, 1) + sparse(-900, 2) + letters(101, 3) + three(1, 4) + order(7000, 1);
+  let n = process.arguments().len();
+  return dense(n + 1, n) + sparse(n - 901, n + 1) + letters(n + 100, n + 2) + three(n, n + 3) + order(n + 6999, n);
 }
 `
 

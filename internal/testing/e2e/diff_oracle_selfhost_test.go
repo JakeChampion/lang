@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/jakechampion/lang/internal/envflag"
 	"github.com/jakechampion/lang/internal/testing/fernsmith"
+	"github.com/jakechampion/lang/internal/testing/ssatext"
 )
 
 const selfHostDiffMinRunRatio = 0.85
@@ -191,6 +193,9 @@ func runSelfHostSeed(t *testing.T, fernBin, stdlibRoot, src string, flags, env [
 	asmPath := filepath.Join(dir, "prog.s")
 	args := append([]string{"-target", "x86-64-linux"}, flags...)
 	args = append(args, "-emit", "asm", "-o", asmPath, srcPath, stdlibRoot)
+	if len(flags) == 0 {
+		env = append(slices.Clone(env), ssatext.Notes)
+	}
 	out, hung, err := compileSelfHostSeed(fernBin, env, args...)
 	if hung {
 		reportCompileHang(failf, src)
@@ -200,6 +205,9 @@ func runSelfHostSeed(t *testing.T, fernBin, stdlibRoot, src string, flags, env [
 		return nil, fmt.Sprintf("%v\n%s%s", err, out,
 			strictIRBailSite(fernBin, "x86-64-linux", append(flags, "-emit", "asm"), env, srcPath, stdlibRoot, out))
 	}
+	if len(flags) == 0 {
+		checkSSAText(t, asmPath, ssatext.X86, src, failf)
+	}
 	binPath := filepath.Join(dir, "prog")
 	if out, err := exec.Command("gcc", "-static", "-nostdlib", "-no-pie", asmPath, "-o", binPath).CombinedOutput(); err != nil {
 		failf("the assembler/linker REJECTED the self-host asm — the artifact never ran (%v):\n%s\nsrc:\n%s", err, out, src)
@@ -207,6 +215,23 @@ func runSelfHostSeed(t *testing.T, fernBin, stdlibRoot, src string, flags, env [
 	}
 	r := runSelfHostBin(exec.Command(binPath), "")
 	return &r, ""
+}
+
+// checkSSAText reports the first place where the text in the file at asmPath
+// does not agree with the SSA in its notes.
+func checkSSAText(t *testing.T, asmPath string, m *ssatext.ISA, src string, failf failFunc) {
+	t.Helper()
+	text, err := os.ReadFile(asmPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := ssatext.Check(string(text), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Faults) > 0 {
+		failf("the text does not agree with its SSA: %v\nsrc:\n%s", r.Faults[0], src)
+	}
 }
 
 func checkSelfHostSeedExit(r selfHostRun, want int, src string, failf failFunc) {

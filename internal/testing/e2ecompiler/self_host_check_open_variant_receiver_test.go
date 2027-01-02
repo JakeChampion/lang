@@ -143,3 +143,54 @@ function main(): i32 {
 		`let h: f32 = one(Some(3), 4) / 2;`,
 	})
 }
+
+// A variant with a payload, such as `Ok(3)`, leaves one type argument of its
+// enum open. The arguments of the method call and the destination give it, or
+// the call is an error.
+func TestSelfHostCheckMethodOfAPartlyOpenVariantAgreesWithGo(t *testing.T) {
+	before := `import "std/option";
+import "std/result";
+enum Either[P, Q] { Lf(P), Rt(Q) }
+function (e: Either[P, Q]) lf(): bool { match e { Lf(_) => true, Rt(_) => false } }
+function (e: Either[P, Q]) same(o: Either[P, Q]): bool { e.lf() == o.lf() }
+struct Two[T, E] { a: Result[T, E], b: Result[T, E] }
+function id[T](x: T): T { x }
+function none(): bool { false }
+function main(): i32 {
+  `
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		`let q = Ok(3).is_ok();`,
+		`let q = Err("x").is_err();`,
+		`let r = Ok(3); let q = r.is_ok();`,
+		`let q = (if none() { Ok(3) } else { Ok(4) }).is_ok();`,
+		`let q = (if none() { Ok(3) } else { Err("a") }).is_ok();`,
+		`let q = { Ok(3) }.is_ok();`,
+		`let q = [Ok(3)][0].is_ok();`,
+		`let q = id(Ok(3)).is_ok();`,
+		`let q = Ok(Ok(3)).is_ok();`,
+		`let q = Ok(3).ok();`,
+		`let q: Option[string] = Ok(3).err();`,
+		`let q: f32 = Ok(3).unwrap_or(4);`,
+		`let r = Ok(3); let q = r.unwrap_or(4);`,
+		`let q: string = Err("x").unwrap_or("a");`,
+		`let q = Ok(3).is_ok[i32, string]();`,
+		`let q: Result[i32, string] = Ok(3).map((x: i32) => x + 1);`,
+		`let q = Ok(3).map_err((e: i32) => "x").is_ok();`,
+		`let r: Result[i32, string] = Ok(3); let q = r.is_ok();`,
+		`let r = Ok(3); let s: Result[i32, string] = r; let q = r.is_ok();`,
+		`let q = Some(None).is_some();`,
+		`let q = Ok(3).eq(Ok(4));`,
+		`let q = Ok(3).eq(Err("a"));`,
+		`let r = Ok(3); let t = Ok(4); let q = r.eq(t);`,
+		`let q = Ok(3).or(Ok(4));`,
+		`let q = Ok(3).or(Err("a"));`,
+		`let q: Result[i32, string] = Ok(3).or(Ok(4));`,
+		`let q = Ok(3).and(Ok("b"));`,
+		`let q = Lf(3).lf();`,
+		`let q = Lf(3).same(Lf(4));`,
+		`let q = Lf(3).same(Rt("a"));`,
+		`let q = Two { a: Ok(3), b: Ok(4) };`,
+		`let q = Two { a: Ok(3), b: Err("x") };`,
+		`let q: Two[i32, string] = Two { a: Ok(3), b: Ok(4) };`,
+	})
+}

@@ -9,12 +9,13 @@ import (
 )
 
 const bufCallProg = `import "std/builder";
+import "std/process";
 @noinline function swap(x: i32, h: builder.Builder, s: string): i32 { h.push(s); return x; }
 @noinline function four(h: builder.Builder, s: string, a: i32, b: i32): () { h.push_range(s, a, b); }
 @noinline function one(h: builder.Builder, c: i32): () { h.push_byte(c); }
 function main(): i32 {
     let h = builder.new(4);
-    let k: i32 = swap(7, h, "ab" + "");
+    let k: i32 = swap(process.arguments().len() + 6, h, "ab" + "");
     four(h, "0123456789" + "", 2, 6);
     one(h, 90);
     let out: string = h.take();

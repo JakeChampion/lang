@@ -531,8 +531,10 @@ function main(): i32 { return mix(10); }
 `,
 		want: map[string][]string{"x86-64-linux": {`addq \$1, %(\w+)\n\s+movslq`}, "arm64-linux": {`\badd (x\d+), x\d+, #1\n\s+sxtw`}}},
 	{name: "strength_mul_pow2", fn: "times8", exit: 40, src: `
+import "std/process";
+
 @noinline function times8(x: i32): i32 { return x * 8; }
-function main(): i32 { return times8(5); }
+function main(): i32 { return times8(process.arguments().len() + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bshl[lq]? \$3,`}, "arm64-linux": {`\bsbfiz x\d+, x\d+, #3, #29\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`\bimul`}, "arm64-linux": {`\bmul\b`}}},
@@ -556,8 +558,10 @@ function main(): i32 { return caller(3); }
 		want:   map[string][]string{"x86-64-linux": {`call __fn_cube\b`}, "arm64-linux": {`bl __fn_cube\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`__fn_sq\b`}, "arm64-linux": {`__fn_sq\b`}}},
 	{name: "wrap_in_place", fn: "add3", exit: 12, src: `
+import "std/process";
+
 @noinline function add3(a: i32, b: i32, c: i32): i32 { return a + b + c; }
-function main(): i32 { return add3(3, 4, 5); }
+function main(): i32 { let n = process.arguments().len(); return add3(n + 2, n + 3, n + 4); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %(\w+)d?, %\w+`}, "arm64-linux": {`\bsxtw x(\d+), w\d+`}},
 		forbid: map[string][]string{"arm64-linux": {`\bsxtw x4, w4\b`}}},
@@ -572,7 +576,9 @@ function main(): i32 { return sum([3, 5, 7]); }
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %r\w+, %r\w+`}, "arm64-linux": {`\bsxtw x\d+, w\d+`}},
 		forbid: map[string][]string{"x86-64-linux": {`movq %r\w+, %r\w+\n\s+movslq`}, "arm64-linux": {`\bmov x\d+, x\d+\n\s+sxtw`}}},
-	{name: "match_loads_the_shape_once", fn: "area", exit: 9, src: `
+	{name: "match_loads_the_shape_once", fn: "area", exit: 16, src: `
+import "std/process";
+
 enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
 @noinline function area(s: Shape): i32 {
     match (s) {
@@ -582,7 +588,7 @@ enum Shape { Circle(i32), Square(i32), Tri(i32), Line(i32) }
         Line(l) => { return l; }
     }
 }
-function main(): i32 { return area(Line(7)) + area(Tri(4)); }
+function main(): i32 { let n = process.arguments().len(); return area(Line(n + 6)) + area(Tri(n + 3)) + area(Circle(n)) + area(Square(n + 1)); }
 `,
 		want: map[string][]string{
 			"x86-64-linux": {`\.Lssa_area_\d+:\n\s+movl -4\(%r\w+\), %\w+\n\s+cmpq \$65537, %r\w+`},
@@ -653,6 +659,8 @@ function main(): i32 {
 		want:   map[string][]string{"x86-64-linux": {`cmpq \$59, `}, "arm64-linux": {`cmp x\d+, #59\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`(?s)cmpq \$59, .*cmpq \$59, `}, "arm64-linux": {`(?s)cmp x\d+, #59\b.*cmp x\d+, #59\b`}}},
 	{name: "lane_loads_share_an_address", fn: "dot", exit: 50, src: `
+import "std/process";
+
 @noinline function dot(a: [f32], at_a: i32, b: [u8], at_b: i32, count: i32): f32 {
     let s0 = __f32x4_splat(0.0f32);
     let s1 = s0;
@@ -674,7 +682,8 @@ function main(): i32 {
         a = a.with(i, i as f32);
         b = b.with(4 * i + 3, 63 as u8);
     }
-    return dot(a, 8, b, 32, 40) as i32 - 500;
+    let n = process.arguments().len();
+    return dot(a, n + 7, b, n + 31, n + 39) as i32 - 500;
 }
 `,
 		want: map[string][]string{"arm64-linux": {
@@ -840,7 +849,7 @@ import "std/process";
 }
 function main(): i32 {
     let k: i64 = process.arguments().len() as i64;
-    return (shifts(0x12345678i64 * k, 0 - 99, 3i64 * k, 37) & 63i64) as i32;
+    return (shifts(0x12345678i64 * k, process.arguments().len() - 100, 3i64 * k, process.arguments().len() + 36) & 63i64) as i32;
 }
 `
 
@@ -914,6 +923,8 @@ function main(): i32 {
 
 // Each operation in mix leaves its operand as it is.
 const identitySrc = `
+import "std/process";
+
 const BASE: i32 = 0;
 const ONE: i32 = 1;
 const WIDE: i64 = 0i64;
@@ -925,7 +936,8 @@ function mix(x: i32, y: i64, s: i32): i64 {
   return (b << BASE) as i64 + c + (s >> BASE) as i64;
 }
 function main(): i32 {
-  return (mix(3, 4i64, 5) - 12i64) as i32;
+  let n = process.arguments().len();
+  return (mix(n + 2, 4i64, n + 4) - 12i64) as i32;
 }
 `
 

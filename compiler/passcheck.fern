@@ -5,6 +5,7 @@
 import "std/envflag";
 import "std/option";
 import "std/process";
+import "./internalerror";
 import "./ssa";
 import "./ssacheck";
 
@@ -20,8 +21,7 @@ pub function passes(): Passes {
 // Ends the compile when why is not "".
 pub function report(pass: string, name: string, why: string): () {
   if why != "" {
-    eprint("FERN_DEBUG_CHECK_PASSES: the pass `" + pass + "` broke `" + name + "`: " + why);
-    exit(5);
+    internalerror.stop(pass, "FERN_DEBUG_CHECK_PASSES: the pass `" + pass + "` broke `" + name + "`: " + why);
   }
 }
 

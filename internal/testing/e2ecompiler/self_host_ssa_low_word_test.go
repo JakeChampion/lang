@@ -11,7 +11,9 @@ import (
 // An i32 sum read only as an index, and a u32 sum, are one 32-bit operation
 // that zero-extends. A negative index still fails the bounds check.
 func TestSelfHostSSALowWordIndex(t *testing.T) {
-	const helpers = `@noinline function at(w: u8[], a: i32, b: i32): i32 {
+	const helpers = `import "std/process";
+
+@noinline function at(w: u8[], a: i32, b: i32): i32 {
   return w[a + b] as i32;
 }
 
@@ -29,6 +31,7 @@ func TestSelfHostSSALowWordIndex(t *testing.T) {
 
 function main(): i32 {
   let w: u8[] = [10, 20, 30];
+  if (process.arguments().len() > 99) { return at(w, 9, 9) + put([1], 9, 9)[0] + count(9u32) as i32; }
 `
 	cases := []struct {
 		name, body string

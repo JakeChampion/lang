@@ -238,7 +238,7 @@ lowered function it:
    (`ir_bin_asm`, `ir_div_guarded`, the literal-divisor forms on x86-64).
 
 A function the lift or the emitter cannot take is a **refusal** naming the
-function and the op (`ircore.ssa_refuse`, exit 3), never a fall-through:
+function and the op (`ircore.ssa_refuse`, exit 70), never a fall-through:
 there is no other emitter. Every op the lowering produces has an arm, so
 that refusal is a compiler bug report. `FERN_DEBUG_SSA_REPORT=1` prints, on
 stderr, one line per function whose lift or emit took over 200 ms, with both
@@ -1365,9 +1365,8 @@ The check has these limits:
 
 - It reads the rules, not the emitted text. When an emitter writes a
   register that its rules do not name, the check accepts the allocation.
-  The deny masks of `FERN_SSA_DENY` are the test for that fault.
-- It does not examine the saves around a cold call, or the order of the
-  moves of an edge.
+  It also does not examine the saves around a cold call, or the order of the
+  moves of an edge. The text check below finds these faults.
 - A read on a path that does not define the value is not a fault of the
   allocation. The lift makes such a read in a block that cannot run, and the
   check ignores it.
@@ -1375,8 +1374,49 @@ The check has these limits:
 The check costs 0.09% of the instructions of a compile on x86-64 and 0.08% on
 arm64 (callgrind, `compiler/drivers/ssa_alloc_check_run.fern` as the input).
 
+### The text check
+
+`internal/testing/ssatext` examines the text that an emitter writes. It is a
+test, so it does not run in a usual compile. With `FERN_DEBUG_SSA_NOTES=1` the
+compiler puts a comment before the text of each SSA instruction
+(`compiler/ssanotes.fern` has the format). The comment names the operands, the
+result and the home of the result. The notes change no other line of the text.
+
+The check reads the instructions and does a forward dataflow over them. The
+state has the contents of each register and of each frame slot: SSA values,
+constants, and results of instructions. It uses only the text and the notes.
+It does not use the rules of the emitter. For a runtime routine, it finds the
+registers that the routine changes from the text of the routine.
+
+- An instruction must find in each location that it reads an operand of its
+  note, or a result of the text of the same note.
+- At the start of a block, the home of each phi must hold the operand of the
+  edge.
+- At a call, each argument must be in its register or its stack slot.
+- At a return, the saved registers and the stack pointer must have their
+  values from the entry.
+- An instruction that the decoder does not know is a fault. When an emitter
+  starts to use an instruction, add it to the table in `x86.go` or `arm64.go`.
+
+The check has these limits:
+
+- It does not examine which operation an instruction does, or the order of two
+  operands of one instruction.
+- It does not check the order of the arguments of a runtime routine that has
+  no SSA.
+- It does not know the code that `-sanitize` and `-harden` add.
+
+To check one program, give its text to `ssatext.Require`, as
+`TestSelfHostSSATextAgrees` does.
+
 ## Gates
 
+- `internal/testing/e2ecompiler/self_host_ssa_text_test.go` does the text check
+  on `coreutils/sort` and on the compiler. It also puts errors in correct text:
+  two moves of an edge with their targets exchanged, a missing save, and a
+  register that changes before a read. The check must find them.
+  `TestFernFixturesSelfHostSSAText` does the text check on each fixture, and
+  the self-host differentials do it on each seed.
 - `internal/testing/e2ecompiler/self_host_ssa_lift_admits_test.go` runs
   `ssa_lift_admits_run.fern`, the lift's admission census over every
   registered IR op kind, and pins the kinds it declines: the three kinds no

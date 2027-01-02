@@ -471,6 +471,7 @@ function main(): i32 {
 `},
 	{name: "dyn_dispatch", src: `
 import "std/i32";
+import "std/process";
 trait Shape {
     function (self: Self) area(): i32;
     function (self: Self) scaled(k: i32): i32;
@@ -499,6 +500,7 @@ function main(): i32 {
     let b: dyn Shape = Round(5);
     let c: dyn Shape = Flat;
     let d: dyn Shape = 7;
+    if (process.arguments().len() > 99) { return arg_from_call(b, 9); }
     let total: i32 = measure(a, 2) + measure(b, 3) + measure(c, 4) + measure(d, 5) + arg_from_call(a, 1);
     print("dyn " + total.to_string() + "\n");
     return total % 256;
@@ -934,7 +936,7 @@ func TestSelfHostSSAFrameIsSizedBySpills(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	var b strings.Builder
-	b.WriteString("function wide(n: i32): i32 {\n")
+	b.WriteString("import \"std/process\";\n\nfunction wide(n: i32): i32 {\n")
 	for i := 0; i < 200; i++ {
 		fmt.Fprintf(&b, "    let v%d: i32 = n + %d;\n", i, i)
 	}
@@ -945,7 +947,7 @@ func TestSelfHostSSAFrameIsSizedBySpills(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		fmt.Fprintf(&b, "    s = s + v%d;\n", i)
 	}
-	b.WriteString("    return s;\n}\nfunction main(): i32 { return wide(3) % 256; }\n")
+	b.WriteString("    return s;\n}\nfunction main(): i32 { return wide(process.arguments().len()) % 256; }\n")
 	src := filepath.Join(dir, "wide.fern")
 	if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)

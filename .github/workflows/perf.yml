@@ -13,6 +13,8 @@ name: Perf
 #           module, vs .github/alloc-baseline.txt
 #   certify what the emitted-RC certifier cannot decide over the compiler, and
 #           the mutants it misses, vs .github/certify-baseline.txt
+#   scale   how the cost of a compile grows with each dimension of a program,
+#           vs a fixed ratio in scripts/scale-bench
 #
 # WHY INSTRUCTION COUNTS AND NOT WALL TIME. A shared CI runner's wall time
 # varies by tens of percent between runs, so a threshold loose enough to avoid
@@ -212,6 +214,12 @@ jobs:
           FERN_PERF_GATE_LABEL: profile costs
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/profile-costs-baseline.txt
         run: scripts/ci-check-perf .github/profile-costs-baseline.txt "${{ runner.temp }}/profile-costs-report.txt"
+
+      # How the cost of a compile grows with each dimension of a program, for
+      # all three targets (docs/COMPILER-PERFORMANCE.md).
+      - name: Measure how the cost of a compile grows
+        if: ${{ !cancelled() && matrix.host == 'x86_64' }}
+        run: make bin/fern && scripts/scale-bench
 
       # How much the SELF-HOST COMPILER ALLOCATES compiling one real module.
       #

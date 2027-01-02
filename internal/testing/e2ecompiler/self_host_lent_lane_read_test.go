@@ -12,7 +12,8 @@ import (
 // viewed reads each lane vector through a view of the array, and direct
 // reads the array. A lend of a whole array has the bytes of the array, so the
 // two functions are the same code: the loop has a version with no checks.
-const lentLaneReadProg = `import "std/simd";
+const lentLaneReadProg = `import "std/process";
+import "std/simd";
 
 struct Gray { width: i32, height: i32, pixels: u8[] }
 
@@ -41,7 +42,7 @@ function main(): i32 {
     for i in 0..80 {
         px = px.with(i, (i * 3) as u8);
     }
-    let g = Gray { width: 10, height: 8, pixels: px };
+    let g = Gray { width: process.arguments().len() + 9, height: process.arguments().len() + 7, pixels: px };
     return (viewed(g) + direct(g) * 3) % 251;
 }
 `
