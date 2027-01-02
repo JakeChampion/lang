@@ -395,14 +395,23 @@ function (own m: Model) opened(dev: Device, p: Page): own Model {
 function (own m: Model) typed(dev: Device, text: string): own Model {
   let all = if text.len() > 0 { m.towns(dev) } else { m.places };
   let found = if text.trim().len() == 0 { m.saved } else { places.search(m.saved.concat(all), text, FOUND) };
-  Model { ...m, query: text, places: all, found: found, search: m.search.ended() }
+  let next = Model { ...m, query: text, places: all, found: found, search: m.search.ended() };
+  // A full postcode needs no Enter. The person can still type more, so the map stays.
+  if lookup.postcode(text).is_none() || !next.searches(dev) {
+    return next;
+  }
+  let asks = next.searched(dev);
+  Model { ...asks, search: lookup.Search { ...asks.search, quiet: true } }
 }
 
 // Enter takes the first place that has the text. With no such place, it starts
-// the search on the internet.
+// the search on the internet, or waits for the one that began.
 function (own m: Model) entered(dev: Device): own Model {
   if m.query.trim().len() == 0 {
     return m;
+  }
+  if m.search.looks() {
+    return Model { ...m, search: lookup.Search { ...m.search, quiet: false } };
   }
   let sure = m.found.get(0).map((p: places.Place): bool => places.sure(p, m.query)).unwrap_or(false);
   if sure || !m.searches(dev) { m.picked(dev, 0) } else { m.searched(dev) }
@@ -436,7 +445,8 @@ function (own m: Model) told(dev: Device, turn: i32, a: Option[places.Place[]]):
   }
 }
 
-// The places after both answers. The map goes to a place that is the only one.
+// The places after both answers. The map goes to a place that is the only one, when the
+// person asked for the search.
 function (own m: Model) settled(dev: Device): own Model {
   if m.search.looks() {
     return m;
@@ -444,7 +454,7 @@ function (own m: Model) settled(dev: Device): own Model {
   if m.search.others.len() > 0 && (m.found.len() == 0 || m.search.stage == lookup.Silent) {
     return Model { ...m, found: m.search.others.take(FOUND), search: m.search.exact() }.settled(dev);
   }
-  if m.found.len() == 1 && m.search.stage == lookup.Came { m.picked(dev, 0) } else { m }
+  if m.found.len() == 1 && m.search.stage == lookup.Came && !m.search.quiet { m.picked(dev, 0) } else { m }
 }
 
 // The answer of the address service of the phone. An address with no town gets a
@@ -888,8 +898,8 @@ pub function shows(m: Model, dev: Device): Option[look.Look] {
 // The names of the makers of the data that the map shows.
 pub function credits(m: Model): string {
   let out = if m.online && m.crew.is_some() { cloud.CREDIT + ", " + WORLD_CREDIT } else { WORLD_CREDIT };
-  if m.ground == look.Hills {
-    out = cloud.RELIEF_CREDIT + ", " + out;
+  if m.ground != look.Plain {
+    out = cloud.EARTH_CREDIT + ", " + out;
   }
   for r in m.regions {
     if r.file.credit.len() > 0 && !out.contains(r.file.credit) {
@@ -937,9 +947,9 @@ function card(c: Chosen, j: journey.Journey, kept: bool): ui.El[Msg] {
   ui.column([top, panel.trip_part(j, acts(), keep)]).spaced(8.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }
 
-// What the sheet of the views tells about the hills.
+// What the sheet of the views tells about the hills and the photos.
 function (m: Model) view_note(): string {
-  if m.online { "The hills come from mapterhorn.com. The app asks only for the area on the map, and keeps it on the phone." } else { "The internet is off in Map files, so only the hills that are on the phone show." }
+  if m.online { "The hills and the photos come from mapterhorn.com. The app asks only for the area on the map, and keeps it on the phone." } else { "The internet is off in Map files, so only the hills and the photos that are on the phone show." }
 }
 
 // The top and the bottom of the map: the search and the card of a place, or the
@@ -993,7 +1003,7 @@ function (m: Model) far(p: places.Place): string {
 function found_row(m: Model, i: i32): ui.El[Msg] {
   let p = m.found[i];
   let note = (if p.country.len() > 0 { p.country } else { "Country" }) + m.far(p);
-  ui.column([ui.text[Msg](p.name).clamped(1), ui.text[Msg](note).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(2.0).padding_xy(20.0, 10.0).wide().on_tap(Pick(i)).described(p.name)
+  ui.column([ui.text[Msg](p.name).clamped(1), ui.text[Msg](note).sized(13.0).colored(ui.Muted).wrapped().clamped(2)]).spaced(2.0).padding_xy(20.0, 10.0).wide().on_tap(Pick(i)).described(p.name)
 }
 
 // The rows below the places: the search on the internet and what it gives.
@@ -1040,7 +1050,7 @@ function region_row(r: Region, i: i32): ui.El[Msg] {
 
 // The permission for the internet, and what goes there.
 function online_row(m: Model): ui.El[Msg] {
-  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org, and its hills from mapterhorn.com when you choose the terrain view. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
+  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org, and its hills and photos from mapterhorn.com when you choose the terrain or the satellite view. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io as soon as you typed all of it.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
   ui.row([words, ui.toggle(m.online, "Use the internet", Online)]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 12.0).wide()
 }
 

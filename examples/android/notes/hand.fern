@@ -1,6 +1,6 @@
-// What the fingers and the pen do on a page. A pen or one finger draws, two
-// fingers move the page and make it larger or smaller, and the other end of a
-// pen erases. This module does no I/O.
+// What the fingers and the pen do on a page. A pen or one finger draws, erases
+// or selects. Two fingers move the page and make it larger or smaller, and the
+// other end of a pen erases. This module does no I/O.
 import "core/cmp";
 import "std/android/ui";
 import "std/array";
@@ -24,8 +24,11 @@ const MOST_ZOOM: f64 = 8.0;
 @derive(cmp.Eq)
 pub struct View { left: i32, top: i32, w: i32, h: i32, d: f64 }
 
+// The strokes that the finger holds, at dx, dy from their place on the page.
+pub struct Held { strokes: ink.Stroke[], dx: f64, dy: f64 }
+
 @derive(cmp.Eq)
-pub enum Tool { Draw(ink.Kind), Wipe }
+pub enum Tool { Draw(ink.Kind), Wipe, Pick }
 
 // `size` is the width of a line of the pen in units of the page.
 @derive(cmp.Eq)
@@ -36,9 +39,10 @@ struct Grip { id: i32, x: f64, y: f64 }
 
 // What the touch does now. `Draws` has the finger, and true for a pen, and the
 // time of the start. `Wipes` has the last place of the eraser, the strokes
-// before it, and the box of those that it erased. `Spent` does nothing until
-// each finger lifts.
-enum Act { Rest, Draws(i32, bool, ink.Stroke, i64), Wipes(i32, ink.Dot, ink.Stroke[], ink.Box), Moves(Grip[]), Spent }
+// before it, and the box of those that it erased. `Rings` has the line around
+// the strokes to select. `Drags` has the place where the finger took them, and how far
+// they are from it when they move. `Spent` does nothing until each finger lifts.
+enum Act { Rest, Draws(i32, bool, ink.Stroke, i64), Wipes(i32, ink.Dot, ink.Stroke[], ink.Box), Rings(i32, ink.Stroke), Drags(i32, f64, f64, Option[(f64, f64)]), Moves(Grip[]), Spent }
 
 // What changed on the page, for the part that draws it.
 @derive(cmp.Eq)
@@ -46,19 +50,44 @@ pub enum News { Drew(ink.Stroke), Part(ink.Box), All }
 
 // `pen` tells that this person has a pen. Then a finger moves the page, and
 // the palm of the hand draws nothing. `marks` has the last places of the finger
-// that draws.
-pub struct Editor { doc: doc.Doc, cam: Cam, brush: Brush, pen: bool, act: Act, marks: ahead.Mark[], news: News[] }
+// that draws. `chosen` has the indexes of the strokes that the person selected.
+pub struct Editor { doc: doc.Doc, cam: Cam, brush: Brush, pen: bool, act: Act, marks: ahead.Mark[], chosen: i32[], news: News[] }
 
 pub function open(d: doc.Doc, cam: Cam, brush: Brush, pen: bool): Editor {
-  Editor { doc: d, cam: cam, brush: brush, pen: pen, act: Rest, marks: [], news: [All] }
+  Editor { doc: d, cam: cam, brush: brush, pen: pen, act: Rest, marks: [], chosen: [], news: [All] }
 }
 
-// The stroke that the touch draws now.
+// The stroke that the touch draws now, or the line of the selection.
 pub function (e: Editor) live(): Option[ink.Stroke] {
   match e.act {
-    Draws(_, _, s, _) => Some(s),
+    Draws(_, _, s, _) | Rings(_, s) => Some(s),
     _ => None,
   }
+}
+
+// A selection gesture that is smaller than this, in dp, is a tap.
+const TAP: f64 = 8.0;
+
+// The space around the selected strokes, in dp.
+const EDGE: f64 = 8.0;
+
+// The box of the strokes that the person selected.
+pub function (e: Editor) picked(): ink.Box {
+  let (dx, dy) = match e.act {
+    Drags(_, _, _, Some(far)) => far,
+    _ => (0.0, 0.0),
+  };
+  let b = bounds_of(e.doc.strokes, e.chosen);
+  let edge = EDGE / e.cam.zoom;
+  if b.empty() { b } else { ink.Box { x0: b.x0 + dx - edge, y0: b.y0 + dy - edge, x1: b.x1 + dx + edge, y1: b.y1 + dy + edge } }
+}
+
+function bounds_of(all: ink.Stroke[], some: i32[]): ink.Box {
+  let out = ink.no_box();
+  for k in some {
+    out = out.join(all[k].box);
+  }
+  out
 }
 
 pub function (e: Editor) moving(): bool {
@@ -91,6 +120,7 @@ function half(b: Brush, pen: bool, pressure: f64): f64 {
     Draw(ink.Marker) => b.size * 2.0 + 4.0,
     Draw(ink.Pen) => b.size / 2.0 * (if pen { 0.3 + 1.1 * pressure.max(0.0).min(1.0) } else { 1.0 }),
     Wipe => b.size * 2.0 + 6.0,
+    Pick => 0.8,
   }
 }
 
@@ -145,16 +175,26 @@ function with_news(e: Editor, n: News): News[] {
   e.news.append(n)
 }
 
-// A stroke or the eraser starts at the finger `f`.
+// The color of the line around the strokes to select.
+const RING: i32 = 4;
+
+// A stroke, the eraser or a selection starts at the finger `f`.
 function started(e: Editor, v: View, f: ui.Finger): Editor {
   let pen = is_pen(f.tool);
   let b = if f.tool == ui.Rubber { Brush { ...e.brush, tool: Wipe } } else { e.brush };
-  let at = places(e, v, f, (p: f64): f64 => half(b, pen, p), None);
+  let at = places(e, v, f, (p: f64): f64 => if b.tool == Pick { half(b, pen, p) / e.cam.zoom } else { half(b, pen, p) }, None);
   if at.len() == 0 {
     return e;
   }
   match b.tool {
-    Wipe => wiped(Editor { ...e, act: Wipes(f.id, at[0], e.doc.strokes, ink.no_box()) }, at),
+    Wipe => wiped(Editor { ...e, chosen: [], act: Wipes(f.id, at[0], e.doc.strokes, ink.no_box()) }, at),
+    Pick => {
+      let p = at[0];
+      if p.box().meets(e.picked()) {
+        return Editor { ...e, act: Drags(f.id, p.x, p.y, None) };
+      }
+      return Editor { ...e, act: Rings(f.id, ink.begin(ink.Pen, RING).and(at)) };
+    },
     Draw(kind) => {
       return Editor { ...e, act: Draws(f.id, pen, ink.begin(kind, b.ink).and(at), f.dots[0].ns), marks: marked(e, v, f, []) };
     },
@@ -177,7 +217,48 @@ function wiped(e: Editor, at: ink.Dot[]): Editor {
   Editor { ...e, doc: doc.Doc { ...e.doc, strokes: all }, act: Wipes(id, from, was, box.join(gone)), news: news }
 }
 
-// The stroke or the eraser goes on with the finger `f`.
+// The selected strokes go with the finger `f`, when it goes further than a tap.
+function dragged(e: Editor, v: View, f: ui.Finger): Editor {
+  let Drags(id, x0, y0, was) = e.act else {
+    return e;
+  };
+  let (px, py) = pixel(v, f.x, f.y);
+  let (x, y) = place(e.cam, v, px, py);
+  if was.is_none() && (x - x0).hypot(y - y0) * e.cam.zoom < TAP {
+    return e;
+  }
+  let out = Editor { ...e, act: Drags(id, x0, y0, Some((x - x0, y - y0))) };
+  // The page is without these strokes until the finger lifts.
+  if was.is_some() { out } else { Editor { ...out, news: with_news(e, Part(bounds_of(e.doc.strokes, e.chosen))) } }
+}
+
+// The finger leaves the selected strokes at dx, dy from their place.
+function dropped(e: Editor, dx: f64, dy: f64): Editor {
+  let was = e.doc.strokes;
+  let all = was;
+  for k in e.chosen {
+    all = all.with(k, was[k].shifted(dx, dy));
+  }
+  let (from, to) = (bounds_of(was, e.chosen), bounds_of(all, e.chosen));
+  Editor { ...e, doc: e.doc.swapped(was, all, from.join(to)), act: Rest, news: with_news(e, Part(to)) }
+}
+
+// The strokes inside the line `ring`, or the last stroke under a tap.
+function chosen_by(e: Editor, ring: ink.Stroke): i32[] {
+  let all = e.doc.strokes;
+  let b = ring.box;
+  let out: i32[] = [];
+  let tap = (b.x1 - b.x0).max(b.y1 - b.y0) * e.cam.zoom < TAP;
+  let at = ink.Dot { ...ring.dots[0], r: TAP / e.cam.zoom };
+  for k in 0..all.len() {
+    if if tap { all[k].touched(at, at) } else { all[k].within(ring) } {
+      out = if tap { [k] } else { out.append(k) };
+    }
+  }
+  out
+}
+
+// The stroke, the eraser or the selection goes on with the finger `f`.
 function gone_on(e: Editor, v: View, f: ui.Finger): Editor {
   match e.act {
     Draws(id, pen, s, ns) => {
@@ -185,6 +266,8 @@ function gone_on(e: Editor, v: View, f: ui.Finger): Editor {
       return Editor { ...e, act: Draws(id, pen, s.and(more), ns), marks: marked(e, v, f, e.marks) };
     },
     Wipes(_, last, _, _) => wiped(e, places(e, v, f, (p: f64): f64 => last.r, Some(last))),
+    Rings(id, s) => Editor { ...e, act: Rings(id, s.and(places(e, v, f, (p: f64): f64 => s.dots[0].r, Some(s.dots[s.dots.len() - 1])))) },
+    Drags(_, _, _, _) => dragged(e, v, f),
     _ => e,
   }
 }
@@ -194,6 +277,8 @@ function ended(e: Editor): Editor {
   match e.act {
     Draws(_, _, s, _) => Editor { ...e, doc: e.doc.drew(s), act: Rest, news: with_news(e, Drew(s)) },
     Wipes(_, _, was, box) => Editor { ...e, doc: if box.empty() { e.doc } else { e.doc.swapped(was, e.doc.strokes, box) }, act: Rest },
+    Rings(_, s) => Editor { ...e, chosen: chosen_by(e, s), act: Rest },
+    Drags(_, _, _, Some((dx, dy))) => dropped(e, dx, dy),
     _ => Editor { ...e, act: Rest },
   }
 }
@@ -201,6 +286,7 @@ function ended(e: Editor): Editor {
 // The touch does not count: the page is as it was before it.
 pub function (e: Editor) lost(): Editor {
   match e.act {
+    Drags(_, _, _, Some(_)) => Editor { ...e, act: Rest, news: with_news(e, Part(bounds_of(e.doc.strokes, e.chosen))) },
     Wipes(_, _, was, box) => Editor { ...e, doc: doc.Doc { ...e.doc, strokes: was }, act: Rest, news: if box.empty() { e.news } else { with_news(e, Part(box)) } },
     _ => Editor { ...e, act: Rest },
   }
@@ -267,6 +353,15 @@ pub function (e: Editor) touch(v: View, fs: ui.Finger[]): Editor {
       let rest = if late { ended(e) } else { e };
       return Editor { ...rest, act: Moves(grips(v, fs)) };
     },
+    Rings(id, _) => match finger(fs, id) {
+      Some(f) => if fs.len() == 1 { gone_on(e, v, f) } else { Editor { ...e, act: Moves(grips(v, fs)) } },
+      None => Editor { ...ended(e), act: if fs.len() == 0 { Rest } else { Spent } },
+    },
+    // A second finger that comes before the strokes move makes this a pinch.
+    Drags(id, _, _, far) => match finger(fs, id) {
+      Some(f) => if fs.len() > 1 && far.is_none() { Editor { ...e, act: Moves(grips(v, fs)) } } else { gone_on(e, v, f) },
+      None => Editor { ...ended(e), act: if fs.len() == 0 { Rest } else { Spent } },
+    },
     Wipes(id, _, _, _) => match finger(fs, id) {
       Some(f) => gone_on(e, v, f),
       None => Editor { ...ended(e), act: Spent },
@@ -277,20 +372,74 @@ pub function (e: Editor) touch(v: View, fs: ui.Finger[]): Editor {
 // The pen `p` is on the page. What a finger did before it is the palm.
 function (e: Editor) penned(v: View, p: ui.Finger): Editor {
   let goes_on = match e.act {
-    Draws(id, _, _, _) | Wipes(id, _, _, _) => id == p.id,
+    Draws(id, _, _, _) | Wipes(id, _, _, _) | Rings(id, _) | Drags(id, _, _, _) => id == p.id,
     _ => false,
   };
   if goes_on { gone_on(e, v, p) } else { started(Editor { ...e.lost(), pen: e.pen || p.tool != ui.Mouse }, v, p) }
 }
 
 pub function (e: Editor) undo(): Editor {
-  let (d, box) = e.doc.undo();
-  Editor { ...e, doc: d, news: with_news(e, Part(box)) }
+  let it = e.lost();
+  let (d, box) = it.doc.undo();
+  Editor { ...it, doc: d, chosen: [], news: with_news(it, Part(box)) }
 }
 
 pub function (e: Editor) redo(): Editor {
-  let (d, box) = e.doc.redo();
-  Editor { ...e, doc: d, news: with_news(e, Part(box)) }
+  let it = e.lost();
+  let (d, box) = it.doc.redo();
+  Editor { ...it, doc: d, chosen: [], news: with_news(it, Part(box)) }
+}
+
+// The editor with another brush. A selection stays only with its tool.
+pub function (e: Editor) with_brush(b: Brush): Editor {
+  Editor { ...e.lost(), brush: b, chosen: if b.tool == Pick { e.chosen } else { [] } }
+}
+
+// The distance from a stroke to its copy, in units of the page.
+const COPY: f64 = 20.0;
+
+// A copy of the selected strokes, which is then the selection.
+pub function (e: Editor) copied(): Editor {
+  let it = e.lost();
+  let was = it.doc.strokes;
+  let all = was;
+  let some: i32[] = [];
+  for k in e.chosen {
+    some = some.append(all.len());
+    all = all.append(was[k].shifted(COPY, COPY));
+  }
+  let box = bounds_of(all, some);
+  Editor { ...it, doc: it.doc.swapped(was, all, box), chosen: some, news: with_news(it, Part(box)) }
+}
+
+// The strokes of the page, and those that the finger holds over it.
+pub function (e: Editor) split(): (ink.Stroke[], Option[Held]) {
+  match e.act {
+    Drags(_, _, _, Some((dx, dy))) => (others(e), Some(Held { strokes: e.chosen.map((k: i32): ink.Stroke => e.doc.strokes[k]), dx: dx, dy: dy })),
+    _ => (e.doc.strokes, None),
+  }
+}
+
+// The strokes that are not selected.
+function others(e: Editor): ink.Stroke[] {
+  let out: ink.Stroke[] = [];
+  let next = 0;
+  for k in 0..e.doc.strokes.len() {
+    if next < e.chosen.len() && e.chosen[next] == k {
+      next += 1;
+    } else {
+      out = out.append(e.doc.strokes[k]);
+    }
+  }
+  out
+}
+
+// The page with no selected stroke.
+pub function (e: Editor) cleared(): Editor {
+  let it = e.lost();
+  let was = it.doc.strokes;
+  let box = bounds_of(was, it.chosen);
+  Editor { ...it, doc: it.doc.swapped(was, others(it), box), chosen: [], news: with_news(it, Part(box)) }
 }
 
 // The camera that shows the box `b` in the whole of the view.

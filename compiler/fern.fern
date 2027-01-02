@@ -2775,6 +2775,26 @@ function debug_sources(entry: string, files: string[], remaps: PathRemap[]): sou
   sourcepos.Sources { files: util.append_all([entry], files).map((f: string): string => remap_path(remaps, f)), dir: remap_path(remaps, comp_dir()) }
 }
 
+// The paths that a backtrace prints. A path starts at the directory of the
+// entry file, so the image does not depend on the place of the sources. A file
+// outside that directory has its directory and its name. A remap comes first.
+pub function frame_files(entry: string, files: string[], remaps: PathRemap[]): string[] {
+  let dir = util.dir_of(entry);
+  util.append_all([entry], files).map((f: string): string => {
+    let mapped = remap_path(remaps, f);
+    if mapped != f || f.starts_with("stdlib://") { mapped } else { frame_path(dir, f) }
+  })
+}
+
+function frame_path(dir: string, path: string): string {
+  let under = if dir != "" && path.starts_with(dir + "/") { slice_unchecked(path, dir.len() + 1, path.len()).to_owned() } else { path };
+  if (dir == "" || under.len() < path.len()) && !under.starts_with("/") && !under.starts_with("../") {
+    return under;
+  }
+  let parent = util.path_base(util.dir_of(path));
+  if parent == "" { util.path_base(path) } else { parent + "/" + util.path_base(path) }
+}
+
 function dw_file_table(sources: sourcepos.Sources): string {
   let o = "";
   for k in 0..sources.files.len() {
@@ -10623,11 +10643,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let debug = debug_rows(target, emit_syms);
   let debug_lines = debug != semsource.NoRows;
   let log = remark.log(if array_report == semarrayreport.Off { told } else { util.append_all(semarrayreport.passes(), told) });
-  // A remark needs the positions that the debug rows keep.
-  let rows = if told.len() > 0 && !debug_lines { semsource.LineRows } else { debug };
+  // A backtrace names the line of each frame.
+  let trace_lines = platforms.isa(target) != platforms.Wasm32Isa && backtrace && !size;
+  // A remark and a backtrace need the positions that the debug rows keep.
+  let rows = if (told.len() > 0 || trace_lines) && !debug_lines { semsource.LineRows } else { debug };
   let opts = semsource.BuildOpts { ...semlower.build_opts(rows, size, true, array_report), remarks: log, jobs: jobs };
   let lowered = semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts });
-  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types } };
+  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, line_files: if trace_lines { frame_files(entry_path, b.files, remaps) } else { [] }, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;

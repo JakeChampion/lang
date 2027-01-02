@@ -14,7 +14,7 @@ import (
 
 func TestArm64DarwinStackOverflow(t *testing.T) {
 	bin := buildFernCLI(t)
-	report := regexp.MustCompile(`^fern: stack overflow\nbacktrace:\n(  0x[0-9a-f]{16} f\n)+$`)
+	report := regexp.MustCompile(`^fern: stack overflow\nbacktrace:\n(  0x[0-9a-f]{16}( \S+( at \S+:\d+)?)?\n)+$`)
 	cases := []struct {
 		name, src string
 		check     func(t *testing.T, stdout, stderr string, ps *os.ProcessState)

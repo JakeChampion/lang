@@ -51,6 +51,8 @@ function main(): i32 {
 		t.Fatal("the x86 emitter produced no asm")
 	}
 	t.Logf("whole-program asm: %d lines", strings.Count(asm, "\n"))
+	// The link gives this symbol, and the test does not link.
+	asm = "__ehdr_start:\n" + asm
 
 	got := assembleSelfHostX86(t, buildX86AsmBenchDriver(t, gcc), runner, asm)
 	want := gnuAsTextX86(t, as, objcopy, dir, asm)
