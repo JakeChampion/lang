@@ -28,7 +28,7 @@ const censusShapeLeakSrc = `enum Chain { Link(i32, Chain), End }
 @noinline function make(n: i32): Chain { return Link(n, Link(n + 1, End)); }
 @noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
 function main(): i32 {
-  let c = make(3);
+  let c = make(args().len() + 2);
   unsafe {
     let q: usize = __alloc(16);
     __store_i32(q + 12, TAG);
@@ -45,8 +45,8 @@ struct Pt { x: i32, y: i32 }
 @noinline function sum(c: Chain): i32 { return match (c) { Link(v, rest) => v + sum(rest), End => 0 }; }
 @noinline function pt(n: i32): Pt { return Pt { x: n, y: n + 1 }; }
 function main(): i32 {
-  let cs: Chain[] = [make(3)];
-  let ps: Pt[] = [pt(4), pt(5)];
+  let cs: Chain[] = [make(args().len() + 2)];
+  let ps: Pt[] = [pt(args().len() + 3), pt(5)];
   unsafe {
     __fern_rc_inc(__load_ptr(cs as usize + 8));
     __fern_rc_inc(__load_ptr(ps as usize + 8));
@@ -63,8 +63,8 @@ const censusReuseLeakSrc = `enum E { A(i32, i32), B(i32, i32) }
 @noinline function flip(e: E): E { return match (e) { A(x, y) => B(y, x), B(x, y) => A(y, x) }; }
 @noinline function tup(e: E): (i32, i32, i32) { return match (e) { A(x, y) => (x, y, 1), B(x, y) => (y, x, 2) }; }
 function main(): i32 {
-  let es: E[] = [flip(mk(4))];
-  let ts: (i32, i32, i32)[] = [tup(mk(6))];
+  let es: E[] = [flip(mk(args().len() + 3))];
+  let ts: (i32, i32, i32)[] = [tup(mk(args().len() + 5))];
   unsafe {
     __fern_rc_inc(__load_ptr(es as usize + 8));
     __fern_rc_inc(__load_ptr(ts as usize + 8));
