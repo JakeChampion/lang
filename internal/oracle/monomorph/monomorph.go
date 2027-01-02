@@ -29,6 +29,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	generics := maps.Clone(info.GenericFuncs)
 	instantiations := map[instKey][]ast.Type{}
 	structInsts := map[instKey][]ast.Type{}
+	dynAssoc := map[string]*ast.FuncDecl{}
+	noteDynAssoc := func(gen string, args []ast.Type, inst *ast.FuncDecl) {
+		if strings.HasPrefix(gen, "__assoc_") && slices.ContainsFunc(args, mentionsDyn) {
+			dynAssoc[ast.MangleInst(gen, args)] = inst
+		}
+	}
 
 	var boundErrs []error
 	// limitErrs holds each call whose instance gives a result type over a type
@@ -155,6 +161,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			sub[tp] = args[i]
 		}
 		c := instantiateFunc(info, gen, k.mang, sub)
+		noteDynAssoc(k.name, args, c)
 		if len(refused) == 0 {
 			before := len(instantiations)
 			for mk, margs := range boundImplMethods(prog, info, gen, args) {
@@ -463,6 +470,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			mc := instantiateFunc(info, gen, mk.mang, sub)
 			mc.MethodRecv = methodRecv[mk]
 			mc.MethodSimpleName = methodSimple[mk]
+			noteDynAssoc(mk.name, margs, mc)
 			for bk, bargs := range boundImplMethods(prog, info, gen, margs) {
 				if _, seen := instantiations[bk]; !seen {
 					instantiations[bk] = bargs
@@ -490,6 +498,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				sub[tp] = args[i]
 			}
 			fc := instantiateFunc(info, gen, fk.mang, sub)
+			noteDynAssoc(fk.name, args, fc)
 			for bk, bargs := range boundImplMethods(prog, info, gen, args) {
 				if _, seen := instantiations[bk]; !seen {
 					instantiations[bk] = bargs
@@ -561,6 +570,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			break
 		}
 	}
+	dropUncalled(prog, info, dynAssoc)
 
 	keepImpls := prog.Impls[:0]
 	for _, impl := range prog.Impls {
@@ -1290,6 +1300,74 @@ func methodCallsOn(prog *ast.Program) map[string]bool {
 		})
 	}
 	return out
+}
+
+// dropUncalled takes the body of each associated function of fns that no call
+// reaches. An impl needs the function, but its body can call an associated
+// function on a `dyn` type argument, which is an error only for a call.
+func dropUncalled(prog *ast.Program, info *checker.Info, fns map[string]*ast.FuncDecl) {
+	for dropped := true; dropped && len(fns) > 0; {
+		dropped = false
+		called := map[string]bool{}
+		unresolved := map[string]bool{}
+		for _, fn := range prog.Funcs {
+			if fn.Body == nil {
+				continue
+			}
+			ast.Walk(fn.Body, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					called[id.Name] = true
+				}
+				c, ok := n.(*ast.Call)
+				if !ok || c.Method == nil || !c.Method.Assoc {
+					return true
+				}
+				recv := c.Method.Receiver
+				if _, onDyn := recv.(ast.DynTraitType); onDyn || !mentionsDyn(recv) || containsParamType(recv) {
+					return true
+				}
+				found := false
+				for _, impl := range prog.Impls {
+					if !slices.Contains(impl.MethodNames, c.Method.Field) {
+						continue
+					}
+					if k, _, ok := implMethodInst(info, impl, recv, c.Method.Field, c.TypeArgs); ok {
+						called[k.mang] = true
+						found = true
+					}
+				}
+				if !found {
+					unresolved[c.Method.Field] = true
+				}
+				return true
+			})
+		}
+		for key, fn := range fns {
+			if !called[key] && !called[fn.Name] && !unresolved[fn.MethodSimpleName] {
+				fn.Body = &ast.Block{P: fn.P, Stmts: []ast.Stmt{&ast.Loop{P: fn.P, Body: &ast.Block{P: fn.P}}}}
+				delete(fns, key)
+				dropped = true
+			}
+		}
+	}
+}
+
+func mentionsDyn(t ast.Type) bool {
+	switch x := t.(type) {
+	case ast.DynTraitType:
+		return true
+	case ast.StructType:
+		return slices.ContainsFunc(x.Args, mentionsDyn)
+	case ast.EnumType:
+		return slices.ContainsFunc(x.Args, mentionsDyn)
+	case ast.ArrayType:
+		return mentionsDyn(x.Elem)
+	case ast.SliceType:
+		return mentionsDyn(x.Elem)
+	case ast.TupleType:
+		return slices.ContainsFunc(x.Elems, mentionsDyn)
+	}
+	return false
 }
 
 func wrapsReceiver(t ast.Type, recv ast.Type) bool {
