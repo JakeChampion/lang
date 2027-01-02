@@ -33,5 +33,12 @@ class NoteButtonsTests(unittest.TestCase):
         self.assertEqual(check.note_buttons(shade((24, 64, 44), ((32, 85), (113, 170)))), [])
 
 
+class StartTimeTests(unittest.TestCase):
+    def test_the_start_is_30_seconds_away_or_more(self):
+        for now, want in (("02:25:00\n", 146), ("02:25:30\n", 146), ("02:25:31\n", 147), ("02:25:59\n", 147), ("23:59:10\n", 0), ("23:58:45\n", 0)):
+            with self.subTest(now=now):
+                self.assertEqual(check.start_time(now), want)
+
+
 if __name__ == "__main__":
     unittest.main()
