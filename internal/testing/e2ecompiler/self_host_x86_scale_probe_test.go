@@ -1,7 +1,6 @@
 package e2ecompiler
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,23 +14,12 @@ func TestSelfHostX86ScaleProbe(t *testing.T) {
 	if runtime.GOARCH != "amd64" {
 		t.Skip("native x86-64 run requires an amd64 host")
 	}
-	wasmtime, err := exec.LookPath("wasmtime")
-	if err != nil {
-		t.Skip("wasmtime not on PATH")
-	}
 	gcc, runner := x86_64Tooling(t)
 
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "drivers/asm_run.fern", "drivers/wasm_run.fern")
+	copySelfHostDriver(t, dir, "drivers/asm_run.fern")
 	asmRun := buildSelfHostBin(t, gcc, dir, "drivers/asm_run.fern", "asm_run")
-	wasmRun := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
-	prelude := assemblerJoin(t, "x86_native.fern", "elf.fern") + toU8Src
-
-	driverWat := runCapture(t, gcc, runner, wasmRun, []byte(prelude+x86CapstoneDriver))
-	driverPath := filepath.Join(dir, "scale_driver.wat")
-	if err := os.WriteFile(driverPath, driverWat, 0o644); err != nil {
-		t.Fatalf("write driver wat: %v", err)
-	}
+	imager := buildX86ImageDriver(t, gcc)
 
 	genProg := func(nfn, want int) string {
 		var b strings.Builder
@@ -64,14 +52,7 @@ func TestSelfHostX86ScaleProbe(t *testing.T) {
 			}
 			t.Logf("nfn=%d want=%d asm=%dKB", tc.nfn, tc.want, len(asmText)/1024)
 
-			bin, err := exec.Command(wasmtime, "run", "--dir", dir+"::/", driverPath).Output()
-			if err != nil {
-				var ee *exec.ExitError
-				if errors.As(err, &ee) {
-					t.Fatalf("driver run: %v\n%s", err, ee.Stderr)
-				}
-				t.Fatalf("driver run: %v", err)
-			}
+			bin := x86Image(t, imager, runner, string(asmText))
 			binPath := filepath.Join(dir, "scale.bin")
 			if err := os.WriteFile(binPath, bin, 0o755); err != nil {
 				t.Fatalf("write bin: %v", err)

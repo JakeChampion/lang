@@ -24,7 +24,10 @@ function main(): i32 {
       return 1;
     }
   }
-  let a = x86_native.x86_gas_assemble(src);
+  let a = x86_native.x86_gas_assemble_words_unlinked(src, [], false);
+  // The image at 4 MiB gives __ehdr_start an address.
+  let text_at = 4198400;
+  a = x86_native.x86_link(a, text_at, text_at + x86_native.x86_data_base(a, a.text.len()), 4194304);
   let code = x86_native.x86_code_len(a);
   print("text=" + code.to_string() + " rodata=" + a.rodata.len().to_string()
     + " ro=" + (a.text.len() - code).to_string()
