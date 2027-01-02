@@ -1491,6 +1491,8 @@ function sysno_x86_64(name: string): string {
     "renameat2" => "316",
     "getxattr" => "191",
     "lgetxattr" => "192",
+    "listxattr" => "194",
+    "llistxattr" => "195",
     "setxattr" => "188",
     "lsetxattr" => "189",
     "fchmodat" => "268",
@@ -1574,6 +1576,8 @@ function sysno_arm64_darwin(name: string): string {
     "renameat2" => "488",
     "getxattr" => "234",
     "lgetxattr" => "234",
+    "listxattr" => "240",
+    "llistxattr" => "240",
     "setxattr" => "236",
     "lsetxattr" => "236",
     "geteuid" => "25",
@@ -1685,6 +1689,8 @@ function sysno_arm64_linux(name: string): string {
     "renameat2" => "276",
     "getxattr" => "8",
     "lgetxattr" => "9",
+    "listxattr" => "11",
+    "llistxattr" => "12",
     "setxattr" => "5",
     "lsetxattr" => "6",
     "utimensat" => "88",
@@ -3573,7 +3579,7 @@ function infer_call_named_type_part_4(id: ast.ExprIdent, c: ast.ExprCall, s: Emi
 }
 
 function infer_call_named_type_part_5(id: ast.ExprIdent, c: ast.ExprCall, s: EmitState): Ty {
-  if id.name == "read_link_bytes" || id.name == "getxattr_bytes" || id.name == "lgetxattr_bytes" {
+  if id.name == "read_link_bytes" || id.name == "getxattr_bytes" || id.name == "lgetxattr_bytes" || id.name == "listxattr" || id.name == "llistxattr" {
     return ty_result(ty_array_i32());
   }
   if id.name == "getxattr" || id.name == "lgetxattr" {
@@ -6375,7 +6381,7 @@ pub function ssa_host_need(op: string): string {
   }
   let fs: string[] = [
     "open_dir", "dir_open", "dir_entries", "dir_stat", "dir_access", "dir_unlink", "dir_chmod", "dir_chown", "dir_open_file",
-    "getxattr", "lgetxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr_bytes", "lgetxattr_bytes_u8",
+    "getxattr", "lgetxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr_bytes", "lgetxattr_bytes_u8", "listxattr", "llistxattr",
     "setxattr", "lsetxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr_bytes", "lsetxattr_bytes_u8",
     "pipe", "pty_open", "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "remove_file",
     "create_dir_all", "read_link", "read_link_bytes", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "env", "stat", "lstat", "subprocess", "writer_write", "write_some", "clock_set",
