@@ -21092,7 +21092,8 @@ function join_literal_kind(e: ast.Expr, gives: bool, s: Scope): LiteralKind {
 // int_literal_parts is true when e has open_number_parts and each one is an
 // integer literal for join_literal_kind.
 function int_literal_parts(e: ast.Expr, gives: bool, s: Scope): bool {
-  let parts = open_number_parts(e, s);
+  // One question for each leaf, so a long chain asks nothing at each operator.
+  let parts = if number_operands(e).len() > 0 { operand_leaves(e, number_operands, []) } else { open_number_parts(e, s) };
   parts.len() > 0 && parts.all((part: ast.Expr) => join_literal_kind(part, gives, s) == IntegerLiteral)
 }
 
@@ -21959,15 +21960,15 @@ function float_operands(e: ast.Expr): ast.Expr[] {
   []
 }
 
-// float_leaves adds to acc the operands of the arithmetic e, and of each
+// operand_leaves adds to acc the operands of the arithmetic e, and of each
 // operand that is arithmetic too.
-function float_leaves(e: ast.Expr, own acc: ast.Expr[]): ast.Expr[] {
-  let operands = float_operands(e);
-  if operands.len() == 0 {
+function operand_leaves(e: ast.Expr, operands: (ast.Expr) => ast.Expr[], own acc: ast.Expr[]): ast.Expr[] {
+  let parts = operands(e);
+  if parts.len() == 0 {
     return acc.append(e);
   }
-  for operand in operands {
-    acc = float_leaves(operand, acc);
+  for part in parts {
+    acc = operand_leaves(part, operands, acc);
   }
   acc
 }
@@ -61327,7 +61328,9 @@ function value_local_body(body: ast.Stmt[]): bool {
 // lit_seed_tree is lit_tree that also takes a float literal as a leaf, and a
 // generic call that returns the type of its literal arguments.
 function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
-  if float_value_side(e, s) || !int_literal_tree(e) && lit_arg_literal(e) {
+  // The operands of arithmetic answer for it.
+  let leaf = number_operands(e).len() == 0;
+  if float_value_side(e, s) || leaf && !int_literal_tree(e) && lit_arg_literal(e) {
     return (true, ids);
   }
   if let ast.ExprCall(c) = e {
@@ -61371,6 +61374,9 @@ function holds_float_leaf(e: ast.Expr): bool {
 // lit_tree does not: a float literal or a call.
 function holds_seed_leaf(e: ast.Expr): bool {
   if let ast.ExprCall(_) = e {
+    return true;
+  }
+  if ast.has_operand_call(e) {
     return true;
   }
   if let ast.ExprBinary(b) = e {
@@ -62074,10 +62080,7 @@ function lit_open_integer(e: ast.Expr, s: Scope): bool {
 // `[id([3])[0], 1][0]`, and for arithmetic on one, when each part that it can
 // yield is an open integer or an integer literal.
 function lit_reads_open_integers(e: ast.Expr, s: Scope): bool {
-  let parts = float_operands(e);
-  if parts.len() == 0 {
-    parts = lit_read_parts(e);
-  }
+  let parts = if float_operands(e).len() > 0 { operand_leaves(e, float_operands, []) } else { lit_read_parts(e) };
   parts.len() > 0 && value_leaf_any(e, call_or_part_read) && parts.all((part: ast.Expr): bool => int_literal_tree(part) || lit_open_integer(part, s))
 }
 
@@ -62556,7 +62559,7 @@ function lit_arithmetic_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: L
       return (st, false);
     }
     // The leaves take want with no new question for each operator.
-    for leaf in float_leaves(e, []) {
+    for leaf in operand_leaves(e, float_operands, []) {
       seeded = lit_demand(leaf, want, s, seeded);
     }
     return (seeded, true);
@@ -64260,7 +64263,7 @@ function lit_demand_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer)
 // the call in e is not a generic call that only integer literals and the
 // literal result of a lambda bind. number_lambda_call is true for e.
 function lit_lambda_call_beside(e: ast.Expr, other: ast.Expr, s: Scope, st: LitInfer): Option[typeinfo.Type] {
-  for leaf in float_leaves(other, []) {
+  for leaf in operand_leaves(other, float_operands, []) {
     let t = check_expr(leaf, s);
     if settled_number(t) && !lit_open_leaf(leaf, s, st) {
       return if lit_lambda_arithmetic(e, s, st) { Some(t) } else { None };
