@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Compare the time that Fern takes to compile with that of other compilers.
+
+    scripts/compile-bench [-o OUT.md] [--json OUT.json] [--lines N,...] [--jobs N,...] [--rounds N]
+
+The script writes one generated program of each size in Fern, C, Rust, Go and
+Zig. Each compiler makes three builds of it: a check of the types, a build with
+no optimization, and a build with optimization. The report gives the least wall
+time of each build and its peak memory. The binaries must print the same
+number. Other work on the machine can only add time, so the least time is the
+best estimate.
+
+Each build is clean. The program has another constant in each round, and the
+output and the caches for the program are new. The standard library of each
+compiler is ready before the first round.
+
+A build with N jobs has N processors. GCC and Clang use one process for a file,
+and rustc makes the code of a module in one thread. Thus with N jobs the program
+in C and in Rust has N files.
+
+The peak memory is that of the largest process with one job. A compiler that is
+not installed is named in the "Not measured" line.
+
+Environment: FERN (default bin/fern), ZIG (default zig).
+"""
+
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from bench_report import cpu_model, table, version
+import compile_bench_programs as programs
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECK, PLAIN, OPTIMIZED = "check", "no optimization", "optimization"
+BUILDS = [CHECK, PLAIN, OPTIMIZED]
+
+
+def c_build(command, flags):
+    """The commands of a C build: the compiles, which run together, and the link."""
+    def make(files, out, _jobs, _cache):
+        if "-fsyntax-only" in flags:
+            return [[[command, *flags, f] for f in files]]
+        if len(files) == 1:
+            return [[[command, *flags, "-o", out, files[0]]]]
+        return [[[command, *flags, "-c", "-o", f + ".o", f] for f in files],
+                [[command, "-o", out, *(f + ".o" for f in files)]]]
+    return make
+
+
+def one(make):
+    """The commands of a build that is one command."""
+    return lambda files, out, jobs, cache: [[make(files[-1], out, jobs, cache)]]
+
+
+def compilers():
+    """Name, language, the command that shows the version, the three builds."""
+    fern = os.environ.get("FERN", str(ROOT / "bin" / "fern"))
+    zig = os.environ.get("ZIG", "zig")
+
+    def fern_build(*flags):
+        return one(lambda f, out, jobs, _: [fern, *flags, "-jobs", str(jobs), "-o", out, f])
+
+    def rust_build(*flags):
+        return one(lambda f, out, _, __: ["rustc", "-Awarnings", *flags, "-o", out, f])
+
+    def go_build(*flags):
+        return one(lambda f, out, jobs, _: ["go", "build", "-p", str(jobs), *flags, "-o", out, f])
+
+    def zig_build(*flags):
+        return one(lambda f, _, jobs, cache: [zig, "build-exe", f"-j{jobs}", "--cache-dir", cache, *flags, f])
+
+    def zig_image(mode):
+        return one(lambda f, out, jobs, cache: [zig, "build-exe", f"-j{jobs}", "--cache-dir", cache, mode, "-femit-bin=" + out, f])
+
+    def c(name, command):
+        return (name, programs.C, [command, "--version"], {
+            CHECK: c_build(command, ["-fsyntax-only"]),
+            PLAIN: c_build(command, ["-O0"]),
+            OPTIMIZED: c_build(command, ["-O2"]),
+        })
+
+    return [
+        ("Fern", programs.FERN, [fern, "-version"], {
+            CHECK: one(lambda f, _, jobs, __: [fern, "-check", "-jobs", str(jobs), f]),
+            PLAIN: fern_build("-quick"),
+            OPTIMIZED: fern_build(),
+        }),
+        c("GCC", "gcc"),
+        c("Clang", "clang"),
+        ("Rust", programs.RUST, ["rustc", "--version"], {
+            CHECK: rust_build("--emit=metadata"),
+            PLAIN: rust_build("-Copt-level=0"),
+            OPTIMIZED: rust_build("-Copt-level=3"),
+        }),
+        ("Go", programs.GO, ["go", "version"], {
+            # Go has no command that stops after the type check. One small
+            # analysis of vet is the nearest one.
+            CHECK: one(lambda f, _, jobs, __: ["go", "vet", "-p", str(jobs), "-atomic", f]),
+            PLAIN: go_build("-gcflags=-N -l"),
+            OPTIMIZED: go_build(),
+        }),
+        ("Zig", programs.ZIG, [zig, "version"], {
+            CHECK: zig_build("-fno-emit-bin"),
+            PLAIN: zig_image("-ODebug"),
+            OPTIMIZED: zig_image("-OReleaseFast"),
+        }),
+    ]
+
+
+def run_together(commands, cpus, directory):
+    """Runs each command at the same time. Gives the peak memory in kB of the
+    largest process, with those that a command starts and waits for."""
+    env = dict(os.environ, FERN_RC_CERTIFY_MEMO="0", GOMAXPROCS=str(len(cpus)), GOFLAGS="-buildvcs=false", GO111MODULE="off")
+    started, peak = [], 0
+    for command in commands:
+        log = tempfile.TemporaryFile(dir=directory)
+        started.append((command, log, subprocess.Popen(
+            command, stdout=log, stderr=log, cwd=directory, env=env, preexec_fn=lambda: os.sched_setaffinity(0, cpus))))
+    for command, log, process in started:
+        _, status, usage = os.wait4(process.pid, 0)
+        process.returncode = os.waitstatus_to_exitcode(status)
+        peak = max(peak, usage.ru_maxrss)
+        log.seek(0)
+        text = log.read().decode(errors="replace")
+        log.close()
+        if process.returncode != 0:
+            sys.exit(f"compile-bench: exit {process.returncode} from {' '.join(command)}\n{text[:4000]}")
+    return peak
+
+
+def build(tool, mode, lines, jobs, nonce):
+    """One clean build. Gives its time in ms, its peak in kB, and what the
+    binary prints."""
+    _, lang, _, builds = tool
+    with tempfile.TemporaryDirectory() as tmp:
+        parts = programs.program(lang, lines, nonce, jobs if lang.shared else 1)
+        files = []
+        for i, text in enumerate(parts):
+            files.append(os.path.join(tmp, f"program{i}.{lang.suffix}"))
+            Path(files[-1]).write_text(text)
+        out = os.path.join(tmp, "program")
+        cpus = sorted(os.sched_getaffinity(0))[:jobs]
+        steps = builds[mode](files, out, jobs, os.path.join(tmp, "cache"))
+        start, peak = time.perf_counter(), 0
+        for commands in steps:
+            peak = max(peak, run_together(commands, cpus, tmp))
+        ms = (time.perf_counter() - start) * 1000
+        if mode == CHECK:
+            return ms, peak, None
+        ran = subprocess.run([out], capture_output=True, text=True)
+        return ms, peak, (ran.returncode, (ran.stdout + ran.stderr).strip())
+
+
+def measure(tools, sizes, jobs, rounds):
+    """The time and the peak of each round, by size, jobs, build and compiler."""
+    for tool in tools:
+        for mode in BUILDS:
+            build(tool, mode, 100, 1, 0)
+    rows = {}
+    nonce = 0
+    for lines in sizes:
+        for count in jobs:
+            for _ in range(rounds):
+                nonce += 1
+                want = None
+                for tool in tools:
+                    for mode in BUILDS:
+                        ms, peak, got = build(tool, mode, lines, count, nonce)
+                        rows.setdefault((lines, count, mode, tool[0]), []).append((ms, peak))
+                        if got is None:
+                            continue
+                        want = want or got
+                        if got != want or got[0] != 0:
+                            sys.exit(f"compile-bench: {tool[0]} with {mode} gives {got}, and {tools[0][0]} gives {want}")
+    return rows
+
+
+def seconds(ms):
+    return f"{ms / 1000:.2f}" if ms >= 1000 else f"{ms / 1000:.3f}"
+
+
+def report(tools, sizes, jobs, rounds, rows, versions, missing):
+    names = [t[0] for t in tools]
+    out = [f"The least wall time in seconds of {rounds} runs, {platform.machine()} {platform.system()}, {cpu_model()}."]
+    for count in jobs:
+        out.append(f"\n### {count} {'job' if count == 1 else 'jobs'}\n")
+        out.append(table(["Build", "Lines", *names], [
+            [mode, f"{lines:,}", *(seconds(min(ms for ms, _ in rows[lines, count, mode, n])) for n in names)]
+            for mode in BUILDS for lines in sizes]))
+    first = jobs[0]
+    out.append(f"\n### Peak memory in MB, {first} {'job' if first == 1 else 'jobs'}\n")
+    out.append(table(["Build", "Lines", *names], [
+        [mode, f"{lines:,}", *(f"{max(kb for _, kb in rows[lines, first, mode, n]) / 1024:.0f}" for n in names)]
+        for mode in BUILDS for lines in sizes]))
+    out.append("")
+    out += [f"- {n}: {versions[n]}" for n in names]
+    if missing:
+        out.append("\nNot measured: " + ", ".join(missing) + ".")
+    return "\n".join(out) + "\n"
+
+
+def numbers(text):
+    values = [int(part) for part in text.split(",")]
+    if min(values) < 1:
+        raise argparse.ArgumentTypeError("use numbers from 1")
+    return values
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-o", "--output", type=Path, help="write the tables here (default: stdout)")
+    parser.add_argument("--json", type=Path, help="write each measured time here")
+    parser.add_argument("--lines", type=numbers, default=[1000, 10000, 100000])
+    parser.add_argument("--jobs", type=numbers, default=[1, 4])
+    parser.add_argument("--rounds", type=int, default=3)
+    args = parser.parse_args()
+    if platform.system() != "Linux":
+        sys.exit("compile-bench: this script runs on Linux")
+    if args.rounds < 1 or max(args.jobs) > min(programs.PARTS, len(os.sched_getaffinity(0))):
+        parser.error(f"use one round or more, and no more jobs than processors or than {programs.PARTS}")
+    found = [(t, version(t[2])) for t in compilers()]
+    if found[0][1] is None:
+        sys.exit("compile-bench: no Fern compiler, run `make build` or set FERN")
+    tools = [t for t, v in found if v is not None]
+    versions = {t[0]: v for t, v in found if v is not None}
+    rows = measure(tools, args.lines, args.jobs, args.rounds)
+    text = report(tools, args.lines, args.jobs, args.rounds, rows, versions, [t[0] for t, v in found if v is None])
+    if args.output:
+        args.output.write_text(text)
+    else:
+        print(text, end="")
+    if args.json:
+        data = [{"lines": k[0], "jobs": k[1], "build": k[2], "compiler": k[3],
+                 "ms": [round(ms, 1) for ms, _ in v], "peak_kb": [kb for _, kb in v]} for k, v in rows.items()]
+        args.json.write_text(json.dumps({"cpu": cpu_model(), "versions": versions, "rows": data}, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()

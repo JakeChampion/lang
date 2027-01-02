@@ -174,6 +174,7 @@ ci-selftest:
 	python3 -m unittest discover -s scripts -p test_rebank.py
 	python3 -m unittest discover -s scripts -p test_rebank_main.py
 	python3 -B -m unittest discover -s scripts -p test_compare_bench.py
+	python3 -B -m unittest discover -s scripts -p test_compile_bench.py
 	python3 -B -m unittest discover -s scripts -p test_scale_bench.py
 	python3 -B -m unittest discover -s scripts -p test_phase_bench.py
 
