@@ -64377,7 +64377,8 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_number(want) && number_lambda_call(e) {
     let operand = signed_operand(e);
     let seeded = lit_seed_lambda_args(operand, s, st);
-    if takes_number(operand, want, lit_keyed(s, seeded), seeded) {
+    let ks = lit_keyed(s, seeded);
+    if takes_number(operand, want, ks, seeded) || is_float(want) && literal_lambda_args(operand, s) && lit_integer_places(operand, ks) {
       if let ast.ExprBinary(b) = operand {
         return lit_demand(b.right, want, s, lit_demand(b.left, want, s, seeded));
       }
@@ -66101,7 +66102,16 @@ function takes_number(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   if open_literal_call(operand, s) {
     return if is_integer(want) { is_integer(t) } else { is_float(t) };
   }
+  if lit_call_place(operand, s) {
+    return is_integer(t) == is_integer(want);
+  }
   type_eq(t, want)
+}
+
+// lit_integer_places is true when each operand of the arithmetic e is an
+// integer literal, or an open integer that a part of a generic call gives.
+function lit_integer_places(e: ast.Expr, s: Scope): bool {
+  operand_leaves(e, float_operands, []).all((leaf: ast.Expr): bool => int_literal_tree(leaf) || lit_call_place(leaf, s) && is_integer(check_expr(leaf, s)))
 }
 
 // part_read_object is the value that e reads a field or an element of.
@@ -69637,6 +69647,10 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
       }
       types = types.append(own);
       continue;
+    }
+    if is_integer(bt[bi]) && hi >= 0 && is_float(ht[hi]) {
+      // A float receiver keeps its type, and the integer argument is the error.
+      return st;
     }
     if !ctor && is_float(bt[bi]) {
       let own = if hi >= 0 { ht[hi] } else { typevar_part(rref, recv, tp).unwrap_or(t_unknown("no argument of the receiver")) };
