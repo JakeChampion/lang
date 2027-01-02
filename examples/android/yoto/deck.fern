@@ -34,7 +34,7 @@ pub enum Job {
   SortMatches(i64, api.Card[], search.Hit[], bool),
   Send(i64, string, string, api.Command),
   Tracks(i64, i32, string, api.Card),
-  Cover(i64, string, string, bool, i32),
+  Cover(i64, string, string, bool, Option[i32]),
   WarmArt(i64, string, string),
   ReadPlayback(i64, i64, string, string),
   ReadDeviceStatus(i64, string, string),
@@ -233,8 +233,8 @@ pub struct Model {
   background_busy: bool,
   cover_busy: bool,
   cover_active: string,
-  cover_stop: i32,
-  cover_pipe: () => (i32, i32),
+  cover_stop: Option[i32],
+  cover_pipe: () => Option[api.CancelPipe],
   art_dir: string,
   warmed: Map[string, bool],
   trip_select: bool,
@@ -519,7 +519,7 @@ function tools(saved: listening.Saved): PlaybackTools {
 
 pub function start(): Model {
   let downloads = offline.empty(offline.Catalog { dir: "", entries: [], cleanup: [], note: "" });
-  Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: -1, cover_pipe: (): (i32, i32) => (-1, -1), art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, shown: true, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None }
+  Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: None, cover_pipe: (): Option[api.CancelPipe] => None, art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, shown: true, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None }
 }
 
 function signed_out(m: Model, note: string): Model {
@@ -543,12 +543,12 @@ pub function with_art(m: Model, dir: string): Model {
   Model { ...m, art_dir: dir }
 }
 
-pub function with_cover_pipe(m: Model, open_pipe: () => (i32, i32)): Model {
+pub function with_cover_pipe(m: Model, open_pipe: () => Option[api.CancelPipe]): Model {
   Model { ...m, cover_pipe: open_pipe }
 }
 
-function close_pipe(fd: i32): () {
-  if fd >= 0 {
+function close_pipe(end: Option[i32]): () {
+  if let Some(fd) = end {
     unsafe {
       let closed = __fd_close(fd);
     }
@@ -1221,7 +1221,9 @@ function prepare_background(own m: Model): Model {
   if !m.cover_busy {
     let image = next_cover(m);
     if image.len() > 0 {
-      let (watch, stop) = m.cover_pipe();
+      let pipe = m.cover_pipe();
+      let watch = pipe.map((p: api.CancelPipe): i32 => p.watch);
+      let stop = pipe.map((p: api.CancelPipe): i32 => p.stop);
       return Model { ...m, cover_busy: true, cover_active: image, cover_stop: stop, job: Some(Cover(m.generation, image, m.art_dir, m.token.len() > 0, watch)), warmed: m.warmed.insert(image, true) };
     }
   }
@@ -1274,7 +1276,7 @@ function track_result(own m: Model, generation: i64, index: i32, result: Result[
 
 function cover_result(own m: Model, generation: i64, address: string, data: u8[]): Model {
   close_pipe(m.cover_stop);
-  let next = Model { ...m, cover_busy: false, cover_active: "", cover_stop: -1 };
+  let next = Model { ...m, cover_busy: false, cover_active: "", cover_stop: None };
   if generation == next.generation && (!m.cover_busy || m.cover_active == address) {
     return Model { ...next, shelf: Shelf { ...next.shelf, received: Some((address, data)) } };
   }
@@ -3660,9 +3662,9 @@ function save_listening(m: Model, output: phone.Output, store: (listening.Saved)
 
 function effects(m: Model, open_browser: (string) => bool, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => bool, output: phone.Output, disk: offline.Output, store: (listening.Saved) => bool): Model {
   let state = Model { ...m, job: None };
-  if m.cover_stop >= 0 && !playback_pictures(m).contains(m.cover_active) && !visible_covers(m).contains(m.cover_active) {
+  if m.cover_stop.is_some() && !playback_pictures(m).contains(m.cover_active) && !visible_covers(m).contains(m.cover_active) {
     close_pipe(m.cover_stop);
-    state = Model { ...state, cover_active: "", cover_stop: -1 };
+    state = Model { ...state, cover_active: "", cover_stop: None };
   }
   let saved = save_session(store_cover(state, decode), persist);
   let target = saved.playback_tools.profile_target;

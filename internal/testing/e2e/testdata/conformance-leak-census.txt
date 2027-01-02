@@ -65,6 +65,7 @@ a_callee_that_is_no_name_takes_a_function            0
 a_cast_follows_its_float_literal_local               0
 a_cell_has_the_methods_of_its_impls 0
 a_cell_holds_an_array_of_each_number_type            0
+a_cell_of_a_bare_enum_has_its_methods               0
 a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
@@ -401,6 +402,7 @@ an_argument_of_a_built_in_method_gives_a_generic_call_its_type 0
 an_associated_function_of_an_enum_of_another_module 0
 an_open_call_beside_a_plain_error_type               0
 an_open_call_takes_the_type_of_the_operand_beside_it 0
+an_update_of_a_field_record_in_parts_has_no_base     0
 derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
 an_element_of_an_append_result_takes_the_type_of_its_place 0
@@ -411,6 +413,7 @@ loop_with_no_end_reads_a_value 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
 the_place_of_a_method_call_settles_its_constructor 0
 a_later_use_settles_the_local_that_a_lambda_returns 0
+a_local_of_a_slice_of_literals_takes_the_type_of_its_use 0
 tuple_result_plain_enum 0
 type_arguments_of_a_method_come_in_the_order_of_its_declaration 0
 value_block_literals_take_the_typed_branch 0
@@ -1297,6 +1300,7 @@ loop_unroll_counted                                  0
 loop_values_survive_cold_calls                       0
 loop_var_reclaim                                     0
 loop_variable_lends_only_while_its_holder_is_used    0
+loop_vector_branches                                 0
 loop_vectors                                         0
 lossless_equality                                    0
 map_bool_column                                      0
@@ -1454,6 +1458,8 @@ oob_lane_store_past_length                           1
 oob_loop_guard_past_length                           0
 # The program stops through exit(134), which does not unwind. The two arrays that `append` makes on the heap are live.
 oob_loop_vector                                      2
+# The program stops through exit(134), which does not unwind. The two arrays that `append` makes on the heap are live.
+oob_loop_vector_branch                               2
 oob_slice_negative_start                             0
 oob_slice_range                                      0
 oob_slice_wrapped_end                                0

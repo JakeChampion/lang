@@ -52,3 +52,10 @@ compared them against nothing, which reports green.
 language. `scripts/compare-bench` builds them with each compiler and compares
 the wall time. Those programs print their result, and they do not go in the
 baseline. The snapshots are in `docs/benchmarks/`.
+
+## The time of a compile
+
+`scripts/compile-bench` compares the time of a compile with that of GCC, Clang,
+Rust, Go and Zig. It has no corpus: `scripts/compile_bench_programs.py` writes
+one program of each size in each language. The snapshots are in
+`docs/benchmarks/`.

@@ -14519,6 +14519,18 @@ pub function def_sites_of(f: SFunc): DefSites {
   DefSites { block: blk, at: at, pos: block_positions(f) }
 }
 
+// The count of low bits above which a value of `extension_facts` has only zeros.
+pub function zero_extended_bits(facts: i32[], v: i32): i32 {
+  let fact = fact_of(facts, v);
+  if fact == EXT_BYTE {
+    return 8;
+  }
+  if (fact & EXT_U16) == EXT_U16 {
+    return 16;
+  }
+  if (fact & EXT_U32) != 0 { 32 } else { 64 }
+}
+
 // The fixed point, or [] when 64 rounds do not settle it.
 // What the register of each value holds above its low bits, for `cast_keeps`.
 pub function extension_facts(f: SFunc): i32[] {

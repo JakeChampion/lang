@@ -127,9 +127,33 @@ function norm(a: f64[]): f64 {
 }
 
 @noinline
+function until(a: i32[], stop: i32): i32 {
+  let t = 0;
+  for x in a { // want: vectors/branches
+    if x == stop {
+      return t;
+    }
+    t = t + x;
+  }
+  -1
+}
+
+@noinline
+function mixed(a: i32[], k: i32): i32 {
+  let t = 0;
+  for x in a { // want: vectors/costly
+    if x == k {
+      let y = (x ^ 77) * 3 + (x >> 3) * 5;
+      t += (y ^ y >> 7) * 9 + (y << 3) * (x + 5) - (y & 255) * 7;
+    }
+  }
+  t
+}
+
+@noinline
 function positive(a: i32[]): i32 {
   let t = 1;
-  for x in a { // want: vectors/branches
+  for x in a { // want: vectors/vectorized
     if x > 0 {
       t = t + x;
     }
@@ -248,7 +272,7 @@ function main(): i32 {
   s += longer(xs, n) + total(xs) + fused(xs) + crowded(xs, n);
   s += marks(sevens(squares([n, 2, 3])), 1)[0] + size(t) + size(grown(t, 2)) + busy(n, n + 2, n + 3, n + 4, n + 5, n + 6);
   s += apply((v: i32): i32 => v * s, 3) + tail("abc").len() + tail("defg").len(); // want: inline/view
-  s += smooth([n, 4, 5])[2] + norm([n as f64, 2.0]) as i32 + positive([0, 0, 0]) + triples([1i64, n as i64], [3i64, n as i64])[1] as i32;
+  s += smooth([n, 4, 5])[2] + norm([n as f64, 2.0]) as i32 + positive([0, 0, 0]) + mixed([0, n], 5) + until([n, 2], 3) + triples([1i64, n as i64], [3i64, n as i64])[1] as i32;
   s += doubled(ndarray.from_flat([1.0, 2.0], [2])) as i32;
   print(s.to_string());
   0

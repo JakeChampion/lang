@@ -1,0 +1,5 @@
+main.fern:10:13: error[E038]: argument 1 to "set": expected Option, got Option[i32]
+main.fern:12:9: error[E038]: argument 1 to "set": expected (Option, i32), got (Option[i32], i32)
+main.fern:13:3: error[E020]: empty array literal needs a type annotation
+main.fern:15:3: error[E020]: empty array literal needs a type annotation
+main.fern:16:41: error[E038]: argument 2 to "insert": expected E, got E[i32]

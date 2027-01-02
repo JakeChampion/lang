@@ -14649,7 +14649,6 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if canary > 0 {
     save = canary;
   }
-  let dbg = asmcore.dbg_vars(s, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
   let epilogue = ssa_epilogue_for(saved);
   if leaf {
     epilogue = ssa_epilogue_mark();
@@ -14668,6 +14667,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   }
   let early_homes = ssa_early_homes(f, reg_of, s);
   let split = if bare { ssa_frame_split(f, fr, reg_of, early_homes) } else { ssa.FrameSplit { early: [], sites: [] } };
+  let has_vars = seen_vals.len() > 0;
+  let at_frame = asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes };
+  let places = asmcore.dbg_homes(f, ssa_dbg_locs(reg_of, at_frame, has_vars), ssa_dbg_locs(early_homes.homes, at_frame, has_vars), split.early);
+  let dbg = asmcore.dbg_vars(s, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, places, ssa.position_count(f));
   // An early block returns with no frame to take down.
   let fr_early = SsaFrame { ...fr, saved: [], epilogue: ssa_bare_epilogue([]) };
   let cfi_framed = false;
@@ -14765,13 +14768,14 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     while ii < blk.insts.len() - fu.n {
       s = asmcore.dbg_label(s, dbg, fn_label, pos + ii);
       let ins = blk.insts[ii];
-      let index_lea = if s.symbols { "" } else { ssa_index_lea(blk, ii, blk.insts.len() - fu.n, fr, reg_of) };
+      let index_lea = ssa_index_lea(blk, ii, blk.insts.len() - fu.n, fr, reg_of);
       if noting {
         s = ssa_note_insts(blk, ii, if index_lea == "" { ii + 1 } else { ii + 4 }, at_homes, s);
       }
       if index_lea != "" {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
-        s = asmcore.ssa_x0_forget(s.write(index_lea));
+        // A debugger has no value for the sum, because its range is empty.
+        s = asmcore.dbg_labels(asmcore.ssa_x0_forget(s.write(index_lea)), dbg, fn_label, pos + ii + 1, pos + ii + 4);
         ii += 4;
         continue;
       }
@@ -14835,12 +14839,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, homes, fusions)
 }
 
-// A note does not change the text: the load of a slot before it still makes a
-// store to the same slot after it redundant.
 function ssa_note(s: asmcore.EmitState, text: string): asmcore.EmitState {
-  let after_load = s.slot_load_at >= 0 && s.slot_load_at == s.out_pos();
-  s = s.write("#@ " + text + "\n");
-  if after_load { asmcore.EmitState { ...s, slot_load_at: s.out_pos() } } else { s }
+  asmcore.write_note(s, "#@ " + text + "\n")
 }
 
 // A vector lane slot has its value at the low address of its two words.
@@ -14985,7 +14985,7 @@ function ssa_early_homes(f: ssa.SFunc, reg_of: i32[], s: asmcore.EmitState): Ear
   let entry = reg_of;
   for p in 0..f.nparams {
     if ssa_frame_home(reg_of[p]) {
-      if ssa.lane_param(f, p) || p >= ssa_reg_params(f) || s.var_rows {
+      if ssa.lane_param(f, p) || p >= ssa_reg_params(f) {
         return none;
       }
       late = late.append(p);

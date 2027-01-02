@@ -86,6 +86,10 @@ pub function elem_type_ref(t: TypeRef): TypeRef {
   TypeRef { ...t, array_depth: t.array_depth - 1 }
 }
 
+pub function array_type_ref(elem: TypeRef): TypeRef {
+  TypeRef { ...elem, array_depth: elem.array_depth + 1 }
+}
+
 pub function top_arrow_at(s: string): i32 {
   if !s.contains("=>") {
     return -1;

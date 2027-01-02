@@ -282,7 +282,8 @@ function main(): i32 { let gs: (() => string)[] = [(): string => "ab" + "c"]; re
 			t.Fatal("an unrelated module contains the byte-array counting helper")
 		}
 
-		if strings.HasPrefix(tag, "fern_runtime_mulhi") {
+		// The signed function has the unsigned product in its own body.
+		if strings.HasPrefix(tag, "fern_runtime_mulhi") && !strings.HasPrefix(tag, "fern_runtime_mulhi_signed") {
 			if strings.Count(string(wat), "(func $__fern_mulhi_u64 ") != 1 || !strings.Contains(string(wat), "(func $__fern_mulhi_u64 (param i64) (param i64) (result i64)") {
 				t.Fatal("high multiplication does not use one ordinary Fern function with the i64 ABI")
 			}

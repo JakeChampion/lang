@@ -22400,7 +22400,7 @@ function reads_open_array(e: ast.Expr, s: Scope): bool {
     if is_array_step(c) {
       return reads_open_array(array_step(c).0, s);
     }
-    return !ast.is_value_block(c) && !variant_ctor_call(c, s);
+    return !ast.is_value_block(c) && !variant_ctor_call(c, s) && !builtin_cell_new(c, s);
   }
   if let ast.ExprFieldAccess(fa) = e {
     if let typeinfo.TypeTuple(tt) = check_expr(fa.obj, s) {
@@ -23570,6 +23570,46 @@ function tparam_assoc_diag(tid: ast.ExprIdent, field: string, s: Scope): util.Di
   util.Diag { ...d, length: util.show_type_vars(tid.name).len() }
 }
 
+// The diagnostic for a call `T.f(...)` when the type T has no associated function f.
+function no_assoc_func_diag(c: ast.ExprCall, mfa: ast.ExprFieldAccess, s: Scope): Option[util.Diag] {
+  if let ast.ExprIdent(tid) = mfa.obj {
+    let structural = monofns.is_structural(tid.name);
+    if is_resolvable_value(tid.name, s) || !(structural || names_data_type(tid.name, s)) {
+      return None;
+    }
+    let owner = if structural { "Self" } else { util.demangle(tid.name) };
+    let f = mfa.field;
+    let ns = method_namespace(tid.name);
+    if s.lookup_method(f, ns).is_some() || util.has_str(preregistered_methods(ns), f) || !is_unknown(builtin_method_sig(ns, f)) {
+      return Some(dg_at("E043", owner + "." + f + " is a method; call it on a value (`v." + f + "(...)`), not on the type — only associated functions (no receiver) use `" + owner + "." + f + "(...)`", c.line, c.col));
+    }
+    let d = util.Diag { ...dg_at("E043", owner + " has no associated function \"" + f + "\"", mfa.line, mfa.col + 1), length: f.len() };
+    let traits = assoc_func_traits(f, s);
+    if traits.len() > 0 {
+      d = fixed_by(d, "implement " + traits.join(" or ") + " for " + owner + ", which declares `" + f + "`", false, []);
+    }
+    return Some(d);
+  }
+  None
+}
+
+// Whether `name` is a struct, a built-in handle or a primitive type.
+function names_data_type(name: string, s: Scope): bool {
+  !util.has_str(s.tparams, name) && (s.has_struct(name) || reserved.is_reserved_struct_name(name) || typeinfo.is_primitive_type_name(name))
+}
+
+// The traits in scope that declare the associated function `field`, in
+// alphabetical order.
+function assoc_func_traits(field: string, s: Scope): string[] {
+  let out: string[] = [];
+  for tr in s.trait_reqs {
+    if trait_req_visible(tr, s.fn_module) && tr.assoc_sigs.any((m: ast.FuncDecl): bool => m.name == field && !m.is_const) {
+      out = push_str_unique_sorted(out, "trait " + (if tr.module.len() > 0 { tr.module + "." + tr.trait_name } else { tr.trait_name }));
+    }
+  }
+  out
+}
+
 function assoc_hit_type(h: AssocHit, obj: ast.Expr, s: Scope): typeinfo.Type {
   if h.ret.len() == 0 {
     return t_unknown("associated call: return type not recoverable");
@@ -24353,6 +24393,13 @@ function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest
       }
       if mfa.const_read {
         return out.append(dg_at("E043", util.demangle(assoc_base_name(mfa.obj)) + " has no associated constant \"" + mfa.field + "\"", c.line, c.col));
+      }
+      if let Some(d) = no_assoc_func_diag(c, mfa, s) {
+        out = out.append(d);
+        for arg in c.args {
+          out = util.append_diags(out, call_diags(arg, s));
+        }
+        return out;
       }
       if let ast.ExprIdent(tid) = mfa.obj {
         if !s.known(tid.name) && util.has_str(s.tparams, tid.name) {
@@ -27973,6 +28020,18 @@ function tried_read_place(operand: ast.Expr): bool {
 // takes its elements from, or e itself.
 function element_source(e: ast.Expr): ast.Expr {
   if let ast.ExprSlice(sl) = e { element_source(sl.array) } else { e }
+}
+
+// composes_slice is true for a slice, and for an array or a tuple literal that
+// holds one.
+function composes_slice(e: ast.Expr): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(composes_slice);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(composes_slice);
+  }
+  if let ast.ExprSlice(_) = e { true } else { false }
 }
 
 // with_element_source is e with source in the place of its element_source.
@@ -35417,13 +35476,13 @@ function ow_call_checked_result(c: ast.ExprCall, s: Scope): bool {
 }
 
 function ow_value_cell_new(c: ast.ExprCall, ctx: OwnCtx): bool {
-  ow_cell_new(c, ctx) && ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx)
+  builtin_cell_new(c, ctx.scope) && ow_copyable_result(check_expr(c.args[0], ctx.scope), ctx)
 }
 
 // A call of the built-in `cell_new`.
-function ow_cell_new(c: ast.ExprCall, ctx: OwnCtx): bool {
+function builtin_cell_new(c: ast.ExprCall, s: Scope): bool {
   if let ast.ExprIdent(id) = c.callee {
-    return id.name == "cell_new" && c.args.len() == 1 && ctx.scope.ident_binding(id) < 0 && !ctx.scope.has_sig(id.name);
+    return id.name == "cell_new" && c.args.len() == 1 && s.ident_binding(id) < 0 && !s.has_sig(id.name);
   }
   false
 }
@@ -35539,7 +35598,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): bool {
       }
       match c.callee {
         ast.ExprIdent(cid) => {
-          if ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || ow_cell_new(c, ctx) {
+          if ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || builtin_cell_new(c, ctx.scope) {
             return ow_parts_owned(c.args, ctx);
           }
           return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get());
@@ -44460,7 +44519,7 @@ function ow_stored_args(c: ast.ExprCall, ctx: OwnCtx): ast.Expr[] {
   if at >= 0 {
     return [c.args[at]];
   }
-  if ow_cell_new(c, ctx) {
+  if builtin_cell_new(c, ctx.scope) {
     return c.args;
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
@@ -71033,7 +71092,7 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
       if is_float(w.elem) && is_integer(j.elem) {
         return join;
       }
-      return t_array(lit_kept_array_parts(w.elem, j.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...w, elem: lit_kept_array_parts(w.elem, j.elem) });
     }
   }
   want
@@ -72085,6 +72144,14 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
     st = lit_operands_beside(e, s, lit_call_literals(e, s, st, k), k);
     return (lit_marker(k), lit_link_tree(st, ids, k), true);
   }
+  if let ast.ExprSlice(sl) = e {
+    let (whole, next, any) = lit_composite_part(sl.array, s, st);
+    if let typeinfo.TypeArray(ra) = whole {
+      if any {
+        return (t_view(ra.elem), lit_slice_bounds(sl, s, next), true);
+      }
+    }
+  }
   if let ast.ExprIdent(id) = e {
     let marked = lit_marked_local_type(s.lookup(id.name), s, st);
     if !lit_free(marked) {
@@ -72256,6 +72323,17 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
     if let ast.ExprIdent(id) = el {
       st = lit_settle_func_value(s.lookup(id.name), st);
     }
+  }
+  st
+}
+
+// lit_slice_bounds makes each written bound of the slice sl an i32.
+function lit_slice_bounds(sl: ast.ExprSlice, s: Scope, st: LitInfer): LitInfer {
+  if !sl.open_start {
+    st = lit_demand(sl.start, typeinfo.t_i32(), s, st);
+  }
+  if !sl.open_end {
+    st = lit_demand(sl.end, typeinfo.t_i32(), s, st);
   }
   st
 }
@@ -72814,7 +72892,7 @@ function lit_open_settled(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
-      return t_array(lit_open_settled(aa.elem, ba.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: lit_open_settled(aa.elem, ba.elem) });
     }
   }
   if let typeinfo.TypeMap(am) = a {
@@ -73508,7 +73586,7 @@ function lit_bound_args(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeArray(aa) = a {
     if let typeinfo.TypeArray(ba) = b {
-      return t_array(lit_bound_args(aa.elem, ba.elem));
+      return typeinfo.TypeArray(typeinfo.TypeArray { ...aa, elem: lit_bound_args(aa.elem, ba.elem) });
     }
   }
   if let typeinfo.TypeMap(am) = a {
@@ -73862,6 +73940,9 @@ function lit_float_in_int(elem: typeinfo.Type, arg: ast.Expr, st: LitInfer): boo
 }
 
 function lit_composite(e: ast.Expr): bool {
+  if let ast.ExprSlice(sl) = e {
+    return lit_composite(element_source(sl.array));
+  }
   if let ast.ExprTuple(_) = e {
     return true;
   }
@@ -74377,14 +74458,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return lit_index(ix, s, lit_walk_read(ix.array, s, st));
     },
     ast.ExprSlice(sx) => {
-      let out2 = lit_arg(sx.array, s, st);
-      if !sx.open_start {
-        out2 = lit_demand(sx.start, typeinfo.t_i32(), s, out2);
-      }
-      if !sx.open_end {
-        out2 = lit_demand(sx.end, typeinfo.t_i32(), s, out2);
-      }
-      return out2;
+      return lit_slice_bounds(sx, s, lit_arg(sx.array, s, st));
     },
     ast.ExprFieldAccess(fa) => {
       return lit_walk_read(fa.obj, s, st);
@@ -74791,7 +74865,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           let (marked, open_state) = lit_open_enum_args(v, vt, s, vst);
           return (s.bind(v.name, marked), open_state);
         }
-        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(v.init).len() > 0 || float_literal_tree(v.init) || lit_struct_of_typed_fields(v.init, s)) {
+        if !open_composite && !open_join && !holds_split_block(v.init, s) && (lit_composite(v.init) || lit_composite_read_parts(element_source(v.init)).len() > 0 || float_literal_tree(v.init) || lit_struct_of_typed_fields(v.init, s)) {
           let (ct, cs, found) = lit_composite_local_of(v.init, vt, vst, branches, s, wst);
           if found {
             return (s.bind(v.name, ct), cs.with_place(lit_var_site(v), ct));
@@ -74956,8 +75030,9 @@ function lit_destructure_site(v: ast.StmtVar, whole: typeinfo.Type, wst: LitInfe
 // literal of literals, or a read of one, gets its marked type, so that the loop variable
 // follows its first use, and the state records the site of fr.
 function lit_for_iterable(fr: ast.StmtFor, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
-  let array = if let ast.ExprArray(_) = fr.iter { true } else { false };
-  if array || lit_literal_read(fr.iter) {
+  let source = element_source(fr.iter);
+  let array = if let ast.ExprArray(_) = source { true } else { false };
+  if array || lit_literal_read(source) {
     let (ct, cst, found) = lit_composite_local(fr.iter, s, st);
     if found {
       return (ct, cst.with_place(lit_for_site(fr), ct));
@@ -74990,6 +75065,13 @@ function lit_for_site(fr: ast.StmtFor): LitBindingSite {
 function lit_settle_to_ref(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
   if lit_literal_read(e) {
     return read_of_type(settle_read_path(e, [], (part: ast.Expr) => lit_settle_to_ref(part, want)), typeref.render_type_ref(want));
+  }
+  if let ast.ExprSlice(sl) = e {
+    if !want.is_view || want.array_depth > 0 {
+      return e;
+    }
+    let source = if let ast.ExprSlice(_) = sl.array { want } else { typeref.array_type_ref(want.args[0]) };
+    return ast.ExprSlice(ast.ExprSlice { ...sl, array: lit_settle_to_ref(sl.array, source) });
   }
   if let ast.ExprArray(a) = e {
     if want.array_depth == 0 {
@@ -76139,7 +76221,7 @@ function lit_rewrite_stmt(st: ast.Stmt, rw: LitRewrite): (ast.Stmt, LitRewrite, 
         return (st, rw, false);
       }
       let (ie, ia, ih) = astwalk.map_expr_where(v.init, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-      return (ast.StmtVar(ast.StmtVar { ...v, type_name: rw.tags[at], init: ie, lit_until: rw.untils[at] }), rw, true);
+      return (ast.StmtVar(ast.StmtVar { ...v, type_name: rw.tags[at], init: if composes_slice(ie) { lit_settle_to_ref(ie, typeref.parse_type_ref(rw.tags[at])) } else { ie }, lit_until: rw.untils[at] }), rw, true);
     },
     ast.StmtFor(fr) => {
       if !for_iter_is_range(fr.iter) {
@@ -76611,6 +76693,9 @@ function literal_number_tree(e: ast.Expr): bool {
 }
 
 function lit_holds_int_literal(e: ast.Expr): bool {
+  if let ast.ExprSlice(sl) = e {
+    return lit_holds_int_literal(element_source(sl.array));
+  }
   if int_literal_tree(e) || float_literal_tree(e) || lit_read_tree(e) {
     return true;
   }

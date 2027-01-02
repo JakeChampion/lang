@@ -1,0 +1,18 @@
+import "core/map";
+
+enum E[T] {
+  A(T),
+  B,
+}
+
+function main(): i32 {
+  let c = cell_new(None);
+  c.set(Some(4));
+  let t = cell_new((None, 1));
+  t.set((Some(2), 1));
+  let a = cell_new([]);
+  a.set([1]);
+  let s = cell_new(Some([]));
+  let m = map_new[i32, E](4).insert(1, A(3));
+  m.len()
+}

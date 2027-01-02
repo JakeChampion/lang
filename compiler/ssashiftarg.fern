@@ -1,0 +1,135 @@
+// Put a shift, or a field that an insert can make, directly before the one
+// operation that reads it.
+//
+// An AArch64 `add`, `sub`, `and`, `orr` or `eor` can shift its last operand by
+// a constant. The emitter joins the two instructions only when no other
+// instruction is between them.
+import "./asmcore";
+import "./ir";
+import "./ssa";
+import "./ssainsert";
+
+pub function is_shift(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.BinaryIns && asmcore.ssa_shift_tag(ins.ir_kind) && ins.args.len() == 2 && ins.result >= 0
+}
+
+// The operation `a` can have `v` as its last operand.
+pub function takes(a: ssa.SInst, v: i32): bool {
+  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.args[0] == a.args[1] {
+    return false;
+  }
+  let either = a.ir_kind == ir.AddKind || a.ir_kind == ir.AndKind || a.ir_kind == ir.OrKind || a.ir_kind == ir.XorKind;
+  a.args[1] == v && (either || a.ir_kind == ir.SubKind) || a.args[0] == v && either
+}
+
+// The operand of `a` that is not `v`.
+pub function beside_of(a: ssa.SInst, v: i32): i32 {
+  if a.args[1] == v { a.args[0] } else { a.args[1] }
+}
+
+pub function beside(f: ssa.SFunc): ssa.SFunc {
+  if !has_shift(f) {
+    return f;
+  }
+  let uses = ssa.use_counts(f);
+  let defs = ssa.inst_defs(f);
+  let roles = ssa.carry_roles(f, uses);
+  let fields = ssainsert.inserts(f);
+  let blocks = f.blocks;
+  let changed = false;
+  // The position after each shift of the block that can move.
+  let at = __alloc_i32(f.nvals);
+  for bi in 0..f.blocks.len() {
+    let insts = f.blocks[bi].insts;
+    // The position after the shift that moves to before each instruction.
+    let source = __alloc_i32(insts.len());
+    let moves = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if is_shift(ins) && uses[ins.result] == 1 && ssa.is_known_int(defs[ins.args[1]]) && ssa.carry_role(roles, ins) == ssa.NoCarry || ssainsert.is_field(ins) && fields.len() > 0 && fields[ins.result] {
+        at = at.with(ins.result, k + 1);
+      }
+      let v = moving(defs, uses, at, insts, k);
+      if v >= 0 {
+        source = source.with(k, at[v]);
+        moves = true;
+      }
+    }
+    for ins in insts {
+      if is_shift(ins) || ssainsert.is_field(ins) {
+        at = at.with(ins.result, 0);
+      }
+    }
+    if moves {
+      blocks = blocks.with(bi, ssa.SBlock { ...f.blocks[bi], insts: moved(insts, source) });
+      changed = true;
+    }
+  }
+  if changed { ssa.SFunc { ...f, blocks: blocks } } else { f }
+}
+
+function has_shift(f: ssa.SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if is_shift(ins) || ssainsert.is_field(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// The shift that moves to before instruction `k`, or -1. An operand that the
+// instruction before `k` makes stays there, because the emitter can join that
+// instruction with this one.
+function moving(defs: ssa.SInst[], uses: i32[], at: i32[], insts: ssa.SInst[], k: i32): i32 {
+  let a = insts[k];
+  if k < 2 || a.kind_tag != ssa.BinaryIns || a.args.len() != 2 {
+    return -1;
+  }
+  let before = insts[k - 1];
+  if before.result >= 0 && uses[before.result] == 1 && (a.args[0] == before.result || a.args[1] == before.result) && joins(defs, before, a) {
+    return -1;
+  }
+  for v in [a.args[1], a.args[0]] {
+    if v >= 0 && at[v] > 0 && takes(a, v) && !ssa.is_known_int(defs[beside_of(a, v)]) {
+      return v;
+    }
+  }
+  -1
+}
+
+// The emitter can join `ins` with `a`, which reads it. A field joins only an
+// insert. A product and a signed
+// extension join only an addition or a subtraction.
+function joins(defs: ssa.SInst[], ins: ssa.SInst, a: ssa.SInst): bool {
+  if is_shift(ins) {
+    return ssa.is_known_int(defs[ins.args[1]]);
+  }
+  if ssainsert.is_field(ins) {
+    return ssainsert.is_insert(a);
+  }
+  if a.ir_kind != ir.AddKind && a.ir_kind != ir.SubKind {
+    return false;
+  }
+  ins.kind_tag == ssa.UnaryIns && asmcore.ssa_sext32(ins) || ins.kind_tag == ssa.BinaryIns && ins.ir_kind == ir.MulKind && !ssa.is_known_int(defs[ins.args[0]]) && !ssa.is_known_int(defs[ins.args[1]])
+}
+
+function moved(insts: ssa.SInst[], source: i32[]): ssa.SInst[] {
+  let gone = insts.map((ins: ssa.SInst): bool => false);
+  for p in source {
+    if p > 0 {
+      gone = gone.with(p - 1, true);
+    }
+  }
+  let out: ssa.SInst[] = [];
+  for k in 0..insts.len() {
+    if source[k] > 0 {
+      out = out.append(insts[source[k] - 1]);
+    }
+    if !gone[k] {
+      out = out.append(insts[k]);
+    }
+  }
+  out
+}

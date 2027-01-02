@@ -163,10 +163,10 @@ pub function saved_cards(s: State): api.Card[] {
 }
 
 pub function picture(dir: string, address: string, online: bool): u8[] {
-  picture_until(dir, address, online, -1)
+  picture_until(dir, address, online, None)
 }
 
-pub function picture_until(dir: string, address: string, online: bool, cancel: i32): u8[] {
+pub function picture_until(dir: string, address: string, online: bool, cancel: Option[i32]): u8[] {
   if dir.len() == 0 {
     return if online { api.cover_bytes_until(address, cancel) } else { [] };
   }

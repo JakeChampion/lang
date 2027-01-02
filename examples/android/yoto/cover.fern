@@ -1,6 +1,7 @@
 import "std/android/draw";
 import "std/jni";
 import "std/result";
+import "./api";
 
 function bitmap(e: jni.Env, factory: jni.Class, bytes: jni.Object, n: i32, opts: jni.Object): jni.Local {
   jni.call_static_object(e, factory, "decodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;", [jni.Ref(bytes), jni.Int(0), jni.Int(n), jni.Ref(opts)])
@@ -74,17 +75,17 @@ pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
 @import("libc.so", "pipe2")
 function c_pipe(fds: usize, flags: i32): i32;
 
-pub function request_pipe(): (i32, i32) {
+pub function request_pipe(): Option[api.CancelPipe] {
   if target_os() != "android" {
-    return (-1, -1);
+    return None;
   }
   unsafe {
     let fds: usize = __alloc(8);
     defer __free(fds, 8);
     let close_on_exec = 524288;
     if c_pipe(fds, close_on_exec) != 0 {
-      return (-1, -1);
+      return None;
     }
-    return (__load_i32(fds), __load_i32(fds + 4 as usize));
+    return Some(api.CancelPipe { watch: __load_i32(fds), stop: __load_i32(fds + 4 as usize) });
   }
 }

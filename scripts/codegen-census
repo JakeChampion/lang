@@ -1,48 +1,39 @@
 #!/usr/bin/env bash
 #
-# scripts/codegen-census — classify every instruction a native backend emits
-# for a program, and report what fraction of them compute nothing.
-#
-# The native backends are stack machines: an intermediate value is pushed to
-# the machine stack and reloaded by the op that consumes it. That traffic is
-# invisible to every existing gate — the fixtures check answers, the fixpoint
-# checks reproducibility, the driver-size lane checks bytes — so the ratio of
-# useful work to shuffling has only ever been measured by hand, in one-off
-# audits (docs/PERFORMANCE-AUDIT-2026-08.md, docs/CODEGEN-QUALITY-AUDIT-2026-09.md).
-# This script is that measurement, runnable.
+# scripts/codegen-census: count the instructions that a native backend emits
+# for a program.
 #
 # Usage:
-#   scripts/codegen-census [-t TARGET] [-b BACKEND] FILE.fern
-#   scripts/codegen-census -c FILE.fern        # compare every backend for both ISAs
+#   scripts/codegen-census [-t TARGET] [-e DIR] FILE.fern
+#   scripts/codegen-census -c [-e DIR] FILE.fern    # x86-64-linux and arm64-linux
 #
-# TARGET defaults to x86-64-linux; -b ssa selects the register-allocating
-# emitter where one exists (arm64-linux only, today).
+# TARGET is x86-64-linux by default. DIR has the assets that the program embeds:
+# `-e build/embed` for compiler/fern_main.fern. FERN_BIN gives a different
+# compiler.
 #
-# The categories are chosen so they sum to something meaningful rather than to
-# 100%: OVERHEAD counts instructions a register allocator deletes outright, and
-# is the number to drive down. It is deliberately conservative — a frame reload
-# that a register allocator would keep is still counted as useful.
+# `moves` copies one register to another, and `frame` reads or writes the
+# stack. For arm64, the second part has a count for each instruction that does
+# the work of two or more others.
 set -u
 
-BIN=${FERN_BIN:-./bin/fern}
-TARGET=x86-64-linux
-BACKEND=""
-COMPARE=0
+usage() {
+  echo "usage: $0 [-t TARGET] [-c] [-e DIR] FILE.fern" >&2
+  exit 2
+}
 
-while getopts "t:b:c" opt; do
+BIN=${FERN_BIN:-./bin/fern}
+TARGETS=(x86-64-linux)
+EMBED=()
+while getopts "t:ce:" opt; do
   case $opt in
-    t) TARGET=$OPTARG ;;
-    b) BACKEND=$OPTARG ;;
-    c) COMPARE=1 ;;
-    *) echo "usage: $0 [-t TARGET] [-b BACKEND] [-c] FILE.fern" >&2; exit 2 ;;
+    t) TARGETS=("$OPTARG") ;;
+    c) TARGETS=(x86-64-linux arm64-linux) ;;
+    e) EMBED=(-embed "$OPTARG") ;;
+    *) usage ;;
   esac
 done
 shift $((OPTIND - 1))
-
-if [ $# -ne 1 ]; then
-  echo "usage: $0 [-t TARGET] [-b BACKEND] [-c] FILE.fern" >&2
-  exit 2
-fi
+[ $# -eq 1 ] || usage
 SRC=$1
 
 if [ ! -x "$BIN" ]; then
@@ -53,81 +44,46 @@ fi
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# emit TARGET BACKEND -> writes $TMP/asm, prints nothing.
-emit() {
-  local t=$1 b=$2 args=(-target "$1")
-  [ -n "$b" ] && args+=(-backend "$b")
-  if ! "$BIN" "${args[@]}" "$SRC" > "$TMP/asm" 2> "$TMP/err"; then
-    echo "codegen-census: $BIN ${args[*]} $SRC failed:" >&2
+# The instructions of $TMP/asm that an extended regular expression matches.
+count() { grep -cE "^ +$1" "$TMP/asm" || true; }
+
+report() {
+  local target=$1 moves frame total
+  case $target in
+    x86-64-*)
+      moves='mov[lq] %[a-z0-9]+, %[a-z0-9]+$'
+      frame='[a-z0-9]+ .*\(%r[sb]p[,)]|(push|pop)q '
+      ;;
+    arm64-*)
+      moves='mov [wx][0-9]+, [wx][0-9]+$'
+      frame='(ld|st)[a-z]+ .*\[(sp|x29)[],]'
+      ;;
+    *) echo "codegen-census: $target is not a native target" >&2; return 2 ;;
+  esac
+  if ! "$BIN" -target "$target" "${EMBED[@]}" -emit asm -o "$TMP/asm" "$SRC" 2> "$TMP/err"; then
+    echo "codegen-census: the compile of $SRC for $target failed:" >&2
     head -5 "$TMP/err" >&2
     return 1
   fi
-}
-
-# count PATTERN — instructions matching a POSIX ERE, over $TMP/asm. TAB is the
-# instruction indent; BSD grep has no \t or \S, so both are spelled out.
-TAB=$(printf '\t')
-count() { grep -cE "$1" "$TMP/asm" || true; }
-
-report() {
-  local label=$1 isa=$2
-  local total stack pad shuffle reload useful
-
-  total=$(count "^${TAB}[^[:space:]]" )
+  total=$(count '[a-z]')
   if [ "$total" -eq 0 ]; then
-    printf '%-28s no instructions emitted\n' "$label"
-    return
+    echo "codegen-census: no instructions in the text for $target" >&2
+    return 1
   fi
-
-  case $isa in
-    x86)
-      # operand stack: push/pop that are not the frame pointer save.
-      stack=$(( $(count "^${TAB}(push|pop) ") - $(count "^${TAB}(push|pop) rbp$") ))
-      # System V wants rsp 16-aligned at a call; an odd operand-stack depth
-      # makes the emitter pad around the call rather than on every push.
-      pad=$(( $(count "^${TAB}(sub|add) rsp, 8$") ))
-      # rax<->rcx handoffs between the operand stack and the ALU.
-      shuffle=$(count "^${TAB}mov r[a-z0-9]+, r[a-z0-9]+$")
-      reload=$(count "^${TAB}mov r[a-z0-9]+, \[rbp")
-      ;;
-    arm64)
-      stack=$(( $(count "^${TAB}str x[0-9]+, \[sp, #-16\]!$") + $(count "^${TAB}ldr x[0-9]+, \[sp\], #16$") ))
-      pad=0
-      shuffle=$(count "^${TAB}mov x[0-9]+, x[0-9]+$")
-      # Frame traffic is x29-relative on the stack machine and sp-relative on
-      # the self-host SSA path, which uses sp as a fixed frame base. Counting
-      # only the first read the second as ~zero: 2,264 against an actual
-      # 318,238 on checker_run. The pre/post-index forms are the operand stack
-      # and are counted above, so the offset forms here cannot double-count
-      # them.
-      reload=$(( $(count "^${TAB}(ldur|stur) ") \
-        + $(count "^${TAB}[a-z]+ +[wx][0-9]+, \[sp(, #[0-9]+)?\]$") \
-        + $(count "^${TAB}(ldp|stp) .*\[sp, #[0-9]+\]$") ))
-      ;;
-    *) echo "codegen-census: unknown isa $isa" >&2; return 1 ;;
-  esac
-
-  # OVERHEAD is the operand stack plus the alignment it forces plus the
-  # register handoffs it needs. Frame reloads are reported but NOT counted:
-  # a register allocator keeps some of them as genuine spills.
-  useful=$(( total - stack - pad - shuffle ))
-  printf '%-28s total=%-9s overhead=%-9s (%5.1f%%)  stack=%-8s pad=%-7s shuffle=%-8s frame=%s\n' \
-    "$label" "$total" "$((stack + pad + shuffle))" \
-    "$(awk -v a=$((stack + pad + shuffle)) -v b="$total" 'BEGIN{printf "%.1f", 100*a/b}')" \
-    "$stack" "$pad" "$shuffle" "$reload"
+  printf '%-14s total=%s moves=%s frame=%s\n' "$target" "$total" "$(count "$moves")" "$(count "$frame")"
+  case $target in arm64-*) forms ;; esac
 }
 
-if [ "$COMPARE" -eq 1 ]; then
-  echo "codegen census: $SRC"
-  emit x86-64-linux "" && report "x86-64 (default)" x86
-  emit arm64-linux "" && report "arm64 (default)" arm64
-  emit arm64-linux ssa && report "arm64 (-backend ssa)" arm64
-else
-  case $TARGET in
-    x86-64-*) ISA=x86 ;;
-    arm64-*)  ISA=arm64 ;;
-    *) echo "codegen-census: $TARGET is not a native target" >&2; exit 2 ;;
-  esac
-  emit "$TARGET" "$BACKEND" || exit 1
-  report "$TARGET${BACKEND:+ -backend $BACKEND}" "$ISA"
-fi
+forms() {
+  local op
+  for op in ubfx sbfx ubfiz sbfiz bfi csinc csinv csneg ccmp madd msub ldp stp; do
+    printf '  %-16s %s\n' "$op" "$(count "$op ")"
+  done
+  printf '  %-16s %s\n' "shifted operand" "$(count '(add|sub|and|orr|eor) .*, (lsl|lsr|asr) #[0-9]+$')"
+}
+
+status=0
+for t in "${TARGETS[@]}"; do
+  report "$t" || status=$?
+done
+exit "$status"

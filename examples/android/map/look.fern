@@ -14,6 +14,10 @@ pub struct Me { x: f64, y: f64, metres: f64, heading: Option[f64] }
 @derive(cmp.Eq)
 pub struct Marks { me: Option[Me], pin: Option[(f64, f64)], stops: (f64, f64)[], spots: (f64, f64)[], gaps: ((f64, f64), (f64, f64))[] }
 
+// A place whose name is on the map, in parts of the world. `kind` is the value of the tile
+// for its kind, such as "cafe".
+pub struct Named { name: string, kind: string, x: f64, y: f64 }
+
 // What the map shows under the streets: one colour for each kind of ground, the light
 // and the contour lines of the hills too, or photos of the earth.
 @derive(cmp.Eq)
