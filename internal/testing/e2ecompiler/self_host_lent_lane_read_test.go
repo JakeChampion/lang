@@ -4,13 +4,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // viewed reads each lane vector through a view of the array, and direct
 // reads the array. A lend of a whole array has the bytes of the array, so the
-// two functions are the same code: the loop has a version with no checks.
+// two functions are the same code: the loop has a version with no checks. Only
+// the number in the label of the abort block is different.
 const lentLaneReadProg = `import "std/process";
 import "std/simd";
 
@@ -55,6 +57,7 @@ func TestSelfHostLentLaneReadReadsTheArray(t *testing.T) {
 	if err := os.WriteFile(src, []byte(lentLaneReadProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	abortLabel := regexp.MustCompile(`(__fern_oob_abort)\.\d+`)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		out := filepath.Join(dir, target+".s")
 		if combined, err := exec.Command(h.cli, "-O", "-target", target, "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {
@@ -64,8 +67,9 @@ func TestSelfHostLentLaneReadReadsTheArray(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		viewed := strings.ReplaceAll(condBranchBody(t, string(asm), "viewed"), "viewed", "direct")
-		direct := condBranchBody(t, string(asm), "direct")
+		listing := abortLabel.ReplaceAllString(string(asm), "$1")
+		viewed := strings.ReplaceAll(condBranchBody(t, listing, "viewed"), "viewed", "direct")
+		direct := condBranchBody(t, listing, "direct")
 		if viewed != direct {
 			t.Errorf("%s: a lane read through a lend of the array is not the read of the array\nviewed:\n%s\ndirect:\n%s", target, viewed, direct)
 		}
