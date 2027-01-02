@@ -8,6 +8,7 @@ import "std/array";
 import "std/f64";
 import "std/i32";
 import "std/string";
+import "./badges";
 import "./build";
 import "./camera";
 import "./look";
@@ -41,7 +42,7 @@ struct Line { word: letters.Word, x: f64, y: f64 }
 pub struct Turned { shape: letters.Shape, from: f64, x: f64, y: f64, cos: f64, sin: f64 }
 
 // A place that a person can tap, and the box of its letters.
-struct Target { place: look.Named, box: room.Box }
+struct Target { key: string, icon: Option[badges.Badge], place: look.Named, box: room.Box }
 
 struct Name { key: string, lines: Line[], along: Turned[], size: f64, ink: letters.Ink }
 
@@ -52,11 +53,11 @@ struct Wanted { label: build.Label, tile: camera.Tile, words: letters.Word[] }
 // What one frame keeps for the next one. `words` has the word of each text,
 // which takes time to make. `wanted` has the names of the tiles `tiles`, the
 // first rank first. `shown` tells how much of each name shows now, and `places` has the
-// places that a person can tap.
-pub struct Memory { places: Target[], words: Map[string, letters.Word], tiles: i64[], wanted: Wanted[], shown: Map[string, f64] }
+// places that a person can tap. `badges` has the icons of the last frame.
+pub struct Memory { badges: badges.Badge[], places: Target[], words: Map[string, letters.Word], tiles: i64[], wanted: Wanted[], shown: Map[string, f64] }
 
 pub function memory(): Memory {
-  Memory { places: [], words: map_new(512), tiles: [], wanted: [], shown: map_new(128) }
+  Memory { badges: [], places: [], words: map_new(512), tiles: [], wanted: [], shown: map_new(128) }
 }
 
 // The count of the names that the last frame showed.
@@ -138,17 +139,22 @@ function (own w: Work) words_of(n: build.Label, l: Look): (Work, letters.Word[])
 }
 
 // A name on a point of the window.
-function (own w: Work) at(n: build.Label, words: letters.Word[], l: Look, ink: letters.Ink, x: f64, y: f64, density: f64): Work {
+function (own w: Work) at(n: build.Label, words: letters.Word[], l: Look, ink: letters.Ink, x: f64, top: f64, density: f64): Work {
   let size = l.size * density;
   let k = size / (letters.BASE as f64);
   let high = 1.18 * size;
+  let icon = n.role == build.Spot;
   let half = 0.0;
   for word in words {
     half = half.max(word.width * k / 2.0);
   }
   let tall = high * (words.len() as f64) / 2.0;
   let gap = 3.0 * density;
+  // The name of a place with an icon is below it.
+  let y = if icon { top + badges.RADIUS * density + gap + tall } else { top };
   let b = room.Box { x0: x - half - gap, y0: y - tall - gap, x1: x + half + gap, y1: y + tall + gap };
+  let r = badges.RADIUS * density;
+  let boxes = if icon { [room.Box { x0: x - r, y0: top - r, x1: x + r, y1: top + r }, b] } else { [b] };
   if !w.grid.free(b) {
     return w;
   }
@@ -157,7 +163,7 @@ function (own w: Work) at(n: build.Label, words: letters.Word[], l: Look, ink: l
     let base = y + (i as f64 - (words.len() - 1) as f64 / 2.0) * high + 0.36 * size;
     lines = lines.append(Line { word: words[i], x: x - words[i].width * k / 2.0, y: base });
   }
-  w.placed(n.text, Name { key: f"{n.rank}|{n.text}", lines: lines, along: [], size: size, ink: ink }, [b], 60.0 * density)
+  w.placed(n.text, Name { key: f"{n.rank}|{n.text}", lines: lines, along: [], size: size, ink: ink }, boxes, 60.0 * density)
 }
 
 // The distance from the start of a line of the window to each of its points.
@@ -324,7 +330,7 @@ const FADE: f64 = 180.0;
 // time since the last frame. The bool is true while a name is not yet fully
 // there, so the map needs one more frame. `find` is that of std/android/letters.
 pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v: camera.View, shown: paint.Shown[], dark: bool, density: f64, ms: f64, find: (i32, i32) => fonts.Found[]): (letters.Letters, Memory, letters.Batch, bool) {
-  let Memory { places: _, words: known, tiles: last, wanted: order, shown: before } = m;
+  let Memory { badges: _, places: _, words: known, tiles: last, wanted: order, shown: before } = m;
   let tiles = keys(shown);
   if tiles != last {
     order = wanted(shown);
@@ -359,7 +365,13 @@ pub function frame(own ls: letters.Letters, own m: Memory, cam: camera.Camera, v
     moving = moving || alpha < 1.0;
     batch = with_name(batch, n, alpha);
   }
-  (done, Memory { places: places, words: words, tiles: tiles, wanted: order, shown: now }, batch, moving)
+  let shown_icons: badges.Badge[] = [];
+  for p in places {
+    if let Some(b) = p.icon {
+      shown_icons = shown_icons.append(badges.Badge { ...b, alpha: now.get(p.key).unwrap_or(1.0) });
+    }
+  }
+  (done, Memory { badges: shown_icons, places: places, words: words, tiles: tiles, wanted: order, shown: now }, batch, moving)
 }
 
 // Whether the line of a name is too short for it. `unit` is the units of the
@@ -397,7 +409,10 @@ function (own w: Work) with_place(n: Wanted, l: Look, lens: camera.Lens, density
   let tall = 0.59 * size * (n.words.len() as f64);
   let across = (1 << n.tile.z) as f64;
   let place = look.Named { name: n.label.text, kind: n.label.kind, x: (n.tile.x as f64 + x as f64 / camera.EXTENT) / across, y: (n.tile.y as f64 + y as f64 / camera.EXTENT) / across };
-  let target = Target { place: place, box: room.Box { x0: p.0 - half, y0: p.1 - tall, x1: p.0 + half, y1: p.1 + tall } };
+  let r = badges.RADIUS * density;
+  let icon = if n.label.role == build.Spot { Some(badges.Badge { icon: n.label.icon, x: p.0, y: p.1, alpha: 1.0 }) } else { None };
+  let (top, bottom) = if icon.is_some() { (p.1 - r, p.1 + r + 3.0 * density + 2.0 * tall) } else { (p.1 - tall, p.1 + tall) };
+  let target = Target { key: f"{n.label.rank}|{n.label.text}", icon: icon, place: place, box: room.Box { x0: p.0 - half.max(r), y0: top, x1: p.0 + half.max(r), y1: bottom } };
   let Work { letters, words, grid, near, names, places, find } = w;
   Work { letters: letters, words: words, grid: grid, near: near, names: names, places: places.append(target), find: find }
 }

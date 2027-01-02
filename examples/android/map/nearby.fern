@@ -36,7 +36,8 @@ pub function (k: Kind) label(): string {
 }
 
 // The values of OpenStreetMap that a kind has, each with its words for the person.
-function (k: Kind) values(): (string, string)[] {
+// The values of OpenStreetMap for the kind, with the words for each one.
+pub function (k: Kind) values(): (string, string)[] {
   match k {
     Food => [("restaurant", "Restaurant"), ("fast_food", "Fast food"), ("food_court", "Food court")],
     Coffee => [("cafe", "Café"), ("coffee", "Coffee shop")],

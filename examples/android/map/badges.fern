@@ -1,0 +1,59 @@
+// Draws the icons of the places.
+import "core/cmp";
+import "std/android/draw";
+import "std/android/gl";
+import "std/android/mesh";
+import "std/array";
+import "std/f64";
+import "./camera";
+import "./icons";
+import "./marks";
+
+const UNITS: f64 = 4096.0;
+
+// The mesh of each icon, in the order of `ALL`.
+pub struct Shapes { glyphs: mesh.Mesh[] }
+
+pub function shapes(): Shapes {
+  Shapes { glyphs: icons.ALL.map((i: icons.Icon): mesh.Mesh => {
+    let points: i32[] = [];
+    let indices: i32[] = [];
+    for part in icons.parts(i) {
+      let first = points.len() / 2;
+      points = points.concat(part.map((v: f64): i32 => (v * UNITS) as i32));
+      for k in 1..part.len() / 2 - 1 {
+        indices = indices.append(first).append(first + k).append(first + k + 1);
+      }
+    }
+    mesh.polygons(points, indices)
+  }) }
+}
+
+pub function free(s: Shapes): () {
+  for m in s.glyphs {
+    mesh.free(m);
+  }
+}
+
+// An icon at a pixel of the window.
+pub struct Badge { icon: icons.Icon, x: f64, y: f64, alpha: f64 }
+
+// The radius of a disc in dp, and the width of the line around it.
+pub const RADIUS: f64 = 9.0;
+
+const EDGE: f64 = 1.2;
+
+// Draws the icons. `d` is the pixels of one dp.
+pub function paint(c: gl.Canvas, p: mesh.Painter, s: Shapes, m: marks.Shapes, all: [Badge], v: camera.View, d: f64): () {
+  p.begin(c);
+  let white = draw.rgb(255, 255, 255);
+  for b in all {
+    let r = RADIUS * d;
+    let place = marks.at(v, b.x, b.y, r, r);
+    p.fill(m.disc, m.disc.all(), place, marks.all(), icons.color(b.icon), b.alpha);
+    p.line(m.ring, m.ring.all(), place, marks.all(), marks.edge(EDGE * d, r), white, b.alpha);
+    let g = s.glyphs[icons.ALL.position((i: icons.Icon): bool => i == b.icon).unwrap_or(0)];
+    p.fill(g, g.all(), place, marks.all(), white, b.alpha);
+  }
+  p.finish(c);
+}

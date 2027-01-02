@@ -40,7 +40,9 @@ The app needs Android 8 or later.
 | `build.fern` | The triangles and the names of a tile, from its bytes. |
 | `style.fern` | The colours and the widths of the light and of the dark map. |
 | `paint.fern` | The meshes of the tiles on the GPU, and the order of a frame. |
-| `names.fern` | The names that have room on the window, and the places of their letters. |
+| `names.fern` | The names and the icons that have room on the window, and the places of the letters. |
+| `icons.fern` | The icon of each kind of place: its colour and its shape. |
+| `badges.fern` | The icons on the GPU. |
 | `room.fern` | The boxes that the names take. |
 | `marks.fern` | The blue dot, the arrow of a car, the pin and the stops. |
 | `line.fern` | The line of a trip. |
@@ -91,7 +93,7 @@ These modules of the standard library do the work:
 - Two fingers zoom and turn the map. Two fingers that go up or down together
   lean it.
 - A double tap zooms in, and a tap with two fingers zooms out.
-- A tap on the name of a place opens its card.
+- A place has an icon for its kind. A tap on the icon or on the name opens its card.
 - A long press puts a pin on the map, and shows its latitude and longitude.
 - The compass shows when the map has a turn or a lean. A tap on it puts north
   at the top.

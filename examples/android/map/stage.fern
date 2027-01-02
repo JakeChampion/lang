@@ -13,6 +13,7 @@ import "std/f64";
 import "std/i32";
 import "std/i64";
 import "./archive";
+import "./badges";
 import "./build";
 import "./camera";
 import "./cloud";
@@ -32,7 +33,7 @@ struct Kept { ready: paint.Ready, used: i64 }
 
 // The programs and the letters, which the GPU keeps for one context. `space` is for the
 // buildings, from the first time that they show.
-struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes, square: mesh.Mesh, space: Option[gl.Space] }
+struct Tools { mesh: mesh.Painter, letters: letters.Letters, shapes: marks.Shapes, icons: badges.Shapes, square: mesh.Mesh, space: Option[gl.Space] }
 
 // The points of the trip, and its line on the GPU.
 struct Way { points: i32[], line: Option[line.Line] }
@@ -146,6 +147,7 @@ pub function trim(st: Stage): () {
     t.mesh.close();
     t.letters.close();
     marks.free(t.shapes);
+    badges.free(t.icons);
     mesh.free(t.square);
     if let Some(room) = t.space {
       gl.free_space(room);
@@ -478,7 +480,7 @@ function (own s: Show) equipped(st: Stage, fresh: bool): Show {
     return out;
   }
   match (mesh.painter(), letters.letters(st.fonts())) {
-    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes(), square: paint.square(), space: None }) },
+    (Some(p), Some(ls)) => Show { ...out, tools: Some(Tools { mesh: p, letters: ls, shapes: marks.shapes(), icons: badges.shapes(), square: paint.square(), space: None }) },
     _ => out,
   }
 }
@@ -524,7 +526,7 @@ function (own s: Show) painted(c: gl.Canvas, l: look.Look, scene: Scene, ms: f64
   let Some(t) = tools else {
     return Show { source: source, look: look, tools: None, work: work, tiles: tiles, missing: missing, memory: memory, bytes: bytes, frame: frame, last: last, busy: false, count: 0, way: way };
   };
-  let Tools { mesh, letters, shapes, square, space } = t;
+  let Tools { mesh, letters, shapes, icons: glyphs, square, space } = t;
   let v = paint.View { cam: l.cam, view: l.view, dark: l.dark, ground: l.ground, density: l.density };
   let part = paint.grown(v, scene.photos);
   let raised = part > 0.0 && scene.streets.any((s: paint.Shown): bool => s.from.plots.len() > 0);
@@ -544,7 +546,8 @@ function (own s: Show) painted(c: gl.Canvas, l: look.Look, scene: Scene, ms: f64
     }
   }
   let (ls, seen, batch, moving) = names.frame(letters, memory, l.cam, l.view, scene.streets.concat(scene.hills), l.night(), l.density, ms.min(50.0), find);
+  badges.paint(c, mesh, glyphs, shapes, seen.badges, l.view, l.density);
   ls.draw(c, batch);
   marks.draw_all(c, mesh, shapes, l.marks, l.cam, l.view, l.density);
-  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes, square: square, space: space }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
+  Show { source: source, look: look, tools: Some(Tools { mesh: mesh, letters: ls, shapes: shapes, icons: glyphs, square: square, space: space }), work: work, tiles: tiles, missing: missing, memory: seen, bytes: bytes, frame: frame, last: last, busy: busy || moving, count: names.count(seen), way: way }
 }
