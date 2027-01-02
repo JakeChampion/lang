@@ -1593,6 +1593,13 @@ func rewriteGenericStructTypes(prog *ast.Program, info *checker.Info, into map[i
 		rewrite(&fn.ReturnType)
 		rewriteBlockTypes(fn.Body, info, into)
 	}
+	for _, impl := range prog.Impls {
+		// The methods of `impl T for Box[i32][]` name the concrete struct. An
+		// impl for the instance itself is cloned through genericStructInst.
+		if _, _, ok := genericStructInst(impl, info); len(impl.TypeParams) == 0 && !ok {
+			rewrite(&impl.Type)
+		}
+	}
 	for _, sd := range prog.Structs {
 		for i := range sd.Fields {
 			rewrite(&sd.Fields[i].Type)
@@ -1677,6 +1684,10 @@ func rewriteType(t ast.Type, info *checker.Info, into map[instKey][]ast.Type) as
 		into[instKey{name: x.Name, mang: mang}] = x.Args
 		return ast.StructType{Name: mang}
 	case ast.EnumType:
+		// The parser spells an applied name as an enum type.
+		if _, isStruct := info.GenericStructs[x.Name]; isStruct {
+			return rewriteType(ast.StructType{Name: x.Name, Args: x.Args}, info, into)
+		}
 		if len(x.Args) == 0 {
 			ed := genericEnum(info, x.Name)
 			if ed == nil || !enumNeedsClone(ed, info) {

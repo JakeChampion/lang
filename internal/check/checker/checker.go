@@ -3576,6 +3576,18 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 	return declOK, methodCand{}
 }
 
+// callsFuncField reports whether `v.f()` calls the field f of a struct, where
+// the declaration named f is an associated function. A value has no such member,
+// so it does not hide the field.
+func (c *checker) callsFuncField(typeName, name, mangled string) bool {
+	sd := c.info.Structs[typeName]
+	if sd == nil || !strings.HasPrefix(mangled, "__assoc_") {
+		return false
+	}
+	_, callable := structFieldDeclType(sd, name).(*ast.FuncType)
+	return callable
+}
+
 // errAssocOnValue refuses `v.f()` where f is an associated function of v's
 // type: only a first parameter named `self` makes an impl function a method.
 func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
@@ -16700,7 +16712,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else if len(takers) > 1 {
 					c.errAmbiguousMethod(fa.FieldPos, typeName, fa.Field, c.info.methodCands(typeName, fa.Field, takers))
 				}
-				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
+				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && !c.callsFuncField(typeName, fa.Field, mangled) && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
 					if strings.HasPrefix(mangled, "__assoc_") {
 						c.errAssocOnValue(fa.P, typeName, fa.Field)
 						for _, arg := range n.Args {
