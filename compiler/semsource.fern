@@ -11298,6 +11298,9 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     if opts.passes.range_proofs {
       all = checked_rows(ck, "caller-ranges", caller_ranges(all, names, mod));
     }
+    // The inliner splits a record argument into its fields. So a call that owns
+    // the record takes it from its cell first.
+    all = take_cell_values(all);
     let inlined = inline_leaves(all, names, mod, opts, sp.roots, builtins.names);
     all = checked_rows(ck, "inline", inlined.all);
     table = split_contracts(table, all, names);
@@ -12391,6 +12394,24 @@ function checked_rows(ck: passcheck.Passes, pass: string, rows: Produced[]): Pro
   rows
 }
 
+function take_cell_values(all: Produced[]): Produced[] {
+  let sw = optbisect.switches();
+  let ck = passcheck.passes();
+  let out: Produced[] = [];
+  for p in all {
+    out = out.append(if p.ok && !p.template && !p.bodyless { cell_values_taken(ck, sw, p) } else { p });
+  }
+  out
+}
+
+function cell_values_taken(ck: passcheck.Passes, sw: optbisect.Switches, p: Produced): Produced {
+  let ct = semcell.take_cells(p.func);
+  if ct.taken == 0 || !optbisect.allowed_by(sw, "cell-take", p.func.graph.name) {
+    return p;
+  }
+  rewritten(ck, "cell-take", p, ct.f)
+}
+
 function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
@@ -12446,10 +12467,7 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
       if pr.removed > 0 && optbisect.allowed_by(sw, "prune", name) {
         p = rewritten(ck, "prune", p, pr.f);
       }
-      let ct = semcell.take_cells(p.func);
-      if ct.taken > 0 && optbisect.allowed_by(sw, "cell-take", name) {
-        p = rewritten(ck, "cell-take", p, ct.f);
-      }
+      p = cell_values_taken(ck, sw, p);
       let owned = own_phi_views(p.func);
       if owned.graph.nvals != p.func.graph.nvals {
         p = rewritten(ck, "own-views", p, owned);
