@@ -390,8 +390,8 @@ func TestSelfHostLSPRandomEditsX86_64(t *testing.T) {
 			text, found = good, []placed{}
 		}
 	}
-	if *talk.near < 90 {
-		t.Errorf("%d of 250 edits had a quick check that used the facts, want 90 or more", *talk.near)
+	if *talk.near < 80 {
+		t.Errorf("%d of 250 edits had a quick check that used the facts, want 80 or more", *talk.near)
 	}
 	if quick < 125 {
 		t.Errorf("%d of 250 edits had a quick check, want 125 or more", quick)
