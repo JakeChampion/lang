@@ -35,10 +35,12 @@ pub enum Stage { Still, Looking, Came, Silent }
 // address service of the phone while it has no answer, and `near` is true when that
 // question is for the area of the map only. `others` has the places that the phone
 // gave and that are not exactly the address. `credit` names the makers of the places.
-pub struct Search { stage: Stage, turn: i32, ask: bool, phone: Option[i32], near: bool, others: places.Place[], credit: string }
+// `quiet` is true for a search that began with no Enter, so the map does not go to the
+// place.
+pub struct Search { stage: Stage, turn: i32, ask: bool, phone: Option[i32], near: bool, others: places.Place[], credit: string, quiet: bool }
 
 pub function none(): Search {
-  Search { stage: Still, turn: 0, ask: false, phone: None, near: false, others: [], credit: CREDIT }
+  Search { stage: Still, turn: 0, ask: false, phone: None, near: false, others: [], credit: CREDIT, quiet: false }
 }
 
 // The search after a new text. An answer that comes later has no effect.
@@ -58,7 +60,7 @@ pub function (s: Search) looks(): bool {
 // The search after the phone gave the address. An answer of the server that comes later
 // has no effect.
 pub function (s: Search) exact(): Search {
-  Search { ...s.ended(), stage: Came, credit: PHONE }
+  Search { ...s.ended(), stage: Came, credit: PHONE, quiet: s.quiet }
 }
 
 pub function (s: Search) asked(): Search {

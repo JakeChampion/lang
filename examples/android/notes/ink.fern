@@ -61,6 +61,33 @@ pub function (s: Stroke) and(more: Dot[]): Stroke {
   Stroke { ...s, dots: s.dots.concat(more), box: box }
 }
 
+pub function (s: Stroke) shifted(dx: f64, dy: f64): Stroke {
+  let b = s.box;
+  Stroke { ...s, dots: s.dots.map((d: Dot): Dot => Dot { ...d, x: d.x + dx, y: d.y + dy }), box: Box { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy } }
+}
+
+// The place x, y is inside the closed line `ring`.
+function inside(ring: Dot[], x: f64, y: f64): bool {
+  let out = false;
+  let b = ring[ring.len() - 1];
+  for a in ring {
+    if a.y > y != b.y > y && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x {
+      out = !out;
+    }
+    b = a;
+  }
+  out
+}
+
+// More than half the places of the stroke are inside the line `ring`.
+pub function (s: Stroke) within(ring: Stroke): bool {
+  if !s.box.meets(ring.box) {
+    return false;
+  }
+  let n = s.dots.filter((d: Dot): bool => inside(ring.dots, d.x, d.y)).len();
+  2 * n > s.dots.len()
+}
+
 function between(a: Dot, b: Dot): Dot {
   Dot { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, r: (a.r + b.r) / 2.0 }
 }
