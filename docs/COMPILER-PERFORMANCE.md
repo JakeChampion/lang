@@ -731,7 +731,8 @@ The passes now find these facts one time for a function:
 The passes that move a length, a constant or a computation out of a loop skip a loop that has none of them.
 A slot with no value at the start of a loop gets no phi there.
 
-The lowering still collects the writes of each loop in a walk of its body, and the register allocator still reads the range of each value.
+The lowering still collects the writes of each loop in a walk of its body.
+The register allocator still reads the range of each value.
 `TestSelfHostLoopNestCompileTime` compares the time at 60 levels with the time at 240 levels.
 
 ## Priorities
