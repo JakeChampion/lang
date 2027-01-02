@@ -646,11 +646,15 @@ pub function download_plan(token: string, summary: Card): Result[DownloadPlan, F
   parse_download(value, summary)
 }
 
+// The two ends of the pipe that cancels a request for art. The request ends
+// when `stop` closes, because `watch` then becomes readable.
+pub struct CancelPipe { watch: i32, stop: i32 }
+
 pub function cover_bytes(address: string): u8[] {
-  cover_bytes_until(address, -1)
+  cover_bytes_until(address, None)
 }
 
-pub function cover_bytes_until(address: string, cancel: i32): u8[] {
+pub function cover_bytes_until(address: string, cancel: Option[i32]): u8[] {
   if !address.starts_with("https://") {
     return [];
   }
@@ -658,8 +662,7 @@ pub function cover_bytes_until(address: string, cancel: i32): u8[] {
   let opts = fetch.Timeouts { connect: seconds, inactivity: seconds, total: seconds };
   let cap = http.HttpLimits { ...http.limits(), body: 2000000 };
   let req = fetch.get(address).with_limits(cap).with_timeouts(opts).with_redirects(2);
-  let response = if cancel >= 0 { fetch.send_public_until(req, cancel) } else { fetch.send_public(req) };
-  if let Ok(resp) = response {
+  if let Ok(resp) = fetch.send_public_until(req, cancel) {
     if resp.status == 200 {
       return resp.body_bytes();
     }

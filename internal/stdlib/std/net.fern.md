@@ -1514,14 +1514,17 @@ pub function read_deadline(sock: Socket, max: i32, deadline: time.Duration): Res
 }
 
 pub function read_watched(sock: Socket, max: i32, wait: time.Duration, interest: i32): Result[Recv, NetError] {
-  read_watched_until(sock, max, wait, interest, -1)
+  read_watched_until(sock, max, wait, interest, None)
 }
 
-// A readable cancellation descriptor ends the wait.
-pub function read_watched_until(sock: Socket, max: i32, wait: time.Duration, interest: i32, cancel: i32): Result[Recv, NetError] {
+// A `cancel` descriptor that becomes readable ends the wait.
+pub function read_watched_until(sock: Socket, max: i32, wait: time.Duration, interest: i32, cancel: Option[i32]): Result[Recv, NetError] {
   let until = monotonic_ns() + wait.as_nanos();
   let read = [sock.fd, async.counted(sock.fd, interest)];
-  let set = if cancel >= 0 { [cancel, 1].concat(read) } else { read };
+  let set = match cancel {
+    Some(fd) => [fd, 1].concat(read),
+    None => read,
+  };
   while true {
     let at = until;
     if at - monotonic_ns() < 1000000i64 {
@@ -1534,7 +1537,7 @@ pub function read_watched_until(sock: Socket, max: i32, wait: time.Duration, int
     }
     match woke {
       Woke(i) => {
-        if cancel >= 0 && i == 0 {
+        if cancel.is_some() && i == 0 {
           return Ok(Abandoned);
         }
       },
