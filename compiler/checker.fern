@@ -9552,7 +9552,7 @@ function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, ms
   let rref = typeref.parse_type_ref(msig.receiver_type);
   let ret = typeref.parse_type_ref(msig.ret_type_name);
   // An open struct local has the E040 itself. An open enum local does not.
-  let open_enum = s.lookup_union(recv).is_some();
+  let open_enum = union_arity(s, recv) > 0;
   let tps: string[] = [];
   for ar in rref.args {
     tps = tps.append(ar.base);
@@ -9586,7 +9586,7 @@ function empty_array_positions(spellings: string[], values: ast.Expr[], tp: stri
     let ref = typeref.parse_type_ref(spellings[k]);
     if spellings[k].len() > 0 && type_ref_names_any(ref, [tp]) {
       named = true;
-      if !binds_nothing(values[k], s) && !(open_enum_lambda(values[k], s) && leaves_open(values[k], ref, tp, s)) {
+      if !binds_nothing(values[k], s) && !leaves_open(values[k], ref, tp, s) {
         all_empty = false;
       }
     }
