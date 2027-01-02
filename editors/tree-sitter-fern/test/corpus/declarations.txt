@@ -1,0 +1,270 @@
+==================
+An import, a re-export and an attribute
+==================
+
+import "std/array" as arrays;
+pub use "./shape".{Box, area};
+@derive(cmp.Eq, cmp.Ord)
+pub struct Box[T] { w: i32, h: T[] }
+
+---
+
+(source_file
+  (import
+    (string
+      (string_content))
+    (identifier))
+  (re_export
+    (string
+      (string_content))
+    (identifier)
+    (identifier))
+  (attribute
+    (identifier)
+    (qualified_name
+      (identifier)
+      (identifier))
+    (qualified_name
+      (identifier)
+      (identifier)))
+  (struct_declaration
+    (visibility)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)))
+    (field_declarations
+      (field_declaration
+        (identifier)
+        (primitive_type))
+      (field_declaration
+        (identifier)
+        (array_type
+          (named_type
+            (identifier)))))))
+
+==================
+An enum and a const
+==================
+
+enum Shape { Dot, Circle(i32, str), Rect { w: i32, h: i32 } }
+pub const SIDE: i32 = 1_000;
+
+---
+
+(source_file
+  (enum_declaration
+    (identifier)
+    (variants
+      (variant
+        (identifier))
+      (variant
+        (identifier)
+        (primitive_type)
+        (named_type
+          (identifier)))
+      (variant
+        (identifier)
+        (field_declarations
+          (field_declaration
+            (identifier)
+            (primitive_type))
+          (field_declaration
+            (identifier)
+            (primitive_type))))))
+  (const_declaration
+    (visibility)
+    (identifier)
+    (primitive_type)
+    (number)))
+
+==================
+A trait and an impl
+==================
+
+pub trait Area: Show + cmp.Eq {
+  type Item: Show;
+  function (self: Self) area(): i32;
+}
+impl[T: Area] Area for Box[T] {
+  type Item = T;
+  function (self: Box[T]) area(): i32 { self.w }
+}
+
+---
+
+(source_file
+  (trait_declaration
+    (visibility)
+    (identifier)
+    (bounds
+      (named_type
+        (identifier))
+      (named_type
+        (identifier)
+        (identifier)))
+    (trait_body
+      (associated_type
+        (identifier)
+        (named_type
+          (identifier)))
+      (function_declaration
+        (receiver
+          (identifier)
+          (named_type
+            (identifier)))
+        (identifier)
+        (parameters)
+        (primitive_type))))
+  (impl_declaration
+    (type_parameters
+      (type_parameter
+        (identifier)
+        (named_type
+          (identifier))))
+    (named_type
+      (identifier))
+    (generic_type
+      (named_type
+        (identifier))
+      (type_arguments
+        (named_type
+          (identifier))))
+    (impl_body
+      (associated_type
+        (identifier)
+        (named_type
+          (identifier)))
+      (function_declaration
+        (receiver
+          (identifier)
+          (generic_type
+            (named_type
+              (identifier))
+            (type_arguments
+              (named_type
+                (identifier)))))
+        (identifier)
+        (parameters)
+        (primitive_type)
+        (block
+          (field_expression
+            (identifier)
+            (identifier)))))))
+
+==================
+Modifiers and contextual words as names
+==================
+
+pub fip async unsafe function f[T, const N: i32](own xs: T[], own: string, (a, _): (i32, i32)): own T[]
+  requires N > 0, "no"
+{
+  own.len()
+}
+
+---
+
+(source_file
+  (function_declaration
+    (visibility)
+    (function_modifier)
+    (function_modifier)
+    (function_modifier)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier))
+      (type_parameter
+        (identifier)
+        (primitive_type)))
+    (parameters
+      (parameter
+        (identifier)
+        (array_type
+          (named_type
+            (identifier))))
+      (parameter
+        (identifier)
+        (primitive_type))
+      (parameter
+        (destructure_list
+          (destructure_position
+            (identifier))
+          (destructure_position
+            (identifier)))
+        (tuple_type
+          (primitive_type)
+          (primitive_type))))
+    (owned_type
+      (array_type
+        (named_type
+          (identifier))))
+    (contract
+      (binary_expression
+        (identifier)
+        (number))
+      (string
+        (string_content)))
+    (block
+      (call_expression
+        (field_expression
+          (identifier)
+          (identifier))
+        (arguments)))))
+
+==================
+Types
+==================
+
+const A: dyn Show + cmp.Eq = a;
+const B: dyn Show[] = b;
+const C: (own i32, name: Map[str, i32[][]]) => () = c;
+const D: once () => T::Item = d;
+
+---
+
+(source_file
+  (const_declaration
+    (identifier)
+    (dyn_type
+      (bounds
+        (named_type
+          (identifier))
+        (named_type
+          (identifier)
+          (identifier))))
+    (identifier))
+  (const_declaration
+    (identifier)
+    (array_type
+      (dyn_type
+        (named_type
+          (identifier))))
+    (identifier))
+  (const_declaration
+    (identifier)
+    (function_type
+      (tuple_type
+        (owned_type
+          (primitive_type))
+        (identifier)
+        (generic_type
+          (named_type
+            (identifier))
+          (type_arguments
+            (named_type
+              (identifier))
+            (array_type
+              (array_type
+                (primitive_type))))))
+      (tuple_type))
+    (identifier))
+  (const_declaration
+    (identifier)
+    (function_type
+      (tuple_type)
+      (associated_type_path
+        (named_type
+          (identifier))
+        (identifier)))
+    (identifier)))

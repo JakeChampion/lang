@@ -98,7 +98,7 @@
     },
     "editor": {
       "inputs": [
-        "editors/vscode/**"
+        "editors/**"
       ]
     },
     "documentation": {
@@ -385,6 +385,19 @@
     "internal/testing/e2e": {
       "TestGrammarDerivesSelfHostParsedSources": [
         "**/*.fern"
+      ]
+    },
+    "internal/syntax/grammar": {
+      "TestTreeSitterParsesEveryParsedSource": [
+        "**/*.fern",
+        "**/*.fern.md",
+        "editors/tree-sitter-fern/**"
+      ],
+      "TestTreeSitterParserIsGenerated": [
+        "editors/tree-sitter-fern/**"
+      ],
+      "TestTreeSitterCorpus": [
+        "editors/tree-sitter-fern/**"
       ]
     }
   },
