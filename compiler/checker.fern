@@ -9320,7 +9320,7 @@ function walk_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type, s: Sc
       let skip = !given && open_call_arg(c.args[i], at, s) || !open_args_bind && (mentions_foreign_type_variable(at, s) || open_call_type_with(c.args[i], s, false).1);
       if !skip {
         // A composite that holds a local decides only a parameter that no earlier argument bound.
-        let first = gc_bind_param(pref, at, sig.type_params, s.type_names(), [], []).0.all((name: string) => !util.has_str(w.names, name));
+        let first = local_literal_composite(c.args[i], s) && gc_bind_param(pref, at, sig.type_params, s.type_names(), [], []).0.all((name: string) => !util.has_str(w.names, name));
         let (tier, local) = argument_tier(c.args[i], first, s);
         let (joined, kept) = bind_beside_locals(sig, c, i, at, tier, locals, w, s);
         let whole = with_written(joined, wt);
@@ -9355,16 +9355,16 @@ function with_written(w: ArgWalk, written: typeinfo.Type[]): ArgWalk {
 }
 
 // argument_tier is the literal tier of an argument, and true when that tier
-// comes from a literal local that the argument reads. first is true when no
-// earlier argument bound its type parameters.
+// comes from a literal local that the argument reads. first is true for a
+// composite with such a local when no earlier argument bound its type parameters.
 function argument_tier(e: ast.Expr, first: bool, s: Scope): (i32, bool) {
-  if local_literal_value(e, s) || first && local_literal_composite(e, s) { (INT_LITERAL_TIER, true) } else { (literal_tier(e, s), false) }
+  if local_literal_value(e, s) || first { (INT_LITERAL_TIER, true) } else { (literal_tier(e, s), false) }
 }
 
 // bind_beside_locals is bind_whole_arg for argument i of c. It keeps the
 // bindings of w when an argument in locals cannot have the new types.
 function bind_beside_locals(sig: FuncSig, c: ast.ExprCall, i: i32, at: typeinfo.Type, tier: i32, locals: i32[], w: ArgWalk, s: Scope): (ArgWalk, bool) {
-  let (whole, kept) = bind_whole_arg(sig_param_ref(sig, i), at, tier, sig.type_params, s.type_names(), w);
+  let (whole, kept) = if type_contains_unknown(sig.param_types[i]) { bind_whole_arg(sig_param_ref(sig, i), at, tier, sig.type_params, s.type_names(), w) } else { (w, false) };
   if settled_local_refuses(sig, c, locals, whole, s) { (w, true) } else { (whole, kept) }
 }
 
@@ -17442,8 +17442,11 @@ function stdlib_only_wrapper(name: string): string {
 // A program's use of a builtin reserved for the standard library. The
 // runtime helpers below the stdlib check with the raw floor allowed.
 function stdlib_only_note(acc: UnsafeWalk, name: string, line: i32, col: i32): UnsafeWalk {
+  if acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.is_bound(name) {
+    return acc;
+  }
   let wrapper = stdlib_only_wrapper(name);
-  if wrapper.len() == 0 || acc.scope.fn_stdlib || acc.scope.sigs.raw_allowed || acc.scope.is_bound(name) {
+  if wrapper.len() == 0 {
     return acc;
   }
   unsafe_note(acc, dg_at("E097", "builtin \"" + name + "\" is reserved for the standard library; call " + wrapper + " instead", line, col))
