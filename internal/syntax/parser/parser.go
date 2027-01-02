@@ -3574,7 +3574,8 @@ func (p *parser) valuelessBranchTail() (ast.Stmt, bool) {
 	p.strictSemi = true
 	s, err := p.parseStmt()
 	p.strictSemi = strict
-	if err == nil && len(p.errors) == nErr && p.match(lexer.Punct, "}") {
+	// With no value in a branch, the item is complete whatever token comes next.
+	if err == nil && len(p.errors) == nErr {
 		return s, true
 	}
 	p.i = mark

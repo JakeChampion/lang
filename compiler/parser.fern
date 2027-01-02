@@ -3152,18 +3152,12 @@ function valueless_branch_tail(p: Par): (bool, ast.Stmt, Par) {
   }
   // A branch that ends in an unterminated expression gives the value.
   let (st, q) = parse_stmt(Par { ...p, strict_semi: true });
+  // With no value in a branch, the item is complete whatever token comes next.
   let clean = q.type_errs.len() == p.type_errs.len();
-  if clean && (q.peek_punct() == "}" || starts_next_item(q) && !stmt_faulted(p, st, q)) {
+  if clean && (q.peek_punct() == "}" || !stmt_faulted(p, st, q)) {
     return (true, st, Par { ...q, strict_semi: p.strict_semi });
   }
   (false, st, p.with_tail(q, p.pos, true))
-}
-
-// starts_next_item is true at a word that cannot continue an expression, so
-// the item before it is complete.
-function starts_next_item(p: Par): bool {
-  let word = p.peek_keyword();
-  word.len() > 0 && word != "as" || p.peek_ident().len() > 0
 }
 
 function match_arms_braced(p: Par): (bool, Par) {
