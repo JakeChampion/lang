@@ -125,6 +125,13 @@ def made(out):
     screen(out, "app-tapped")
 
 
+def faults(log):
+    """The crashes of `log`. The compiler runs on the phone, and its note
+    about a new key for the apps of the editor is not a crash."""
+    note = f"fern: wrote a new signing key to /data/user/0/{PACKAGE}/files/sign.pem; sign each update of the app with it"
+    return [line for line in crashes(log) if not line.endswith(": " + note)]
+
+
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
@@ -141,7 +148,7 @@ def main(apk, out):
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
-    for line in crashes(log):
+    for line in faults(log):
         fail("logcat: " + line)
     adb("shell", "am", "force-stop", PACKAGE, check=False)
     finish(out)
