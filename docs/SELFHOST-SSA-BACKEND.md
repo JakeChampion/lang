@@ -1248,6 +1248,14 @@ side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
 32-bit cast of the folded side moves behind the select, when the other side
 already has that form.
 
+### Arm64 pairs
+
+Two loads, or two stores, of adjacent words of one box are one `ldp` or `stp`.
+They must be adjacent instructions, and each value must be in a general
+register. The first load must not write the register of the box. A store of
+zero reads `xzr`. The registers that a cold call saves go to the frame, and
+back, in the same way. With the sanitizer, each access stays alone.
+
 ### Single-precision chains
 
 The lift gives an f32 value as the f64 of the same value. Each f32 result is
