@@ -3496,6 +3496,12 @@ function x86_vex_extend_op(mnem: string): i32 {
   if mnem == "vpmovsxwd" {
     return 35;
   }
+  if mnem == "vpmovsxdq" {
+    return 37;
+  }
+  if mnem == "vpmovzxdq" {
+    return 53;
+  }
   if mnem == "vpmovzxbw" {
     return 48;
   }

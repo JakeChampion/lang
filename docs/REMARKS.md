@@ -26,9 +26,11 @@ app.fern:26:5: remark[bounds/length-unknown]: the bounds check of this read stay
 | `registers` | Each value that the register allocator keeps in memory. A wasm module has no such values. |
 | `kernels` | Each loop and each array operation that a vector kernel does, or does not do. |
 | `fusion` | Each chain of array operations that becomes one loop, or does not. |
+| `vectors` | Each innermost loop that does several passes at a time, or does not. |
 
-The compiler has no general loop vectorizer. The `kernels` remarks cover the
-copy, fill and move kernels and the kernels of `std/ndarray`.
+The `kernels` remarks cover the copy, fill and move kernels and the kernels of
+`std/ndarray`. The `vectors` remarks cover the loops of
+[LOOP-VECTORS.md](LOOP-VECTORS.md).
 
 ## In an editor
 
@@ -104,6 +106,25 @@ remark one time. `-remarks` does not show a place in the standard library.
 | `loop-shape` | The loop has a second counter, a second array or a second exit. |
 | `element-computed` | The loop computes each element. |
 | `other-work` | The loop does more than a copy or a fill. |
+
+`vectors`:
+
+| Reason | Meaning |
+| --- | --- |
+| `vectorized` | A copy of the loop does `passes` passes at a time. |
+| `branches` | The body of the loop has a branch. |
+| `check` | An access of an array in the loop tests its index. |
+| `effect` | The loop has a call, a division by a value that can be 0, or another effect. |
+| `float-order` | The loop makes a total of floats, and lanes change the order of the additions. |
+| `order` | A pass needs a value of the pass before it. |
+| `overlap` | A pass can read an element that an earlier pass writes. |
+| `index`, `stride` | An index is not the counter plus a value from before the loop. |
+| `test` | The loop does not count up by one to a limit from before the loop. |
+| `operator`, `type` | An operator or a type has no form in lanes. |
+| `read`, `write` | The array of an access changes in the loop, or its elements have no lanes. |
+| `no-result` | The loop writes no array and makes no total. |
+| `large` | The body has more than 64 instructions. |
+| `short` | The loop has a constant number of passes, and they are too few. |
 
 [ARRAY-ALGEBRA.md](ARRAY-ALGEBRA.md) and [REUSE-CONTRACT.md](REUSE-CONTRACT.md)
 have the reasons of `fusion`, `reuse` and the `std/ndarray` kernels.

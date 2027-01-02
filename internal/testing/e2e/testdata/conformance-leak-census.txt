@@ -389,6 +389,7 @@ a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_read_of_a_literal_takes_the_float_beside_it 0
 an_argument_of_a_built_in_method_gives_a_generic_call_its_type 0
 an_associated_function_of_an_enum_of_another_module 0
+an_open_call_beside_a_plain_error_type               0
 an_open_call_takes_the_type_of_the_operand_beside_it 0
 derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
@@ -1285,6 +1286,7 @@ loop_unroll_counted                                  0
 loop_values_survive_cold_calls                       0
 loop_var_reclaim                                     0
 loop_variable_lends_only_while_its_holder_is_used    0
+loop_vectors                                         0
 lossless_equality                                    0
 map_bool_column                                      0
 map_bool_key                                         0
@@ -1439,6 +1441,7 @@ oob_lane_load_past_length                            0
 # The program stops through exit(134), which does not unwind. The copy that `with_u8x16` makes before its bounds check is live.
 oob_lane_store_past_length                           1
 oob_loop_guard_past_length                           0
+oob_loop_vector                                      0
 oob_slice_negative_start                             0
 oob_slice_range                                      0
 oob_slice_wrapped_end                                0

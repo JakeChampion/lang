@@ -23536,7 +23536,7 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 	if lt.Kind == ast.LaneSigned && lt.Width < 64 {
 		verbs = append(verbs, "abs")
 	}
-	if lt.Width <= 16 {
+	if lt.Width <= 32 {
 		verbs = append(verbs, "widen_lo", "widen_hi")
 	}
 	if lt.Width == 8 && lt.Kind == ast.LaneUnsigned {

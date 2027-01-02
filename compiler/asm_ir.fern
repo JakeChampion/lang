@@ -10462,7 +10462,7 @@ function ssa_vint_unary(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], s: asmcore.
 // The low half of the lanes widens with one move that extends each lane by
 // zeros or by its sign. The high half moves down first.
 function x86_lane_widen(b: ir.OpKind, w: i32, a: string, d: string): string {
-  let ext = "    vpmov" + (if b == ir.ViwidenlosKind || b == ir.ViwidenhisKind { "sx" } else { "zx" }) + (if w == 8 { "bw" } else { "wd" });
+  let ext = "    vpmov" + (if b == ir.ViwidenlosKind || b == ir.ViwidenhisKind { "sx" } else { "zx" }) + (if w == 8 { "bw" } else if w == 16 { "wd" } else { "dq" });
   if b == ir.ViwidenlosKind || b == ir.ViwidenlouKind {
     return ext + " " + a + ", " + d + "\n";
   }
@@ -10478,7 +10478,7 @@ function ssa_vint_shape(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], imm: ssa.Im
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   if let ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind = b {
-    if w != 8 && w != 16 {
+    if w != 8 && w != 16 && w != 32 {
       ircore.unsupported_op_refuse(ir.kind_name(id), "x86-64");
     }
     return ssa_fput(reg_of, ins.result, d, s.write(x86_lane_widen(b, w, a, d)));
@@ -10863,6 +10863,7 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
   s = ssa_load(reg_of, ins.args[0], a, s);
   let b = ssa_src(reg_of, ins.args[1], "%rcx");
   s = ssa_load(reg_of, ins.args[1], b, s);
+  let far = 8 + ssa.lane_offset(ins.str);
   if ins.str.ends_with(":bytes") {
     if !ins.str.ends_with(":unchecked:bytes") {
       s = s.need("heap");
@@ -10873,8 +10874,8 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
       s = s.write("    cmpq $16, %rdx\n");
       s = ssa_trap_jump(san_outside(s, IfAe, a), IfB, "__fern_oob_abort");
     }
-    let address = "8(" + a + "," + b + ")";
-    s = san_span(s, if set { "wr" } else { "rd" }, 8, "(" + a + "," + b + ")", 16);
+    let address = util.i32_to_string(far) + "(" + a + "," + b + ")";
+    s = san_span(s, if set { "wr" } else { "rd" }, far, "(" + a + "," + b + ")", 16);
     if set {
       s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
       return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + address + "\n");
@@ -10890,8 +10891,8 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
     s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, "%rdx", a), IfB, a), IfAe, "__fern_oob_abort");
   }
   let at = "(" + a + "," + b + "," + util.i32_to_string(ins.imm / 8) + ")";
-  let lo = "8" + at;
-  s = san_span(s, if set { "wr" } else { "rd" }, 8, at, 16);
+  let lo = util.i32_to_string(far) + at;
+  s = san_span(s, if set { "wr" } else { "rd" }, far, at, 16);
   if set {
     s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
     return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + lo + "\n");
@@ -14521,6 +14522,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("sum-offsets", ssa.shared_sum_offsets(f));
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, false));
+  f = ck.after("lane-indexes", ssa.shared_lane_indexes(f));
   f = ck.after("hoist-constants", ssa.hoisted_constants(f, true));
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };

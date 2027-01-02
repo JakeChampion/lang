@@ -1162,6 +1162,10 @@ function test_lane_shapes_against_the_scalar(): test.TestOutcome {
     bad = all_of(bad, same_bytes("u16 widen_hi", simd.with_u32x4(zeros16(), 0, simd.widen_hi_u16x8(simd.load_u16x8(xs, at))), scalar_shape("widen_hi", xs, ys, at, 16, false)));
     bad = all_of(bad, same_bytes("i16 widen_lo", simd.with_i32x4(zeros16(), 0, simd.widen_lo_i16x8(simd.load_i16x8(xs, at))), scalar_shape("widen_lo", xs, ys, at, 16, true)));
     bad = all_of(bad, same_bytes("i16 widen_hi", simd.with_i32x4(zeros16(), 0, simd.widen_hi_i16x8(simd.load_i16x8(xs, at))), scalar_shape("widen_hi", xs, ys, at, 16, true)));
+    bad = all_of(bad, same_bytes("u32 widen_lo", simd.with_u64x2(zeros16(), 0, simd.widen_lo_u32x4(simd.load_u32x4(xs, at))), scalar_shape("widen_lo", xs, ys, at, 32, false)));
+    bad = all_of(bad, same_bytes("u32 widen_hi", simd.with_u64x2(zeros16(), 0, simd.widen_hi_u32x4(simd.load_u32x4(xs, at))), scalar_shape("widen_hi", xs, ys, at, 32, false)));
+    bad = all_of(bad, same_bytes("i32 widen_lo", simd.with_i64x2(zeros16(), 0, simd.widen_lo_i32x4(simd.load_i32x4(xs, at))), scalar_shape("widen_lo", xs, ys, at, 32, true)));
+    bad = all_of(bad, same_bytes("i32 widen_hi", simd.with_i64x2(zeros16(), 0, simd.widen_hi_i32x4(simd.load_i32x4(xs, at))), scalar_shape("widen_hi", xs, ys, at, 32, true)));
     bad = all_of(bad, same_bytes("u16 narrow", simd.with_u8x16(zeros16(), 0, simd.narrow_u16x8(simd.load_u16x8(xs, at), simd.load_u16x8(ys, at))), scalar_shape("narrow", xs, ys, at, 16, false)));
     bad = all_of(bad, same_bytes("i16 narrow", simd.with_i8x16(zeros16(), 0, simd.narrow_i16x8(simd.load_i16x8(xs, at), simd.load_i16x8(ys, at))), scalar_shape("narrow", xs, ys, at, 16, true)));
     bad = all_of(bad, same_bytes("i16 narrow_u", simd.with_u8x16(zeros16(), 0, simd.narrow_u_i16x8(simd.load_i16x8(xs, at), simd.load_i16x8(ys, at))), scalar_shape("narrow_u", xs, ys, at, 16, true)));

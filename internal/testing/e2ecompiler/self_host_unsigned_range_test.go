@@ -133,7 +133,7 @@ func TestSelfHostUnsignedRangeTests(t *testing.T) {
 	}
 	tests := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`\b(cmp[lq]?|test[lq]?)\b`),
-		"arm64-linux":  regexp.MustCompile(`\b(cmp|cmn|tbnz|tbz|tst)\b`),
+		"arm64-linux":  regexp.MustCompile(`\b(c?cmp|cmn|tbnz|tbz|tst)\b`),
 	}
 	// byte_or also keeps the bounds check of its string read.
 	want := map[string]int{

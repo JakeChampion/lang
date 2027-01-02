@@ -71,7 +71,7 @@ func TestLanesRejected(t *testing.T) {
 		"word field":         {`struct H { v: i16x8 } function f(): i32 { return 0; }`, "E085", "a field or payload of type i16x8"},
 		"widen result":       {`function f(v: u8x16): u8x16 { return __u8x16_widen_lo(v); }`, "E002", "u16x8"},
 		"widen sign":         {`function f(v: i8x16): u16x8 { return __i8x16_widen_hi(v); }`, "E002", "i16x8"},
-		"quad widen":         {`function f(v: i32x4): i32x4 { return __i32x4_widen_lo(v); }`, "E001", "cannot find \"__i32x4_widen_lo\""},
+		"quad widen":         {`function f(v: i32x4): i32x4 { return __i32x4_widen_lo(v); }`, "E002", "i64x2"},
 		"byte narrow":        {`function f(v: u8x16): u8x16 { return __u8x16_narrow(v, v); }`, "E001", "cannot find \"__u8x16_narrow\""},
 		"unsigned narrow_u":  {`function f(v: u16x8): u8x16 { return __u16x8_narrow_u(v, v); }`, "E001", "cannot find \"__u16x8_narrow_u\""},
 		"narrow result":      {`function f(v: i16x8): u8x16 { return __i16x8_narrow(v, v); }`, "E002", "i8x16"},

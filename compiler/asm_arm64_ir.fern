@@ -2787,7 +2787,7 @@ function ssa_vint_shape(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], s: asmcore.
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
   if let ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind = b {
-    if w != 8 && w != 16 {
+    if w != 8 && w != 16 && w != 32 {
       ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
     }
     return ssa_fput(reg_of, ins.result, d, s.write(arm64_lane_widen(b, w, a, d)));
