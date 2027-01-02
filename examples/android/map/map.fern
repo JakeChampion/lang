@@ -303,11 +303,11 @@ function (c: Chosen) degrees(): (f64, f64) {
 // about one kilometre.
 const HOUSE: f64 = 4.0e-5;
 
-// The name of a new pin: the address that the person looked for, when the map had only
-// its street.
+// The name of a new pin: that of the house with an estimate of its place, when the person
+// corrects it.
 function (m: Model) pin_name(c: Chosen): string {
   match m.chosen {
-    Some(old) => if lookup.missing(old.note) && (old.x - c.x).hypot(old.y - c.y) < HOUSE { m.query.trim().to_ascii_title_case() } else { c.name },
+    Some(old) => if lookup.missing(old.note) && (old.x - c.x).hypot(old.y - c.y) < HOUSE { old.name } else { c.name },
     None => c.name,
   }
 }

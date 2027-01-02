@@ -131,9 +131,13 @@ postcode of the United Kingdom. The app sends the text only after Enter or a tap
 phone. When the answer has one place, the map goes there.
 
 A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
-`10 Downing Street SW1A 2AA`, gives the exact place. The data does not have each house.
-For such a house, the search shows the street or the postcode, and it says so. A long
-press on the house puts a pin there, and the pin gets the address of the search.
+`10 Downing Street SW1A 2AA`, gives the exact place.
+
+The data does not have each house.
+For such a house, the app makes an estimate of the place, and the card tells `About here`.
+The estimate comes from the houses with the next numbers. With no such houses, it is the
+middle of the postcode or of the street. A long press on the right house corrects the
+pin.
 
 `Save` on the card of a place keeps the place on the phone with a name. The search then
 finds it without the internet. An empty search field shows all the saved places.
@@ -164,6 +168,15 @@ the road.
 
 - The map leans and turns with the person. It shows more of the road when the
   person goes fast.
+- A voice says each turn two times: some time before it, and then just before
+  it. It tells the lanes too. For a person on foot, it speaks nearer to the turn. The
+  texts are in English.
+- A notification shows the next turn. A foreground service keeps the fixes and
+  the voice on while the window is away or the screen is off.
+- When the person leaves the way, the app finds a new one.
+
+The screen of a drive shows this:
+
 - The box at the top shows the next turn with the arrows of its lanes. The lanes for the
   trip are bright. When a second turn comes soon, the box shows it too.
 - An exit has its number, its road and the place on its sign.
@@ -172,12 +185,6 @@ the road.
   OpenStreetMap has the limit.
 - The bar at the bottom shows the time and the distance to the end, and the clock time of
   the end.
-- A voice says each turn two times: some time before it, and then just before
-  it. It tells the lanes too. For a person on foot, it speaks nearer to the turn. The
-  texts are in English.
-- A notification shows the next turn. A foreground service keeps the fixes and
-  the voice on while the window is away or the screen is off.
-- When the person leaves the way, the app finds a new one.
 
 The distances are in miles and yards for a phone with the language `en-GB`, and in miles
 and feet for the United States and Liberia. All other phones show kilometres.

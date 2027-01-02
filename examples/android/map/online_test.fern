@@ -160,16 +160,24 @@ function found(ps: [places.Place]): string {
 
 function test_places(): test.TestOutcome {
   let code = lookup.code_in(CODE).map((p: places.Place): string => found([p])).unwrap_or("none");
-  let bad = lookup.places_in("no JSON", "x", None).len() + lookup.places_in("[{}]", "x", None).len();
-  test.assert_eq(f"{found(lookup.places_in(search_answer(), "Long Road", None))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England. This is the middle of the postcode. For the exact place, search with the house number and the street too.) 51.50101, -0.14156; 0 true")
+  let bad = lookup.places_in("no JSON", "x").len() + lookup.places_in("[{}]", "x").len();
+  test.assert_eq(f"{found(lookup.places_in(search_answer(), "Long Road"))}; {code}; {bad} {lookup.code_in("{}").is_none()}", "7 Long Road (Harbour, Netherlands) 0.00600, 0.00600; Long Road (Stop, Harbour, Netherlands) 0.01000, 0.00600; SW1A 1AA (Westminster, England. This is the middle of the postcode.) 51.50101, -0.14156; 0 true")
 }
 
 // Only the places with the most words of the person stay, and a house that is not
-// in the data has a note.
+// in the data has an estimate.
 function test_best(): test.TestOutcome {
   let all = "[" + [entry("ADDRESS", "Long Road", "1.0", "1.0"), entry("STOP", "Long Lane", "2.0", "2.0"), entry("ADDRESS", "7 Short Road", "3.0", "3.0"), entry("PLACE", "Caffè Nero's", "4.0", "4.0")].join(",") + "]";
-  let ask = (text: string): string => lookup.places_in(all, text, None).map((p: places.Place): string => p.name + ": " + p.country).join("; ");
-  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "Long Road: OpenStreetMap does not have number 7 yet. Hold a finger on the house to pin it. Harbour, Netherlands | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
+  let ask = (text: string): string => lookup.places_in(all, text).map((p: places.Place): string => p.name + ": " + p.country).join("; ");
+  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "7 Long Road, Harbour: Harbour, Netherlands. About here. Hold a finger on the right house to correct the pin. | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
+}
+
+// The place of a house that is not in the data comes from the numbers near it, and from
+// the street when they are far away.
+function test_estimate(): test.TestOutcome {
+  let all = "[" + [entry("ADDRESS", "21 Park Road", "1.0", "1.0"), entry("ADDRESS", "22 Park Road", "1.5", "1.5"), entry("ADDRESS", "29 Park Road", "1.008", "1.004"), entry("STOP", "Park Road", "9.0", "9.0"), entry("ADDRESS", "Park Road", "2.0", "2.0")].join(",") + "]";
+  let ask = (text: string): string => lookup.places_in(all, text).map((p: places.Place): string => f"{p.name} {places.written(p.latitude, p.longitude)} {lookup.missing(p.country)}").join("; ");
+  test.assert_eq([ask("23 park road"), ask("24b park road"), ask("2 park road"), ask("22 park road")].join(" | "), "23 Park Road, Harbour 1.00200, 1.00100 true | 24B Park Road, Harbour 1.50000, 1.50000 true | 2 Park Road, Harbour 2.00000, 2.00000 true | 22 Park Road 1.50000, 1.50000 false")
 }
 
 function test_postcodes(): test.TestOutcome {
@@ -196,7 +204,7 @@ function serve_all(): string {
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
     "/limits" => if req.method == "POST" && req.body_text_lossy().contains("edge_walk") { http.text(200, LIMITS) } else { http.text(400, "") },
     "/plan" => http.text(200, transit_answer()),
-    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=9") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
+    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=19") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
     _ => http.text(200, "tile " + req.path),
@@ -324,9 +332,9 @@ function test_search(): test.TestOutcome {
   // An address with its postcode is the exact place.
   s = phone.rest(sim.jobs_done(sim.enter(typed(p, "1 tower road, sw1a1aa"))), p);
   out = out.append(need("the house", sim.shows(s, "1 Tower Road") && !all(s).contains("middle of the") && sim.shows(s, "Route"), s));
-  // For a house that the data does not have, the street and the postcode show.
-  s = sim.jobs_done(sim.enter(typed(p, "9 tower road sw1a 1aa")));
-  out = out.append(need("the street", sim.shows(s, "1 Tower Road") && sim.shows(s, "SW1A 1AA") && s.shell.app.found.len() == 2, s));
+  // A house that the data does not have is in the middle of its postcode.
+  s = phone.rest(sim.jobs_done(sim.enter(typed(p, "19 tower road sw1a1aa"))), p);
+  out = out.append(need("the estimate", sim.shows(s, "19 Tower Road, SW1A 1AA") && all(s).contains("About here.") && sim.shows(s, "Route"), s));
   // An address has more than one place, with the distance from the phone.
   let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.006, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
   s = sim.type_in(sim.tap(phone.rest(sim.send(phone.app(p), fix), p), "Search"), "search", "long road");
@@ -363,21 +371,21 @@ function test_saved(): test.TestOutcome {
   let out: string[] = [];
   let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
   let s = phone.rest(sim.jobs_done(sim.enter(typed(p, "9 lone road harbour"))), p);
-  out = out.append(need("the street", sim.shows(s, "Lone Road") && all(s).contains("OpenStreetMap does not have number 9 yet."), s));
+  out = out.append(need("the street", sim.shows(s, "9 Lone Road, Harbour") && all(s).contains("About here."), s));
   s = sim.finger_down(s, 1, 400, 800);
   for _i in 0..40 {
     s = phone.tick(s, p);
   }
   s = phone.rest(sim.finger_up(s, 1), p);
   let pin = s.shell.app.chosen;
-  out = out.append(need("the pin", sim.shows(s, "9 Lone Road Harbour") && !all(s).contains("OpenStreetMap does not"), s));
+  out = out.append(need("the pin", sim.shows(s, "9 Lone Road, Harbour") && !all(s).contains("About here."), s));
   s = sim.tap(s, "Save");
   out = out.append(need("the page", sim.shows(s, "Save the place") && !p.map_on.get(), s));
   s = sim.tap(s, "Save");
-  out = out.append(need("the card", sim.shows(s, "9 Lone Road Harbour") && sim.shows(s, "Saved place") && sim.shows(s, "Remove"), s));
+  out = out.append(need("the card", sim.shows(s, "9 Lone Road, Harbour") && sim.shows(s, "Saved place") && sim.shows(s, "Remove"), s));
   s = sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p)));
   s = sim.tap(s, "Search");
-  out = out.append(need("the list", sim.shows(s, "9 Lone Road Harbour"), s));
+  out = out.append(need("the list", sim.shows(s, "9 Lone Road, Harbour"), s));
   s = phone.rest(sim.enter(sim.type_in(s, "search", "9 lone road harbour")), p);
   let same = match (pin, s.shell.app.chosen) {
     (Some(a), Some(b)) => (a.x - b.x).abs() < 1.0e-8 && (a.y - b.y).abs() < 1.0e-8,
@@ -499,6 +507,7 @@ function main(): i32 {
   r = r.it("the questions for the servers", test_address);
   r = r.it("the places of an answer", test_places);
   r = r.it("the best places of an answer", test_best);
+  r = r.it("the estimate for a house", test_estimate);
   r = r.it("the postcodes of the United Kingdom", test_postcodes);
   r = r.it("the search on the internet in the app", (): test.TestOutcome => with_server(test_search));
   r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));

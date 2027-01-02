@@ -149,7 +149,9 @@ const HOUSE: f64 = 17.0;
 // A place that the person saves with a name. The search finds it as it finds a town.
 pub function saved(name: string, latitude: f64, longitude: f64): Place {
   let text = name.replace("\t", " ").replace("\n", " ").trim().to_owned();
-  Place { name: text, country: SAVED, latitude: latitude, longitude: longitude, zoom: HOUSE, keys: ";" + folded(text) + ";" }
+  // A person can type an address with no commas, and a postcode with no space.
+  let plain = folded(text.replace(",", ""));
+  Place { name: text, country: SAVED, latitude: latitude, longitude: longitude, zoom: HOUSE, keys: ";" + folded(text) + ";" + plain + ";" + plain.fields().take((plain.fields().len() - 1).max(0)).join(" ") + plain.fields().last().unwrap_or("") + ";" }
 }
 
 // The saved places as text, one in each line.
