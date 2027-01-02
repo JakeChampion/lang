@@ -22,7 +22,7 @@ function f(): i32 { let read: (E) => i32 = value; let a: E = A(id([1, 2])); let 
 function main(): i32 { return f(); }`, 12, 3},
 		{"corruption-probe", `enum E { A(i32[]), B(i32[]) }
 function f(n: i32): i32 { let a: E = A([n, 2]); let t: i32 = 0; match (a) { A(_) => { t = 5; }, B(_) => { t = 6; } } let c: E = B([3, n]); let fresh: i32[] = [11, 22, n]; let v: i32 = 0; match (c) { A(w) => { v = w[0]; }, B(w) => { v = w[0] + w[1]; } } if (t + v != 9 || fresh[0] + fresh[1] + fresh[2] != 34) { return 90; } return __rc_underflow_count(); }
-function main(): i32 { return f(1); }`, 0, 4},
+function main(): i32 { return f(1 + __rc_underflow_count()); }`, 0, 4},
 		{"donor-live", `enum E { A(i32[]), B(i32[]) }
 @noinline function id(xs: i32[]): i32[] { return xs; }
 @noinline function value(e: E): i32 { match (e) { A(w) => { return w[1]; }, B(w) => { return w[0] + w[1]; } } }
@@ -70,7 +70,7 @@ struct Val { s: St, id: i32 }
   cs = cs.append(contract);
   return r.xs.len() + r.n + cs.len();
 }
-function main(): i32 { return f(1) * 10 + __arr_push_shared_count(); }`, 120, 5},
+function main(): i32 { return f(1 + __rc_underflow_count()) * 10 + __arr_push_shared_count(); }`, 120, 5},
 		{"shared-donor-released-where-it-dies", `struct S { xs: i32[], n: i32 }
 @noinline function id(xs: i32[]): i32[] { return xs; }
 @noinline function two(): i32 { return 2; }
@@ -144,7 +144,7 @@ function main(): i32 { let read: (M) => i32 = key; let sum: i32 = 0; let i: i32 
 		{"loop-phi-donor", `struct P { x: i32, y: i32 }
 @noinline function get(p: P): i32 { return p.x + p.y; }
 function f(n: i32): i32 { let a: P = P { x: n, y: 2 }; let u: i32 = 0; let i: i32 = 0; while (i < 3) { let c: P = P { x: i, y: n }; if (i > n) { u = u + 1; } u = u + get(a); a = c; i = i + 1; } let t: i32 = get(a); let r: i32 = 0; if (t > 3) { r = 1; } let b: P = P { x: t * 3, y: 4 }; return u + r + get(b); }
-function main(): i32 { return f(2); }`, 26, 4},
+function main(): i32 { return f(2 + __rc_underflow_count()); }`, 26, 4},
 		{"carried-past-a-fork", `struct C { at: i32, bit: i32, bad: bool }
 @noinline function skip(input: [u8], own c: C, max: i32): C { let count: i32 = 0; while (!c.bad) { let bits: i32 = 8 - c.bit; if ((input[c.at] as i32 & (1 << bits) - 1) != 0) { return c; } count = count + 8; if (count > max) { return C { ...c, bad: true }; } c = C { at: c.at + 1, bit: 0, bad: false }; } return c; }
 function main(): i32 { let input: u8[] = [0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8]; let c: C = C { at: 0, bit: 0, bad: false }; let r: i32 = 0; while (r < 4) { c = skip(input, c, 1000); c = C { ...c, at: c.at + 1 }; r = r + 1; } return c.at; }`, 16, 1},
