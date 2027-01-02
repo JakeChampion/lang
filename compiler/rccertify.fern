@@ -1704,11 +1704,13 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
   for v in 0..nvals {
     let base = v;
     let off = 0;
-    let step = offset_step(insts, sigs, places, base);
-    while step.base >= 0 && step.base != base {
+    while may_step(kind_at(insts, base)) {
+      let step = offset_step(insts, sigs, places, base);
+      if step.base < 0 || step.base == base {
+        break;
+      }
       base = step.base;
       off += step.offset;
-      step = offset_step(insts, sigs, places, base);
     }
     base = root[base];
     let key = base;
@@ -1738,6 +1740,11 @@ function slot_keys(insts: ssa.SInst[], root: i32[], sigs: rcsigs.Table, places: 
     keys = keys.with(v, key);
   }
   keys
+}
+
+// The kinds of an instruction that offset_step can go through.
+function may_step(kind: ssa.InstKind): bool {
+  kind == ssa.CopyIns || kind == ssa.CallIns || kind == ssa.BinaryIns
 }
 
 struct OffsetStep { base: i32, offset: i32 }
@@ -2427,8 +2434,15 @@ function pay_block(own c: Payers, w: Walk, b: ssa.SBlock): Payers {
 function less_paid_phis(w: Walk, own touched: bool[], taken: bool[]): bool[] {
   let returned = returned_roots(w);
   let paid = __alloc_bool(w.f.nvals);
+  let any = false;
   for v in w.phis {
-    paid = paid.with(v, w.root[v] == v && touched[v] && !taken[v] && !returned[v]);
+    if w.root[v] == v && touched[v] && !taken[v] && !returned[v] {
+      paid = paid.with(v, true);
+      any = true;
+    }
+  }
+  if !any {
+    return touched;
   }
   let c = Payers { paid: paid, left: __alloc_i32(w.f.nvals), open: [], t: Touch { touched: __alloc_bool(w.f.nvals) } };
   for b in w.f.blocks {

@@ -8,6 +8,9 @@
 # why this is `.emit` and not perf-baseline.txt's `.text`: they do not measure
 # the same thing and should not share a name.
 #
+# image/<target>/<program>.bytes is the size of the image of a real program.
+# docs/SIZE-REPORT.md tells how to find what moved it.
+#
 # EXACT. Every figure here is a property of the emitted text for a given commit
 # and repeats byte-for-byte across runs and hosts — verified over three
 # consecutive runs when the lane landed. There is no noise floor, so the
@@ -36,12 +39,11 @@
 # and `string_count_byte` sat at 81,231 here against 640 in perf-baseline.txt —
 # same benchmark, same target, same counting method (`grep -c '^[[:space:]]'`
 # over the same `.s`), 127x apart, in two files nobody read together. The gate
-# for it is now TestSelfHostCLIPrunesStdlibImportClosureX86_64 rather than a
-# reading of this file, because both lanes here are advisory.
+# for it is now TestSelfHostCLIPrunesStdlibImportClosureX86_64.
 #
-# ADVISORY, IN BOTH DIRECTIONS — see scripts/ci-check-perf. When a number moves
-# on purpose, update it in the same PR; the job summary prints the corrected
-# lines ready to paste. Keep the reason in the PR, not here.
+# STRICT, IN BOTH DIRECTIONS — see scripts/ci-check-perf. When a number moves
+# on purpose, update it in the same PR with scripts/rebank. The job summary
+# prints the corrected rows. Keep the reason in the commit message, not here.
 
 selfhost/arm64-linux/array_append.emit	1533
 selfhost/arm64-linux/array_index.emit	1535
@@ -211,3 +213,15 @@ selfhost/wasm32-wasi/dot_f32.emit	700
 selfhost/x86-64-linux/max_f32.emit	1390
 selfhost/arm64-linux/max_f32.emit	1615
 selfhost/wasm32-wasi/max_f32.emit	687
+image/x86-64-linux/jq.bytes	1544832
+image/arm64-linux/jq.bytes	1608968
+image/wasm32-wasi/jq.bytes	1176342
+image/x86-64-linux/md.bytes	470208
+image/arm64-linux/md.bytes	510760
+image/wasm32-wasi/md.bytes	373363
+image/x86-64-linux/ulc.bytes	344912
+image/arm64-linux/ulc.bytes	343224
+image/wasm32-wasi/ulc.bytes	254863
+image/x86-64-linux/sort.bytes	313840
+image/arm64-linux/sort.bytes	334232
+image/wasm32-wasi/sort.bytes	202974

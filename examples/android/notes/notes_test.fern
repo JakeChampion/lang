@@ -149,6 +149,19 @@ function test_undo(): test.TestOutcome {
   test.assert_eq(f"{first} {read} {one} {two} {none} {strokes(f)}", "true Undo Pen 1 2 0 2")
 }
 
+// A touch between two buttons of a bar does not draw on the page below it.
+function test_bar(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(opened(f, 1000), "New note");
+  let (x0, y) = sim.place_of(s, "Pen", 0).unwrap_or((0, 0));
+  let (x1, _) = sim.place_of(s, "Marker", 0).unwrap_or((0, 0));
+  let gap = (x0 + x1) / 2;
+  s = line(s, gap, y, gap, y - 400);
+  let bar = strokes(f);
+  s = line(s, gap, y - 400, gap, y - 600);
+  test.assert_eq(f"{x1 > x0} {bar} {strokes(f)}", "true 0 1")
+}
+
 // A tap on the pen that is in use opens its colors. The page closes them.
 function test_brush(): test.TestOutcome {
   let f = fake();
@@ -270,6 +283,7 @@ function main(): i32 {
   r = r.it("a first note", test_first);
   r = r.it("an empty note makes no file", test_empty_note);
   r = r.it("undo and redo", test_undo);
+  r = r.it("a touch on a bar", test_bar);
   r = r.it("colors and sizes", test_brush);
   r = r.it("a finger moves the page", test_finger_moves);
   r = r.it("rename and delete", test_rename_and_delete);
