@@ -237,7 +237,7 @@ function select_number(row: Number[], op: ssa.SInst): Number {
   let form = ssa.select_form(op);
   let kept = operand_number(row, form.kept);
   let base = operand_number(row, form.worked);
-  let worked = Number { ...base, value: match form.op { PlainSelect => base.value, IncSelect => base.value + 1, InvSelect => ~base.value, NegSelect => 0 - base.value } };
+  let worked = Number { ...base, value: match form.op { PlainSelect => base.value, IncSelect => base.value + 1, InvSelect => ~base.value, NegSelect => -base.value } };
   let c = row[op.args[0]];
   if !c.known { joined_number(kept, worked) } else if c.value != 0 != form.flip { kept } else { worked }
 }
