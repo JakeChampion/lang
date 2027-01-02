@@ -116,9 +116,10 @@ function main(): i32 {
 
 describe("argv", () => {
   it("reaches the guest in order", async () => {
-    const bin = compile("argv", `function main(): i32 {
+    const bin = compile("argv", `import "std/process";
+function main(): i32 {
   let n: i32 = 0;
-  for a in args() {
+  for a in process.arguments() {
     print(a);
     n = n + 1;
   }
@@ -132,9 +133,10 @@ describe("argv", () => {
   });
 
   it("defaults to none", async () => {
-    const bin = compile("noargv", `function main(): i32 {
+    const bin = compile("noargv", `import "std/process";
+function main(): i32 {
   let n: i32 = 0;
-  for a in args() { n = n + 1; }
+  for a in process.arguments() { n = n + 1; }
   return n;
 }`);
     const r = await runCoreWasm(bin);
@@ -159,9 +161,10 @@ describe("the exit code", () => {
 
 describe("a trap", () => {
   const src = `import "std/io";
+import "std/process";
 function pick(xs: i32[], i: i32): i32 { return xs[i] + 1; }
 function outer(n: i32): i32 { return pick([1, 2], n) + 1; }
-function main(): i32 { print("before"); return outer(args().len() + 8) + 1; }`;
+function main(): i32 { print("before"); return outer(process.arguments().len() + 8) + 1; }`;
 
   it("keeps the output and names the functions of a -g build", async () => {
     const r = await runCoreWasm(compile("trap", src, ["-g"]));
@@ -258,8 +261,9 @@ function main(): i32 {
   // the rest for the program, and the arguments after `--` follow the
   // program's name in its argv.
   const echoInput = `import "std/io";
+import "std/process";
 function main(): i32 {
-  let argv: string[] = args();
+  let argv: string[] = process.arguments();
   match (io.read_input("-")) {
     Ok(text) => {
       print(argv.len().to_string() + " " + argv[0] + " " + argv[1] + " [" + text + "]");

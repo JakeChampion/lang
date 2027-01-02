@@ -449,6 +449,7 @@ TestSelfHostDUBytes 15
 TestSelfHostDWARFEnumVars 4
 TestSelfHostDWARFLocalVars 5
 TestSelfHostDWARFStructVars 5
+TestSelfHostDWARFVerifies 60
 TestSelfHostDarwinRemapsOnlySyscallNumbers 19
 TestSelfHostDarwinSysinfoSource 15
 TestSelfHostDateBytes 24

@@ -3700,6 +3700,8 @@ func (c *checker) settleLitFuncValue(e ast.Expr, hint *ast.FuncType) {
 		}
 	case ast.FloatType:
 		switch {
+		case !ll.float && ll.decl != nil:
+			// An integer local does not become a float.
 		case !ll.float && !ll.fixed:
 			// Integer literals take the float that another argument binds.
 			if w.Polymorphic && ll.openFloat != nil {
@@ -3735,6 +3737,29 @@ func (c *checker) funcHint(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest 
 	}
 	hint, _ := c.argHint(ft.Params[i], fn, at).(*ast.FuncType)
 	return hint
+}
+
+// integerBindings is hint with each integer that args, the checked arguments of
+// a call of ft, give in sub to a type parameter that the destination types dest
+// make a float. A typed integer or an integer literal local does not take that
+// float.
+func (c *checker) integerBindings(args []ast.Expr, ft *ast.FuncType, hint, sub, dest map[string]ast.Type) map[string]ast.Type {
+	out := maps.Clone(hint)
+	for tp, want := range dest {
+		t := sub[tp]
+		if !isInteger(t) || !isFloat(want) {
+			continue
+		}
+		for i, a := range args {
+			if isPolymorphicNumeric(t) && typeMentionsParam(paramAt(ft, i), tp) && c.readsLitLocal(a) {
+				t = ast.NumberType{Width: 32, Signed: true}
+			}
+		}
+		if !isPolymorphicNumeric(t) {
+			out[tp] = t
+		}
+	}
+	return out
 }
 
 // onlyParamNames reports that the result of parameter i of ft is a type
@@ -4812,7 +4837,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			c.litFollowLeaders[n] = map[int]*litLocal{}
 		}
 		c.litFollowLeaders[n][k] = open[leader]
-		if direct && rt.Name == tp && len(fnArgs) > 0 {
+		if direct && rt.Name == tp && len(fnArgs) > 0 && (open[leader].float || !isFloat(sub[tp])) {
 			if c.litCalls == nil {
 				c.litCalls = map[*ast.Call]*litLocal{}
 			}
@@ -4936,7 +4961,7 @@ func (c *checker) litCallPartLocal(arg ast.Expr, pt ast.Type, tp string) *litLoc
 // literal result that binds the type parameter tp.
 func (c *checker) openFuncGroup(n *ast.Call, ft *ast.FuncType, tp string) *litLocal {
 	for i, a := range n.Args {
-		if c.openFuncResult(paramAt(ft, i), tp, a) != nil {
+		if c.literalFuncResult(paramAt(ft, i), tp, a) && !c.litFuncValues[a].fixed {
 			return c.litFuncValues[a]
 		}
 	}

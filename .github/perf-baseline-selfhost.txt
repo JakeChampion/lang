@@ -222,6 +222,6 @@ image/wasm32-wasi/md.bytes	373363
 image/x86-64-linux/ulc.bytes	351280
 image/arm64-linux/ulc.bytes	343224
 image/wasm32-wasi/ulc.bytes	254863
-image/x86-64-linux/sort.bytes	317296
+image/x86-64-linux/sort.bytes	321088
 image/arm64-linux/sort.bytes	329112
 image/wasm32-wasi/sort.bytes	202974

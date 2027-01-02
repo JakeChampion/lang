@@ -210,9 +210,12 @@ pub struct CfiProfile {
   reg_nums: i32[],
 }
 
+// `fde_debug` is true for a function whose unwind data is for a debugger alone.
+// It is in .debug_frame, and not in .eh_frame, which the program loads.
 pub struct CfiState {
   profile: CfiProfile,
   open: bool,
+  fde_debug: bool[],
   fde_start: i32[],
   fde_end: i32[],
   fde_rule_first: i32[],
@@ -224,11 +227,27 @@ pub struct CfiState {
 }
 
 pub function cfi_new(p: CfiProfile): CfiState {
-  CfiState { profile: p, open: false, fde_start: [], fde_end: [], fde_rule_first: [], rule_off: [], rule_pos: [], rule_len: [], rule_bytes: [], bad: [] }
+  CfiState { profile: p, open: false, fde_debug: [], fde_start: [], fde_end: [], fde_rule_first: [], rule_off: [], rule_pos: [], rule_len: [], rule_bytes: [], bad: [] }
 }
 
 pub function cfi_empty(s: CfiState): bool {
   s.fde_start.len() == 0
+}
+
+// The unwind data of the last function is for a debugger alone.
+pub function cfi_debug_only(own s: CfiState): CfiState {
+  CfiState { ...s, fde_debug: s.fde_debug.with(s.fde_debug.len() - 1, true) }
+}
+
+// The functions that have unwind data in .eh_frame.
+function cfi_loaded(s: CfiState): i32[] {
+  let out: i32[] = [];
+  for k in 0..s.fde_debug.len() {
+    if !s.fde_debug[k] {
+      out = out.append(k);
+    }
+  }
+  out
 }
 
 function cfi_trim(s: string): string {
@@ -407,39 +426,79 @@ pub function cfi_directive(own s: CfiState, line: string, off: i32): CfiState {
   cfi_reg_directive(s, d, ops, rest, off)
 }
 
+// One directive: the DWARF number of its register and its offset.
+pub struct CfiStep { kind: cfikind.CfiKind, reg: i32, n: i32 }
+
 pub function cfi_record(own s: CfiState, byte: i32, r: i32, n: i32, off: i32): CfiState {
   let Some(kind) = cfikind.of_byte(byte) else {
     return cfi_bad(s, "a cfi record of an unknown kind");
   };
-  if kind == cfikind.StartProcCfi {
+  cfi_step(s, CfiStep { kind: kind, reg: r, n: n }, off)
+}
+
+pub function cfi_step(own s: CfiState, d: CfiStep, off: i32): CfiState {
+  if d.kind == cfikind.StartProcCfi {
     return cfi_proc_directive(s, ".cfi_startproc", [], off);
   }
-  if kind == cfikind.EndProcCfi {
+  if d.kind == cfikind.EndProcCfi {
     return cfi_proc_directive(s, ".cfi_endproc", [], off);
   }
   if !s.open {
     return cfi_bad(s, "a cfi record outside .cfi_startproc/.cfi_endproc");
   }
-  if kind == cfikind.DefCfaOffsetCfi {
-    return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_offset()], n));
+  let (r, n) = (d.reg, d.n);
+  let name = cfi_reg_label(s.profile, r);
+  match d.kind {
+    cfikind.StartProcCfi => s,
+    cfikind.EndProcCfi => s,
+    cfikind.DefCfaOffsetCfi => cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_offset()], n)),
+    cfikind.DefCfaRegisterCfi => cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r)),
+    cfikind.DefCfaCfi => cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_def_cfa()], r), n)),
+    cfikind.OffsetCfi => cfi_offset_rule(s, name, r, n, off),
+    cfikind.RememberStateCfi => cfi_add_rule(s, off, [cfi_op_remember_state()]),
+    cfikind.RestoreStateCfi => cfi_add_rule(s, off, [cfi_op_restore_state()]),
+    cfikind.NegateRaStateCfi => cfi_add_rule(s, off, [cfi_op_negate_ra_state()]),
   }
-  if kind == cfikind.DefCfaRegisterCfi {
-    return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r));
+}
+
+// The register `r` of the caller has no value.
+pub function cfi_undefined(own s: CfiState, r: i32, off: i32): CfiState {
+  cfi_add_rule(s, off, cfi_uleb([cfi_op_undefined()], r))
+}
+
+// The register `r` has the value of the caller again, as at the entry.
+pub function cfi_restored(own s: CfiState, r: i32, off: i32): CfiState {
+  cfi_add_rule(s, off, [192 | r])
+}
+
+// The directive of a line, for a directive that changes the CFA.
+pub function cfi_parsed(p: CfiProfile, line: string): Option[CfiStep] {
+  let t = cfi_trim(line);
+  let sp = util.index_of_sub(t, " ");
+  let d = if sp < 0 { t } else { slice_unchecked(t, 0, sp).to_owned() };
+  let ops = if sp < 0 { [] } else { cfi_split_ops(slice_unchecked(t, sp, t.len()).to_owned()) };
+  let plain = [(".cfi_startproc", cfikind.StartProcCfi), (".cfi_endproc", cfikind.EndProcCfi), (".cfi_remember_state", cfikind.RememberStateCfi), (".cfi_restore_state", cfikind.RestoreStateCfi)];
+  for (name, kind) in plain {
+    if d == name {
+      return Some(CfiStep { kind: kind, reg: 0, n: 0 });
+    }
   }
-  if kind == cfikind.DefCfaCfi {
-    return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_def_cfa()], r), n));
+  if ops.len() == 0 {
+    return None;
   }
-  if kind == cfikind.OffsetCfi {
-    let reg = cfi_reg_label(s.profile, r);
-    return cfi_offset_rule(s, reg, r, n, off);
+  if d == ".cfi_def_cfa_offset" {
+    return Some(CfiStep { kind: cfikind.DefCfaOffsetCfi, reg: 0, n: cfi_atoi(ops[0]) });
   }
-  if kind == cfikind.RememberStateCfi {
-    return cfi_add_rule(s, off, [cfi_op_remember_state()]);
+  let Some(reg) = cfi_reg_num(p, ops[0]) else {
+    return None;
+  };
+  if d == ".cfi_def_cfa_register" {
+    return Some(CfiStep { kind: cfikind.DefCfaRegisterCfi, reg: reg, n: 0 });
   }
-  if kind == cfikind.RestoreStateCfi {
-    return cfi_add_rule(s, off, [cfi_op_restore_state()]);
+  if d == ".cfi_def_cfa" && ops.len() == 2 {
+    return Some(CfiStep { kind: cfikind.DefCfaCfi, reg: reg, n: cfi_atoi(ops[1]) });
   }
-  cfi_add_rule(s, off, [cfi_op_negate_ra_state()])
+  None
 }
 
 function cfi_reg_label(p: CfiProfile, r: i32): string {
@@ -482,6 +541,7 @@ function cfi_proc_directive(own s: CfiState, d: string, ops: string[], off: i32)
     }
     return CfiState {
       ...s,
+      fde_debug: s.fde_debug.append(false),
       fde_start: s.fde_start.append(off),
       fde_end: s.fde_end.append(off),
       fde_rule_first: s.fde_rule_first.append(s.rule_off.len()),
@@ -671,17 +731,18 @@ pub function cfi_debug_frame(s: CfiState, p: CfiProfile, text_vaddr: i64): i32[]
 }
 
 pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr: i64): i32[] {
-  if cfi_empty(s) || s.open {
+  let loaded = cfi_loaded(s);
+  let n = loaded.len();
+  if n == 0 || s.open {
     return [];
   }
   let out = cfi_cie(p);
   let at = out.len();
-  let n = s.fde_start.len();
   let payloads: i32[] = [];
   let lens: i32[] = [];
   let k = 0;
   while k < n {
-    let pl = cfi_fde_payload(s, p, k, at, text_vaddr, eh_vaddr);
+    let pl = cfi_fde_payload(s, p, loaded[k], at, text_vaddr, eh_vaddr);
     if k == n - 1 && (at + 4 + pl.len()) % 8 != 0 {
       pl = util.append_all(pl, [0, 0, 0, 0]);
     }
@@ -705,29 +766,28 @@ pub function cfi_eh_frame(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr:
 }
 
 pub function cfi_eh_frame_hdr_len(s: CfiState): i32 {
-  if cfi_empty(s) {
-    return 0;
-  }
-  12 + 8 * s.fde_start.len()
+  let n = cfi_loaded(s).len();
+  if n == 0 { 0 } else { 12 + 8 * n }
 }
 
 pub function cfi_eh_frame_hdr(s: CfiState, p: CfiProfile, text_vaddr: i64, eh_vaddr: i64, hdr_vaddr: i64): i32[] {
-  if cfi_empty(s) || s.open {
+  let loaded = cfi_loaded(s);
+  let n = loaded.len();
+  if n == 0 || s.open {
     return [];
   }
   let cie_len = cfi_cie(p).len();
   let at = cie_len;
-  let n = s.fde_start.len();
   let fns: i64[] = [];
   let fdes: i64[] = [];
   let k = 0;
   while k < n {
-    let pl = cfi_fde_payload(s, p, k, at, text_vaddr, eh_vaddr);
+    let pl = cfi_fde_payload(s, p, loaded[k], at, text_vaddr, eh_vaddr);
     let plen = pl.len();
     if k == n - 1 && (at + 4 + plen) % 8 != 0 {
       plen += 4;
     }
-    fns = fns.append(text_vaddr + s.fde_start[k] as i64);
+    fns = fns.append(text_vaddr + s.fde_start[loaded[k]] as i64);
     fdes = fdes.append(eh_vaddr + at as i64);
     at = at + 4 + plen;
     k += 1;

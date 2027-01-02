@@ -295,6 +295,43 @@ func TestCallbackExecutable(t *testing.T) {
 	}
 }
 
+const callbackAbortMain = `
+@callback("fetch")
+function fetch_entry(): usize;
+
+function fetch(i: i32): i32 {
+  let xs: i32[] = [4, 2];
+  return xs[i];
+}
+
+function main(): i32 {
+  let none: f64[] = [];
+  return callv(fetch_entry(), [7], none, 0) as i32;
+}
+`
+
+// The report of a check that fails in a callback ends with exit code 134. The
+// stack top of the walk is then the frame of the C entry.
+func TestCallbackAbortBacktrace(t *testing.T) {
+	src := callbackExecutableSrc + callbackAbortMain
+	for _, flags := range [][]string{nil, {"-pie"}} {
+		t.Run(strings.Join(append([]string{"plain"}, flags...), ""), func(t *testing.T) {
+			bin := buildCallbackExecutable(t, "x86-64-linux", src, flags...)
+			run := exec.Command(bin)
+			if runner := e2eharness.X86_64Runner(t); len(runner) > 0 {
+				run = exec.Command(runner[0], append(runner[1:], bin)...)
+			}
+			out, _ := run.CombinedOutput()
+			if code := run.ProcessState.ExitCode(); code != 134 {
+				t.Fatalf("exit %d, want 134\n%s", code, out)
+			}
+			if !strings.HasPrefix(string(out), "fern: array index out of range\nbacktrace:\n") || !strings.Contains(string(out), " fetch\n") {
+				t.Fatalf("the report does not name fetch:\n%s", out)
+			}
+		})
+	}
+}
+
 // callbackDarwinMain adds the cases that need Darwin. qsort of libSystem
 // calls the Fern comparator. The entry `packed` takes two i32 arguments on
 // the stack, which the Apple ABI puts in one 8-byte word. The entry `halves`

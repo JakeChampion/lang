@@ -1074,7 +1074,7 @@ func (f *formatter) formatFunc(fn *ast.FuncDecl, depth int) {
 	if fn.ReturnType != nil && !fn.ReturnUnannotated {
 		f.b.WriteString(": ")
 		f.b.WriteString(ast.OwnedResultPrefix(fn.ReturnType, fn.ReturnOwn))
-		f.b.WriteString(formatType(fn.ReturnType))
+		f.b.WriteString(formatType(fn.WrittenResult()))
 	}
 	if fn.ImportIface != "" {
 		f.b.WriteString(";\n")
@@ -2792,6 +2792,8 @@ func formatType(t ast.Type) string {
 		return "bool"
 	case ast.VoidType:
 		return "()"
+	case ast.NeverType:
+		return "never"
 	case ast.StringType:
 		return "string"
 	case ast.CharType:

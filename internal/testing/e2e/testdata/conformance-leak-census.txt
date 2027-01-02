@@ -21,6 +21,7 @@ a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
 a_block_gives_the_result_of_a_generic_call_of_literals 0
+a_block_or_a_let_else_gives_an_owned_value           0
 a_block_reads_a_part_of_a_composite_literal 0
 a_block_that_holds_only_a_value_is_that_value 0
 a_block_value_can_leave_a_type_argument_open 0
@@ -89,7 +90,9 @@ a_declared_number_type_passes_a_call_with_an_open_part 0
 a_declared_range_function_leaves_range_loops_alone 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_default_method_calls_its_own_trait_beside_an_imported_one 0
+a_value_block_holds_each_statement                   0
 a_value_block_takes_an_assert_a_todo_and_a_loop 0
+a_let_else_block_in_a_let_else_block_keeps_its_type  0
 an_inherited_default_calls_the_method_of_its_own_trait 0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
 a_deferred_action_keeps_its_own_loops_and_value_blocks 0
@@ -108,6 +111,7 @@ a_destination_settles_a_constructor_in_a_composite_argument 0
 a_direct_read_of_a_literal_reaches_a_generic_call   0
 a_dyn_type_keeps_the_order_of_its_traits 0
 a_dyn_call_gives_a_struct_that_no_implementer_makes 0
+a_field_of_a_generic_call_takes_the_type_beside_it 0
 a_float_beside_a_nested_struct_literal_gives_its_type_argument 0
 a_float_branch_that_reads_a_literal_gives_a_generic_call_f64 0
 a_float_call_beside_an_integer_literal_takes_its_width 0
@@ -222,6 +226,7 @@ a_float_part_makes_a_local_in_a_field_a_float 0
 a_float_value_beside_an_open_call_in_a_receiver_takes_its_default 0
 a_for_loop_variable_over_literals_follows_its_use    0
 a_function_body_ends_in_its_value                    0
+a_function_field_has_the_name_of_an_associated_function 0
 a_function_named_like_a_safe_intrinsic_shadows_it    0
 a_function_named_like_an_intrinsic_is_a_plain_call   0
 a_function_type_argument_binds_through_its_array     0
@@ -383,6 +388,7 @@ receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
 the_place_of_a_method_call_settles_its_constructor 0
+a_later_use_settles_the_local_that_a_lambda_returns 0
 tuple_result_plain_enum 0
 type_arguments_of_a_method_come_in_the_order_of_its_declaration 0
 value_block_literals_take_the_typed_branch 0
@@ -527,6 +533,7 @@ an_address_of_bytes_keeps_its_storage_until_the_copy_ends 0
 an_annotated_let_binds_the_receiver_of_its_value 0
 an_append_of_a_literal_argument_takes_the_element_type 0
 an_argument_of_a_derived_method_settles_with_its_receiver 0
+an_array_argument_beside_a_float_keeps_its_integer_local 0
 an_array_literal_in_a_struct_literal_takes_its_type_through_two_generic_calls 0
 an_array_literal_return_settles_an_open_call 0
 an_array_of_a_generic_struct_instance_is_a_type_argument 0
@@ -539,6 +546,7 @@ an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
 an_associated_function_of_an_impl_for_a_nested_pattern 0
 an_associated_function_of_a_recursive_generic_enum 0
+an_associated_function_through_a_bare_generic_type   0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
@@ -557,6 +565,7 @@ an_if_let_binding_takes_the_payload_type_of_a_constructor_local 0
 an_if_let_value_joins_the_values_of_its_branches 0
 an_if_let_value_lowers_as_a_match_value 0
 an_iife_returns_a_lambda_that_reads_its_wide_local   0
+an_impl_for_an_array_of_a_generic_struct             0
 an_impl_for_one_instance_of_a_generic_struct         0
 an_impl_gives_a_trait_to_the_unit_type               0
 an_impl_method_that_wraps_its_receiver_has_a_last_instance 0

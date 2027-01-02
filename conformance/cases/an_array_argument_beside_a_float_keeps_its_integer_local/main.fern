@@ -1,0 +1,41 @@
+// A call takes an array with an integer literal local, and a branch reads one
+// element beside a float. The local stays an integer.
+
+function id[T](a: T): T {
+  a
+}
+
+function f(c: bool): () {
+  {
+    let n = 7;
+    let t = if c { id([n, 3])[0] / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id([n / 2, 3])[0] } else { 2.5 };
+    print(t.to_string());
+  }
+  {
+    let n = 16777217;
+    let x: f32 = 2.5;
+    let t = if c { id([n, 3])[0] - 16777216 } else { x };
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id([n, 3])[0] } else { 2.5 };
+    let m: u8 = n;
+    print(t.to_string());
+  }
+  {
+    let n = 7;
+    let t = if c { id([3, n])[0] / 2 } else { 2.5 };
+    print(t.to_string());
+  }
+}
+
+function main(): i32 {
+  f(true);
+  0
+}
