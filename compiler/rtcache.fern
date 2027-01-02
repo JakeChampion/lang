@@ -77,9 +77,9 @@ function debug_variable(): bool {
 // compile until it has a place here. A field with `_` is not in the state that
 // emits a unit (asmcore.runtime_part_state), or turns the store off (opened).
 function switch_text(sw: asmcore.Switches): string {
-  let asmcore.Switches { backtrace, sanitize, sandbox, cover, symbols, line_files, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, heap_limit, quarantine, cpu_limit, pie, profile, target, line_maps: _, ram_base, ram_size: _, interrupts: _, early: _, secondary: _, user_mode: _, jobs: _, quick, debug_types: _ } = sw;
+  let asmcore.Switches { backtrace, sanitize, sandbox, cover, symbols, line_files, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, heap_limit, quarantine, cpu_limit, pie, profile, target, line_maps: _, ram_base, ram_size: _, interrupts: _, early: _, secondary: _, user_mode: _, jobs: _, quick, debug_types: _, shared_memory } = sw;
   let on = "";
-  for flag in [backtrace, sanitize, sandbox, cover, symbols, line_files.len() > 0, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, pie, quick] {
+  for flag in [backtrace, sanitize, sandbox, cover, symbols, line_files.len() > 0, optimize, leak_check, rc_free_debug, rc_trace, rc_trace_deep, line_rows, var_rows, shared, size, harden, pie, quick, shared_memory] {
     on += if flag { "1" } else { "0" };
   }
   let build = match target { Some(t) => platforms.name(t), None => "" };
