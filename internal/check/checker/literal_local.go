@@ -3740,25 +3740,24 @@ func (c *checker) funcHint(ft *ast.FuncType, i int, fn *ast.FuncDecl, sub, dest 
 }
 
 // integerBindings is hint with each integer that args, the checked arguments of
-// a call of ft, give a type parameter in sub. A typed integer or an integer
-// literal local does not take the float of the destination.
-func (c *checker) integerBindings(args []ast.Expr, ft *ast.FuncType, hint, sub map[string]ast.Type) map[string]ast.Type {
-	out := hint
-	for tp, t := range sub {
-		if !isInteger(t) || !isFloat(hint[tp]) {
+// a call of ft, give in sub to a type parameter that the destination types dest
+// make a float. A typed integer or an integer literal local does not take that
+// float.
+func (c *checker) integerBindings(args []ast.Expr, ft *ast.FuncType, hint, sub, dest map[string]ast.Type) map[string]ast.Type {
+	out := maps.Clone(hint)
+	for tp, want := range dest {
+		t := sub[tp]
+		if !isInteger(t) || !isFloat(want) {
 			continue
 		}
-		local := false
 		for i, a := range args {
-			local = local || typeMentionsParam(paramAt(ft, i), tp) && c.readsLitLocal(a)
+			if isPolymorphicNumeric(t) && typeMentionsParam(paramAt(ft, i), tp) && c.readsLitLocal(a) {
+				t = ast.NumberType{Width: 32, Signed: true}
+			}
 		}
-		if local {
-			t = ast.NumberType{Width: 32, Signed: true}
-		} else if isPolymorphicNumeric(t) {
-			continue
+		if !isPolymorphicNumeric(t) {
+			out[tp] = t
 		}
-		out = maps.Clone(out)
-		out[tp] = t
 	}
 	return out
 }

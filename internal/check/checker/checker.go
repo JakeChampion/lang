@@ -17044,8 +17044,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.openArgLit = sl
 					}
 				}
-				fh := c.funcHint(declaredFt, i, genericFn, c.integerBindings(n.Args[:i], declaredFt, hintSub, sub), destSub)
-				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, sub, destSub), onlyParamNames(declaredFt, i), s)
+				fh := c.funcHint(declaredFt, i, genericFn, c.integerBindings(n.Args[:i], declaredFt, hintSub, sub, destSub), destSub)
+				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, c.integerBindings(n.Args[:i], declaredFt, sub, sub, destSub), destSub), onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil

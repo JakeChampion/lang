@@ -66951,7 +66951,9 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
             if let Some(result) = lambda_result_want(c, sig, k, bn[i], bt[i], names, types, lit_typed_scope(c.args[k], s, st)) {
               let want = function_with_result(check_expr(c.args[k], s), result);
               st = lit_lambda_open(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(result) }, s, st);
-              st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+              if returned_locals_take(lm, result, s, st) {
+                st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
+              }
             }
           }
         }
@@ -67151,11 +67153,48 @@ function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
   if !returns_literals(e) {
     return false;
   }
-  scoped_returned_values(lm.body, lambda_body_scope(lm, s), []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
+  scoped_returned_values(lm.body, lambda_body_scope(lm, s), open_local_bind, []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
+}
+
+// returned_locals_take is true when each literal local that lm returns can have
+// its part of the type w, after the walk of the body. An earlier use in the body
+// can give a local a different type, as `let m: i32 = k;` does.
+function returned_locals_take(lm: ast.ExprLambda, w: typeinfo.Type, s: Scope, st: LitInfer): bool {
+  let bind = (stmt: ast.Stmt, cur: Scope) => lit_return_bind(stmt, cur, cur.lit_keys);
+  scoped_returned_values(lm.body, lambda_body_scope(lm, lit_keyed(s, st)), bind, []).all((v: ScopedLeaf) => given_locals_take(v.value, w, v.scope, st))
+}
+
+function given_locals_take(e: ast.Expr, w: typeinfo.Type, s: Scope, st: LitInfer): bool {
+  if let ast.ExprTuple(t) = e {
+    if let typeinfo.TypeTuple(tt) = w {
+      for i in 0..t.elements.len().min(tt.elements.len()) {
+        if !given_locals_take(t.elements[i], tt.elements[i], s, st) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(ta) = w {
+      return a.elements.all((el: ast.Expr) => given_locals_take(el, ta.elem, s, st));
+    }
+    return true;
+  }
+  let ast.ExprIdent(id) = signed_operand(e) else {
+    return true;
+  };
+  let held = s.lookup(id.name);
+  if lit_id(held) < 0 || !lit_width_given(held, st) {
+    return true;
+  }
+  let given = lit_given_number(held, w, st);
+  type_eq(given, w) || typeinfo.lossless_widen(given, w)
 }
 
 // scoped_returned_values is lit_returned_values with the scope of each value.
-function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf[]): ScopedLeaf[] {
+// bind adds the locals of a statement to the scope.
+function scoped_returned_values(stmts: ast.Stmt[], s: Scope, bind: (ast.Stmt, Scope) => Scope, own out: ScopedLeaf[]): ScopedLeaf[] {
   let cur = s;
   for stmt in stmts {
     match stmt {
@@ -67163,23 +67202,23 @@ function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf
         out = out.append(ScopedLeaf { value: r.value, scope: cur });
       },
       ast.StmtIf(f) => {
-        out = scoped_returned_values(f.else_body, cur, scoped_returned_values(f.then_body, cur, out));
+        out = scoped_returned_values(f.else_body, cur, bind, scoped_returned_values(f.then_body, cur, bind, out));
       },
       ast.StmtWhile(w) => {
-        out = scoped_returned_values(w.body, cur, out);
+        out = scoped_returned_values(w.body, cur, bind, out);
       },
       ast.StmtFor(fr) => {
-        out = scoped_returned_values(fr.body, for_body_scope(fr, cur), out);
+        out = scoped_returned_values(fr.body, for_body_scope(fr, cur), bind, out);
       },
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole), out);
+          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole), bind, out);
         }
       },
       ast.StmtVar(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {}
     }
-    cur = open_local_bind(stmt, cur);
+    cur = bind(stmt, cur);
   }
   out
 }
