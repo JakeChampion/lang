@@ -120,7 +120,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<53 struct __Body>>
 
-<<54 function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: Config, body: __Body): BodySource>>
+<<54 function __body_source(sock: Socket, head: http.HttpHead, ends: __BodyEnd, initial: u8[], opts: Config, body: __Body): BodySource>>
 
 <<55 function __pull_read(p: __Pull, raw: u8[]): u8[]>>
 
@@ -3544,22 +3544,31 @@ enum __BodyState { BodyOpen, BodyRead, BodyFaulted }
 
 struct __Body { state: Cell[__BodyState], rest: Cell[u8[]], tls: Cell[Option[server.Session]] }
 
-struct __Pull { fd: i32, sock: Socket, left: Cell[i32], part: Cell[http.ChunkPart], dheld: Cell[u8[]], dleft: Cell[i32], dbudget: Cell[i32], droom: Cell[i32], pending: Cell[u8[]], since: Cell[i64], got: Cell[i32], continue_owed: Cell[i32], opts: Config, body: __Body, fault: Cell[Option[StreamFault]] }
+// Where a body ends: after this many more bytes, at the last chunk, or when
+// the peer closes the connection.
+@derive(cmp.Eq)
+enum __BodyEnd { EndsAfter(i32), EndsChunked, EndsAtClose }
+
+function __declared_end(framing: http.BodyFraming): __BodyEnd {
+  match framing {
+    http.Length(n) => EndsAfter(n),
+    http.Chunked => EndsChunked,
+  }
+}
+
+struct __Pull { fd: i32, sock: Socket, ends: Cell[__BodyEnd], part: Cell[http.ChunkPart], dheld: Cell[u8[]], dleft: Cell[i32], dbudget: Cell[i32], droom: Cell[i32], pending: Cell[u8[]], since: Cell[i64], got: Cell[i32], continue_owed: Cell[bool], opts: Config, body: __Body, fault: Cell[Option[StreamFault]] }
 ```
 
-### `54 function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: Config, body: __Body): BodySource`
+### `54 function __body_source(sock: Socket, head: http.HttpHead, ends: __BodyEnd, initial: u8[], opts: Config, body: __Body): BodySource`
 
 ```fern
-<<54 function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: Config, body: __Body): BodySource>>=
-function __body_source(sock: Socket, head: http.HttpHead, initial: u8[], opts: Config, body: __Body): BodySource {
+<<54 function __body_source(sock: Socket, head: http.HttpHead, ends: __BodyEnd, initial: u8[], opts: Config, body: __Body): BodySource>>=
+function __body_source(sock: Socket, head: http.HttpHead, ends: __BodyEnd, initial: u8[], opts: Config, body: __Body): BodySource {
   let no_fault: Option[StreamFault] = None;
   let fault = cell_new(no_fault);
-  let owed = 0;
-  if head.expects_continue && initial.len() == 0 {
-    owed = 1;
-  }
+  let owed = head.expects_continue && initial.len() == 0;
   let empty: u8[] = [];
-  let p = __Pull { fd: sock.fd, sock: sock, left: cell_new(head.length), part: cell_new(http.SizeLine), dheld: cell_new(empty), dleft: cell_new(0), dbudget: cell_new(opts.limits.header_bytes), droom: cell_new(opts.limits.body), pending: cell_new(initial), since: cell_new(0 as i64), got: cell_new(0), continue_owed: cell_new(owed), opts: opts, body: body, fault: fault };
+  let p = __Pull { fd: sock.fd, sock: sock, ends: cell_new(ends), part: cell_new(http.SizeLine), dheld: cell_new(empty), dleft: cell_new(0), dbudget: cell_new(opts.limits.header_bytes), droom: cell_new(opts.limits.body), pending: cell_new(initial), since: cell_new(0 as i64), got: cell_new(0), continue_owed: cell_new(owed), opts: opts, body: body, fault: fault };
   BodySource { next: (): Option[u8[]] => __body_next(p), fault: fault, send: (bytes: u8[]): i32 => __pull_write(p, bytes) }
 }
 
@@ -3623,8 +3632,8 @@ function __body_next(p: __Pull): Option[u8[]] {
   if p.body.state.get() != BodyOpen {
     return None;
   }
-  if p.continue_owed.get() == 1 {
-    p.continue_owed.set(0);
+  if p.continue_owed.get() {
+    p.continue_owed.set(false);
     __pull_send(p, "HTTP/1.1 100 Continue\r\n\r\n".bytes());
   }
   while p.body.state.get() == BodyOpen {
@@ -3744,7 +3753,7 @@ function __pull_send(p: __Pull, bytes: u8[]): () {
 }
 
 function __body_wait_ms(p: __Pull): i32 {
-  if p.left.get() == 0 - 2 {
+  if p.ends.get() == EndsAtClose {
     return __idle_ms(p.opts);
   }
   let now: i64 = monotonic_ns();
@@ -3766,26 +3775,32 @@ function __body_wait_ms(p: __Pull): i32 {
 }
 
 function __body_recv_size(p: __Pull): i32 {
-  let left: i32 = p.left.get();
-  if left >= 0 && left < 4096 {
-    return left;
+  match p.ends.get() {
+    EndsAfter(left) => if left < 4096 { left } else { 4096 },
+    _ => 4096,
   }
-  4096
 }
 
 function __body_decode(p: __Pull, bytes: u8[]): u8[] {
-  let left: i32 = p.left.get();
-  if left == 0 - 2 {
-    return bytes;
+  match p.ends.get() {
+    EndsAfter(left) => {
+      return __body_decode_sized(p, bytes, left);
+    },
+    EndsChunked => {
+      return __body_decode_chunked(p, bytes);
+    },
+    EndsAtClose => {
+      return bytes;
+    }
   }
-  if left < 0 {
-    return __body_decode_chunked(p, bytes);
-  }
+}
+
+function __body_decode_sized(p: __Pull, bytes: u8[], left: i32): u8[] {
   if bytes.len() < left {
-    p.left.set(left - bytes.len());
+    p.ends.set(EndsAfter(left - bytes.len()));
     return bytes;
   }
-  p.left.set(0);
+  p.ends.set(EndsAfter(0));
   p.body.state.set(BodyRead);
   if bytes.len() == left {
     return bytes;
@@ -3909,7 +3924,7 @@ function __serve_unframed[D: async.Driver](drv: D, lent: __Lent, own c: __Conns,
   let last = c.last;
   match http.parse_request_head_from(c.bufs[at], c.offs[at], opts.limits, last.request) {
     http.Complete(h) => {
-      return __serve_stream(drv, lent, c, fls, at, h, start, opts, stop, count, clk);
+      return __serve_stream(drv, lent, c, fls, at, h, __declared_end(h.framing), start, opts, stop, count, clk);
     },
     http.Incomplete => {
       return (__body_deadline(c, at, opts, monotonic_ns()), fls, false, Idle, last);
@@ -3921,10 +3936,10 @@ function __serve_unframed[D: async.Driver](drv: D, lent: __Lent, own c: __Conns,
 }
 
 function __upgrade_head(f: http.HttpFramed): http.HttpHead {
-  http.HttpHead { request: f.request, len: f.len, keep_alive: f.keep_alive, version: f.version, length: 0 - 2, expects_continue: false }
+  http.HttpHead { request: f.request, len: f.len, keep_alive: f.keep_alive, version: f.version, framing: http.Length(0), expects_continue: false }
 }
 
-function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, fls: __Flights, at: i32, h: http.HttpHead, start: (http.HttpFramed, bool, __Stop, platform.Host) => __Started, opts: Config, stop: __Stop, count: i32, clk: __Clock): (__Conns, __Flights, bool, __Behind, http.HttpFramed) {
+function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, fls: __Flights, at: i32, h: http.HttpHead, ends: __BodyEnd, start: (http.HttpFramed, bool, __Stop, platform.Host) => __Started, opts: Config, stop: __Stop, count: i32, clk: __Clock): (__Conns, __Flights, bool, __Behind, http.HttpFramed) {
   let fd = c.fds[at];
   let buf = c.bufs[at];
   let empty: u8[] = [];
@@ -3936,7 +3951,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
     },
     _ => {}
   }
-  let src = __body_source(c.socks[at], h, __bytes_from(buf, c.offs[at] + h.len), opts, body);
+  let src = __body_source(c.socks[at], h, ends, __bytes_from(buf, c.offs[at] + h.len), opts, body);
   let req = HttpRequest { ...h.request, body: stream.from_source(src) };
   let served = c.served[at] + 1;
   let keep = h.keep_alive && served < opts.keep_alive_requests && !__serve_stopping(stop);
@@ -3953,7 +3968,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
         return (upgraded.0, fls, false, Idle, last);
       }
       c = __body_settled(drv, c, at, body);
-      if h.length == -2 {
+      if ends == EndsAtClose {
         c = __Conns { ...c, keep: c.keep.with(at, keep) };
       }
       let parsed = __serve_behind(http.parse_request_framed_from(c.bufs[at], c.offs[at], opts.limits, c.last), c.last);
@@ -4962,7 +4977,7 @@ function __serve_burst[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, ow
       Pipelined => {
         let f = framed;
         if __upgrade_request(f.request) {
-          let upgraded = __serve_stream(drv, lent, conns, flights, at, __upgrade_head(f), start, opts, stop, count, clk);
+          let upgraded = __serve_stream(drv, lent, conns, flights, at, __upgrade_head(f), EndsAtClose, start, opts, stop, count, clk);
           conns = upgraded.0;
           flights = upgraded.1;
           more = false;

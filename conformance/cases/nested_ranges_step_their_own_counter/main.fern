@@ -1,0 +1,146 @@
+// Each range of a nest steps its own counter, when an inner loop leaves with a
+// label, binds the counter again, defers work or makes a closure.
+function labelled(): i32 {
+  let sum = 0;
+  outer: for i in 0..4 {
+    mid: for j in 0..4 {
+      for k in 0..4 {
+        if k == 1 && j == 1 {
+          continue outer;
+        }
+        if k == 2 {
+          continue mid;
+        }
+        if k == 0 {
+          continue;
+        }
+        sum += i * 100 + j * 10 + k;
+      }
+    }
+  }
+  sum
+}
+
+function through_while(): i32 {
+  let sum = 0;
+  outer: for i in 0..5 {
+    let n = 0;
+    while n < 3 {
+      n += 1;
+      if n == 2 && i % 2 == 0 {
+        continue outer;
+      }
+      if n == 1 {
+        continue;
+      }
+      sum += i + n;
+    }
+  }
+  sum
+}
+
+function bound_again(o: Option[i32]): i32 {
+  let sum = 0;
+  for i in 0..4 {
+    for j in 0..3 {
+      if j == 1 {
+        continue;
+      }
+      let i = j * 10;
+      sum += i;
+      match o {
+        Some(j) => {
+          if j > 5 {
+            continue;
+          }
+          sum += j;
+        },
+        None => {}
+      }
+    }
+    if i == 2 {
+      continue;
+    }
+    for i in 0..2 {
+      sum += i;
+    }
+    sum += i;
+  }
+  sum
+}
+
+function in_an_array(xs: i32[]): i32 {
+  let sum = 0;
+  for i in 0..3 {
+    for x in xs {
+      if x == 2 {
+        continue;
+      }
+      for i in 0..=x {
+        if i == 1 {
+          continue;
+        }
+        sum += i;
+      }
+    }
+    sum += i;
+  }
+  sum
+}
+
+function deferred(): () {
+  for i in 0..2 {
+    for j in 0..3 {
+      defer print("end " + i.to_string() + " " + j.to_string());
+      if j == 1 {
+        continue;
+      }
+      print("run " + j.to_string());
+    }
+  }
+}
+
+function closures(): i32 {
+  let fs: (() => i32)[] = [];
+  for i in 0..3 {
+    for j in 0..3 {
+      if j == i {
+        continue;
+      }
+      fs = fs.append((): i32 => i * 10 + j);
+    }
+  }
+  let sum = 0;
+  for f in fs {
+    sum = sum * 2 + f();
+  }
+  sum
+}
+
+function last_numbers(): i32 {
+  let sum = 0;
+  for i in 2147483645..=2147483647 {
+    for j in 0..=2 {
+      if j == 1 {
+        continue;
+      }
+      sum += j;
+    }
+    if i == 2147483646 {
+      continue;
+    }
+    sum += 100;
+  }
+  sum
+}
+
+function main(): i32 {
+  print(labelled().to_string());
+  print(through_while().to_string());
+  print(bound_again(Some(3)).to_string() + " " + bound_again(Some(9)).to_string() + " " + bound_again(None).to_string());
+  print(in_an_array([1, 2, 3]).to_string());
+  deferred();
+  print(closures().to_string());
+  print(last_numbers().to_string());
+  0
+}

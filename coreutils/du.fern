@@ -338,23 +338,23 @@ function open_child(stack: Frame[], sp: i32, path: string, name: string, via_lin
 }
 
 function lstat_child(top: Frame, path: string, name: string): Result[FileStat, IoError] {
-  match top.dir {
-    Some(d) => {
-      return d.lstat(name);
-    },
-    None => {
-      return filesystem.link_metadata(path);
+  if target_os() == "wasi" {
+    filesystem.link_metadata(path)
+  } else {
+    match top.dir {
+      Some(d) => d.lstat(name),
+      None => filesystem.link_metadata(path),
     }
   }
 }
 
 function stat_child(top: Frame, path: string, name: string): Result[FileStat, IoError] {
-  match top.dir {
-    Some(d) => {
-      return d.stat(name);
-    },
-    None => {
-      return filesystem.metadata(path);
+  if target_os() == "wasi" {
+    filesystem.metadata(path)
+  } else {
+    match top.dir {
+      Some(d) => d.stat(name),
+      None => filesystem.metadata(path),
     }
   }
 }
@@ -594,11 +594,13 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
         sp -= 1;
         let (frame, kept) = stack.swap_at(sp, Frame { ...top, dir: None });
         stack = kept;
-        match frame.dir {
-          Some(d) => {
-            let _ = d.close();
-          },
-          None => {}
+        if target_os() != "wasi" {
+          match frame.dir {
+            Some(d) => {
+              let _ = d.close();
+            },
+            None => {}
+          }
         }
         if wants_line(c, top.depth, true) && passes_threshold(c, top.shown) {
           out = emit(c, out, top.shown, top.stime, top.snsec, top.display);

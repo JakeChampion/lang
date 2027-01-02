@@ -133,8 +133,8 @@ func TestSelfHostEmitBodyBoundary(t *testing.T) {
 		message string
 	}{
 		{"produced", "2", 0, ""},
-		{"declined", "0", 3, "error: authoritative_name did not lower: declined"},
-		{"superseded", "1", 3, "error: internal: superseded body reached emission: authoritative_name"},
+		{"declined", "0", 70, "fern: internal error: authoritative_name did not lower: declined"},
+		{"superseded", "1", 70, "fern: internal error: superseded body reached emission: authoritative_name"},
 	}
 	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetWasm32Wasi} {
 		t.Run(target, func(t *testing.T) {

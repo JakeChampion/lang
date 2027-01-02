@@ -3,6 +3,7 @@ package platforms
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/jakechampion/lang/internal/syntax/ast"
 )
@@ -472,7 +473,10 @@ func Enforce(prog *ast.Program, target string) []Violation {
 	}
 	var out []Violation
 	scanGatedCalls(prog, func(fn *ast.FuncDecl, call *ast.Call, builtin, capName string) {
-		if granted[capName] {
+		// No program gets a stream from wasi:http, but the runtime has its
+		// methods, so a library can hold code for one.
+		stream := strings.HasPrefix(builtin, "Reader.") || strings.HasPrefix(builtin, "Writer.")
+		if granted[capName] || stream && capName != "tty" && target == "wasm32-wasi-http" {
 			return
 		}
 		out = append(out, Violation{
@@ -485,6 +489,26 @@ func Enforce(prog *ast.Program, target string) []Violation {
 		})
 	})
 	return out
+}
+
+// gateOf gives the builtin that a call of name reports, and the capability that
+// it needs. The capability is empty when no gate has the name. The checker names
+// a method of a builtin handle __method_TYPE_METHOD.
+func gateOf(name string) (builtin, capability string) {
+	method, ok := strings.CutPrefix(name, "__method_")
+	if !ok {
+		return name, gatedBuiltins[name]
+	}
+	handle, method, ok := strings.Cut(method, "_")
+	source := map[string]string{"Dir": "open_dir", "Reader": "stdin", "Writer": "stdout"}[handle]
+	if !ok || source == "" || coreBuiltins[method] {
+		return name, ""
+	}
+	if gatedBuiltins[method] == "tty" {
+		source = method
+	}
+	method = strings.TrimSuffix(method, "_unchecked")
+	return handle + "." + method, gatedBuiltins[source]
 }
 
 func scanGatedCalls(prog *ast.Program, visit func(fn *ast.FuncDecl, call *ast.Call, builtin, capability string)) {
@@ -508,12 +532,12 @@ func scanGatedCalls(prog *ast.Program, visit func(fn *ast.FuncDecl, call *ast.Ca
 			if !ok || declared[id.Name] || !id.Builtin && w.IsBound(id.Name) {
 				return true
 			}
-			capName, gated := gatedBuiltins[id.Name]
-			if !gated || seen[id.Name] {
+			builtin, capName := gateOf(id.Name)
+			if capName == "" || seen[builtin] {
 				return true
 			}
-			seen[id.Name] = true
-			visit(fn, call, id.Name, capName)
+			seen[builtin] = true
+			visit(fn, call, builtin, capName)
 			return true
 		}}
 		w.WalkFunc(fn)

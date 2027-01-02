@@ -12,10 +12,12 @@ function (p: Pair[K, V]) without(k: K): Pair[K, V] {
 // The result of a call of nothing has no value of its own, so each caller
 // gives the type.
 function first[T](xs: Option[T][]): T {
-  match xs[0] {
-    Some(x) => x,
-    None => first(xs.append(None)),
+  for x in xs {
+    if let Some(value) = x {
+      return value;
+    }
   }
+  first(xs)
 }
 
 function empty[T](): T[] {
@@ -34,6 +36,11 @@ function compares(on: bool, n: u8): () {
   print([n] == (if on { [7] } else { empty() }));
   print(Some(n) == none());
   print(([n], 1) == (empty(), 1));
+  // No run takes a branch with first([]).
+  if on {
+    print([n] == [if on { 7 } else { first([]) }]);
+    print((n, 1) == (if on { 7 } else { first([]) }, 1));
+  }
   print(xs == (if on { [p.0] } else { empty() }));
   print(Some(n) == (if on { Some(7) } else { none() }));
 }
@@ -58,7 +65,29 @@ function maps(n: u8, wide: i64): () {
   print(same.v + 1);
 }
 
+// Each match has an arm whose type comes from the names of the other arm.
+function patterns(on: bool, n: u8): () {
+  let o = (3, n);
+  print(match o {
+    (1, b) => first([Some(b)]),
+    (a, b) => b,
+  });
+  let b = Pair { k: n, v: 1 };
+  print(match b {
+    Pair { k: 1, .. } => first([Some(n)]),
+    Pair { k, .. } => if on { k } else { first([Some(n)]) },
+  });
+  let s = 3;
+  {
+    let s = (s, n);
+    let (x, y) = if on { s } else { first([Some((4, n))]) };
+    print(x + 1);
+    print(y);
+  }
+}
+
 function main(): i32 {
+  patterns(true, 7);
   compares(true, 7);
   compares(false, 7);
   maps(7, 5000000000);
