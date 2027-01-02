@@ -6380,17 +6380,6 @@ function cp_kill_from(own has: bool[], w: CpWrites, first: i32): bool[] {
   has
 }
 
-// Takes n slots from `first` out of the slots that one store comes before.
-function slots_read_from(own homes: i32[], own scope: i32[], open: bool[], first: i32, n: i32): (i32[], i32[]) {
-  for s in first..first + n {
-    if s >= 0 && s < homes.len() && (scope[s] < 0 || !open[scope[s]]) {
-      homes = homes.with(s, -1);
-      scope = scope.with(s, 0);
-    }
-  }
-  (homes, scope)
-}
-
 // For each slot, the op of its first store when that store runs before each
 // other use of the slot, or -1. Then the slot has no value that a use needs at
 // any op before that store. It is so when the first use is a store and the
@@ -6427,10 +6416,13 @@ pub function slot_homes(ops: Op[], nslots: i32): i32[] {
         first = frame_box_base(o);
         n = 3;
       }
-      if n > 0 {
-        let (h, sc) = slots_read_from(homes, scope, open, first, n);
-        homes = h;
-        scope = sc;
+      // A read before each write, or after the scope of the first write, takes
+      // the home away.
+      for s in first..first + n {
+        if s >= 0 && s < nslots && (scope[s] < 0 || !open[scope[s]]) {
+          homes = homes.with(s, -1);
+          scope = scope.with(s, 0);
+        }
       }
     }
   }
@@ -6501,6 +6493,9 @@ function distinct_sorted(xs: i32[], start: i32): i32[] {
   for i in start..xs.len() {
     tail = tail.append(xs[i]);
   }
+  if tail.len() < 2 {
+    return tail;
+  }
   let out: i32[] = [];
   for x in util.sorted_by(tail, (a: i32, b: i32): bool => a > b) {
     if out.len() == 0 || out[out.len() - 1] != x {
@@ -6540,7 +6535,9 @@ pub function const_propagate(ops: Op[]): Op[] {
   let fr_first: i32[] = [];
   let fr_br: bool[] = [];
   let depth = 0;
+  // The slots that each loop writes, found at the first loop after a constant.
   let killed: i32[][] = [];
+  let stored = false;
   let loops = 0;
 
   let out: Op[] = [];
@@ -6561,11 +6558,13 @@ pub function const_propagate(ops: Op[]): Op[] {
       }
       depth += 1;
       if kt == k_loop {
-        if loops == 0 {
-          killed = loop_writes(ops, slot_homes(ops, nslots), true);
-        }
-        for s in killed[loops] {
-          has = has.with(s, false);
+        if stored {
+          if killed.len() == 0 {
+            killed = loop_writes(ops, slot_homes(ops, nslots), true);
+          }
+          for s in killed[loops] {
+            has = has.with(s, false);
+          }
         }
         loops += 1;
       }
@@ -6611,6 +6610,7 @@ pub function const_propagate(ops: Op[]): Op[] {
         if foldable_const(prev) {
           known = known.with(sl, prev);
           has = has.with(sl, true);
+          stored = true;
         } else if has[sl] {
           has = has.with(sl, false);
         }
