@@ -203,7 +203,7 @@ func TestSelfHostManifestStrictCheck(t *testing.T) {
 				"app/fern.toml": c.manifest,
 				"app/main.fern": "import \"h\";\nfunction main(): i32 { return h.one(); }\n",
 				"h/fern.toml":   "[package]\nname = \"h\"\n",
-				"h/lib.fern":    "pub function one(): i32 { let x = env(\"HOME\"); return 0; }\n",
+				"h/lib.fern":    "import \"std/process\";\n\npub function one(): i32 { let x = process.variable(\"HOME\"); return 0; }\n",
 			})
 			_, _, oracleErr := modload.Load(entry)
 			if oracleErr == nil {

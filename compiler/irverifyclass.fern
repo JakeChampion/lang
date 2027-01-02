@@ -12,6 +12,7 @@ pub function class_name(c: valueclass.Class): string {
     Wide => "a 64-bit integer",
     Float => "a float",
     Lane => "a lane value",
+    Single => "an f32",
   }
 }
 
@@ -149,7 +150,7 @@ pub function no_frame(): Frame {
 }
 
 pub function frame_of(r: irtables.Lowered, sigs: irverify.NameIndex): Frame {
-  let locals = wasmlocals.slot_types(r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots);
+  let locals = wasmlocals.slot_types(r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots, []);
   Frame { locals: locals, result: r.result_kind, sigs: sigs }
 }
 

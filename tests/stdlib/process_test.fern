@@ -51,7 +51,7 @@ function test_input_and_large_output(): test.TestOutcome {
 // The argument 0 of the child is the program as the caller names it, as
 // `sh -c` shows in $0, and the child has the environment of the caller.
 function test_argument_zero_and_environment(): test.TestOutcome {
-  let path = env("PATH").unwrap_or("");
+  let path = process.variable("PATH").unwrap_or("");
   test.assert_eq_array([ran("sh", ["-c", "printf %s \"$0\""], ""), ran("sh", ["-c", "printf %s \"$PATH\""], "")], ["sh||0", path + "||0"])
 }
 

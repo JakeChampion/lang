@@ -6,6 +6,7 @@ import (
 )
 
 const ndarrayLayoutSrc = `import "std/ndarray";
+import "std/process";
 
 @noinline function grid(xs: f64[]): ndarray.NdArray[f64] {
   return ndarray.from_flat(xs, [2, 3]);
@@ -92,7 +93,7 @@ function main(): i32 {
   if (!check(exported_scale(a), xs, false)) { return 13; }
   if (!check(mixed_recursive_scale(xs), xs, true)) { return 14; }
   // The no-base arm is not executed. Analyzing it must still terminate.
-  if (!check(unseeded_scale(xs, args().len()), xs, false)) { return 15; }
+  if (!check(unseeded_scale(xs, process.arguments().len()), xs, false)) { return 15; }
   return 0;
 }
 `

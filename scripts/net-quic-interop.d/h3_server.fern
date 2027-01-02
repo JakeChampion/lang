@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/net";
+import "std/process";
 import "std/quic/conn";
 import "std/quic/packet";
 import "std/http/h3";
@@ -179,7 +180,7 @@ function bound(port: string, cert: string, key: string, retry: bool): Option[Ser
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Some(s0) = bound(argv[1], argv[2], argv[3], argv.len() > 4 && argv[4] == "retry") else {
     return 2;
   };

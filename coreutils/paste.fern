@@ -3,6 +3,7 @@ import "std/filesystem";
 import "std/array";
 import "std/io";
 import "std/io_buffered";
+import "std/process";
 import "std/utf8";
 import "./lib/gnu";
 import "./lib/locale";
@@ -99,7 +100,7 @@ function put_delimiter(h: builder.Builder, word: u32): () {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("s", "serial", opt_serial()));
   opts = opts.append(gnu.valued("d", "delimiters", opt_delims()));

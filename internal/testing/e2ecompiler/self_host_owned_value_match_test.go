@@ -138,14 +138,16 @@ func TestSelfHostOwnedValueMatchWasm(t *testing.T) {
 func TestSelfHostOwnedValueMatchRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedValueMatchDecls + `
+import "std/process";
+
 function work(own wrapper: Wrapper): i32 {
  let Wrapper { state, selected } = wrapper;
  return match (selected) { None => consume(state), Some(value) => if (value > 1) { consume(state) } else { consume(state) } };
 }
 function main(): i32 {
- let a = work(Wrapper { state: State { values: [args().len(), 2] }, selected: None });
- let b = work(Wrapper { state: State { values: [args().len(), 2, 3] }, selected: Some(1) });
- let c = work(Wrapper { state: State { values: [args().len()] }, selected: Some(2) });
+ let a = work(Wrapper { state: State { values: [process.arguments().len(), 2] }, selected: None });
+ let b = work(Wrapper { state: State { values: [process.arguments().len(), 2, 3] }, selected: Some(1) });
+ let c = work(Wrapper { state: State { values: [process.arguments().len()] }, selected: Some(2) });
  let d = take_bytes(copied([1u8]).with(0, 2u8).append(3u8));
  let e = take_bytes(copied([1u8]).truncate(0));
  return if (a == 2 && b == 3 && c == 1 && d == 2 && e == 0) { 0 } else { 1 };
@@ -179,6 +181,8 @@ func runOwnedValueProgram(t *testing.T, cli *selfHostCLI, source string) {
 func TestSelfHostOwnedValueIfLetRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedValueMatchDecls + `
+import "std/process";
+
 function by_variant(own held: Held, k: Option[i32]): Held {
  held = if let Some(n) = k { step(held, n) } else { step(held, 1) };
  return held;
@@ -200,7 +204,7 @@ function by_tuple_match(own held: Held, k: (i32, i32)): Held {
  return held;
 }
 function fresh(): Held {
- return Held { out: [], n: 9 + args().len() - args().len() };
+ return Held { out: [], n: 9 + process.arguments().len() - process.arguments().len() };
 }
 function main(): i32 {
  let a = by_variant(fresh(), Some(5)).n == 5 && by_variant(fresh(), None).n == 1;
@@ -218,6 +222,8 @@ function main(): i32 {
 func TestSelfHostOwnedStructMatchRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedValueMatchDecls + `
+import "std/process";
+
 function by_struct(own held: Held, p: Pair): Held {
  held = match (p) { Pair { a: 1, b } => step(held, b), Pair { a, b: 3 } => step(held, a), _ => held };
  return held;
@@ -256,7 +262,7 @@ function to_return(own held: Held, k: Option[i32]): Held {
  return step(held, next);
 }
 function fresh(): Held {
- return Held { out: [], n: 9 + args().len() - args().len() };
+ return Held { out: [], n: 9 + process.arguments().len() - process.arguments().len() };
 }
 function main(): i32 {
  let a = by_struct(fresh(), Pair { a: 1, b: 7 }).n == 7 && by_struct(fresh(), Pair { a: 6, b: 3 }).n == 6 && by_struct(fresh(), Pair { a: 6, b: 6 }).n == 9;

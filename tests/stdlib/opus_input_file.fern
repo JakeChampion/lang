@@ -6,6 +6,7 @@ import "std/audio/source";
 import "opus_file_check";
 import "opus_file_vectors";
 import "opus_input_check";
+import "std/process";
 
 function event(own state: input.Input, source: Reader, cooperative: bool): Result[(input.Input, input.ReadEvent), input.ReadError] {
   if cooperative {
@@ -87,7 +88,7 @@ function read_file(path: string, ref: opus_file_check.Reference, mode: string): 
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 2 && argv.len() != 3 {
     return 2;
   }

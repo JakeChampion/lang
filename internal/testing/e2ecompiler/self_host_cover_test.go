@@ -172,7 +172,7 @@ func TestSelfHostCoverInferredValueBlocks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")
-			source := tc.declarations + "\nfunction main(): i32 {\n let seed=args()[0]+\"-owned-coverage-value\";\n " + tc.body + "\n return 0;\n}\n"
+			source := tc.declarations + "\nimport \"std/process\";\nfunction main(): i32 {\n let seed=process.arguments()[0]+\"-owned-coverage-value\";\n " + tc.body + "\n return 0;\n}\n"
 			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -190,7 +190,7 @@ func TestSelfHostCoverInferredValueBlocks(t *testing.T) {
 					if tc.name == "if-expression" {
 						valueCount = "1"
 					}
-					for _, line := range []string{":3 1\n", ":4 " + valueCount + "\n", ":5 1\n"} {
+					for _, line := range []string{":4 1\n", ":5 " + valueCount + "\n", ":6 1\n"} {
 						if !strings.Contains(stderr, "fern-cover: "+path+line) {
 							t.Errorf("missing executed counter %q\n%s", line, stderr)
 						}
@@ -235,12 +235,14 @@ func TestSelfHostCoverMultilineValueBlockCounters(t *testing.T) {
 func TestSelfHostCoverValueBlockEarlyReturn(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	path := filepath.Join(t.TempDir(), "main.fern")
-	const source = `function probe(t: bool, seed: string): i32 {
+	const source = `import "std/process";
+
+function probe(t: bool, seed: string): i32 {
  let kind = match(t) { true => seed, false => { return 7; } };
  return kind.len();
 }
 function main(): i32 {
- let seed=args()[0]+"-owned-early-return";
+ let seed=process.arguments()[0]+"-owned-early-return";
  if (probe(false,seed)!=7 || probe(true,seed)!=seed.len()) { return 1; }
  return 0;
 }
@@ -255,7 +257,7 @@ function main(): i32 {
 				t.Fatalf("covered early return exit %d\n%s", code, stderr)
 			}
 			assertBalancedCensus(t, stderr)
-			if !strings.Contains(stderr, "fern-cover: "+path+":3 1\n") {
+			if !strings.Contains(stderr, "fern-cover: "+path+":5 1\n") {
 				t.Errorf("the value tail must execute only on the non-returning arm\n%s", stderr)
 			}
 		})

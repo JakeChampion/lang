@@ -1,6 +1,7 @@
 import "std/builder";
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -1171,7 +1172,7 @@ function render_tex(h: builder.Builder, text: TexText, f: Fields, ref: u8[], g: 
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("A", "auto-reference", opt_auto()));
   opts = opts.append(gnu.valued("b", "break-file", opt_break()));

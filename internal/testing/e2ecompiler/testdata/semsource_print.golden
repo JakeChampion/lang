@@ -1295,7 +1295,7 @@ func opt_len {
   b0:
     v0 = param 0
     v1 = const_int 0
-    v2 = call env v0
+    v2 = call process__variable v0
     v3 = variant_is Some v2
     brif v3 b2 b3
   b2:

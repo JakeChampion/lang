@@ -16,7 +16,9 @@ import (
 // parameter of the record type at a DW_OP_piece composition of the parts.
 func TestSelfHostDWARFSplitParams(t *testing.T) {
 	cli := newStrictCLI(t)
-	const source = `struct Span { sec: i64, nsec: i32 }
+	const source = `import "std/process";
+
+struct Span { sec: i64, nsec: i32 }
 struct Point { x: i32, y: i32 }
 struct FloatPoint { x: f64, y: f64 }
 @noinline function sum(p: Point, k: i32): i32 { return p.x + p.y + k; }
@@ -28,7 +30,7 @@ struct FloatPoint { x: f64, y: f64 }
   }
 }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let i = sum(Point { x: n, y: n + 1 }, n);
   let j = read(Some(Span { sec: n as i64, nsec: n + 1 }), n);
   return i + j + (total(FloatPoint { x: n as f64 + 0.25, y: n as f64 + 1.5 }) as i32);
@@ -87,9 +89,9 @@ function main(): i32 {
 	if t.Failed() {
 		return
 	}
-	// Lines 4, 8 and 5 are in sum, read and total. A breakpoint by name misses
+	// Lines 6, 10 and 7 are in sum, read and total. A breakpoint by name misses
 	// the register entry (#19813).
-	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:4", "-ex", "break pieces.fern:8", "-ex", "break pieces.fern:5", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print p", bins["x86-64-linux"]).CombinedOutput()
+	out, err := exec.Command(gdb, "-batch", "-ex", "break pieces.fern:6", "-ex", "break pieces.fern:10", "-ex", "break pieces.fern:7", "-ex", "run", "-ex", "print p", "-ex", "continue", "-ex", "print d", "-ex", "continue", "-ex", "print p", bins["x86-64-linux"]).CombinedOutput()
 	if err != nil {
 		t.Fatalf("gdb: %v\n%s", err, out)
 	}

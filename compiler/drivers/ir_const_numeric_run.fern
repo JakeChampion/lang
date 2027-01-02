@@ -11,6 +11,7 @@ import "../wasm_ir";
 import "../wasmframing";
 import "../asmcore";
 import "../platforms";
+import "std/process";
 
 struct Rebuilt { cache: irtables.LowerResult[], i64s: i32, f64s: i32, value_f64s: i32 }
 
@@ -61,7 +62,7 @@ function main(): i32 {
     eprint("ir_const_numeric_run: a numeric constant did not keep its bits");
     return 3;
   }
-  let av = args();
+  let av = process.arguments();
   let target = platforms.X86LinuxTarget;
   if av.len() > 2 && av[1] == "-target" {
     let Some(asked) = platforms.named(av[2]) else {

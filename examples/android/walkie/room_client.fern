@@ -4,6 +4,7 @@
 //
 // It prints the reply line. ROOTS.pem holds the certificates to trust.
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/tls/verify";
 import "./internet";
@@ -15,7 +16,7 @@ function now_ms(): i64 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 5 {
     eprint("usage: room_client HOST PORT ROOTS.pem LINE\n");
     return 2;

@@ -92,8 +92,10 @@ function main(): i32 {
 
 // The worker allocates and frees strings in a loop, and checks the total of
 // their lengths: 200 names of one letter and the numbers 0 to 199, 300 times.
-const schedWorkerSrc = `function main(): i32 {
-  let argv = args();
+const schedWorkerSrc = `import "std/process";
+
+function main(): i32 {
+  let argv = process.arguments();
   let name = argv[1];
   let total = 0;
   for round in 0..300 {

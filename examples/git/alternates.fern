@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/string";
 import "../../coreutils/lib/canon";
@@ -114,7 +115,7 @@ function add(own dirs: string[], dir: string, depth: i32, ignore_case: bool): st
 pub function directories(primary: string, ignore_case: bool): string[] {
   let dir = canon.canonicalize(primary, canon.existing(), false).unwrap_or(primary);
   let dirs = [dir];
-  let configured = paths(env("GIT_ALTERNATE_OBJECT_DIRECTORIES").unwrap_or(""), 58u8, "");
+  let configured = paths(process.variable("GIT_ALTERNATE_OBJECT_DIRECTORIES").unwrap_or(""), 58u8, "");
   for path in configured.concat(linked(dir)) {
     dirs = add(dirs, path, 0, ignore_case);
   }

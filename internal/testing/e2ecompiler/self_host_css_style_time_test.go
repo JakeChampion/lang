@@ -11,10 +11,11 @@ import (
 )
 
 const cssStyleTimeSource = `import "std/css";
+import "std/process";
 import "std/xml";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   let count = if a[1] == "short" { 4096 } else { 16384 };
   let text = "<r>";
   for k in 0..count {

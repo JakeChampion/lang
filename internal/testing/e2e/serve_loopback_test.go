@@ -17,10 +17,11 @@ import (
 const serveLoopbackSource = `import "std/http";
 import "std/number_parse";
 import "std/platform";
+import "std/process";
 import "std/serve";
 
 function main(): i32 {
-  let port = args()[1].parse[i32]().unwrap_or(0);
+  let port = process.arguments()[1].parse[i32]().unwrap_or(0);
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => http.ok("here");
   return serve.exit_code(serve.run(port, serve.config().with_loopback(), handler));
 }

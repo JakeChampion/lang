@@ -1,6 +1,7 @@
 import "core/cmp";
 import "std/bench";
 import "std/number_parse";
+import "std/process";
 import "std/string";
 import "std/clock";
 
@@ -497,7 +498,7 @@ function options(argv: string[]): (string, i32, i32) {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let (mix_name, load_pct, rounds) = options(argv);
   let mix = mix_of(mix_name);
   let universe = max_entries() as i64 * (load_pct as i64) / 100i64;

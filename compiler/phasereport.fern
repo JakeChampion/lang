@@ -1,5 +1,6 @@
 // The table of -phase-report: one row on stderr for each phase of a compile.
 import "std/filesystem";
+import "std/process";
 import "./internalerror";
 import "./util";
 import "std/clock";
@@ -19,7 +20,7 @@ pub function off(): Clock {
 
 // Prints the header and starts the first phase.
 pub function start(on: bool, trail: string): Clock {
-  let watched = Clock { ...off(), trail: trail, fault: env("FERN_DEBUG_INTERNAL_ERROR").unwrap_or("") };
+  let watched = Clock { ...off(), trail: trail, fault: process.variable("FERN_DEBUG_INTERNAL_ERROR").unwrap_or("") };
   if !on {
     return watched;
   }

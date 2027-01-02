@@ -10,6 +10,7 @@ import "std/filesystem";
 import "std/array";
 import "std/crypto/hpke";
 import "std/io";
+import "std/process";
 import "std/rand";
 import "std/time";
 import "std/tz";
@@ -254,7 +255,7 @@ function run(o: Opts, inputs: string[]): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   match goflag.parse(NAMES, array.slice(argv, 1, argv.len())) {
     goflag.Help => {
       eprint(USAGE.join("\n"));

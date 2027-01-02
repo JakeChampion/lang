@@ -108,6 +108,7 @@ TAP output emits `# SKIP` so consumers can tell a skip from a pass;
 skipped cases don't affect the exit code.
 
 ```fern
+import "std/process";
 import "std/test";
 import "std/option";
 
@@ -117,7 +118,7 @@ function run_wasm_test(): test.TestOutcome {
 
 function main(): i32 {
     let r: test.TestRunner = test.new("backends");
-    r = r.skip_if(env("WASMTIME_PATH").is_none(),
+    r = r.skip_if(process.variable("WASMTIME_PATH").is_none(),
                   "wasm e2e", "wasmtime not on $PATH",
                   run_wasm_test);
     r.finish()
@@ -302,11 +303,13 @@ via the runner's `--filter` flag:
 fern -interp my_test.fern -- --filter addition
 ```
 
-The example file lifts the pattern off `args()`:
+The example file lifts the pattern off `process.arguments()`:
 
 ```fern
+import "std/process";
+
 function main(): i32 {
-    let f: string = test.parse_filter_from_args(args());
+    let f: string = test.parse_filter_from_args(process.arguments());
     let r: test.TestRunner = test.new_filtered("my suite", f);
     r = r.it("addition basic",    test_a);
     r = r.it("subtraction basic", test_b);

@@ -11,6 +11,7 @@ import "core/cmp";
 import "std/ai/files";
 import "std/ai/tensor";
 import "std/filesystem";
+import "std/process";
 
 const USAGE: string = "usage: find DIR TEXT FILE...";
 
@@ -52,7 +53,7 @@ function search(dir: string, text: string, names: string[]): Result[Found[], str
 }
 
 function main(): i32 {
-  let given = args();
+  let given = process.arguments();
   if given.len() < 4 {
     eprint(USAGE);
     return 2;

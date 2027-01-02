@@ -9,6 +9,8 @@ const argvStraddleC = "cccccccccccccccccccccccccccccccccccccccc"
 const argvStraddleSrc = `
 // Leave one block on every small freelist class (16..2048) so a block freed
 // into the wrong class has a neighbour to be confused with.
+import "std/process";
+
 function churn(): i32 {
   unsafe {
       let held: usize[] = [];
@@ -28,7 +30,7 @@ function churn(): i32 {
   }
 }
 function main(): i32 {
-    let xs: string[] = args();
+    let xs: string[] = process.arguments();
     if (xs.len() != 4) { return 90; }
     let r: i32 = 0;
     while (r < 40) {

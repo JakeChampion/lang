@@ -342,7 +342,7 @@ func TestSelfHostDWARFMultiFile(t *testing.T) {
 	}
 }
 
-const dwarfVarsSrc = `@noinline function bump(x: i64): i64 { return x + 1; }
+const dwarfVarsSrc = `import "std/process"; @noinline function bump(x: i64): i64 { return x + 1; }
 @noinline function f(s: string, n: i32): i32 {
     let m: i32 = n + 1;
     let k: i64 = (m as i64) * 3;
@@ -373,7 +373,7 @@ const dwarfVarsSrc = `@noinline function bump(x: i64): i64 { return x + 1; }
     return (bump(q) - q) + q + p + o + l + k + j + h + g + e + d + c + b + a - 1;
 }
 function main(): i32 {
-    let one: i32 = args().len();
+    let one: i32 = process.arguments().len();
     return f("hi", one + 40) + sum(one + 9) + (many(one as i64) % 100) as i32 + fixed(Mode { level: -300, strict: true }, one, 7);
 }
 struct Mode { level: i32, strict: bool }
@@ -562,7 +562,7 @@ func TestSelfHostDWARFLocalVars(t *testing.T) {
 	}
 }
 
-const dwarfStructsSrc = `struct Point { x: i32, y: i32, a: i32, b: i32, c: i32 }
+const dwarfStructsSrc = `import "std/process"; struct Point { x: i32, y: i32, a: i32, b: i32, c: i32 }
 struct Person { name: string, age: i32, score: i32 }
 struct Rect { origin: Point, w: i32, h: i32 }
 @noinline function points(p: Point): Point[] { return [p]; }
@@ -579,7 +579,7 @@ function product(r: Rect): i32 { return r.w * r.h; }
 }
 function main(): i32 {
     let pt: Point = Point { x: 7, y: 35, a: 0, b: 0, c: 0 };
-    let one: i32 = args().len();
+    let one: i32 = process.arguments().len();
     let p: Person = Person { name: "Ada", age: one + 35, score: one + 98 };
     let r: Rect = Rect { origin: Point { x: one + 2, y: one + 3, a: 0, b: 0, c: 0 }, w: one + 4, h: one + 5 };
     let point_x: (Point) => i32 = (q: Point): i32 => q.x;

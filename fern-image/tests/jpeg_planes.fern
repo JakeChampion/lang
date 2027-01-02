@@ -1,6 +1,7 @@
 import "std/filesystem";
 import "../packages/codecs/jpeg/planes";
 import "std/i32";
+import "std/process";
 
 function never(): bool {
   false
@@ -36,7 +37,7 @@ function emit(path: string): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 1;
   }

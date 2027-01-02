@@ -16,11 +16,12 @@ working `grep`.
 ## The anatomy of a CLI program
 
 Every program starts at `main`, which returns the process exit code as
-an `i32`. Three builtins cover the basics of a command-line tool:
+an `i32`. Three functions cover the basics of a command-line tool. `print` and
+`eprint` are builtins, and `arguments` is in `std/process`:
 
-| Builtin              | Purpose                                  |
+| Function             | Purpose                                  |
 | -------------------- | ---------------------------------------- |
-| `args()`             | The argument vector, `string[]`. `args()[0]` is the program name. |
+| `process.arguments()` | The argument vector, `string[]`. Item 0 is the program name. |
 | `print(s)`           | Write a line to **stdout** (adds a newline). |
 | `eprint(s)`          | Write a line to **stderr** — for errors and usage. |
 
@@ -29,9 +30,10 @@ convention, `2` means a usage error.
 
 <FernPlayground
   code={`import "std/i32";
+import "std/process";
 
 function main(): i32 {
-    let argv: string[] = args();
+    let argv: string[] = process.arguments();
     print("got " + argv.len().to_string() + " arg(s)");
     return 0;
 }`}
@@ -109,6 +111,7 @@ panel, or change the program, and press Run.
 
 <FernPlayground
   code={`import "std/io";
+import "std/process";
 import "std/string";
 
 struct Opts { ignore_case: bool, show_num: bool, pattern: string }
@@ -161,7 +164,7 @@ function grep(o: Opts, text: string): i32 {
 }
 
 function main(): i32 {
-    match (parse_args(args())) {
+    match (parse_args(process.arguments())) {
         Ok(o) => {
             match (io.read_input("-")) {
                 Ok(text) => { return grep(o, text); },
@@ -181,13 +184,13 @@ Fern three
 
 ## Compile and run it for real
 
-On a real command line, `main` reads the flags from `args()` and the text
+On a real command line, `main` reads the flags from `process.arguments()` and the text
 from stdin. Save the program as `grep.fern` with this `main` in place of
-the playground's, and add `import "std/io";` at the top:
+the playground's, and add `import "std/io";` and `import "std/process";` at the top:
 
 ```fern
 function main(): i32 {
-    match parse_args(args()) {
+    match parse_args(process.arguments()) {
         Err(msg) => { eprint(msg); return 2; },
         Ok(o) => {
             match io.read_input("-") {
@@ -231,13 +234,14 @@ same spec. This version also takes an optional FILE operand and passes
 import "std/cli";
 import "std/io";
 import "std/option";
+import "std/process";
 import "std/string";
 
 function main(): i32 {
     let spec: cli.CliSpec = cli.new("grep", "print lines that match a pattern");
     spec = spec.flag("ignore-case", "i", "ignore case distinctions");
     spec = spec.flag("line-number", "n", "prefix each line with its line number");
-    let a: cli.CliArgs = match spec.parse(args()) {
+    let a: cli.CliArgs = match spec.parse(process.arguments()) {
         Ok(parsed) => parsed,
         Err(e) => {
             eprint(e.message());
@@ -304,8 +308,10 @@ completions (`spec.completion("bash")`, `"zsh"` or `"fish"`).
 The program prints its arguments in order. Change it to print them in reverse order. The snippet runs with the arguments `fern frond spore`.
 
 <FernPlayground
-  code={`function main(): i32 {
-    let argv: string[] = args();
+  code={`import "std/process";
+
+function main(): i32 {
+    let argv: string[] = process.arguments();
     // argv[0] is the program name. Print the other arguments in
     // reverse order, one on each line.
     for i in 1..argv.len() {

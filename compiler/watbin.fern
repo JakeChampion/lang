@@ -494,6 +494,10 @@ const ARITH_NAMES: string[] = [
   "f64.floor", "f64.trunc", "f64.nearest", "f64.sqrt", "f64.add", "f64.sub",
   "f64.mul", "f64.div", "f64.min", "f64.max", "f64.copysign", "i32.extend16_s",
   "f32.convert_i32_s", "f32.convert_i32_u", "f32.convert_i64_s", "f32.convert_i64_u",
+  "f32.eq", "f32.ne", "f32.lt", "f32.gt", "f32.le", "f32.ge",
+  "f32.abs", "f32.neg", "f32.ceil", "f32.floor", "f32.trunc", "f32.nearest",
+  "f32.sqrt", "f32.add", "f32.sub", "f32.mul", "f32.div", "f32.min",
+  "f32.max", "f32.copysign",
 ];
 
 const ARITH_CODES: i32[] = [
@@ -503,7 +507,8 @@ const ARITH_CODES: i32[] = [
   84, 85, 86, 87, 88, 89, 90, 121, 122, 123, 167, 172, 173, 170, 171, 176,
   177, 183, 184, 185, 186, 182, 187, 188, 189, 190, 191, 97, 98, 99, 100, 101,
   102, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 193,
-  178, 179, 180, 181,
+  178, 179, 180, 181, 91, 92, 93, 94, 95, 96, 139, 140, 141, 142, 143, 144,
+  145, 146, 147, 148, 149, 150, 151, 152,
 ];
 
 function arith_opcode(op: string): i32 {

@@ -26,14 +26,16 @@ var checkedAllocLengthInvalid = []string{
 	"4294967296i64", "9223372036854775807i64",
 }
 
-const checkedAllocLengthNoHeap = `@noinline
+const checkedAllocLengthNoHeap = `import "std/process";
+
+@noinline
 function length(n: i64): i32 { return __alloc_len(n); }
 @noinline
 function make(n: i32): u8[] { return __alloc_u8(n); }
 function main(): i32 {
   let values = [0i64, 1i64, 65535i64, 1048576i64, 2147483647i64];
   let before = __heap_alloc_count();
-  let marker = make(args().len() + 3);
+  let marker = make(process.arguments().len() + 3);
   marker = marker.with(0, 7u8);
   if (marker[0] != 7u8 || __heap_alloc_count() <= before) { return 8; }
   let count = __heap_alloc_count();

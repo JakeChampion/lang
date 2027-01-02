@@ -14,6 +14,7 @@ import "std/crypto/x25519";
 import "std/i32";
 import "std/ip/packet";
 import "std/net";
+import "std/process";
 import "std/rand";
 import "std/result";
 import "std/string";
@@ -90,7 +91,7 @@ function served(sock: Socket, own dev: wireguard.Device): i32 {
 }
 
 function main(): i32 {
-  let Ok(port) = args()[1].parse[i32]() else {
+  let Ok(port) = process.arguments()[1].parse[i32]() else {
     return 2;
   };
   let (mine, phone) = (rand.bytes(32), rand.bytes(32));

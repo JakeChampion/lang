@@ -42,12 +42,6 @@ function checked_or_inferred(ty: string, e: ast.Expr, env: typeinfer.MEnv, funcs
   typeinfer.mono_infer(e, env, funcs)
 }
 
-// The type of the receiver of fa. The checker writes it on the node. A node
-// that a later pass made has none, and its type comes from the syntax.
-function receiver_type(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  checked_or_inferred(fa.obj_ty, fa.obj, env, funcs)
-}
-
 function infer_folded_inst(fd: ast.FuncDecl, args: ast.Expr[], type_args: string[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
   if fd.type_params.len() == 0 {
     return "";
@@ -172,7 +166,7 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
       if folded.len() > 0 {
         return folded;
       }
-      return array_step_spellings(c, fa, env, funcs);
+      return array_step_spellings(c, fa);
     }
   }
   if name.len() == 0 {
@@ -229,7 +223,7 @@ function has_free_decl(funcs: monofns.MFns, name: string): bool {
 
 function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
-  let rt = receiver_type(fa, env, funcs);
+  let rt = fa.obj_ty;
   if rt.len() == 0 {
     return none;
   }
@@ -284,7 +278,7 @@ function folded_method_at(rt: string, field: string, funcs: monofns.MFns): i32 {
 }
 
 function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let at = folded_method_at(receiver_type(fa, env, funcs), fa.field, funcs);
+  let at = folded_method_at(fa.obj_ty, fa.field, funcs);
   if at < 0 {
     return [];
   }
@@ -298,8 +292,8 @@ function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: 
 
 // The parameters of the builtin append, with and swap of an array. The stored
 // argument has the element type of the receiver.
-function array_step_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let rt = receiver_type(fa, env, funcs);
+function array_step_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess): string[] {
+  let rt = fa.obj_ty;
   if !typeref.type_ends_arr(rt) {
     return [];
   }
@@ -699,7 +693,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
             _ => {}
           }
           if funcs.array_concrete.len() > 0 {
-            let concrete = typeinfer.concrete_array_method_at(funcs, receiver_type(fac, env, funcs), fac.field);
+            let concrete = typeinfer.concrete_array_method_at(funcs, fac.obj_ty, fac.field);
             if concrete >= 0 {
               let name = funcs.decls[concrete].name;
               let key = "";
@@ -709,7 +703,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
                 for arg in c.args {
                   raw = raw.append(arg);
                 }
-                key = method_inst(funcs.decls[concrete], receiver_type(fac, env, funcs), raw, c.type_args, env, funcs);
+                key = method_inst(funcs.decls[concrete], fac.obj_ty, raw, c.type_args, env, funcs);
                 bound = key.len() > 0;
               }
               if bound {
@@ -732,7 +726,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           let amg = typeinfer.bg_find(funcs, amn);
           let vmg = typeinfer.bg_find(funcs, "__viewm_" + fac.field);
           if amg >= 0 || vmg >= 0 {
-            let rty = receiver_type(fac, env, funcs);
+            let rty = fac.obj_ty;
             if typeref.spelling_is_view(rty) {
               amn = "__viewm_" + fac.field;
               amg = vmg;
@@ -751,7 +745,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           let mmn = "__mapm_" + fac.field;
           let mmg = typeinfer.bg_find(funcs, mmn);
           if mmg >= 0 {
-            let mrty = receiver_type(fac, env, funcs);
+            let mrty = fac.obj_ty;
             if mrty.len() >= 4 && mrty.starts_with("Map[") {
               let mraw: ast.Expr[] = [fac.obj];
               for mrk in 0..c.args.len() {
@@ -773,7 +767,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           }
           let srty = "";
           if typeinfer.smm_any(funcs, fac.field) {
-            srty = receiver_type(fac, env, funcs);
+            srty = fac.obj_ty;
           }
           if typeinfer.fold_base(srty, fac.field, funcs).len() > 0 {
             let smn = typeinfer.smm_name(typeinfer.fold_base(srty, fac.field, funcs), fac.field);
@@ -840,7 +834,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
       return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr }), rins: o.rins };
     },
     ast.ExprStructLit(s) => {
-      return mono_struct_lit(s, literal_written(s, env, funcs), env, funcs, ins);
+      return mono_struct_lit(s, s.written, env, funcs, ins);
     },
     ast.ExprLambda(lm) => {
       return mono_lambda(lm, written_result(lm.ret_type), env, funcs, ins);
@@ -890,82 +884,6 @@ function mono_struct_lit(s: ast.ExprStructLit, written: string, env: typeinfer.M
   RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: base, written: written }), rins: cur }
 }
 
-// literal_field_type spells the type of a field value. A call that returns a
-// function spells the whole function type, which mono_infer gives as `fn`.
-function literal_field_type(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let t = typeinfer.mono_infer(e, env, funcs);
-  if t.len() > 0 && t != "fn" {
-    return t;
-  }
-  let named = fn_name_spelling(e, env, funcs);
-  if named.len() > 0 {
-    return named;
-  }
-  let ast.ExprCall(c) = e else {
-    return t;
-  };
-  let ast.ExprIdent(id) = c.callee else {
-    return t;
-  };
-  let k = funcs.pix.find(id.name);
-  if k < 0 {
-    return t;
-  }
-  let fd = funcs.decls[funcs.pat[k]];
-  if fd.ret_sig.is_none() || fd.type_params.len() > 0 {
-    return t;
-  }
-  typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
-}
-
-// fn_name_spelling spells the function type of a value that names a function
-// with no type parameters.
-function fn_name_spelling(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let ast.ExprIdent(id) = e else {
-    return "";
-  };
-  let k = funcs.pix.find(id.name);
-  if k < 0 || env.elook(id.name).len() > 0 {
-    return "";
-  }
-  let fd = funcs.decls[funcs.pat[k]];
-  if fd.type_params.len() > 0 || fd.receiver_type.len() > 0 {
-    return "";
-  }
-  let ps = "";
-  for i in 0..fd.params.len() {
-    if i > 0 {
-      ps += ", ";
-    }
-    ps += typeinfer.param_spelling(fd.params[i]);
-  }
-  "(" + ps + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
-}
-
-// literal_written is the type of a generic struct literal with its type
-// arguments. A literal that does not write them takes them from its fields.
-function literal_written(s: ast.ExprStructLit, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if s.written.len() > 0 || s.base.is_some() {
-    return s.written;
-  }
-  let tparams = mono_struct_tparams(funcs, typeinfer.strip_struct_base(s.type_name));
-  if tparams.len() == 0 {
-    return s.written;
-  }
-  let key = typeinfer.binds_to_key(tparams, literal_binds(s, tparams, env, funcs));
-  if key.len() == 0 {
-    return s.written;
-  }
-  let args = "";
-  for a in util.split_char(key, b';') {
-    if args.len() > 0 {
-      args += ", ";
-    }
-    args += a;
-  }
-  s.type_name + "[" + args + "]"
-}
-
 function mono_struct_tparams(funcs: monofns.MFns, base: string): string[] {
   let i = funcs.snames.chain(base);
   while i >= 0 {
@@ -975,50 +893,6 @@ function mono_struct_tparams(funcs: monofns.MFns, base: string): string[] {
     i = funcs.snames.next[i];
   }
   []
-}
-
-function literal_binds(s: ast.ExprStructLit, tparams: string[], env: typeinfer.MEnv, funcs: monofns.MFns): typeinfer.MEnv {
-  let lb = LitBinds { binds: typeinfer.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for pass in 0..2 {
-    for k in 0..s.field_values.len() {
-      let actual = literal_field_type(s.field_values[k], env, funcs);
-      if actual.len() > 0 && binds_first(s.field_values[k], actual) == (pass == 0) {
-        lb = lit_field_binds(lb, typeinfer.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, funcs);
-      }
-    }
-  }
-  lb.binds
-}
-
-// binds_first is true for a field value that binds its type parameters before
-// the other fields do, as in the checker: a number that is not an integer
-// literal. A float field then gives T to an integer literal field before it.
-function binds_first(v: ast.Expr, actual: string): bool {
-  !ast.int_literal_tree(v) && actual != "bool" && actual != "char" && typeinfo.is_scalar_type_name(actual)
-}
-
-// LitBinds holds the type parameters that the fields of a struct literal
-// bind. blocked holds each one that a field other than a bare T of an owned
-// string settled.
-struct LitBinds { binds: typeinfer.MEnv, blocked: string[] }
-
-// lit_field_binds binds the type parameters of the field spelled spelling
-// from its value of type actual. A str joins an unblocked string to str, as
-// in the checker, which also reads the fields in the order of binds_first.
-function lit_field_binds(lb: LitBinds, spelling: string, actual: string, tparams: string[], funcs: monofns.MFns): LitBinds {
-  let fresh = typeinfer.bind_unify(spelling, actual, tparams, typeinfer.MEnv { mnames: [], mtypes: [] }, funcs);
-  let binds = typeinfer.bind_unify(spelling, actual, tparams, lb.binds, funcs);
-  let blocked = lb.blocked;
-  for k in 0..fresh.mnames.len() {
-    let name = fresh.mnames[k];
-    if !util.has_str(blocked, name) && binds.elook(name) == "string" && fresh.mtypes[k] == "str" {
-      binds = binds.erebind(name, "str");
-    }
-    if spelling != name || actual != "string" {
-      blocked = blocked.append(name);
-    }
-  }
-  LitBinds { binds: binds, blocked: blocked }
 }
 
 // AssocOwner is the template of an associated function, and the type arguments
@@ -1219,7 +1093,7 @@ function mono_method_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expecte
   if !typeinfer.smm_any(funcs, fac.field) {
     return None;
   }
-  let receiver = receiver_type(fac, env, funcs);
+  let receiver = fac.obj_ty;
   let base = typeinfer.fold_base(receiver, fac.field, funcs);
   if base.len() == 0 {
     return None;
@@ -2489,6 +2363,11 @@ function lane_map_decls(done: typeinfer.Insts): ast.FuncDecl[] {
   out
 }
 
+// The method name of obj, a value of type ty.
+function method_of(obj: ast.Expr, ty: string, name: string): ast.Expr {
+  ast.ExprFieldAccess(ast.ExprFieldAccess { obj: obj, field: name, line: 0, col: 0, ty: "", const_read: false, display: false, obj_ty: ty })
+}
+
 function lane_map_decl(key: string): ast.FuncDecl {
   let parts = util.split_char(key, b';');
   let kernel = parts[0];
@@ -2501,7 +2380,7 @@ function lane_map_decl(key: string): ast.FuncDecl {
   let arr = elem + "[]";
   let out = astbuild.e_ident("out");
   let i = astbuild.e_ident("i");
-  let len = astbuild.e_call(astbuild.e_field_access(out, "len"), []);
+  let len = astbuild.e_call(method_of(out, arr, "len"), []);
   let lane_call = astbuild.e_call(astbuild.e_ident(instkey.instance_name(kernel, lanes)), [astbuild.e_call(astbuild.e_ident(util.reserved_name(lanes + "_load")), [out, i])]);
   let wide: ast.Stmt[] = [
     astbuild.s_assign("out", astbuild.e_call(astbuild.e_ident(util.reserved_name(lanes + "_with")), [out, i, lane_call])),
@@ -2509,7 +2388,7 @@ function lane_map_decl(key: string): ast.FuncDecl {
   ];
   let one_call = astbuild.e_call(astbuild.e_ident(instkey.instance_name(kernel, elem)), [astbuild.e_index(out, i, 0, 0)]);
   let tail: ast.Stmt[] = [
-    astbuild.s_assign("out", astbuild.e_call(astbuild.e_field_access(out, "with"), [i, one_call])),
+    astbuild.s_assign("out", astbuild.e_call(method_of(out, arr, "with"), [i, one_call])),
     astbuild.s_assign("i", astbuild.e_binary(ast.AddOp, i, astbuild.e_number("1", "", false))),
   ];
   let body: ast.Stmt[] = [
@@ -2599,39 +2478,7 @@ function to_concrete_struct_sig(sig: Option[typeref.FnSig], base: string, mang: 
   mg_sig(typeref.map_sig(sig, (t: string): string => replace_ident(t, base, mang, true)), gstructs, ins)
 }
 
-function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let lb = LitBinds { binds: typeinfer.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for pass in 0..2 {
-    for vi in 0..fnames.len() {
-      for fi in 0..gd.fields.len() {
-        if fnames[vi] == gd.fields[fi].name {
-          let ct = literal_field_type(fvals[vi], env, funcs);
-          if ct.len() == 0 {
-            ct = typeinfer.open_variant_type(fvals[vi], env, funcs);
-          }
-          if ct.len() > 0 && binds_first(fvals[vi], ct) == (pass == 0) {
-            lb = lit_field_binds(lb, typeinfer.field_spelling(gd.fields[fi]), ct, gd.type_params, funcs);
-          }
-        }
-      }
-    }
-  }
-  let binds = lb.binds;
-  let key = "";
-  for k in 0..gd.type_params.len() {
-    let b = binds.elook(gd.type_params[k]);
-    if b.len() == 0 {
-      return "";
-    }
-    if k > 0 {
-      key += ";";
-    }
-    key += b;
-  }
-  key
-}
-
-function on_call_request(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.Insts {
+function on_call_request(fa: ast.ExprFieldAccess, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.Insts {
   if funcs.on_call.len() == 0 {
     return ins;
   }
@@ -2639,7 +2486,7 @@ function on_call_request(fa: ast.ExprFieldAccess, env: typeinfer.MEnv, gstructs:
   for name in funcs.on_call {
     if name.ends_with(sfx) {
       let base = slice_unchecked(name, 0, name.len() - sfx.len()).to_owned();
-      let rt = typeinfer.mg_ty(receiver_type(fa, env, funcs), gstructs, ins);
+      let rt = typeinfer.mg_ty(fa.obj_ty, gstructs, ins);
       if typeinfer.is_clone_of(rt.ty, base) {
         return rt.mins.iadd(name, slice_unchecked(rt.ty, base.len() + 2, rt.ty.len()).to_owned());
       }
@@ -2697,7 +2544,7 @@ function ms_expr(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], f
     },
     ast.ExprFieldAccess(fa) => {
       let o = ms_expr(fa.obj, env, gstructs, funcs, ins);
-      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr, obj_ty: typeinfer.mg_ty(fa.obj_ty, gstructs, ins).ty }), rins: on_call_request(fa, env, gstructs, funcs, o.rins) };
+      return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr, obj_ty: typeinfer.mg_ty(fa.obj_ty, gstructs, ins).ty }), rins: on_call_request(fa, gstructs, funcs, o.rins) };
     },
     ast.ExprIdent(id) => {
       if typeref.first_bracket(id.name) > 0 && typeinfer.gstruct_index(gstructs, typeinfer.strip_struct_base(id.name)) >= 0 {
@@ -2798,21 +2645,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
     lit_dest = wm.ty;
   }
   let gi = typeinfer.gstruct_index(gstructs, s.type_name);
-  if gi >= 0 && lit_dest.len() == 0 {
-    if let Some(base) = s.base {
-      let bm = typeinfer.mg_ty(typeinfer.mono_infer(base, env, funcs), gstructs, cur);
-      cur = bm.mins;
-      lit_dest = bm.ty;
-    }
-  }
-  if gi >= 0 && lit_dest.len() == 0 {
-    // The fields give the instance, and the instance gives each field its type.
-    let key = infer_lit_key(gstructs[gi], s.field_names, s.field_values, env, funcs);
-    if key.len() > 0 {
-      lit_dest = instkey.instance_name(s.type_name, key);
-      cur = cur.iadd(s.type_name, key);
-    }
-  }
   let vals: ast.Expr[] = [];
   for i in 0..s.field_values.len() {
     let fdest = "";
@@ -2838,12 +2670,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
   let tn = s.type_name;
   if gi >= 0 && typeinfer.is_clone_of(lit_dest, s.type_name) {
     tn = lit_dest;
-  } else if gi >= 0 {
-    let key = infer_lit_key(gstructs[gi], s.field_names, vals, env, funcs);
-    if key.len() > 0 {
-      tn = instkey.instance_name(s.type_name, key);
-      cur = cur.iadd(s.type_name, key);
-    }
   }
   let written = s.written;
   if tn != s.type_name {
@@ -2978,11 +2804,11 @@ function ms_callee(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[],
     if let ast.ExprCall(rc) = fa.obj {
       if let ast.ExprFieldAccess(rfa) = rc.callee {
         let walked = ms_call_walk(rc, [], env, gstructs, funcs, ins);
-        let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { receiver_type(fa, env, funcs) };
+        let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { fa.obj_ty };
         let read = typeinfer.named_receiver(fa);
         let renv = env.with_receiver(ty);
         let rexpr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: walked.call.rexpr, obj_ty: typeinfer.mg_ty(fa.obj_ty, gstructs, ins).ty });
-        return MsCallee { rexpr: rexpr, rins: on_call_request(read, renv, gstructs, funcs, walked.call.rins), receiver: Some(ty), read: ast.ExprFieldAccess(read), renv: renv };
+        return MsCallee { rexpr: rexpr, rins: on_call_request(read, gstructs, funcs, walked.call.rins), receiver: Some(ty), read: ast.ExprFieldAccess(read), renv: renv };
       }
     }
   }
@@ -3003,15 +2829,15 @@ function ms_call_walk(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv,
       fname = cid.name;
     }
   }
-  let mdecl = method_decl_at(rc.read, rc.renv, funcs);
+  let mdecl = method_decl_at(rc.read, funcs);
   if mdecl.is_none() {
-    cur = dyn_result_request(rc.read, rc.renv, gstructs, funcs, cur);
+    cur = dyn_result_request(rc.read, gstructs, funcs, cur);
   }
   let elem_dest = "";
   let elem_at: i32 = -1;
   if let ast.ExprFieldAccess(fa) = rc.read {
     if fa.field == "append" || fa.field == "with" {
-      let rt = receiver_type(fa, rc.renv, funcs);
+      let rt = fa.obj_ty;
       if typeref.type_ends_arr(rt) {
         let el = typeref.elem_spelling(rt);
         if !typeinfer.mono_ty_mentions_var(el) {
@@ -3068,7 +2894,7 @@ function ms_call_walk(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv,
 
 // A call through `dyn` can be the only text that names the struct instance of
 // its result, because no type has to implement the trait.
-function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.Insts {
+function dyn_result_request(callee: ast.Expr, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.Insts {
   let ast.ExprFieldAccess(fa) = callee else {
     return ins;
   };
@@ -3076,7 +2902,7 @@ function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast
   if !funcs.traits.any((tr: ast.TraitReq) => dynsigs.trait_method(tr, fa.field).is_some()) {
     return ins;
   }
-  let rt = receiver_type(fa, env, funcs);
+  let rt = fa.obj_ty;
   if !rt.starts_with("dyn ") {
     return ins;
   }
@@ -3087,7 +2913,7 @@ function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast
   typeinfer.mg_ty(ret, gstructs, ins).mins
 }
 
-function method_decl_at(callee: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): Option[i32] {
+function method_decl_at(callee: ast.Expr, funcs: monofns.MFns): Option[i32] {
   if let ast.ExprFieldAccess(fa) = callee {
     let e = funcs.mix.chain(fa.field);
     while e >= 0 && funcs.mix.names[e] != fa.field {
@@ -3096,7 +2922,7 @@ function method_decl_at(callee: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MF
     if e < 0 {
       return None;
     }
-    let rt = receiver_type(fa, env, funcs);
+    let rt = fa.obj_ty;
     if rt.len() == 0 {
       return None;
     }

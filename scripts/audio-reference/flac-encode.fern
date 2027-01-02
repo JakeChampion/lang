@@ -4,10 +4,11 @@ import "std/audio/pcm";
 import "std/audio/wire";
 import "std/io";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 7 && argv.len() != 8 {
     eprint("usage: flac-encode INPUT.s32le OUTPUT.flac BITS CHANNELS RATE BLOCK [LPC_ORDER]");
     return 1;

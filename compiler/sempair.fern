@@ -24,8 +24,9 @@ struct Shape { ty: typeinfo.Type, names: string[], payloads: typeinfo.Type[], ha
 // `wide` marks a callee whose tuple result goes to an area because the area
 // takes apart a record that the lanes leave as a box. `elem` is the enum
 // element of a tuple result that an area takes apart, or -1. `calling` is false
-// for a function that calls no callee of `ok`.
-struct Pairing { ok: bool[], split: bool[], wide: bool[], elem: i32[], calling: bool[] }
+// for a function that calls no callee of `ok`. `parks` gives the functions that
+// suspend.
+struct Pairing { ok: bool[], split: bool[], wide: bool[], elem: i32[], calling: bool[], parks: suspend.Set }
 
 // The function types whose values return in words. `of` gives, for a function
 // that a closure of such a type names, the position of the type in `keys`.
@@ -41,7 +42,7 @@ function max_variants(): i32 {
 pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[], unnamed: bool[], whole: bool, modes: passing.Mode[][], split_fields: (ssasem.Func, passing.Mode[]) => ssasem.Func): Paired {
   let named = util.name_index(names);
   let ix = Callees { ix: named, vd: valued(funcs, named, rewrite, unnamed, whole) };
-  let pg = without_parked_areas(funcs, names, ix, pairable(funcs, ix, rewrite, unnamed));
+  let pg = pairable(funcs, names, ix, rewrite, unnamed);
   let paired = pg.ok;
   let kept = elements_kept(funcs, ix, pg);
   // Rebuilding a call can expose the fields of a forwarded record. Determine
@@ -213,38 +214,41 @@ function without_area(pg: Pairing, f: ssasem.Func, at: i32): Pairing {
   Pairing { ...pg, ok: pg.ok.with(at, false), wide: pg.wide.with(at, false) }
 }
 
-// A callee that parks, or whose caller parks, keeps its result: the area is
-// in a frame that does not live across a park. A callee that calls itself
-// keeps it too.
+// A callee that suspends keeps its result: the area is in the frame of the
+// caller, which does not live across a park. A callee that calls itself keeps
+// it too. A caller that suspends can have an area, because it reads each part
+// before the next call that can park.
 function without_parked_areas(funcs: ssasem.Func[], names: string[], ix: Callees, pg0: Pairing): Pairing {
   let pg = pg0;
-  let any = false;
+  let known = false;
   for i in 0..funcs.len() {
-    any = any || pg.ok[i] && in_area(funcs[i], pg, i);
-  }
-  if !any {
-    return pg;
-  }
-  let parks = suspend.classify(names, funcs);
-  for j in 0..funcs.len() {
-    let parked = parks.rows.has(names[j]) || parks.rows.has(funcs[j].graph.name);
-    let blocks = if pg.calling[j] { funcs[j].graph.blocks } else { [] };
-    for b in blocks {
-      for ins in b.insts {
-        let at = paired_callee(funcs[j], ins, ix, pg.ok);
-        if at >= 0 && in_area(funcs[at], pg, at) && (parked || at == j) {
-          pg = without_area(pg, funcs[at], at);
-        }
-      }
+    if !pg.ok[i] || !in_area(funcs[i], pg, i) {
+      continue;
     }
-    if parked && pg.ok[j] && in_area(funcs[j], pg, j) {
-      pg = without_area(pg, funcs[j], j);
+    if !known {
+      pg = Pairing { ...pg, parks: suspend.classify(names, funcs) };
+      known = true;
+    }
+    let parked = pg.parks.rows.has(names[i]) || pg.parks.rows.has(funcs[i].graph.name);
+    if parked || calls_itself(funcs[i], i, ix, pg.ok) {
+      pg = without_area(pg, funcs[i], i);
     }
   }
   pg
 }
 
-function pairable(funcs: ssasem.Func[], ix: Callees, rewrite: bool[], unnamed: bool[]): Pairing {
+function calls_itself(f: ssasem.Func, at: i32, ix: Callees, ok: bool[]): bool {
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if paired_callee(f, ins, ix, ok) == at {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function pairable(funcs: ssasem.Func[], names: string[], ix: Callees, rewrite: bool[], unnamed: bool[]): Pairing {
   let refs = refs_of(funcs, ix.ix, rewrite);
   let ok: bool[] = [];
   let split: bool[] = [];
@@ -271,7 +275,10 @@ function pairable(funcs: ssasem.Func[], ix: Callees, rewrite: bool[], unnamed: b
     split = split.append(paired && splits(funcs[i]));
     dead = dead.append(refs.calls[i] == 0 && !refs.other[i] && rewrite[i] && unnamed[i]);
   }
-  taken_apart(funcs, ix, Pairing { ok: ok, split: split, wide: wide, elem: elem, calling: dead }, dead)
+  // A suspending function has no area before taken_apart reads what each caller
+  // keeps: it builds the result that it returns.
+  let pg = Pairing { ok: ok, split: split, wide: wide, elem: elem, calling: dead, parks: suspend.none() };
+  taken_apart(funcs, ix, without_parked_areas(funcs, names, ix, pg), dead)
 }
 
 // Each call of `f` gives the words of a variant, also where a caller keeps the
@@ -1533,7 +1540,7 @@ function rebuild_area_enum(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: 
 // plan can take an argument of the call out of a record that the block updates.
 // `next` is the position in the block where the search for the next call goes
 // on.
-function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape): InPlace {
+function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape, parks: suspend.Set): InPlace {
   let b = f0.graph.blocks[bi];
   let call = b.insts[k];
   let parts = semscalarreturn.area_tuple_parts(callee, callee.result);
@@ -1568,7 +1575,7 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
   // dispatched puts the reads before it and the variants in its place.
   let head = before(b.insts, k);
   let tested = Captured { f: made.b.f, insts: l.insts, tag: tag, w: -1, words: [], lanes: [], area: a.value };
-  if let Some(read) = element_read(f0, bi, k, sh.elem) {
+  if let Some(read) = element_read(f0, bi, k, sh.elem, parks) {
     let called = util.append_all(head, l.insts);
     let insts = util.append_all(called.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: element, args: [], imm: 0, str: "", counted: false }), tuple);
     let g = made.b.f;
@@ -1596,13 +1603,14 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
 // The read of a tuple element in the block of the call: its value, or -1 when
 // nothing reads the element, and the position of the first use of that value,
 // or the end of the block. A word of the result of the function is set just
-// before the return, in its block, so the position is not after such a set.
+// before the return, in its block, so the position is not after such a set. It
+// is not after a call that can park, because the area does not live across it.
 struct ElementRead { value: i32, first: i32 }
 
 // The read of element `j` of the tuple that call `k` of block `bi` gives. None
 // when the tuple has a use that is not the read of an element, or when the
 // element has a second read or a read in a different block.
-function element_read(f: ssasem.Func, bi: i32, k: i32, j: i32): Option[ElementRead] {
+function element_read(f: ssasem.Func, bi: i32, k: i32, j: i32, parks: suspend.Set): Option[ElementRead] {
   let v = f.graph.blocks[bi].insts[k].result;
   let value = -1;
   for i in 0..f.graph.blocks.len() {
@@ -1626,7 +1634,7 @@ function element_read(f: ssasem.Func, bi: i32, k: i32, j: i32): Option[ElementRe
   let first = k + 1;
   let defined = value < 0;
   for p in k + 1..insts.len() {
-    if sets_result_word(insts[p]) || util.has_i32(insts[p].args, value) {
+    if sets_result_word(insts[p]) || suspend.parks_in(insts[p], parks) || util.has_i32(insts[p].args, value) {
       break;
     }
     defined = defined || insts[p].result == value;
@@ -1762,7 +1770,7 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
       // The rest of the block moves to the join of the variants.
       if let Some(sh) = areas[at] {
         if sh.elem >= 0 {
-          let done = rebuild_area_tuple(f, places, bi, k, funcs[at], sh);
+          let done = rebuild_area_tuple(f, places, bi, k, funcs[at], sh, pg.parks);
           f = done.f;
           from = done.next;
         } else {

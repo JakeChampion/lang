@@ -1248,6 +1248,14 @@ side that is 0, 1 or -1 reads `xzr`, and has no constant in a register. A
 32-bit cast of the folded side moves behind the select, when the other side
 already has that form.
 
+### Arm64 pairs
+
+Two loads, or two stores, of adjacent words of one box are one `ldp` or `stp`.
+They must be adjacent instructions, and each value must be in a general
+register. The first load must not write the register of the box. A store of
+zero reads `xzr`. The registers that a cold call saves go to the frame, and
+back, in the same way. With the sanitizer, each access stays alone.
+
 ### Single-precision chains
 
 The lift gives an f32 value as the f64 of the same value. Each f32 result is
@@ -1315,8 +1323,15 @@ example, gets one `fs_narrow` after its definition.
 x86-64 emits `addss`, `subss`, `mulss`, `divss`, `sqrtss`, `ucomiss`,
 `cvtsi2ss` and the `ss` forms of `vfmadd`. arm64 emits the `s` forms of
 `fadd`, `fsub`, `fmul`, `fdiv`, `fsqrt`, `fcmp`, `fneg`, `fabs`, `scvtf`,
-`ucvtf` and `fmadd`. The wasm backend does not run on SSA and has no such
-pass. A conversion of an f32 value to an integer still reads an f64.
+`ucvtf` and `fmadd`. A conversion of an f32 value to an integer still reads
+an f64.
+
+The wasm backend does not run on SSA. Its pass is `wasmsingle.singles`, which
+runs on the stack IR before the slots are coalesced. It puts a slot that always
+holds an f32 value in an f32 local when that removes conversions. An operation
+is single in a loop, or when one of its operands is already an f32.
+`ffma32` stays an f64 operation there. `TestSelfHostWasmF32StaysSingle` pins
+the instructions.
 
 `TestSelfHostF32SingleChain` pins the instructions. The conformance cases
 `f32_single_arith` and `f32_single_forms` compare the bits of each result

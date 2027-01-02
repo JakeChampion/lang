@@ -37,12 +37,15 @@ func TestSelfHostDebugPreservesNativeCode(t *testing.T) {
 function main(): i32 { let d: Direction = South; return pick(d); }`,
 		"aggregate-locals": dwarfStructsSrc,
 		"scalar-option": `import "std/option";
+import "std/process";
 @noinline function maybe(x: i32): Option[i32] { if (x > 0) { return Some(x + 4); } return None; }
-function main(): i32 { let v: Option[i32] = maybe(args().len()); return v.unwrap_or(17); }`,
-		"scalar-record": `struct Pair { first: i32, second: i32 }
+function main(): i32 { let v: Option[i32] = maybe(process.arguments().len()); return v.unwrap_or(17); }`,
+		"scalar-record": `import "std/process";
+
+struct Pair { first: i32, second: i32 }
 function pair(x: i32): Pair { return Pair { first: x, second: x + 3 }; }
 function main(): i32 {
-  let value: Pair = pair(args().len());
+  let value: Pair = pair(process.arguments().len());
   return value.first + value.second;
 }`,
 	} {

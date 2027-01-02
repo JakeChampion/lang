@@ -17,9 +17,10 @@ import "../../pluginserver";
 import "../../text";
 import "std/clock";
 import "std/io";
+import "std/process";
 
 function mode(): string {
-  return env("AGE_TEST_PLUGIN").unwrap_or("");
+  return process.variable("AGE_TEST_PLUGIN").unwrap_or("");
 }
 
 // The questions to the client before a wrap or an unwrap.
@@ -115,7 +116,7 @@ function broken_answer(machine: string): Option[string] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let flags = match (pluginserver.flags(goflag.Names { bools: [], values: [] }, "age-plugin-test", array.slice(argv, 1, argv.len()))) {
     Ok(f) => f,
     Err(code) => {

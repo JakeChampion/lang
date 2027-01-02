@@ -2,9 +2,11 @@ package e2e
 
 import "testing"
 
-const argsRcHeaderProgram = `function walk(): i32 {
+const argsRcHeaderProgram = `import "std/process";
+
+function walk(): i32 {
     let n: i32 = 0;
-    for a in args() { n = n + a.len(); }
+    for a in process.arguments() { n = n + a.len(); }
     return n;
 }
 
@@ -21,12 +23,12 @@ function main(): i32 {
     }
     let second: i32 = walk();
     if (first != second) { return 2; }
-    if (args().len() != first_len()) { return 3; }
+    if (process.arguments().len() != first_len()) { return 3; }
     return __rc_underflow_count();
 }
 
 function first_len(): i32 {
-    return args().len();
+    return process.arguments().len();
 }`
 
 func TestArgsArrayRcHeader(t *testing.T) {

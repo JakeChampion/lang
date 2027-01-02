@@ -4,6 +4,7 @@ import "std/filesystem";
 import "./lib/gnu";
 import "./lib/mode";
 import "./lib/selinux";
+import "std/process";
 
 function opt_context(): i32 {
   1
@@ -54,7 +55,7 @@ function scan_options(): (Scan, string[]) {
   opts = opts.append(gnu.flag("Z", "", opt_z()));
 
   let s = Scan { mode_text: "", mode_given: false };
-  let g = gnu.getopt_new(args(), opts, "mkfifo", help_text(), 1);
+  let g = gnu.getopt_new(process.arguments(), opts, "mkfifo", help_text(), 1);
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

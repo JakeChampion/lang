@@ -1,6 +1,7 @@
 // Measure allocations separately from the production timing executable.
 import "std/filesystem";
 import "./corpus";
+import "std/process";
 import "std/video/frame";
 import "std/video/qtrle";
 import "std/number_parse";
@@ -27,7 +28,7 @@ function count(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 3 {
     return 1;
   }

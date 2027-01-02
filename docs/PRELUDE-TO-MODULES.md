@@ -399,7 +399,7 @@ builtin (`tcp_ktls`), the standard stream builtins (`stdin`, `stdout`,
 `tcp_pollable`, `wasm_poll`, `wasm_block`, `wasm_timer_pollable`,
 `wasm_pollable_drop`, `reactor_new`, `reactor_ctl`, `reactor_wait`), the io_uring
 builtins (`ring_new`, `ring_ctl`, `ring_wait`, `ring_recv`, `ring_send_zc`), and
-the process builtins (`process_alive`,
+the process builtins (`args`, `env`, `process_alive`,
 `set_process_group`, `priority`, `set_priority`, `rlimit_nofile`,
 `disable_core_dumps`, `reader_from_fd`, `set_args`, `pipe`, `subprocess`, `environ`,
 `proc_fork`, `proc_exec_as`, and the `proc_waitpid` and

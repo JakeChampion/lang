@@ -1,18 +1,22 @@
-// The edits that the language server takes into a loaded document without a
-// new load: a change inside the body of one function.
+// The edits of a loaded document of the language server. A change inside the
+// body of one function needs no new load. For each other change, this says which
+// functions a check must read again after the load.
 import "./ast";
 import "./lexer";
+import "./lspdecls";
 import "./parser";
 import "./typesubst";
 import "./util";
+import "std/array";
 
 // An edited function keeps its place in the module. Its new text has the lines
 // after the last line of the loaded document, so no other position moves.
 // `lines` has the line in `text` of each line, or 0 for a line that is gone.
 // `funcs` has the place of each edited function in the entry module, and
-// `unsettled` the ones that no full check has read. `todos` has the `todo`
+// `unsettled` the ones that no full check has read. `stale` has the ones that
+// changed after the last full check that gave all facts. `todos` has the `todo`
 // stubs and `words` the words of each of them.
-pub struct Edits { text: string, lines: i32[], funcs: i32[], decls: ast.FuncDecl[], todos: ast.TodoSite[][], words: string[][], unsettled: i32[], last: Move }
+pub struct Edits { text: string, lines: i32[], funcs: i32[], decls: ast.FuncDecl[], todos: ast.TodoSite[][], words: string[][], unsettled: i32[], stale: i32[], last: Move }
 
 // The lines `first` to `to` are gone, and each later line moves by `by`.
 pub struct Move { first: i32, to: i32, by: i32 }
@@ -27,7 +31,7 @@ struct Braces { open: i32, close: i32 }
 const LAST_LINE: i32 = 1000000;
 
 pub function none(text: string): Edits {
-  Edits { text: text, lines: line_numbers(text), funcs: [], decls: [], todos: [], words: [], unsettled: [], last: Move { first: 0, to: 0, by: 0 } }
+  Edits { text: text, lines: line_numbers(text), funcs: [], decls: [], todos: [], words: [], unsettled: [], stale: [], last: Move { first: 0, to: 0, by: 0 } }
 }
 
 // The number of each line of a text.
@@ -52,8 +56,116 @@ pub function moved(lines: i32[], m: Move): i32[] {
   out
 }
 
-pub function settled(e: Edits): Edits {
-  Edits { ...e, unsettled: [] }
+// The start of a document that loaded as `entry` after the document `old` of
+// `old_entry`. `stale` has the functions whose text is not the one in `old`, the
+// ones that were stale there, the ones that name a changed declaration, the
+// methods of a changed type, and the ones whose key another function has too.
+// A derived method has no text in the document. With `derived`, each one is stale.
+pub function after(text: string, entry: ast.Module, old: Edits, old_entry: ast.Module, derived: bool): Edits {
+  let old_decls: ast.FuncDecl[] = [];
+  let keys: string[] = [];
+  for i in 0..old_entry.funcs.len() {
+    let fd = decl_at(old, old_entry, i);
+    old_decls = old_decls.append(fd);
+    keys = keys.append(if util.has_i32(old.stale, i) { "" } else { ast.decl_key(fd) });
+  }
+  let known = util.name_index(keys);
+  let before = function_texts(old.text, old.lines, old_decls);
+  let out = none(text);
+  let now = function_texts(text, out.lines, entry.funcs);
+  let stale = __alloc_bool(now.len());
+  let names = lspdecls.changed_names(old_entry, entry);
+  for i in 0..now.len() {
+    let at = known.find(ast.decl_key(entry.funcs[i]));
+    if at < 0 || before[at] != now[i] {
+      stale = stale.with(i, true);
+      if entry.funcs[i].is_const && !names.has(entry.funcs[i].name) {
+        names = util.grown(names, entry.funcs[i].name);
+      }
+    }
+  }
+  let keys_now = util.name_index(entry.funcs.map((fd: ast.FuncDecl): string => ast.decl_key(fd)));
+  let rows: i32[] = [];
+  for i in 0..now.len() {
+    if stale[i] || derived && entry.funcs[i].line <= 0 || keys_now.entries(keys_now.names[i]).len() > 1 || names.names.len() > 0 && (names.has(util.base_type_name(entry.funcs[i].receiver_type)) || has_word(now[i], names)) {
+      rows = rows.append(i);
+    }
+  }
+  Edits { ...out, stale: rows }
+}
+
+// The functions of `mod` that have the key of one of `funcs` and are not in it.
+pub function twins(mod: ast.Module, funcs: i32[]): i32[] {
+  let keys = util.name_index(funcs.map((fi: i32): string => ast.decl_key(mod.funcs[fi])));
+  let out: i32[] = [];
+  for i in 0..mod.funcs.len() {
+    if keys.has(ast.decl_key(mod.funcs[i])) && !util.has_i32(funcs, i) {
+      out = out.append(i);
+    }
+  }
+  out
+}
+
+// The line in the document `now` of the line `line` of `old`, for a line of a
+// function that is not stale in `now`. It is 0 for each other line.
+pub function kept_line(now: Edits, entry: ast.Module, old: Edits, old_entry: ast.Module, line: i32): i32 {
+  let at = function_at(old, old_entry, line);
+  if line <= 0 || at.func < 0 {
+    return 0;
+  }
+  let body = braces(old.text, line_start(old.text, at.line), line_start(old.text, at.next));
+  if body.close < 0 || line > 1 + newlines(old.text, 0, body.close) {
+    return 0;
+  }
+  let key = ast.decl_key(old_entry.funcs[at.func]);
+  for i in 0..entry.funcs.len() {
+    if ast.decl_key(entry.funcs[i]) == key {
+      return if util.has_i32(now.stale, i) { 0 } else { entry.funcs[i].line + line - at.line };
+    }
+  }
+  0
+}
+
+// The text of each function of `decls`, to the start of the next one. `lines`
+// has the line in `text` of each line of these functions.
+function function_texts(text: string, lines: i32[], decls: ast.FuncDecl[]): string[] {
+  let starts: i32[] = [0, 0];
+  let at = __memchr(text, 10, 0);
+  while at >= 0 {
+    starts = starts.append(at + 1);
+    at = __memchr(text, 10, at + 1);
+  }
+  let first = __alloc_bool(starts.len() + 1);
+  for fd in decls {
+    first = first.with(line_now(lines, fd.line, starts.len()), true);
+  }
+  let ends = util.filled(starts.len() + 1, text.len());
+  let end = text.len();
+  for back in 1..starts.len() {
+    let line = starts.len() - back;
+    ends = ends.with(line, end);
+    if first[line] {
+      end = starts[line];
+    }
+  }
+  let out: string[] = [];
+  for fd in decls {
+    let line = line_now(lines, fd.line, starts.len());
+    out = out.append(if line == 0 { "" } else { slice_unchecked(text, starts[line], ends[line]).to_owned() });
+  }
+  out
+}
+
+// The line now of `line`, or 0 for a line that is not one of the `count` lines
+// of the text.
+function line_now(lines: i32[], line: i32, count: i32): i32 {
+  let now = if line > 0 && line <= lines.len() { lines[line - 1] } else { 0 };
+  if now < count { now } else { 0 }
+}
+
+// `e` after a full check of its text, with `facts` when the check gave them.
+pub function settled(e: Edits, facts: bool): Edits {
+  Edits { ...e, unsettled: [], stale: if facts { [] } else { e.stale } }
 }
 
 // `e` with the document changed to `text`, or None when the change is not
@@ -103,12 +215,16 @@ function with_body(decl: ast.FuncDecl, now: ast.FuncDecl): ast.FuncDecl {
 }
 
 function with_decl(own e: Edits, func: i32, decl: ast.FuncDecl, todos: ast.TodoSite[], words: string[]): Edits {
-  let unsettled = if util.has_i32(e.unsettled, func) { e.unsettled } else { e.unsettled.append(func) };
+  e = Edits { ...e, unsettled: with_row(e.unsettled, func), stale: with_row(e.stale, func) };
   let row = row_of(e.funcs, func);
   if row < 0 {
-    return Edits { ...e, funcs: e.funcs.append(func), decls: e.decls.append(decl), todos: e.todos.append(todos), words: e.words.append(words), unsettled: unsettled };
+    return Edits { ...e, funcs: e.funcs.append(func), decls: e.decls.append(decl), todos: e.todos.append(todos), words: e.words.append(words) };
   }
-  Edits { ...e, decls: e.decls.with(row, decl), todos: e.todos.with(row, todos), words: e.words.with(row, words), unsettled: unsettled }
+  Edits { ...e, decls: e.decls.with(row, decl), todos: e.todos.with(row, todos), words: e.words.with(row, words) }
+}
+
+function with_row(rows: i32[], row: i32): i32[] {
+  if util.has_i32(rows, row) { rows } else { rows.append(row) }
 }
 
 function row_of(rows: i32[], func: i32): i32 {
@@ -287,6 +403,19 @@ pub function words(e: Edits): util.NameIndex {
   util.name_index(out)
 }
 
+function has_word(text: string, words: util.NameIndex): bool {
+  let from = 0;
+  for at in 0..text.len() + 1 {
+    if at == text.len() || !lexer.is_alphanumeric(text[at] as i32) {
+      if at > from && words.has(slice_unchecked(text, from, at)) {
+        return true;
+      }
+      from = at + 1;
+    }
+  }
+  false
+}
+
 // The different words of a text, with the ones in its strings and comments.
 function words_of(text: string): string[] {
   let out = util.name_index([]);
@@ -304,11 +433,10 @@ function words_of(text: string): string[] {
 }
 
 // `base` with the edited functions of `made`, which has the same functions.
-// The second part has the places of the unsettled ones. None when one is
-// absent.
+// The second part has the place of each of them. None when one is absent.
 pub function spliced(base: ast.Module, entry: ast.Module, e: Edits, made: ast.Module): Option[(ast.Module, i32[])] {
   let funcs = base.funcs;
-  let focus: i32[] = [];
+  let places: i32[] = [];
   for i in 0..e.funcs.len() {
     let old = place_of(base, entry.funcs[e.funcs[i]]);
     let new = place_of(made, e.decls[i]);
@@ -316,18 +444,48 @@ pub function spliced(base: ast.Module, entry: ast.Module, e: Edits, made: ast.Mo
       return None;
     }
     funcs = funcs.with(old, made.funcs[new]);
-    if util.has_i32(e.unsettled, e.funcs[i]) {
-      focus = focus.append(old);
-    }
+    places = places.append(old);
   }
-  Some((ast.Module { ...base, funcs: funcs }, focus))
+  Some((ast.Module { ...base, funcs: funcs }, places))
 }
 
-function place_of(mod: ast.Module, fd: ast.FuncDecl): i32 {
-  for i in 0..mod.funcs.len() {
-    if mod.funcs[i].line == fd.line && mod.funcs[i].col == fd.col && !mod.funcs[i].is_const {
-      return i;
+// The entries of `places` for the functions in `rows`.
+pub function places_of(e: Edits, places: i32[], rows: i32[]): i32[] {
+  let out: i32[] = [];
+  for i in 0..places.len() {
+    if util.has_i32(rows, e.funcs[i]) {
+      out = out.append(places[i]);
     }
   }
-  -1
+  out
+}
+
+// The place in `mod` of the function `fd` of the entry. A function with the name
+// of a builtin has a different key there.
+function place_of(mod: ast.Module, fd: ast.FuncDecl): i32 {
+  let found = -1;
+  for i in 0..mod.funcs.len() {
+    let at = mod.funcs[i];
+    if at.line == fd.line && at.col == fd.col && at.is_const == fd.is_const {
+      if ast.decl_key(at) == ast.decl_key(fd) {
+        return i;
+      }
+      found = i;
+    }
+  }
+  found
+}
+
+// The places in `base` of the stale functions. `places` has the ones of the
+// edited functions.
+pub function stale_places(base: ast.Module, entry: ast.Module, e: Edits, places: i32[]): i32[] {
+  let out: i32[] = [];
+  for func in e.stale {
+    let row = row_of(e.funcs, func);
+    let at = if row < 0 { place_of(base, entry.funcs[func]) } else { places[row] };
+    if at >= 0 {
+      out = out.append(at);
+    }
+  }
+  out
 }

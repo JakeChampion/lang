@@ -15,7 +15,9 @@ import (
 func TestSelfHostStringArrayReleaseRuntime(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	h.cli = e2eharness.RuntimeCLI(t)
-	const src = `function element(): usize {
+	const src = `import "std/process";
+
+function element(): usize {
   unsafe {
     let data: usize = __alloc(8);
     __store_i64(data, 123);
@@ -33,9 +35,9 @@ function row(p: usize): usize {
 }
 function main(): i32 {
   unsafe {
-    if (args().len() > 1) {
+    if (process.arguments().len() > 1) {
       let bad: usize = __raw_arr_box(0);
-      if (args()[1] == "zero-count") { __store_i32(bad - 8, 0); }
+      if (process.arguments()[1] == "zero-count") { __store_i32(bad - 8, 0); }
       else { __fern_str_arr_free(bad); }
       __fern_str_arr_free(bad);
       return 9;

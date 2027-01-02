@@ -16,6 +16,7 @@ import (
 )
 
 const cpuProfileHot = `import "std/i64";
+import "std/process";
 @noinline function hot(seed: i64): i64 {
   let x: i64 = seed;
   let i: i32 = 0;
@@ -25,7 +26,7 @@ const cpuProfileHot = `import "std/i64";
   }
   return x;
 }
-function main(): i32 { print(hot(args().len() as i64).to_string()); return 7; }
+function main(): i32 { print(hot(process.arguments().len() as i64).to_string()); return 7; }
 `
 
 func compileCPUProfile(t *testing.T, cli *selfHostCLI, src, target, mode string, flags ...string) string {
@@ -99,7 +100,9 @@ func TestSelfHostCPUProfile(t *testing.T) {
 				code int
 			}{
 				{`function main(): i32 { exit(9); return 0; }`, 9},
-				{`function main(): i32 { let xs: i32[] = [1, 2]; return xs[args().len()+4]; }`, 134},
+				{`import "std/process";
+
+function main(): i32 { let xs: i32[] = [1, 2]; return xs[process.arguments().len()+4]; }`, 134},
 			} {
 				bin := compileCPUProfile(t, cli, tc.src, target, "cpu")
 				_, stderr := runCPUProfile(t, run(bin), tc.code)
@@ -117,7 +120,7 @@ func TestSelfHostCPUProfileNamesEachFrame(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const depth = 40
 	var src, chain strings.Builder
-	src.WriteString("import \"std/i64\";\n")
+	src.WriteString("import \"std/i64\";\nimport \"std/process\";\n")
 	chain.WriteString("_start;__fn_main")
 	for i := 0; i < depth; i++ {
 		fmt.Fprintf(&src, "@noinline function link%d(seed: i64): i64 { return link%d(seed + 1) + 1; }\n", i, i+1)
@@ -132,7 +135,7 @@ func TestSelfHostCPUProfileNamesEachFrame(t *testing.T) {
   }
   return x;
 }
-function main(): i32 { print(link0(args().len() as i64).to_string()); return 7; }
+function main(): i32 { print(link0(process.arguments().len() as i64).to_string()); return 7; }
 `)
 	fmt.Fprintf(&chain, ";__fn_link%d 1", depth)
 	bin := compileCPUProfile(t, cli, src.String(), "x86-64-linux", "cpu")
@@ -186,7 +189,9 @@ func checkCPUProfileHot(t *testing.T, output string) {
 func TestSelfHostCPUProfileOff(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
-		const src = `function main(): i32 { let xs: i32[] = [1, 2, 3]; print("off"); return xs[args().len()]; }`
+		const src = `import "std/process";
+
+function main(): i32 { let xs: i32[] = [1, 2, 3]; print("off"); return xs[process.arguments().len()]; }`
 		a := compileCPUProfile(t, cli, src, target, "")
 		b := compileCPUProfile(t, cli, src, target, "0")
 		x, err := os.ReadFile(a)

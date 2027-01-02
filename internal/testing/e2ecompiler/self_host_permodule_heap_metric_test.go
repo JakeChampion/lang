@@ -17,9 +17,10 @@ func TestSelfHostPerModuleHeapMetricLinks(t *testing.T) {
 @noinline pub function fresh(s: string): string[] { return [s]; }
 `)
 	mustWrite(t, proj, "main.fern", `import "./leaf";
+import "std/process";
 function main(): i32 {
     let before = leaf.used();
-    let text = args()[0];
+    let text = process.arguments()[0];
     let xs = leaf.fresh(text);
     let after = leaf.used();
     if (after <= before || xs[0] != text) { return 1; }

@@ -24,6 +24,7 @@ func TestSelfHostThreeReferenceForwarding(t *testing.T) {
 }
 
 const threeReferenceForwarding = `import "core/mem";
+import "std/process";
 struct ForwardDropCell { p: usize }
 impl mem.Drop for ForwardDropCell {function (self: Self) drop(): () {unsafe {__store_i64(self.p,__load_i64(self.p)+1i64);}}}
 struct ForwardBox { xs: string[], cell: ForwardDropCell }
@@ -50,9 +51,9 @@ function main(): i32 {unsafe {
   if (keep.0.xs[0]!=text || keep.1.xs[0]!=text+"b" || keep.2.xs[0]!=text+"c") {return 94;}
  }
  if (counter[0]!=300i64) {return 95;}
- let a=__alloc_i64(args().len()+1);a=a.with(0,17i64);
- let b=__alloc_i64(args().len()+1);b=b.with(0,23i64);
- let c=__alloc_i64(args().len()+1);c=c.with(0,29i64);
+ let a=__alloc_i64(process.arguments().len()+1);a=a.with(0,17i64);
+ let b=__alloc_i64(process.arguments().len()+1);b=b.with(0,23i64);
+ let c=__alloc_i64(process.arguments().len()+1);c=c.with(0,29i64);
  let tuple=(a,b,c);let keep=tuple;let before=__heap_alloc_count();
  for i in 0..1000 {
   let (x,y,z)=arrays(tuple,i%2==0);

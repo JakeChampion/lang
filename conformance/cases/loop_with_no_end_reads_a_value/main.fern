@@ -2,6 +2,7 @@
 // leak, and the compiler must take the function. The program does not enter
 // the loop.
 import "std/binary";
+import "std/process";
 
 function pattern(): u8[] {
   let out: u8[] = [];
@@ -25,7 +26,7 @@ function serve(): i32 {
 }
 
 function main(): i32 {
-  if args().len() > 1000 {
+  if process.arguments().len() > 1000 {
     return serve();
   }
   print(f"{pattern().len()}");

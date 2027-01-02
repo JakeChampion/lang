@@ -3,6 +3,7 @@ import "std/bench";
 import "std/i32";
 import "std/i64";
 import "std/clock";
+import "std/process";
 
 fip function header_len(): i32 {
   16
@@ -400,7 +401,7 @@ function zeros_u8(n: i32): u8[] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let inplace = !(argv.len() > 1 && argv[1] == "separate");
   let name = if inplace { "fip" } else { "fip-separate" };
 

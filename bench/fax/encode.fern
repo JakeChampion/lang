@@ -5,6 +5,7 @@
 import "std/filesystem";
 import "std/clock";
 import "std/fax";
+import "std/process";
 
 function number_of(digits: string): i32 {
   let n = 0;
@@ -18,7 +19,7 @@ function number_of(digits: string): i32 {
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() != 4 {
     eprint("usage: encode RUNS COLUMNS FILE");
     return 2;

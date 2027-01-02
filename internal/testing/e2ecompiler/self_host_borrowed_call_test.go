@@ -97,11 +97,12 @@ function main(): i32 {
 // the map of the store in place. The count leaves out what env allocates,
 // which is not zero on each target.
 const borrowedBuiltinProg = `import "core/map";
+import "std/process";
 struct Pack { name: string, n: i32 }
 struct Store { packs: Pack[], seen: Map[string, i32], reads: i32 }
 
 @noinline function probe(p: Pack): i32 {
-  if let Some(v) = env(p.name) {
+  if let Some(v) = process.variable(p.name) {
     return v.len();
   }
   return p.n;

@@ -13,26 +13,32 @@ var checkedArrayInferCases = []struct {
 	src  string
 	want int
 }{
-	{"issue-11685", `enum Box[T] { Packed(T) }
+	{"issue-11685", `import "std/process";
+
+enum Box[T] { Packed(T) }
 function wrap[T](x: T): Box[T] { return Box.Packed(x); }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     match (wrap(argv[0])) { Packed(s) => { assert(s == argv[0]); } }
     return argv.len();
 }`, 3},
-	{"array-param", `function last[T](xs: T[]): T { return xs[xs.len() - 1]; }
+	{"array-param", `import "std/process";
+
+function last[T](xs: T[]): T { return xs[xs.len() - 1]; }
 function relay[T](xs: T[]): T { return last(xs); }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     let tail = last(argv);
     if (tail != "cde") { return 1; }
     return tail.len() * 10 + relay(argv).len();
 }`, 33},
-	{"nested-array", `enum Box[T] { Packed(T) }
+	{"nested-array", `import "std/process";
+
+enum Box[T] { Packed(T) }
 function corner[T](grid: T[][]): Box[T] { return Box.Packed(grid[grid.len() - 1][grid[0].len() - 1]); }
 function wrap[T](x: T): Box[T] { return Box.Packed(x); }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     let grid = [argv, argv, argv];
     match (corner(grid)) { Packed(c) => { if (c != "cde") { return 1; } } }
     let s = argv[argv.len() - 1];
@@ -42,9 +48,10 @@ function main(): i32 {
     return 3;
 }`, 32},
 	{"byte-width", `import "std/builder";
+import "std/process";
 function last[T](xs: T[]): T { return xs[xs.len() - 1]; }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     let h = builder.new(8);
     h.push(argv[argv.len() - 1]);
     let bytes = h.take_bytes();
@@ -57,10 +64,12 @@ function main(): i32 {
     if (a != b'a') { return 2; }
     return (b - a) as i32 + 40;
 }`, 44},
-	{"string-byte-index", `function both[T](a: T, b: T): T[] { return [a, b]; }
+	{"string-byte-index", `import "std/process";
+
+function both[T](a: T, b: T): T[] { return [a, b]; }
 function head[T](xs: [T]): T { return xs[0]; }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     let s = argv[argv.len() - 1];
     let pair = both(s[0], s[2]);
     if (pair[1] != b'e') { return 1; }
@@ -68,10 +77,12 @@ function main(): i32 {
     if (h != b'c') { return 2; }
     return (pair[1] - pair[0]) as i32 + 20;
 }`, 22},
-	{"struct-and-enum-args", `struct Holder[T] { v: T }
+	{"struct-and-enum-args", `import "std/process";
+
+struct Holder[T] { v: T }
 enum Opt[T] { Has(T), Empty }
 function main(): i32 {
-    let argv = args();
+    let argv = process.arguments();
     let h = Holder { v: argv };
     let s = argv[argv.len() - 1];
     let hb = Holder { v: s[2] };

@@ -8,12 +8,13 @@ import (
 )
 
 const allocationProfileProgram = `import "std/i32";
+import "std/process";
 @noinline function allocate(n: i32, index: i32): i32 {
   let xs: i32[] = [n, n + 1];
   return xs[index];
 }
 function main(): i32 {
-  let index: i32 = args().len() - 1;
+  let index: i32 = process.arguments().len() - 1;
   let before: i64 = __heap_alloc_count();
   let i: i32 = 0;
   let sum: i32 = 0;

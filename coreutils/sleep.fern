@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -20,7 +21,7 @@ function help_text(): string {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() <= 1 {
     gnu.die_usage("missing operand", 1);
   }

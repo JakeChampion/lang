@@ -3,6 +3,7 @@
 // before it, 2 for a wide character, and -1 for a control character.
 import "std/array";
 import "std/builder";
+import "std/process";
 
 // The pairs of the first and the last code point of the ranges with no
 // width, and of the ranges with a width of 2, in order.
@@ -216,7 +217,7 @@ function taken(out: builder.Builder): u8[] {
 // The width of the terminal: `COLUMNS`, or 80 (`term_columns` of git
 // without a terminal).
 pub function term_columns(): i32 {
-  if let Some(text) = env("COLUMNS") {
+  if let Some(text) = process.variable("COLUMNS") {
     let n = 0;
     let i = 0;
     while i < text.len() && text[i] >= b'0' && text[i] <= b'9' {

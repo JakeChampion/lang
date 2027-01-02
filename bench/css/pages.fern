@@ -11,6 +11,7 @@ import "std/clock";
 import "std/css";
 import "std/epub/flow";
 import "std/epub/page";
+import "std/process";
 import "std/result";
 import "std/truetype";
 import "std/xml";
@@ -39,7 +40,7 @@ function font_of(path: string): Option[truetype.Font] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() < 6 {
     print("usage: pages RUNS SHEET DOCUMENT REGULAR BOLD");
     return 2;

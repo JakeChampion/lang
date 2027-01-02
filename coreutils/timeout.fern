@@ -180,7 +180,7 @@ function parse_options(f: ld.Format): (Cfg, string[]) {
   opts = opts.append(gnu.flag("v", "verbose", opt_verbose()));
 
   let cfg = Cfg { sig: signals.Sent(signal.SIGTERM), kill_after: f.from_i64(0 as i64), preserve: false, foreground: false, verbose: false };
-  let g = gnu.getopt_new(args(), opts, "timeout", help_text(), status_canceled()).in_order();
+  let g = gnu.getopt_new(process.arguments(), opts, "timeout", help_text(), status_canceled()).in_order();
   while true {
     let res: (Option[gnu.OptMatch], gnu.Getopt) = g.next();
     g = res.1;

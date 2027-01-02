@@ -69,11 +69,13 @@ func TestSelfHostThreeReferenceMetadata(t *testing.T) {
 	}
 }
 
-const threeReferenceAlloc = `@noinline function triple(a: i64[], b: i64[], c: i64[]): (i64[], i64[], i64[]) { return (a, b, c); }
+const threeReferenceAlloc = `import "std/process";
+
+@noinline function triple(a: i64[], b: i64[], c: i64[]): (i64[], i64[], i64[]) { return (a, b, c); }
 function main(): i32 {
- let a=__alloc_i64(args().len()+1);a=a.with(0,17i64);
- let b=__alloc_i64(args().len()+1);b=b.with(0,23i64);
- let c=__alloc_i64(args().len()+1);c=c.with(0,29i64);
+ let a=__alloc_i64(process.arguments().len()+1);a=a.with(0,17i64);
+ let b=__alloc_i64(process.arguments().len()+1);b=b.with(0,23i64);
+ let c=__alloc_i64(process.arguments().len()+1);c=c.with(0,29i64);
  let keep_a=a;let keep_b=b;let keep_c=c;let before=__heap_alloc_count();
  for i in 0..1000 { let (x,y,z)=triple(a,b,c);if (x[0]!=17i64 || y[0]!=23i64 || z[0]!=29i64) {return 91;} }
  if (__heap_alloc_count()-before!=0i64 || keep_a[0]!=17i64 || keep_b[0]!=23i64 || keep_c[0]!=29i64) {return 92;}
@@ -111,13 +113,14 @@ function main(): i32 { unsafe {
 const threeReferenceMetadata = `import "./passing"; import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
 import "./rccertify"; import "./rcsigs"; import "./drivers/liftedinst";
 import "./ssa"; import "./ir"; import "./util"; import "std/string";
+import "std/process";
 function inst(kind: ssa.InstKind,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return liftedinst.inst(kind, result, args, imm, str);}
 function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(ssa.CallIns,result,args,0,name);}
 function ret(v: i32): ssa.STerm {return ssa.STerm {kind_tag:ssa.RetTerm,cond:0,target:0,t:0,f:0,value:v, targets: [] };}
 function array_type(): typeinfo.Type {return typeinfo.TypeArray(typeinfo.TypeArray {elem:typeinfo.TypeString(typeinfo.TypeString {tag:0}),view:false});}
 function triple_type(): typeinfo.Type {return typeinfo.TypeTuple(typeinfo.TypeTuple {elements:[array_type(),array_type(),array_type()]});}
 function main(): i32 {
- let name=args()[1];let in_callee=name.starts_with("callee-");
+ let name=process.arguments()[1];let in_callee=name.starts_with("callee-");
  let params: typeinfo.Type[]=[];let modes: passing.Mode[]=[];let result: typeinfo.Type=typeinfo.TypeI32(typeinfo.TypeI32 {width:32,unsigned:false,is_char:false,polymorphic:false});
  if (in_callee) {params=[array_type(),array_type(),array_type()];modes=[passing.Counted,passing.Counted,passing.Counted];result=triple_type();}
  let returned: i32= -1;

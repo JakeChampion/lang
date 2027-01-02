@@ -1,4 +1,5 @@
 import "std/number_parse";
+import "std/process";
 import "std/result";
 
 struct Decoder { bytes: u8[], last: i32 }
@@ -78,7 +79,7 @@ function step_s(own run: Run, stream: i32): Run {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if (av.len() != 4) {
     return 1;
   }

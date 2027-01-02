@@ -8,7 +8,9 @@ import (
 	"testing"
 )
 
-const callerRangeProg = `@noinline function get(a: i32[], i: i32): i32 {
+const callerRangeProg = `import "std/process";
+
+@noinline function get(a: i32[], i: i32): i32 {
     if (i < a.len()) {
         return a[i];
     }
@@ -26,7 +28,7 @@ function main(): i32 {
     for k in 0..a.len() {
         t += get(a, k);
     }
-    return t + get(a, 7) + pick(a, 1 - args().len() * 2);
+    return t + get(a, 7) + pick(a, 1 - process.arguments().len() * 2);
 }
 `
 

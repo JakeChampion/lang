@@ -6535,6 +6535,9 @@ type checker struct {
 	// lambdaPlaces holds the result type that its place gives each lambda
 	// argument with no written result type.
 	lambdaPlaces map[*ast.Lambda]ast.Type
+	// callPlaces holds the type that the place of such a lambda gives each
+	// call in its result.
+	callPlaces map[*ast.Call]ast.Type
 	// litFuncArgs holds the arguments at parameters of function type.
 	litFuncArgs map[ast.Expr]bool
 	// litFuncKeep holds the lambda values whose open literal result a let,
@@ -11110,6 +11113,8 @@ var StdlibOnlyBuiltins = map[string]string{
 	"open_exclusive":         "filesystem.new_writer from \"std/filesystem\"",
 	"open_reader_with":       "filesystem.reader_with from \"std/filesystem\"",
 	"open_writer_with":       "filesystem.writer_with from \"std/filesystem\"",
+	"args":                   "process.arguments from \"std/process\"",
+	"env":                    "process.variable from \"std/process\"",
 	"stdin":                  "io.stdin from \"std/io\"",
 	"stdout":                 "io.stdout from \"std/io\"",
 	"stderr":                 "io.stderr from \"std/io\"",
@@ -16097,6 +16102,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.sysregNameArg(n)
 		delete(c.info.IntrinsicCalls, n)
 		callExpected := c.expectedType
+		if callExpected == nil {
+			callExpected = c.callPlaces[n]
+		}
 		c.expectedType = nil
 		var writtenTypeArgs []ast.Type
 		recvTypeArgs := false
@@ -17037,7 +17045,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
+				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, sub, destSub), onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil
@@ -23166,7 +23174,7 @@ func (c *checker) reservedFunctionNames(prog *ast.Program) bool {
 func (c *checker) checkMainSignature(fn *ast.FuncDecl) {
 	mod := fn.BodyModule()
 	if len(fn.Params) > 0 {
-		c.report(mod, fn.P, "E084", "main takes no parameters; read the command line with args()")
+		c.report(mod, fn.P, "E084", "main takes no parameters; read the command line with process.arguments()")
 	}
 	switch fn.ReturnType.(type) {
 	case ast.NumberType, ast.BoolType, ast.VoidType:

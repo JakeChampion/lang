@@ -13,11 +13,12 @@ import (
 )
 
 const spliceForeverProg = `import "std/io";
+import "std/process";
 import "std/string";
 
 function main(): i32 {
     let block: string = "abcdefghij\n";
-    if (args().len() > 1) {
+    if (process.arguments().len() > 1) {
         block = "x".repeat(69999) + "\n";
     }
     match (io.stdout().splice_forever(block)) {

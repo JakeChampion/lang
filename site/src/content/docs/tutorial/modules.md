@@ -91,7 +91,7 @@ what gives every `string` its `.trim()` and `.split()`, and
 `import "std/i32";` gives an `i32` its `.to_string_radix(16)`. Methods are
 called without the module prefix. A small builtin set needs no import:
 `print`, `Option`, `Result`, `.len()`, `.to_string()` on a number, and the
-host functions such as `env` (#14400).
+host function `exit` (#14400).
 
 The full list is under [Standard library →](../../stdlib/).
 

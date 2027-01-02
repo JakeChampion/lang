@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/net";
+import "std/process";
 import "std/quic/conn";
 import "std/quic/streams";
 import "std/quic/frames";
@@ -168,7 +169,7 @@ function bound(port: string, cert: string, key: string): Option[Server] {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Some(s0) = bound(argv[1], argv[2], argv[3]) else {
     return 2;
   };

@@ -130,13 +130,24 @@ func TestSelfHostREPLStdlibRootWithDotDot(t *testing.T) {
 	}
 }
 
+// effectsProcess is all of std/process that these programs use. The report has
+// a row for each function, so the real module would fill it.
+const effectsProcess = `pub function variable(name: string): Option[string] { return env(name); }
+`
+
 func effectsRun(t *testing.T, src string) (string, int) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "main.fern")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "main.fern")
+	if err := os.MkdirAll(filepath.Join(dir, "stdlib", "std"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-effects", path, e2eharness.SelfHostStdlibRoot(t))
+	for file, text := range map[string]string{path: src, filepath.Join(dir, "stdlib", "std", "process.fern"): effectsProcess} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-effects", path, filepath.Join(dir, "stdlib"))
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	_ = cmd.Run()
@@ -144,10 +155,12 @@ func effectsRun(t *testing.T, src string) (string, int) {
 }
 
 func TestSelfHostEffects(t *testing.T) {
-	src := `struct Logger { path: string }
+	src := `import "std/process";
+
+struct Logger { path: string }
 
 function (l: Logger) log(msg: string): () {
-  match (env(l.path)) {
+  match (process.variable(l.path)) {
     Some(_) => {},
     None => {}
   }
@@ -189,31 +202,33 @@ function main(): i32 {
 }
 `
 	want := `== authority (caps) — what a dependency can reach ==
-Logger.log  env  (example: Logger.log → env)
-save  env  (example: save → Logger.log → env)
-apply  env  (via a function value: env)  (example: apply → (function value) → save → Logger.log → env)
-run  env  (example: run → save → Logger.log → env)
-main  env  (example: main → run → save → Logger.log → env)
+process__variable  env  (example: process__variable → env)
+Logger.log  env  (example: Logger.log → process__variable → env)
+save  env  (example: save → Logger.log → process__variable → env)
+apply  env  (via a function value: env)  (example: apply → (function value) → save → Logger.log → process__variable → env)
+run  env  (example: run → save → Logger.log → process__variable → env)
+main  env  (example: main → run → save → Logger.log → process__variable → env)
 
-7 functions; 5 reach an effect, of which 1 call a tagged builtin themselves and 4 only inherit
-1 are ` + "`pub`" + `, of which 1 reach an effect — the size of a "require a row on public signatures" rule
+8 functions; 6 reach an effect, of which 1 call a tagged builtin themselves and 5 only inherit
+2 are ` + "`pub`" + `, of which 2 reach an effect — the size of a "require a row on public signatures" rule
 1 reach an effect only through a function value
   row size 0: 2 functions
-  row size 1: 5 functions
+  row size 1: 6 functions
 
 == host (platforms) — what the target must provide ==
-Logger.log  env  (example: Logger.log → env)
-save  env  (example: save → Logger.log → env)
+process__variable  env  (example: process__variable → env)
+Logger.log  env  (example: Logger.log → process__variable → env)
+save  env  (example: save → Logger.log → process__variable → env)
 shout  log  (example: shout → print)
-apply  env,log  (via a function value: env,log)  (example: apply → (function value) → save → Logger.log → env)
-run  env,log  (example: run → save → Logger.log → env)
-main  env,log  (example: main → run → save → Logger.log → env)
+apply  env,log  (via a function value: env,log)  (example: apply → (function value) → save → Logger.log → process__variable → env)
+run  env,log  (example: run → save → Logger.log → process__variable → env)
+main  env,log  (example: main → run → save → Logger.log → process__variable → env)
 
-7 functions; 6 reach an effect, of which 2 call a tagged builtin themselves and 4 only inherit
-1 are ` + "`pub`" + `, of which 1 reach an effect — the size of a "require a row on public signatures" rule
+8 functions; 7 reach an effect, of which 2 call a tagged builtin themselves and 5 only inherit
+2 are ` + "`pub`" + `, of which 2 reach an effect — the size of a "require a row on public signatures" rule
 1 reach an effect only through a function value
   row size 0: 1 functions
-  row size 1: 3 functions
+  row size 1: 4 functions
   row size 2: 3 functions
 
 `
@@ -240,7 +255,9 @@ function main(): i32 {
 		t.Errorf("a call through a function field is not charged:\n%s", out)
 	}
 
-	sameName := `struct Quiet { n: i32 }
+	sameName := `import "std/process";
+
+struct Quiet { n: i32 }
 
 struct Loud { path: string }
 
@@ -248,7 +265,7 @@ function (q: Quiet) log(msg: string): () {
 }
 
 function (l: Loud) log(msg: string): () {
-  match (env(l.path)) {
+  match (process.variable(l.path)) {
     Some(_) => {},
     None => {}
   }
@@ -268,10 +285,12 @@ function main(): i32 {
 		t.Errorf("a method call is charged with another type's method of the same name:\n%s", out)
 	}
 
-	methodFirst := `struct Loud { path: string }
+	methodFirst := `import "std/process";
+
+struct Loud { path: string }
 
 function (l: Loud) save(msg: string): () {
-  match (env(l.path)) {
+  match (process.variable(l.path)) {
     Some(_) => {},
     None => {}
   }

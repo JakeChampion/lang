@@ -94,6 +94,8 @@ func TestSelfHostFreshConditionalTupleWasm(t *testing.T) {
 func TestSelfHostFreshConditionalTupleRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := freshConditionalTupleDecls + `
+import "std/process";
+
 function work(flag:bool, own state:State):i32 {
  let current=state;
  for i in [0,1,2] {
@@ -103,8 +105,8 @@ function work(flag:bool, own state:State):i32 {
  return current.values.len();
 }
 function main():i32 {
- let a=work(true,State {values:[args().len(),2]});
- let b=work(false,State {values:[args().len(),2,3]});
+ let a=work(true,State {values:[process.arguments().len(),2]});
+ let b=work(false,State {values:[process.arguments().len(),2,3]});
  return if(a==2 && b==3) {0} else {1};
 }`
 

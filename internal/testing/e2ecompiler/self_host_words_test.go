@@ -14,6 +14,7 @@ import "std/filesystem";
 import "./parser"; import "./lexer"; import "./checker"; import "./asm_arm64_ir"; import "./arm64_native";
 import "./asm_ir"; import "./x86_native"; import "./util";
 import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower"; import "./platforms";
+import "std/process";
 function first_diff(a: i32[], b: i32[]): i32 {
     let n: i32 = a.len();
     if (b.len() < n) { n = b.len(); }
@@ -91,7 +92,7 @@ function report(records: i32, text: i32, code: i32, unknown: string[], code_diff
     print("eh_diff " + util.i32_to_string(eh_diff));
 }
 function main(): i32 {
-    let av = args();
+    let av = process.arguments();
     let Some(target) = platforms.named(av[1]) else { return 2; };
     let src: string = "";
     match (filesystem.read(av[2])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }

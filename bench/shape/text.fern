@@ -9,13 +9,14 @@ import "std/clock";
 import "std/i64";
 import "std/number_parse";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/shape";
 import "std/string";
 import "std/truetype";
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() != 5 {
     print("usage: text RUNS FONT SCRIPT TEXT");
     return 2;

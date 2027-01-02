@@ -4,6 +4,7 @@
 // the macros.
 import "std/filesystem";
 import "std/array";
+import "std/process";
 import "std/string";
 import "core/map";
 import "./objects";
@@ -165,10 +166,10 @@ function read_lines(path: string, base: string, macros: bool): Line[] {
 // The files of attributes of the repository `r`.
 pub function load(r: refs.Repo): Attrs {
   let global_path = match r.config.get("core.attributesfile") {
-    Some(p) => if p.starts_with("~/") { env("HOME").unwrap_or("") + objects.part(p, 1, p.len()) } else { p },
-    None => match env("XDG_CONFIG_HOME") {
-      Some(x) => if x.len() > 0 { x + "/git/attributes" } else { env("HOME").unwrap_or("") + "/.config/git/attributes" },
-      None => env("HOME").unwrap_or("") + "/.config/git/attributes",
+    Some(p) => if p.starts_with("~/") { process.variable("HOME").unwrap_or("") + objects.part(p, 1, p.len()) } else { p },
+    None => match process.variable("XDG_CONFIG_HOME") {
+      Some(x) => if x.len() > 0 { x + "/git/attributes" } else { process.variable("HOME").unwrap_or("") + "/.config/git/attributes" },
+      None => process.variable("HOME").unwrap_or("") + "/.config/git/attributes",
     },
   };
   let global = read_lines(global_path, "", true);

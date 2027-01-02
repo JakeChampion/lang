@@ -77,6 +77,7 @@ func newProxyWorld(t *testing.T) proxyWorld {
 const proxyServeSource = `import "std/filesystem";
 import "std/http";
 import "std/platform";
+import "std/process";
 import "std/serve";
 import "std/time";
 import "std/tls/identity";
@@ -120,7 +121,7 @@ function with_tls(cfg: serve.Config): Option[serve.Config] {
 function main(): i32 {
   // The interpreted TLS handshake can outlast the default 10 s read deadline.
   let cfg: serve.Config = serve.Config { ...serve.config(), proxy_protocol: true, recv_deadline: time.duration_seconds(60 as i64) };
-  match (env("PROXY_TLS")) {
+  match (process.variable("PROXY_TLS")) {
     Some(_) => {
       let Some(opts) = with_tls(cfg) else { return 2; };
       cfg = opts;

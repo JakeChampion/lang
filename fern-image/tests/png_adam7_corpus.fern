@@ -4,6 +4,7 @@ import "../packages/pixels/pixels";
 import "std/hex";
 import "std/i32";
 import "core/cmp";
+import "std/process";
 
 function inspect(path: string, index: i32): i32 {
   let Ok(input) = filesystem.read_bytes(path) else {
@@ -22,7 +23,7 @@ function inspect(path: string, index: i32): i32 {
 }
 
 function main(): i32 {
-  let paths = args();
+  let paths = process.arguments();
   if paths.len() < 2 {
     return 2;
   }

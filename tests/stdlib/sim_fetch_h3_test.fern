@@ -254,7 +254,7 @@ function test_unanswered_alternative_falls_back_to_tcp(): test.TestOutcome {
   if n.connects() != 1 {
     return test.fail("TCP connections after the fallback: " + n.connects().to_string());
   }
-  if pool.h3_offered(HOST, 443, d.now()) != 0 {
+  if pool.h3_offered(HOST, 443, d.now()).is_some() {
     return test.fail("the alternative that did not answer was kept");
   }
   // The TCP origin speaks no TLS, so the fallback ends in the handshake.
@@ -263,45 +263,45 @@ function test_unanswered_alternative_falls_back_to_tcp(): test.TestOutcome {
 
 function test_alt_svc_values(): test.TestOutcome {
   let plain = fetch.alt_svc("example.test", "h3=\":443\"; ma=3600");
-  if plain.h3_port != 443 || plain.max_age.as_millis() != 3600000 || plain.clear {
-    return test.fail("plain: port " + plain.h3_port.to_string());
+  if plain.h3_port != Some(443) || plain.max_age.as_millis() != 3600000 || plain.clear {
+    return test.fail("plain: port " + plain.h3_port.unwrap_or(0).to_string());
   }
   let second = fetch.alt_svc("example.test", "h3-29=\":443\", h3=\":8443\"; ma=10; persist=1");
-  if second.h3_port != 8443 || second.max_age.as_millis() != 10000 {
-    return test.fail("second: port " + second.h3_port.to_string());
+  if second.h3_port != Some(8443) || second.max_age.as_millis() != 10000 {
+    return test.fail("second: port " + second.h3_port.unwrap_or(0).to_string());
   }
   let same_host = fetch.alt_svc("example.test", "h3=\"EXAMPLE.test:443\"");
-  if same_host.h3_port != 443 || same_host.max_age.as_millis() != 86400000 {
-    return test.fail("same host: port " + same_host.h3_port.to_string());
+  if same_host.h3_port != Some(443) || same_host.max_age.as_millis() != 86400000 {
+    return test.fail("same host: port " + same_host.h3_port.unwrap_or(0).to_string());
   }
   let other_host = fetch.alt_svc("example.test", "h3=\"other.test:443\"");
-  if other_host.h3_port != 0 {
+  if other_host.h3_port.is_some() {
     return test.fail("another host's alternative was taken");
   }
   let clear = fetch.alt_svc("example.test", "clear");
-  if !clear.clear || clear.h3_port != 0 {
+  if !clear.clear || clear.h3_port.is_some() {
     return test.fail("clear was not read");
   }
   let bad = fetch.alt_svc("example.test", "h3=\":70000\", h3=\"x\", h3=443, nonsense");
-  test.assert_eq(bad.h3_port, 0)
+  test.assert_true(bad.h3_port.is_none())
 }
 
 function test_alt_svc_noted_and_expired(): test.TestOutcome {
   let pool = fetch.idle();
   let now = time.Instant { sec: 0, nsec: 0 };
   pool.note_alt_svc(HOST, 443, "h3=\":8443\"; ma=10", now);
-  if pool.h3_offered(HOST, 443, now.add(time.duration_seconds(9))) != 8443 {
+  if pool.h3_offered(HOST, 443, now.add(time.duration_seconds(9))) != Some(8443) {
     return test.fail("the alternative was not offered inside its age");
   }
-  if pool.h3_offered(HOST, 8080, now) != 0 {
+  if pool.h3_offered(HOST, 8080, now).is_some() {
     return test.fail("the alternative leaked to another port");
   }
-  if pool.h3_offered(HOST, 443, now.add(time.duration_seconds(11))) != 0 {
+  if pool.h3_offered(HOST, 443, now.add(time.duration_seconds(11))).is_some() {
     return test.fail("the alternative outlived its age");
   }
   pool.note_alt_svc(HOST, 443, "h3=\":9443\"", now);
   pool.note_alt_svc(HOST, 443, "clear", now);
-  test.assert_eq(pool.h3_offered(HOST, 443, now), 0)
+  test.assert_true(pool.h3_offered(HOST, 443, now).is_none())
 }
 
 function test_tcp_answer_carries_alt_svc(): test.TestOutcome {

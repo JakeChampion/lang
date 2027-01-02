@@ -72,7 +72,7 @@ func TestSelfHostSecondProgramIsRefused(t *testing.T) {
 	dir := t.TempDir()
 	ok := filepath.Join(dir, "ok.fern")
 	bad := filepath.Join(dir, "bad.fern")
-	if err := os.WriteFile(ok, []byte("function main(): i32 {\n  for a in args() { print(a); }\n  return 0;\n}\n"), 0o644); err != nil {
+	if err := os.WriteFile(ok, []byte("import \"std/process\";\n\nfunction main(): i32 {\n  for a in process.arguments() { print(a); }\n  return 0;\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(bad, []byte("function main(): i32 { return \"text\"; }\n"), 0o644); err != nil {

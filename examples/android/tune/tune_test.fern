@@ -20,6 +20,7 @@ import "std/audio/wire";
 import "std/i32";
 import "std/i64";
 import "std/jni";
+import "std/process";
 import "std/result";
 import "std/test";
 import "./fixture";
@@ -260,7 +261,7 @@ function started(): sim.Sim[player.Player, tune.Msg] {
 }
 
 function saved(s: sim.Sim[player.Player, tune.Msg], name: string): () {
-  if let Some(out) = env("TUNE_UI_PNG") {
+  if let Some(out) = process.variable("TUNE_UI_PNG") {
     let fr = sim.picture(s);
     let ok = testkit.save_png(fr, out + "/" + name + ".png");
     draw.release(fr);

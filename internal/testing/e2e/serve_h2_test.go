@@ -32,6 +32,7 @@ import "std/fetch";
 import "std/headers";
 import "std/http";
 import "std/platform";
+import "std/process";
 import "std/serve";
 import "std/time";
 import "std/tls/identity";
@@ -123,7 +124,7 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 
 function main(): i32 {
   let cfg: serve.Config = serve.Config { ...serve.config().with_h2(), stream_bodies: true, recv_deadline: time.duration_seconds(60 as i64) };
-  match (env("H2_CERT")) {
+  match (process.variable("H2_CERT")) {
     Some(cert_path) => {
       let cert: string = "";
       let key: string = "";
@@ -135,7 +136,7 @@ function main(): i32 {
           return 2;
         }
       }
-      match (env("H2_KEY")) {
+      match (process.variable("H2_KEY")) {
         Some(key_path) => {
           match (filesystem.read(key_path)) {
             Ok(t) => {

@@ -48,6 +48,7 @@ a_call_joins_the_open_parts_of_struct_literals      0
 a_call_of_a_closure_with_an_owned_result_binds_a_type_parameter 0
 a_call_of_a_local_picks_the_instance_of_a_generic_function 0
 a_call_of_a_wide_literal_takes_the_type_of_the_other_branch 0
+a_call_on_literals_in_a_lambda_takes_its_place 0
 a_call_passes_the_type_of_an_argument_to_its_literals 0
 a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
 a_call_with_a_lambda_in_an_array_or_arithmetic_takes_the_number_type 0
@@ -148,6 +149,7 @@ a_match_on_a_branch_of_literals_joins_the_branches 0
 a_match_reads_the_generic_enum_that_a_function_value_returns 0
 a_member_of_a_builtin_type_beside_the_module_of_its_name 0
 a_method_call_keeps_the_type_arguments_that_it_settles 0
+a_method_of_a_call_whose_lambda_leaves_the_type_open 0
 a_method_of_a_wide_literal_takes_the_type_beside_it 0
 a_method_of_none_takes_its_type_from_the_call 0
 a_method_on_an_element_of_literals_takes_the_argument_type 0
@@ -371,6 +373,7 @@ local_named_like_a_builtin 0
 receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
+the_place_of_a_method_call_settles_its_constructor 0
 tuple_result_plain_enum 0
 type_arguments_of_a_method_come_in_the_order_of_its_declaration 0
 value_block_literals_take_the_typed_branch 0
@@ -961,6 +964,7 @@ float_to_int_saturating                              0
 float_to_string_parity                               0
 float_value_branches_settle                          0
 float_width_conversion                               0
+float_zero_sign_and_subnormals                       0
 for_in_squares                                       0
 for_loop_continue_steps                              0
 for_over_collections                                 0

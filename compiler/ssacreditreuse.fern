@@ -539,8 +539,20 @@ function outgoing(c: Context, term: ssa.STerm): Outgoing {
   Outgoing { context: c, targets: targets, paths: paths }
 }
 
+function last_value(f: ssa.SFunc): i32 {
+  let last = -1;
+  for b in f.blocks {
+    for op in b.insts {
+      if op.result > last {
+        last = op.result;
+      }
+    }
+  }
+  last
+}
+
 function input_error(f: ssa.SFunc): string {
-  if f.nparams != 2 || f.takes_env || f.nvals < 2 || helper.last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0 {
+  if f.nparams != 2 || f.takes_env || f.nvals < 2 || last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0 {
     return "invalid reuse boundary";
   }
   let blocks: i32[] = [];

@@ -244,6 +244,7 @@ func TestSelfHostSemReachGoesOnFromARecordThatWasNotMade(t *testing.T) {
 // `level` reads a field that gets its second value later, and `count` the
 // length of an array whose first record is built later.
 const semReachLateFactsMain = `import "std/i32";
+import "std/process";
 enum Shape { Dot, Line(i32), Box(i32) }
 enum Never { Red(i32), Blue(i32) }
 struct Knob { level: i32 }
@@ -276,7 +277,7 @@ struct Row { n: i32 }
 @noinline function rows(k: i32): Row[] { return if (k > 0) { [Row { n: k }] } else { [] }; }
 
 function main(): i32 {
-  let one = args().len().min(1);
+  let one = process.arguments().len().min(1);
   let total = shade([]) + count([]) + level(low()) + kind(line(one));
   total = total + kind(boxed(one)) + level(high()) + count(rows(one));
   return if (total == 5 + 1000 + 100 + 11 + 21 + 200 + 2000) { 0 } else { 1 };

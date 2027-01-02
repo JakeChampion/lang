@@ -13,13 +13,14 @@ import "./hand";
 import "./ink";
 import "./paper";
 import "./stage";
+import "std/process";
 
 const W: i32 = 1080;
 
 const H: i32 = 1400;
 
 function saved(f: draw.Frame, name: string): () {
-  if let Some(dir) = env("NOTES_PNG") {
+  if let Some(dir) = process.variable("NOTES_PNG") {
     let _ = testkit.save_png(f, dir + "/" + name + ".png");
   }
 }

@@ -17,7 +17,8 @@ import (
 // stack. The constant data leads the data segment under PT_GNU_RELRO, ends
 // on a page, and the startup maps it read-only. A write into the code mapping, a write into
 // the read-only data mapping and a jump into the data mapping must all fault.
-const imagePermSrc = `import "std/string";
+const imagePermSrc = `import "std/process";
+import "std/string";
 
 @noinline
 function twice(x: i32): i32 { return x * 2; }
@@ -25,7 +26,7 @@ function twice(x: i32): i32 { return x * 2; }
 function main(): i32 {
   let f: (i32) => i32 = twice;
   let zeroes: i32[] = [0, 0, 0, 0];
-  print("ok " + f(21 + zeroes[args().len() - 1]).to_string());
+  print("ok " + f(21 + zeroes[process.arguments().len() - 1]).to_string());
   return 0;
 }
 `

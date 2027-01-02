@@ -35,7 +35,7 @@ func runExitStdin(t *testing.T, bin, in string) int {
 func interpExitStdin(t *testing.T, interpBin, src, in string) int {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "oracle.fern")
-	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+	if err := os.WriteFile(f, []byte(e2eharness.ImportStdlibCalls(src)), 0o644); err != nil {
 		t.Fatalf("write oracle src: %v", err)
 	}
 	cmd := exec.Command(interpBin, "-interp", f)
@@ -58,7 +58,7 @@ func TestSelfHostReaderStdinIRX86_64(t *testing.T) {
 	for _, tc := range readerStdinIRCases {
 		t.Run(tc.name, func(t *testing.T) {
 			src := []byte(tc.main + "\n")
-			want := interpExitStdin(t, interpBin, e2eharness.ImportStdio(tc.main), tc.stdin)
+			want := interpExitStdin(t, interpBin, tc.main, tc.stdin)
 			path := strings.TrimSpace(string(runCapture(t, gcc, runner, probeBin, src)))
 			if path != "ir" {
 				t.Fatalf("%s routed through %q path, want \"ir\"", tc.name, path)

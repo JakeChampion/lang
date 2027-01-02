@@ -4,6 +4,7 @@
 // NFS-Ganesha.
 import "core/cmp";
 import "std/number_parse";
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -12,7 +13,7 @@ import "./nfs";
 import "./smb";
 
 function server(): nfs.Server {
-  let parts = env("FILES_NFS_SERVER").unwrap_or("").split(" ");
+  let parts = process.variable("FILES_NFS_SERVER").unwrap_or("").split(" ");
   if parts.len() != 3 {
     return nfs.Server { host: "", port: 0, export: "", uid: 0, gid: 0 };
   }

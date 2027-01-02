@@ -1,5 +1,6 @@
 import "std/filesystem";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -511,7 +512,7 @@ function cat_file(path: string, st: State, f: Fmt, out_stat: FileStat): State {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let opts: gnu.Opt[] = [];
   opts = opts.append(gnu.flag("b", "number-nonblank", opt_number_nonblank()));
   opts = opts.append(gnu.flag("n", "number", opt_number()));

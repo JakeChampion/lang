@@ -1090,7 +1090,7 @@ function main(): i32 {
 }
 
 function run_xargs(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let g = gnu.getopt_new(argv, options(), "xargs", help_text(), EXIT_USAGE).in_package("findutils").in_order();
   let o = opts_new();
   while true {

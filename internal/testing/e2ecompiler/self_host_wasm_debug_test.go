@@ -72,7 +72,9 @@ func wasmDWARF(t *testing.T, sections []wasmSection) *dwarf.Data {
 	return d
 }
 
-const wasmTrapSrc = `@noinline
+const wasmTrapSrc = `import "std/process";
+
+@noinline
 function pick(xs: i32[], k: i32): i32 {
   let doubled = k * 2;
   xs[doubled]
@@ -85,7 +87,7 @@ function outer(xs: i32[], k: i32): i32 {
 }
 
 function main(): i32 {
-  outer([1, 2, 3], args().len() + 4) + 1
+  outer([1, 2, 3], process.arguments().len() + 4) + 1
 }
 `
 
@@ -146,7 +148,7 @@ func TestSelfHostWasmDWARF(t *testing.T) {
 			calls = append(calls, call)
 		}
 	}
-	if want := []string{"hot > step:13", "hot > step:13 > mix:6", "hot > step:13 > mix:7"}; !slices.Equal(calls, want) {
+	if want := []string{"hot > step:14", "hot > step:14 > mix:7", "hot > step:14 > mix:8"}; !slices.Equal(calls, want) {
 		t.Errorf("inlined calls of hot: %q, want %q", calls, want)
 	}
 
@@ -174,7 +176,7 @@ func TestSelfHostWasmDWARF(t *testing.T) {
 			continue
 		}
 		name := e.Val(dwarf.AttrName).(string)
-		want, known := map[string]int{"hot": 9, "main": 18, "__fern_lang_run": 0}[name]
+		want, known := map[string]int{"hot": 10, "main": 19, "__fern_lang_run": 0}[name]
 		if !known {
 			continue
 		}

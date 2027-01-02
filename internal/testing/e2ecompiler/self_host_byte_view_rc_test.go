@@ -19,6 +19,7 @@ import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
 import "./wasmframing";
+import "std/process";
 
 // The error exit releases the units the frame holds first: the compile
 // runs the emitted-RC certifier, and a path that leaks is a finding.
@@ -32,7 +33,7 @@ function check(own ops: ir.Op[], expected: i32, error: i32, held: i32): ir.Op[] 
   return ops.append(ir.op_const_i32(error)).append(ir.op_return()).append(ir.op_end());
 }
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let aligned: bool = av[2] == "aligned-fused" || av[2] == "aligned-value";
   let value: bool = av[2] == "value" || av[2] == "aligned-value";
   let call: ir.Op = ir.op_call_direct("__fern_rc_is_unique", 1);

@@ -17,10 +17,12 @@ const withAfterRead = `@noinline function bump(own a: i32[], i: i32): i32[] { le
 func TestSelfHostWithAfterReadUnchecked(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "with.fern")
-	program := withAfterRead + `function main(): i32 {
-  let i = args().len();
+	program := withAfterRead + `import "std/process";
+
+function main(): i32 {
+  let i = process.arguments().len();
   let a = bump(bump([1, 2, 3], i), i);
-  let b = maybe(put([1, 4, 3], args().len() - 1), 2, true);
+  let b = maybe(put([1, 4, 3], process.arguments().len() - 1), 2, true);
   return a[1] + b[0] + b[2] - 15;
 }`
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {

@@ -26,6 +26,7 @@ import "./rcmemo";
 import "./valueclass";
 import "std/builder";
 import "std/envflag";
+import "std/process";
 import "std/string";
 import "std/option";
 import "core/cmp";
@@ -155,6 +156,8 @@ pub struct EmitState {
   runtime_units: RuntimeUnits,
   kernel: Kernel,
   named: util.NameIndex,
+  // The table of function names that a backtrace prints, or "".
+  frame_names: string,
   rc_free_debug: bool,
   rc_trace: bool,
   rc_trace_deep: bool,
@@ -765,6 +768,7 @@ pub function new_state(): EmitState {
     runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
     kernel: Arm64LinuxKernel,
     named: util.name_index([]),
+    frame_names: "",
     rc_free_debug: false,
     rc_trace: false,
     rc_trace_deep: false,
@@ -884,7 +888,7 @@ pub function san_misaligned_message(): string {
 }
 
 pub function backtrace_on(): bool {
-  match env("FERN_BACKTRACE") {
+  match process.variable("FERN_BACKTRACE") {
     Some(v) => {
       return envflag.value_on(v);
     },
@@ -1860,6 +1864,22 @@ pub function with_providers(s: EmitState, mod: ast.Module): EmitState {
 
 // A kernel or a loader enters the artifact as a process. Only then can the
 // runtime make syscalls and own the startup.
+// Tells if a backtrace of this program prints the names of its functions. A
+// unit of a split build cannot see the functions of the other units.
+pub function frame_names_on(s: EmitState): bool {
+  s.backtrace && !s.size && !s.split_units && process_entry(s)
+}
+
+// The label that the offsets of the table of names start from.
+pub function open_frame_names(s: EmitState): EmitState {
+  if frame_names_on(s) { s.write(".Lframe_first:\n") } else { s }
+}
+
+// The stack room for one line of a backtrace.
+pub function frame_line_bytes(s: EmitState): i32 {
+  if s.frame_names == "" { 32 } else { 192 }
+}
+
 pub function process_entry(s: EmitState): bool {
   s.build_target.map(platforms.entry_shape).unwrap_or(platforms.ProcessEntry) == platforms.ProcessEntry
 }

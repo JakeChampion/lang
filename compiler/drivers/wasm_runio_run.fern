@@ -6,11 +6,12 @@ import "../wasmframing";
 import "../asmcore";
 import "../semlower";
 import "../platforms";
+import "std/process";
 
 function main(): i32 {
   let decide = false;
   let reactor = false;
-  let av = args();
+  let av = process.arguments();
   for ai in 1..av.len() {
     if av[ai] == "-decide" {
       decide = true;

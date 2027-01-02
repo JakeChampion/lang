@@ -7,8 +7,16 @@ function refused(f: ssa.SFunc, why: string): helper.Proof {
   helper.Proof { ok: false, function_name: f.name, message: why }
 }
 
+// A pass that folds operands leaves gaps in the numbers of the values. This is
+// the most numbers for each instruction, so that the tables stay small.
+const NUMBERS_PER_INSTRUCTION: i32 = 16;
+
 function input_error(f: ssa.SFunc): string {
-  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || helper.last_value(f) < f.nvals - 1 || ssa.block_with_id(f, f.entry) < 0 {
+  let count = 0;
+  for b in f.blocks {
+    count += b.insts.len();
+  }
+  if f.name == "" || f.name.starts_with("__fern_") || f.nparams != 2 || f.takes_env || f.nvals < 2 || f.nvals / NUMBERS_PER_INSTRUCTION > count || ssa.block_with_id(f, f.entry) < 0 {
     return "invalid scalar helper boundary";
   }
   let blocks: i32[] = [];
@@ -160,7 +168,7 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
         } else if op.kind_tag == ssa.CopyIns && op.args.len() == 1 && op.imm == 0 && op.str == "" {
           value = row[op.args[0]];
         } else if is_select(op) {
-          value = both_zero(row, op.args[1], op.args[2]);
+          value = select_zero(row, op);
         } else if op.kind_tag == ssa.RtCallIns && op.str == "exit" && op.args.len() == 1 && op.imm == 0 {
           value = 0;
         } else {
@@ -210,25 +218,28 @@ function joined_number(a: Number, b: Number): Number {
   Number { known: false, value: 0 }
 }
 
+// A select with an operand for each side that is not zero (ssa.select_form).
 function is_select(op: ssa.SInst): bool {
-  op.kind_tag == ssa.SelectIns && op.args.len() == 3 && op.imm == 0 && op.str == ""
+  op.kind_tag == ssa.SelectIns && op.str == "" && op.imm >= 0 && op.imm < 32 && op.args.len() == 3 - (op.imm >> 3 & 1) - (op.imm >> 4)
 }
 
-function both_zero(row: i32[], a: i32, b: i32): i32 {
-  if row[a] == 1 && row[b] == 1 {
-    return 1;
-  }
-  0
+function select_zero(row: i32[], op: ssa.SInst): i32 {
+  let form = ssa.select_form(op);
+  let zero = form.op == ssa.PlainSelect && (form.kept < 0 || row[form.kept] == 1) && (form.worked < 0 || row[form.worked] == 1);
+  if zero { 1 } else { 0 }
 }
 
-function picked_number(c: Number, a: Number, b: Number): Number {
-  if !c.known {
-    return joined_number(a, b);
-  }
-  if c.value != 0 {
-    return a;
-  }
-  b
+function operand_number(row: Number[], v: i32): Number {
+  if v < 0 { Number { known: true, value: 0 } } else { row[v] }
+}
+
+function select_number(row: Number[], op: ssa.SInst): Number {
+  let form = ssa.select_form(op);
+  let kept = operand_number(row, form.kept);
+  let base = operand_number(row, form.worked);
+  let worked = Number { ...base, value: match form.op { PlainSelect => base.value, IncSelect => base.value + 1, InvSelect => ~base.value, NegSelect => -base.value } };
+  let c = row[op.args[0]];
+  if !c.known { joined_number(kept, worked) } else if c.value != 0 != form.flip { kept } else { worked }
 }
 
 pub function outcomes(f: ssa.SFunc): Outcomes {
@@ -315,7 +326,7 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
           } else if op.kind_tag == ssa.CopyIns {
             value = row[op.args[0]];
           } else if is_select(op) {
-            value = picked_number(row[op.args[0]], row[op.args[1]], row[op.args[2]]);
+            value = select_number(row, op);
           } else if op.kind_tag == ssa.RtCallIns {
             result = Outcomes { ...result, exits: result.exits.with(input, true) };
             active = false;

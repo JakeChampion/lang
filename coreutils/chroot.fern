@@ -229,7 +229,7 @@ function fail_exec(cmd: string, en: i32): () {
 }
 
 function shell_argv(): string[] {
-  match env("SHELL") {
+  match process.variable("SHELL") {
     Some(s) => {
       return [s, "-i"];
     },
@@ -391,7 +391,7 @@ pub function main(): i32 {
   opts = opts.append(gnu.valued("", "groups", opt_groups()));
   opts = opts.append(gnu.valued("", "userspec", opt_userspec()));
   opts = opts.append(gnu.flag("", "skip-chdir", opt_skip_chdir()));
-  let g = gnu.getopt_new(args(), opts, "chroot", help_text(), status_canceled()).in_order();
+  let g = gnu.getopt_new(process.arguments(), opts, "chroot", help_text(), status_canceled()).in_order();
   let sr: (Scan, gnu.Getopt) = scan(g);
   let s = sr.0;
   let rest = sr.1.operands();

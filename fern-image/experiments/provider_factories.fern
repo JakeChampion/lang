@@ -1,3 +1,5 @@
+import "std/process";
+
 enum ProbeFault { Bounds, Order, Cancelled }
 
 struct Cursor { next: i32, bytes: u8[] }
@@ -35,7 +37,7 @@ function factory(bytes: u8[]): Factory {
 
 function capability(): i32 {
   let input: u8[] = [17, 23];
-  input = input.append(args()[0].len() as u8);
+  input = input.append(process.arguments()[0].len() as u8);
   let source = factory(input);
   let alias = source;
   let Ok(first) = source.open() else {

@@ -2,13 +2,14 @@ import "../packages/pipeline/pipeline";
 import "../packages/pixels/pixels";
 import "std/i32";
 import "std/i64";
+import "std/process";
 
 function never_cancel(): bool {
   false
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() != 4 || av[1] != "legacy" && av[1] != "fused" || av[2] != "0" && av[2] != "12000" || av[3] != "8" && av[3] != "32" {
     eprint("usage: cached_fusion legacy|fused 0|12000 8|32");
     return 1;

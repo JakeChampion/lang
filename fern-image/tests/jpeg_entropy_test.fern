@@ -2,6 +2,7 @@ import "../packages/codecs/jpeg/entropy";
 import "../packages/codecs/jpeg/header";
 import "./fixtures/jpeg_headers";
 import "./fixtures/jpeg_entropy";
+import "std/process";
 import "std/test";
 
 function never(): bool {
@@ -233,7 +234,7 @@ function ownership_errors(): test.TestOutcome {
   if changed[0] != 99 || done.value[0].values[0] != -2 || done.value[1].values[0] != 0 || input[0] != 255 || source.get()[0] != 0 {
     return test.fail("coefficient or input ownership");
   }
-  let message = "consumer-" + args()[0];
+  let message = "consumer-" + process.arguments()[0];
   let failed = entropy.fold_blocks(input, entropy.default_limits(), never, keep, (kept: entropy.CoefficientBlock[], block: entropy.CoefficientBlock): Result[entropy.CoefficientBlock[], string] => {
     if kept.len() == 1 {
       return Err(message);

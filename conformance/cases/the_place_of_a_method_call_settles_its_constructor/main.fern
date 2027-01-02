@@ -1,0 +1,24 @@
+// The place of a method call gives the type argument that a constructor in
+// receiver position leaves open.
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+
+function texts(on: bool, text: string): string {
+  let missing: Option[string] = Ok(3).err();
+  let absent: Option[i32] = Err(text.take(4)).ok();
+  let branch: Option[string] = (if on { Ok(3) } else { Ok(4) }).err();
+  let block: Option[string] = {
+    let size = text.len();
+    Ok(size)
+  }.err();
+  let given: i32 = Err(text.take(4)).unwrap_or(7);
+  missing.unwrap_or("no error") + " " + absent.unwrap_or(5).to_string() + " " + branch.unwrap_or("-") + " "
+    + block.unwrap_or("-") + " " + given.to_string()
+}
+
+function main(): i32 {
+  print(texts(true, "a text on the heap"));
+  0
+}

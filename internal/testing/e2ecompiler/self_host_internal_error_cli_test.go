@@ -87,7 +87,7 @@ func TestSelfHostInternalErrorReportCLI(t *testing.T) {
 	})
 	t.Run("trap of the program", func(t *testing.T) {
 		dir := t.TempDir()
-		e2eharness.MustWrite(t, dir, "main.fern", "function main(): i32 { let xs: i32[] = [1]; xs[args().len() + 7] }\n")
+		e2eharness.MustWrite(t, dir, "main.fern", "import \"std/process\";\n\nfunction main(): i32 { let xs: i32[] = [1]; xs[process.arguments().len() + 7] }\n")
 		stderr, code := internalErrorRun(t, cli, dir, "", "-crash-report", "-run", "main.fern", stdlib)
 		if code != 134 || internalErrorPathRe.MatchString(stderr) {
 			t.Errorf("-run of a program that traps: exit %d, want 134 and no report\n%s", code, stderr)

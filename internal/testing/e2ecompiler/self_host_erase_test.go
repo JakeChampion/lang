@@ -17,6 +17,7 @@ import (
 // elements of 0x4141414141414141, a value read at run time so the literal
 // is a heap box, and it is the same 48 bytes.
 const eraseSrc = `import "std/crypto";
+import "std/process";
 function secret(n: i32): u8[] {
   let b: u8[] = __alloc_u8(n);
   let i: i32 = 0;
@@ -67,8 +68,8 @@ function stale(): i32 {
 }
 function main(): i32 {
   let mode: string = "release";
-  if (args().len() > 1) { mode = args()[1]; }
-  let word: u64 = 4702111234474983744u64 + (args().len() as u64) - 1u64;
+  if (process.arguments().len() > 1) { mode = process.arguments()[1]; }
+  let word: u64 = 4702111234474983744u64 + (process.arguments().len() as u64) - 1u64;
   if (mode == "erase") {
     wipe(48);
   } else if (mode == "erase-words") {

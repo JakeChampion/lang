@@ -30,6 +30,7 @@ import "std/http";
 import "std/http/router";
 import "std/http/static";
 import "std/http/compress";
+import "std/process";
 import "std/serve";
 import "std/time";
 import "std/platform";
@@ -118,7 +119,7 @@ Streams keep their body type. The middleware records response status and time fo
 ```fern
 <<HTTP routes>>=
 pub function routes[P: platform.Platform](state: State, root: string, pages: source.Page[]): router.Router[P] {
-  let original_encoding = env("FERN_ORIGINAL_ACCEPT_ENCODING").unwrap_or("Netlify-Original-Accept-Encoding");
+  let original_encoding = process.variable("FERN_ORIGINAL_ACCEPT_ENCODING").unwrap_or("Netlify-Original-Accept-Encoding");
   let app = router.new[P]();
   let fractals = fractal.routes[P](state.fractal, root + "/fractal/web", pages);
   app = app.get("/fractal", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.redirect("/fractal/")));
@@ -262,7 +263,7 @@ If the executable is unavailable, use a process token so cache keys do not incor
 ```fern
 <<Binary identity>>=
 function identity(): (i64, string) {
-  match filesystem.read_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => filesystem.read_bytes(args()[0])) {
+  match filesystem.read_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => filesystem.read_bytes(process.arguments()[0])) {
     Ok(bytes) => {
       return (bytes.len() as i64, hex.encode(crypto.sha256_new().update(bytes).finish()).take(24));
     },
@@ -282,14 +283,14 @@ Check route conflicts before the server starts. Limit request bodies to 16 KiB a
 ```fern
 <<Start the server>>=
 function main(): i32 {
-  if args().len() == 4 && args()[1] == "--prepare" {
-    if let Err(message) = prepare(args()[2], args()[3]) {
+  if process.arguments().len() == 4 && process.arguments()[1] == "--prepare" {
+    if let Err(message) = prepare(process.arguments()[2], process.arguments()[3]) {
       eprint(message);
       return 1;
     }
     return 0;
   }
-  let root = if args().len() > 1 { args()[1] } else { "examples" };
+  let root = if process.arguments().len() > 1 { process.arguments()[1] } else { "examples" };
   let identity = identity();
   match source.load_files(root, files()) {
     Ok(pages) => {

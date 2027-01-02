@@ -10,6 +10,7 @@
 import "std/fetch";
 import "std/http";
 import "std/number_parse";
+import "std/process";
 import "std/tls/verify";
 import "std/time";
 import "std/string";
@@ -44,7 +45,7 @@ function kept_h3(pool: fetch.Idle): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(port) = argv[1].parse[i32]() else {
     return 2;
   };

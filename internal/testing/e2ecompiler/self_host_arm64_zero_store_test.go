@@ -46,7 +46,7 @@ func TestSelfHostArm64ZeroStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			zero := functionListing(string(asm), "__fn_zero_head")
-			if !strings.Contains(zero, "str xzr, [") || zeroMove.MatchString(zero) {
+			if !regexp.MustCompile(`st[rp] (x\d+, )?xzr, `).MatchString(zero) || zeroMove.MatchString(zero) {
 				t.Errorf("%s: zero_head does not store the zero register:\n%s", tg.target, zero)
 			}
 			seven := functionListing(string(asm), "__fn_seven_head")

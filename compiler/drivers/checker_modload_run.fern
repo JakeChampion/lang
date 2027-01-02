@@ -5,9 +5,10 @@ import "../parser";
 import "../flatten";
 import "../checker";
 import "../modloader";
+import "std/process";
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   if a.len() < 2 {
     eprint("usage: checker_modload_run <entry.fern>");
     return 2;
@@ -35,7 +36,7 @@ function main(): i32 {
     },
     Err(e) => {
       eprint("checker_modload_run: could not read entry file");
-      return 1;
+      return 2;
     }
   }
 }

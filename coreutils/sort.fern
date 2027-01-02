@@ -2246,12 +2246,12 @@ function global_letter(a: Args, letter: string, blanktype: i32): Args {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let a = args_new();
   let compress_program: Option[string] = None;
   let g = gnu.getopt_new(argv, declare_options(), "sort", help_text(), sort_failure()).return_in_order();
   let posixly = false;
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       posixly = true;
     },

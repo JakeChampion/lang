@@ -14,6 +14,7 @@ import "../modloader";
 import "./wasm_objfile";
 import "../semlower";
 import "../platforms";
+import "std/process";
 
 function unit_ns(idx: i32, lo: i32): string {
   let base = "";
@@ -296,7 +297,7 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
 }
 
 function main(): i32 {
-  let a = args();
+  let a = process.arguments();
   let entry_path = "";
   let pm_mode = "";
   let pm_index: i32 = -1;

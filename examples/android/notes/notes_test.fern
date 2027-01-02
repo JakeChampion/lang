@@ -12,6 +12,7 @@ import "std/android/ui/sim";
 import "std/f64";
 import "std/filesystem";
 import "std/option";
+import "std/process";
 import "std/result";
 import "std/test";
 import "./doc";
@@ -88,7 +89,7 @@ function opened(f: Fake, w: i32): sim.Sim[notes.Model, notes.Msg] {
 
 // Writes the screen as a PNG file, over the page that the GPU draws below it.
 function saved(s: sim.Sim[notes.Model, notes.Msg], f: Fake, name: string): () {
-  let Some(dir) = env("NOTES_PNG") else {
+  let Some(dir) = process.variable("NOTES_PNG") else {
     return;
   };
   let _ = testkit.save_png(sim.picture(s), dir + "/" + name + ".png");

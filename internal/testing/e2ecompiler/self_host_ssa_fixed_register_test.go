@@ -12,6 +12,7 @@ func TestSelfHostSSARegisterConstraints(t *testing.T) {
 	dir := copySelfHostTree(t)
 	const src = `import "./ir"; import "./ast";
 import "./ssa"; import "./ssafixed"; import "./util";
+import "std/process";
 function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32): ssa.SInst {
   return ssa.SInst { op: ast.NoOp, ir_kind: if (kind == ssa.BinaryIns) { ir.AddKind } else { ir.NoKind }, kind_tag: kind, result: result, args: args, imm: imm, str: "add", counted: false };
 }
@@ -72,7 +73,7 @@ function rows_agree(masks: i32[]): bool {
 }
 function main(): i32 {
   let f = graph();
-  let av = args();
+  let av = process.arguments();
   if (av.len() > 1) {
     let fixed = ssafixed.table(0, 1, []);
     if (av[1] == "register-range") { fixed = ssafixed.table(1, 1, [0, 0, 0, 0]); }

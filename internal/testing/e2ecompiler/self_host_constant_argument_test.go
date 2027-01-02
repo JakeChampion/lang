@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const constantArgumentSrc = `
+const constantArgumentSrc = `import "std/process";
 enum Shape { Dot, Box(i32), Line(i32, i32) }
 struct Options { level: i32, strict: bool }
 @noinline function mode(x: i32, m: i32): i32 {
@@ -26,7 +26,7 @@ struct Options { level: i32, strict: bool }
 @noinline function areas(s: Shape, x: i32): i32 { match s { Dot => x, Box(a) => a * x, Line(a, b) => a + b * x } }
 @noinline function field(o: Options, x: i32): i32 { if o.strict { x * 9 } else { x + o.level } }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   let r = mode(n, 1) + mode(n + 4, 1) + two(n, 1) + two(n, 2) + taken(n, true) + apply(taken, n);
   r = r + arm(Some(n), 3) + arm(Some(r), n) + arms(Some(n), 3) + arms(None, n);
   r = r + area(Box(n), 3) + area(Box(r), n) + areas(Box(n), 3) + areas(Line(n, r), n);

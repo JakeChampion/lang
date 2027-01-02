@@ -6,7 +6,7 @@ import "testing"
 // number type of the other fields (#22351).
 func TestSelfHostCheckBranchFieldAndReadAgreesWithGo(t *testing.T) {
 	before := "struct Two[T] { a: T, b: T }\nfunction pr[T](a: T, b: T): T { a }\n" +
-		"function main(): i32 {\n  let c = args().len() > 5;\n  let n: i64 = 2;\n  let x = 1;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c = process.arguments().len() > 5;\n  let n: i64 = 2;\n  let x = 1;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"print(Two { a: if c { (2, 1) } else { (3, 1) }, b: (n, 1) }.a.1);",
 		"let r = Two { a: if c { (2, 1) } else { (3, 1) }, b: (n, 1) };",
@@ -113,7 +113,7 @@ func TestSelfHostCheckBranchFieldAndReadAgreesWithGo(t *testing.T) {
 // that the program reads gives the local the type of the place (#22351).
 func TestSelfHostCheckOperatorOnALocalInAReadAgreesWithGo(t *testing.T) {
 	before := "struct Two[T] { a: T, b: T }\nfunction pr[T](a: T, b: T): T { a }\n" +
-		"function main(): i32 {\n  let c = args().len() > 5;\n  let n: i64 = 2;\n  let x = 1;\n  "
+		"import \"std/process\";\n\nfunction main(): i32 {\n  let c = process.arguments().len() > 5;\n  let n: i64 = 2;\n  let x = 1;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let r = Two { a: [-[x, 3][0]][0], b: n };",
 		"let r = Two { a: [[x, 3][0]][0], b: n };",

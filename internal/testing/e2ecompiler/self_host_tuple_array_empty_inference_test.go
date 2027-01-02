@@ -33,7 +33,7 @@ func TestSelfHostTupleArrayEmptyInference(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := filepath.Join(dir, "main.fern")
-			source := tc.declarations + "\nfunction main():i32 { let seed=args()[0]+\"-tuple-array-owned-payload\"; if (seed.len()<24) { return 90; } " + tc.body + " }\n"
+			source := tc.declarations + "\nimport \"std/process\";\n\nfunction main():i32 { let seed=process.arguments()[0]+\"-tuple-array-owned-payload\"; if (seed.len()<24) { return 90; } " + tc.body + " }\n"
 			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -97,6 +97,16 @@ func TestSelfHostTupleArrayEmptyRejectsMixedElements(t *testing.T) {
 		{"view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[borrowed,[]]`},
 		{"nested-view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[borrowed],[[]]]`},
 		{"view-tuple-before-empty-tuples", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[(borrowed,1),([],2),([],3)]`},
+		{"scalar-tuple-before-empty", "", "", `[(1,1),([],2),(1,3)]`},
+		{"string-tuple-before-empty", "", "", `[("a",1),([],2)]`},
+		{"scalar-payload-before-empty", "", "", `[Some(1),Some([])]`},
+		{"tuple-arity-after-scalar", "", "", `[(1,1),([],2,3)]`},
+		{"scalar-before-empty-tuple", "", "", `[1,([],2)]`},
+		{"scalar-before-empty-payload", "", "", `[1,Some([])]`},
+		{"record-before-empty-array", "struct A { n:i32 }", "", `[A {n:1},[[]]]`},
+		{"enum-before-empty-array", "enum E { A(i32) }", "", `[A(1),[]]`},
+		{"array-before-deeper-empty", "", "", `[[1],[[]]]`},
+		{"open-tuple-before-empty", "", "", `[(1,None),([],Some(2))]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")

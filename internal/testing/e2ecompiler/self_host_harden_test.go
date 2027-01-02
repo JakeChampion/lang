@@ -145,7 +145,7 @@ function main(): i32 {
   b.push_decimal(chacha_sealed_len());
   b.push(" ");
   b.push_bytes_range("framed bytes".bytes(), 0, 6);
-  if (args().len() > 9) {
+  if (process.arguments().len() > 9) {
     let r: ProcessResult = process.run_text("/bin/true", [], "");
     b.push_decimal(r.exit_code as u64);
   }
@@ -463,6 +463,7 @@ func TestSelfHostHardenArm64(t *testing.T) {
 				continue
 			}
 			frames++
+			hex, _, _ = strings.Cut(hex, " ")
 			if v, err := strconv.ParseUint(hex, 16, 64); err != nil || v >= 1<<32 {
 				t.Errorf("backtrace frame %q is not a plain code address", line)
 			}
@@ -929,6 +930,7 @@ func signedStateRows(t *testing.T, path string) (rows int, faults []string) {
 
 // addressedRoutines gives the first instruction of each routine whose address
 // the assembly text takes, by name. A label with data on its line is a variable.
+// The backtrace measures offsets from .Lframe_first, and nothing calls it.
 func addressedRoutines(text string) map[string]string {
 	first := map[string]string{}
 	var labels []string
@@ -952,7 +954,7 @@ func addressedRoutines(text string) map[string]string {
 	out := map[string]string{}
 	for _, m := range regexp.MustCompile(`:lo12:([\w.$]+)|\.quad ([A-Za-z_.][\w.$]*)`).FindAllStringSubmatch(text, -1) {
 		name := m[1] + m[2]
-		if op, ok := first[name]; ok {
+		if op, ok := first[name]; ok && name != ".Lframe_first" {
 			out[name] = op
 		}
 	}

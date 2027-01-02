@@ -1,3 +1,4 @@
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -52,7 +53,7 @@ function names_line(st: Out, gids: i64[]): Out {
 }
 
 pub function main(): i32 {
-  let operands = gnu.parse_standard_options_only(args(), "groups", help_text(), 1);
+  let operands = gnu.parse_standard_options_only(process.arguments(), "groups", help_text(), 1);
   let st = Out { w: gnu.out_new(), ok: true };
   if operands.len() == 0 {
     st = names_line(st, pwdb.process_groups());

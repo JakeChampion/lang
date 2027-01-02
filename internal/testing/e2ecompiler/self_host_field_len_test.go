@@ -12,7 +12,9 @@ import (
 // back. Each caller of `pick` gives it at least 256 elements, through a phi
 // of two lengths. `zeros` gives back as many elements as its parameter, and
 // `like` as many as the length of its parameter.
-const fieldLenProg = `struct Z { head: u16[], n: i32 }
+const fieldLenProg = `import "std/process";
+
+struct Z { head: u16[], n: i32 }
 @noinline function zeros(n: i32): i32[] {
   let out = __alloc_i32(n);
   for i in 0..n {
@@ -45,7 +47,7 @@ function main(): i32 {
   for i in 0..1000 {
     z = step(z, i * 7919);
   }
-  let t = if (args().len() > 5) { __alloc_i32(300) } else { __alloc_i32(256) };
+  let t = if (process.arguments().len() > 5) { __alloc_i32(300) } else { __alloc_i32(256) };
   t = t.with(3, 9);
   print((z.head[7919 & 32767] as i32 + z.n + pick(t, 259) + sized(1000)).to_string());
   return 0;

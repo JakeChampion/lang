@@ -14,6 +14,7 @@
 //
 // Showcases: numeric flag parsing (split / glued / shorthand),
 // byte- vs line-oriented slicing, multi-file banners.
+import "std/process";
 import "std/result";
 import "std/string";
 import "std/io";
@@ -33,7 +34,7 @@ function emit(text: string, o: Opts): () {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let o = Opts { count: 10, by_bytes: false };
   let inputs: string[] = [];
   let status = 0;

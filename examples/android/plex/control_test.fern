@@ -14,6 +14,7 @@ import "std/android/ui/scene";
 import "std/android/watchnext";
 import "std/jni";
 import "std/png";
+import "std/process";
 import "std/test";
 import "std/worker";
 import "../matrix";
@@ -501,7 +502,7 @@ function has_call(log: Log, part: string): bool {
 }
 
 function save_png(f: draw.Frame, name: string): () {
-  let Some(dir) = env("PLEX_CONTROL_PNG") else {
+  let Some(dir) = process.variable("PLEX_CONTROL_PNG") else {
     return;
   };
   let rgb: u8[] = [];

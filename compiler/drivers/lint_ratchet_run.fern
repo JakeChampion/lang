@@ -5,6 +5,7 @@ import "../lint";
 import "../modloader";
 import "../parser";
 import "../util";
+import "std/process";
 import "std/string";
 
 function fern_files(dir: string): string[] {
@@ -28,7 +29,7 @@ function fern_files(dir: string): string[] {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   let limit = lint.default_config().max;
   // The limit 0 gives the score of each function that has no `allow`.
   let cfg = lint.Config { ...lint.default_config(), max: 0 };

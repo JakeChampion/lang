@@ -561,7 +561,7 @@ function spawnable(name: string): Option[string] {
     }
   }
   let path = "";
-  match env("PATH") {
+  match process.variable("PATH") {
     Some(v) => {
       path = v;
     },
@@ -662,7 +662,7 @@ function from_environment(s0: Scan): Scan {
     return s;
   }
   if !s.suffix_given {
-    match env("SIMPLE_BACKUP_SUFFIX") {
+    match process.variable("SIMPLE_BACKUP_SUFFIX") {
       Some(v) => {
         if gnu.usable_suffix(v) {
           s = Scan { ...s, suffix: v };
@@ -677,7 +677,7 @@ function from_environment(s0: Scan): Scan {
       control = gnu.argmatch_valued(s.control_text, gnu.backup_names(), gnu.backup_values(), "backup type");
     }
   } else {
-    match env("VERSION_CONTROL") {
+    match process.variable("VERSION_CONTROL") {
       Some(v) => {
         if v.len() > 0 {
           control = gnu.argmatch_valued(v, gnu.backup_names(), gnu.backup_values(), "$VERSION_CONTROL");
@@ -698,7 +698,7 @@ function finish(status: i32, own o: io_buffered.BufWriter): i32 {
 }
 
 pub function main(): i32 {
-  let scanned: (Scan, string[]) = scan_options(args());
+  let scanned: (Scan, string[]) = scan_options(process.arguments());
   let s = scanned.0;
   let operands = scanned.1;
   s = from_environment(s);

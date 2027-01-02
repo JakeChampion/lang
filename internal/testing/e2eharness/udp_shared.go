@@ -38,6 +38,8 @@ func HoldReuseAddrPort(t *testing.T) {
 func UdpSharedProbe() string {
 	return `import "std/option";
 ` + NetImports + NetCalls + `
+import "std/process";
+
 function fail(n: i32): i32 {
     print(n.to_string());
     return n;
@@ -53,7 +55,7 @@ function number(text: string): i32 {
 }
 
 function main(): i32 {
-    let held: string = env("` + HeldPortEnv + `").unwrap_or("");
+    let held: string = process.variable("` + HeldPortEnv + `").unwrap_or("");
     let port: i32 = number(held);
     if (port <= 0) { return fail(1); }
     let any: u8[] = [0u8, 0u8, 0u8, 0u8];
@@ -82,6 +84,7 @@ func MdnsSharedProbe() string {
 import "std/mdns";
 import "std/net";
 import "std/option";
+import "std/process";
 import "std/result";
 
 function fail(n: i32): i32 {
@@ -90,7 +93,7 @@ function fail(n: i32): i32 {
 }
 
 function main(): i32 {
-    let held: string = env("` + HeldPortEnv + `").unwrap_or("");
+    let held: string = process.variable("` + HeldPortEnv + `").unwrap_or("");
     let port: i32 = 0;
     for b in held.as_bytes() {
         if (b < 48u8 || b > 57u8) { return fail(1); }

@@ -118,6 +118,7 @@ func readServerStderr(t *testing.T, cmd *exec.Cmd) string {
 // served origin, the pool's view of the origin's HTTP/3 offer between them.
 const fetchH3ClientSource = `import "std/fetch";
 import "std/http";
+import "std/process";
 import "std/tls/verify";
 import "std/clock";
 import "std/string";
@@ -158,7 +159,7 @@ function kept_h3(pool: fetch.Idle): i32 {
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let port = argv[1];
   let Ok(roots) = verify.roots_from_file(argv[2]) else {
     return 2;
@@ -170,7 +171,7 @@ function main(): i32 {
   // The first connection waits while an interpreted server starts.
   let bounds = fetch.Timeouts { ...fetch.timeouts(), connect: time.duration_seconds(60 as i64), total: time.duration_seconds(60 as i64) };
   print(shown("GET /hello", fetch.send_on(tr, fetch.get(base + "/hello").with_timeouts(bounds), p), true));
-  print("offered h3 port " + pool.h3_offered("localhost", port.parse[i32]().unwrap_or(0), clock.instant()).to_string());
+  print("offered h3 port " + pool.h3_offered("localhost", port.parse[i32]().unwrap_or(0), clock.instant()).unwrap_or(0).to_string());
   print(shown("GET /hello", fetch.send_on(tr, fetch.get(base + "/hello").with_timeouts(bounds), p), false));
   print(shown("POST /upload", fetch.send_on(tr, fetch.request("POST", base + "/upload").with_bytes(__alloc_u8(100000)).with_timeouts(bounds), p), false));
   print("h3 kept: " + (kept_h3(pool) > 0).to_string());
@@ -184,6 +185,7 @@ function main(): i32 {
 // QUIC connection.
 const fetchH3EarlySource = `import "std/fetch";
 import "std/http";
+import "std/process";
 import "std/tls/verify";
 import "std/string";
 import "std/utf8";
@@ -204,7 +206,7 @@ function shown(label: string, r: Result[HttpResponse, fetch.FetchError]): string
 }
 
 function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let Ok(roots) = verify.roots_from_file(argv[2]) else {
     return 2;
   };

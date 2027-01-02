@@ -55,7 +55,7 @@ function perm(what: string, r: Result[FileStat, IoError]): () {
 }
 
 function main(): i32 {
-  let d: string = args()[1];
+  let d: string = process.arguments()[1];
   let old: i32 = filemode.set_mask(18);
   print(f"mask: {filemode.mask()} {filemode.mask()}");
   print(f"umask: {filemode.set_mask(old)}");

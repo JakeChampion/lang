@@ -1,4 +1,5 @@
 import "std/filesystem";
+import "std/process";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -332,7 +333,7 @@ function long_format(o: io_buffered.BufWriter, m: Mode, names: string[]): io_buf
 }
 
 pub function main(): i32 {
-  let parsed: (Mode, string[]) = parse_mode(args());
+  let parsed: (Mode, string[]) = parse_mode(process.arguments());
   let m = parsed.0;
   let names = parsed.1;
   if m.long_format && names.len() == 0 {

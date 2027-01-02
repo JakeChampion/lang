@@ -3,6 +3,7 @@ import "../fern_toml";
 import "../mvs";
 import "../pkgarchive";
 import "../util";
+import "std/process";
 
 // Feeds a file to one reader of the package layer: the manifest reader, the
 // lock reader, the index reader, or the archive unpacker. Each reader refuses
@@ -18,7 +19,7 @@ function text_of(b: u8[]): string {
 }
 
 function main(): i32 {
-  let av = args();
+  let av = process.arguments();
   if av.len() < 3 {
     eprint("usage: pkg_fuzz_run toml|lock|index|archive FILE");
     return 2;

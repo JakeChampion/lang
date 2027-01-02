@@ -4,11 +4,12 @@ import "../embed";
 import "../lexer";
 import "../parser";
 import "../util";
+import "std/process";
 import "std/string";
 
 function tree(): string {
   let dir = "";
-  let av = args();
+  let av = process.arguments();
   if av.len() > 1 {
     dir = av[1];
   } else {

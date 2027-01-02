@@ -2,6 +2,7 @@ import "std/builder";
 import "std/filesystem";
 import "std/array";
 import "std/io";
+import "std/process";
 import "std/string";
 import "std/io_buffered";
 import "std/time";
@@ -1447,7 +1448,7 @@ function getnum_first_line(value: string): i32 {
 }
 
 pub function main(): i32 {
-  let argv = args();
+  let argv = process.arguments();
   let g = gnu.getopt_new(argv, build_opts(), "pr", help_text(), 1).return_in_order();
 
   let columns = 1;

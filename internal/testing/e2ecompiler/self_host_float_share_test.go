@@ -33,8 +33,10 @@ const floatShareFuncs = `@noinline function mix(a: f64, b: f64, t: f64): f64 {
 }
 `
 
-const floatShareMain = `function main(): i32 {
-    let one = args().len() as f64;
+const floatShareMain = `import "std/process";
+
+function main(): i32 {
+    let one = process.arguments().len() as f64;
     let acc = 0.0;
     for i in 0..40 {
         let x = i as f64 * 0.37 * one;

@@ -108,6 +108,7 @@ func TestF64ExpSharedKernel(t *testing.T) {
 }
 
 const expNoHeapSource = `import "std/f64";
+import "std/process";
 @noinline
 function evaluate(x: f64): f64 { return x.exp(); }
 @noinline
@@ -118,7 +119,7 @@ function main(): i32 {
  for i in 0..257 { total += evaluate((i as f64) / 32.0 - 4.0); }
  if (__heap_alloc_count() != before || total <= 0.0) { return 1; }
  let control_before = __heap_alloc_count();
- let control = allocate(args().len() + 13);
+ let control = allocate(process.arguments().len() + 13);
  if (control.len() < 13 || __heap_alloc_count() <= control_before) { return 2; }
  return 0;
 }

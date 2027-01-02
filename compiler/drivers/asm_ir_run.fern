@@ -10,13 +10,14 @@ import "../asm_arm64_ir";
 import "../ircore";
 import "../semlower";
 import "../platforms";
+import "std/process";
 
 function main(): i32 {
   util.rc_underflow_guard("asm_ir_run", run())
 }
 
 function run(): i32 {
-  let av = args();
+  let av = process.arguments();
   let probe = false;
   let unit = "";
   let ns = "";

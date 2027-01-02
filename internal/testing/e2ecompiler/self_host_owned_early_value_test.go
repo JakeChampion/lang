@@ -75,8 +75,10 @@ func TestSelfHostOwnedEarlyValueWasm(t *testing.T) {
 func TestSelfHostOwnedEarlyValueRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedEarlyValueDecls + `
+import "std/process";
+
 function work(early:bool,flag:bool):i32 {
- let value=State {values:[args().len(),2,3]};
+ let value=State {values:[process.arguments().len(),2,3]};
  if(early) {return if(flag) {take(value)} else {take(value)};}
  return take(value);
 }

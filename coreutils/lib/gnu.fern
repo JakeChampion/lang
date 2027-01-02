@@ -43,7 +43,7 @@ pub function decimal_len(n: u64): i32 {
 }
 
 function invocation_name(): string {
-  let argv = args();
+  let argv = process.arguments();
   if argv.len() == 0 {
     return "";
   }
@@ -571,7 +571,7 @@ function parse_count(s: string, suffixes: bool, small_m: bool): (u64, i32) {
 }
 
 pub function posix2_version(): i64 {
-  match env("_POSIX2_VERSION") {
+  match process.variable("_POSIX2_VERSION") {
     Some(v) => {
       if v.len() > 0 {
         match strtol_int(v) {
@@ -818,7 +818,7 @@ pub function quoting_style_from_env(): i32 {
 }
 
 pub function quoting_style_from_env_with(fallback: i32): i32 {
-  match env("QUOTING_STYLE") {
+  match process.variable("QUOTING_STYLE") {
     Some(v) => {
       let names = quoting_style_names();
       let found = argmatch_find(v, names, one_value_each(names.len()));
@@ -1564,7 +1564,7 @@ pub function getopt_new(argv: string[], opts: Opt[], name: string, help_text: st
   all = all.append(flag("", "help", help_id()));
   all = all.append(flag("", "version", version_id()));
   let in_order = false;
-  match env("POSIXLY_CORRECT") {
+  match process.variable("POSIXLY_CORRECT") {
     Some(_) => {
       in_order = true;
     },

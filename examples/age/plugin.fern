@@ -241,7 +241,7 @@ pub struct StartFailure { msg: string, missing: bool }
 // Go's exec.LookPath: the first executable regular file in the directories
 // of PATH. An empty entry is the current directory.
 function look_path(file: string): Result[string, string] {
-  let path = env("PATH").unwrap_or("");
+  let path = process.variable("PATH").unwrap_or("");
   if path.len() == 0 {
     return Err(f"exec: {q(file)}: executable file not found in $PATH");
   }
@@ -262,7 +262,7 @@ function look_path(file: string): Result[string, string] {
 
 // The directory of Go's os.TempDir.
 function temp_directory(): string {
-  let t = env("TMPDIR").unwrap_or("");
+  let t = process.variable("TMPDIR").unwrap_or("");
   if t.len() == 0 { "/tmp" } else { t }
 }
 
@@ -304,7 +304,7 @@ pub function start(name: string, protocol: string): Result[Conn, StartFailure] {
       return Err(StartFailure { msg: why, missing: why.ends_with("not found in $PATH") });
     },
   };
-  let debug = env("AGEDEBUG").unwrap_or("") == "plugin";
+  let debug = process.variable("AGEDEBUG").unwrap_or("") == "plugin";
   let Ok(to_plugin) = process.new_pipe() else {
     return Err(StartFailure { msg: "pipe: too many open files", missing: false });
   };

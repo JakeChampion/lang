@@ -1,13 +1,14 @@
 // A block that gives the result of a generic call of literals is a literal, so
 // it takes the type of the value beside it.
 import "std/option";
+import "std/process";
 
 function two[T](x: T, y: T): T {
   return y;
 }
 
 function main(): i32 {
-  let c = args().len() >= 0;
+  let c = process.arguments().len() >= 0;
   print((if c { Some(3).unwrap_or(1) } else { 2 }) + 5000000000);
   print((if c { let t = 3; two(4, t) } else { 2 }) + 5000000000);
   print((if c { two((3, 4), (5, 2)).0 } else { 2 }) + 5000000000);

@@ -58,13 +58,17 @@ function count(e: E): i32 {
 `
 
 const enumImplLayoutPlainMain = `
+import "std/process";
+
 function main(): i32 {
-  let t = build(6 + args().len(), "x");
+  let t = build(6 + process.arguments().len(), "x");
   return if (count(t) > 0) { 0 } else { 1 };
 }
 `
 
 const enumImplLayoutImplMain = `
+import "std/process";
+
 trait Sized { function (s: Self) size(): i32; }
 
 impl Sized for E {
@@ -74,12 +78,14 @@ impl Sized for E {
 function size_of[T: Sized](x: T): i32 { return x.size(); }
 
 function main(): i32 {
-  let t = build(6 + args().len(), "x");
+  let t = build(6 + process.arguments().len(), "x");
   return if (size_of(t) > 0 && t.size() == count(t)) { 0 } else { 1 };
 }
 `
 
 const enumImplLayoutOtherDynMain = `
+import "std/process";
+
 trait Sized { function (s: Self) size(): i32; }
 
 trait Named { function (s: Self) name(): i32; }
@@ -97,7 +103,7 @@ impl Named for Unit {
 @noinline function named(d: dyn Named): i32 { return d.name(); }
 
 function main(): i32 {
-  let t = build(6 + args().len(), "x");
+  let t = build(6 + process.arguments().len(), "x");
   return if (t.size() > 0 && named(Unit { n: 0 }) == 0) { 0 } else { 1 };
 }
 `

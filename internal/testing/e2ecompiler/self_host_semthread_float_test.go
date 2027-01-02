@@ -64,12 +64,14 @@ function smaller(x: f64, y: f64): f64 {
 
 // A NaN from a division has a sign that the processor chooses, so each NaN
 // has one code.
-const semthreadFloatMain = `function code(v: f64): i64 {
+const semthreadFloatMain = `import "std/process";
+
+function code(v: f64): i64 {
     if (v != v) { return 7i64; }
     return f64_bits(v) % 1000003i64;
 }
 function main(): i32 {
-    let zero = (args().len() - 1) as f64;
+    let zero = (process.arguments().len() - 1) as f64;
     let nan = zero / zero;
     let xs: f64[] = [nan, 0.0 - nan, zero, 0.0 - zero, 1.0 / zero, -1.0 / zero, -3.5, 0.25, 254.5, 255.0, 255.5, 1.0e300, -1.0e300];
     let acc: i64 = 0i64;

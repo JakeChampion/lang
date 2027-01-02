@@ -9,7 +9,9 @@ import (
 	"testing"
 )
 
-const loopLengthProg = `@noinline function pick(a: i32[], s: string, ix: i32[]): i32 {
+const loopLengthProg = `import "std/process";
+
+@noinline function pick(a: i32[], s: string, ix: i32[]): i32 {
     let t: i32 = 0;
     for k in 0..ix.len() {
         t = t + a[ix[k]] + s[ix[k]] as i32;
@@ -54,7 +56,7 @@ const loopLengthProg = `@noinline function pick(a: i32[], s: string, ix: i32[]):
     return t;
 }
 function main(): i32 {
-    let n: i32 = args().len();
+    let n: i32 = process.arguments().len();
     let a = [10, 20, 30, 40];
     let none: i32[] = [];
     if (n == 2) {
