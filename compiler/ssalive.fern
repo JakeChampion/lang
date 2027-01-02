@@ -547,6 +547,59 @@ pub function compute_checked_kept(f: ssa.SFunc, dependencies: i32[][], keep: boo
   compute_prepared(f, dependencies, keep, ssa.block_positions(f), sites.block, sites.at)
 }
 
+// Whether a value with a definition is live into the entry, so that some path
+// reads it before its definition.
+function enters_defined(live_in: Rows, entry: i32, slot_value: i32[], def_b: i32[]): bool {
+  for m in 0..live_in.span {
+    let left = live_in.marks[entry * live_in.span + m];
+    while left != 0i64 {
+      let w = m * 64 + __ctz64(left as u64);
+      let x = row_word(live_in, entry, w);
+      while x != 0i64 {
+        if def_b[slot_value[w * 64 + __ctz64(x as u64)]] >= 0 {
+          return true;
+        }
+        x &= x - 1i64;
+      }
+      left &= left - 1i64;
+    }
+  }
+  false
+}
+
+// The rows after one sweep, with each value that is live into a loop header
+// live into each block of the loop. A nest of loops needs one sweep for each
+// level without this. It is exact when each loop has one entry and each
+// definition is before its reads.
+function with_loop_rows(own live_in: Rows, header: i32[], order: i32[], words: i32): Rows {
+  let row = __alloc_i64(words);
+  let marks = __alloc_i64(live_in.span);
+  for bi in order {
+    if header[bi] < 0 {
+      continue;
+    }
+    for from in [header[bi], bi] {
+      let k = live_in.at[from];
+      for m in 0..live_in.span {
+        let left = live_in.marks[from * live_in.span + m];
+        marks = marks.with(m, marks[m] | left);
+        while left != 0i64 {
+          let w = m * 64 + __ctz64(left as u64);
+          row = row.with(w, row[w] | live_in.words[k]);
+          k += 1;
+          left &= left - 1i64;
+        }
+      }
+    }
+    live_in = with_row(live_in, bi, row, marks);
+    row = cleared(row, marks);
+    for m in 0..live_in.span {
+      marks = marks.with(m, 0i64);
+    }
+  }
+  live_in
+}
+
 function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at: i32[], def_b: i32[], def_k: i32[]): Flow {
   let nb = f.blocks.len();
   let slots = ssa.edge_slots(f, at);
@@ -664,7 +717,19 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: bool[], at:
   // each block.
   let order = ssa.flow_order(f, at);
   let pending = nb;
+  let swept = false;
+  let seeded = false;
   while pending > 0 {
+    if swept && !seeded {
+      seeded = true;
+      let header = ssa.loop_headers(f, at, order);
+      if header.len() > 0 && !enters_defined(live_in, at[f.entry], slot_value, def_b) {
+        live_in = with_loop_rows(live_in, header, order, words);
+        dirty = dirty.map((_: bool): bool => true);
+        pending = nb;
+      }
+    }
+    swept = true;
     let from = nb;
     while from > 0 {
       from -= 1;
