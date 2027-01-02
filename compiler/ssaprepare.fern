@@ -115,7 +115,7 @@ pub function finish_formed(lowered: irtables.Lowered, selected: physicalbody.Sel
 
 pub function with_selects(b: Body): Body {
   let ck = passcheck.passes();
-  let g = ck.after("lane-wraps", ssa.lane_wraps(b.formed.f));
+  let g = ck.after("lane-wraps", ssa.lane_wraps(ck.start(b.formed.f)));
   g = ck.after("split-tokens", ssa.split_tokens(g));
   g = ck.after("token-keeps", ssatokenkeep.keeps(g));
   g = ck.after("decided", ssasame.decided(g));

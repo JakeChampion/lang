@@ -19,12 +19,14 @@ const heapBumpIsI64Src = `function main(): i32 {
 }`
 
 func TestX86_64HeapBumpIsI64(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	if got := mustRunX86_64FreeOn(t, heapBumpIsI64Src); got != 7 {
 		t.Errorf("i64 probe returned %d, want 7", got)
 	}
 }
 
 func TestArm64HeapBumpIsI64(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	if got := mustRunArm64FreeOn(t, heapBumpIsI64Src); got != 7 {
 		t.Errorf("i64 probe returned %d, want 7", got)
 	}

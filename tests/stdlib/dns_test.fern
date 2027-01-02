@@ -1029,7 +1029,7 @@ function test_live_resolver(): test.TestOutcome {
       return test.fail("an address literal resolves: " + e.message());
     }
   }
-  if names.seen.get().at >= 0 as i64 {
+  if names.seen.get().at.is_some() {
     return test.fail("an address literal read the machine's files");
   }
   match names.resolve("192.0.2.1") {

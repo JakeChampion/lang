@@ -1,0 +1,15 @@
+trait Zero {
+  const K: i32;
+  function zero(): i32;
+}
+
+impl Zero for i32 {
+  const K: i32 = 3;
+  function zero(): i32 {
+    0
+  }
+}
+
+function main(): i32 {
+  K + zero()
+}

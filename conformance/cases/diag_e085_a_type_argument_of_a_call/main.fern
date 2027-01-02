@@ -1,0 +1,9 @@
+struct Wrap[T] { v: T }
+
+function size[T](): i32 {
+  1
+}
+
+function main(): i32 {
+  size[Wrap[f64x2]]()
+}

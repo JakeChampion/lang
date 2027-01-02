@@ -232,11 +232,17 @@ about 0.7% to a large program and 2% to a small one. A line has no name when no
 function of the program holds the address, as in the startup code. For a
 file and a line number, build with `-g` and give the address to
 `addr2line`. Debug metadata leaves the generated instructions unchanged.
-An x86-64 function with no frame slot keeps no `%rbp` and the walk passes
-over it, so the call site that leads out of it is listed, not the one that
-led in. Every trap such a function reaches (an array or string bounds
-check, a slice range, a negative allocation size) first builds the frame
-it lacks, so the function it fired in is still listed.
+
+On x86-64 most functions keep no `%rbp`. The walk reads the unwind table of
+the image there, so it lists each function. It finds the table through the
+program headers. When a linker gives the image no `.eh_frame_hdr`, the walk
+uses the `rbp` chain alone. `-size`, a shared object and a split build also use the
+chain alone.
+
+On x86-64 a failed check jumps to a `call` of the trap at the end of its
+function. That call is 5 bytes for each kind of trap in the function. The
+return address of that call names the function that failed. A function that
+ended in a tail call has no frame, so it is not in the list.
 
 `-backtrace=false` (or `FERN_BACKTRACE=0` on the compiler) drops the
 walk. It is a **compile-time** switch: with it off the walk, the hex

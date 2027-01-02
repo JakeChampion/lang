@@ -2928,23 +2928,13 @@ function is_compound_assign_op(op: string): bool {
     || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>="
 }
 
-// An `assert(…)` or a `todo` is a statement, and not a call or a value.
-function assert_at(p: Par): bool {
-  p.peek_ident() == "assert" && p.peek_punct_at(1) == "("
-}
-
-function todo_at(p: Par): bool {
-  p.peek_ident() == "todo" && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == ";")
-}
-
 function branch_stmt_start(p: Par): bool {
   if p.peek_punct() == "{" {
     return true;
   }
-  if p.peek_ident() == "unsafe" && p.advance().peek_punct() == "{" {
-    return true;
-  }
-  if assert_at(p) || todo_at(p) {
+  let word = p.peek_ident();
+  let next = if word.len() > 0 { p.advance().peek_punct() } else { "" };
+  if word == "unsafe" && next == "{" || word == "assert" && next == "(" || word == "todo" && (next == "(" || next == ";") {
     return true;
   }
   let kw = p.peek_keyword();

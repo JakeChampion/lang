@@ -419,6 +419,7 @@ var condReleaseCases = []struct {
 }
 
 func TestSelfHostConditionalValueReleaseX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range condReleaseCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -436,10 +437,12 @@ func TestSelfHostConditionalValueReleaseX86_64(t *testing.T) {
 }
 
 func TestSelfHostConditionalValueReleaseArm64(t *testing.T) {
+	heapBoxes(t)
 	checkConditionalValueRelease(t, "arm64-linux")
 }
 
 func TestSelfHostConditionalValueReleaseWasm(t *testing.T) {
+	heapBoxes(t)
 	checkConditionalValueRelease(t, "wasm32-wasi")
 }
 

@@ -1,6 +1,9 @@
 package e2e
 
-import "testing"
+import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+	"testing"
+)
 
 func dynAliasSrc(n string) string {
 	return `trait Label { function (self: Self) a(): i32; }
@@ -164,6 +167,7 @@ function main(): i32 {
 }
 
 func TestDynCaptureBesideOtherCaptures(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	src := `trait Label { function (self: Self) a(): i32; }
 struct Box { name: string }
 impl Label for Box { function (self: Self) a(): i32 { return self.name.len(); } }

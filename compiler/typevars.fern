@@ -36,12 +36,11 @@ pub function written_type_vars_module(mod: ast.Module): ast.Module {
 }
 
 function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
-  let mvals = util.name_index(module_value_names(mod));
   let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
     let fvars = fn_type_vars(fd, mod, types, written);
-    funcs = funcs.append(rename_fn_type_vars(fd, fvars, tvar_respellings(fvars, written), mvals));
+    funcs = funcs.append(rename_fn_type_vars(fd, fvars, tvar_respellings(fvars, written)));
   }
   let structs: ast.StructDecl[] = [];
   for sd in mod.structs {
@@ -58,8 +57,7 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
   }
   let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
-    let none: string[] = [];
-    let ivars = add_tvars(add_tvars(none, im.all_type_params), im.type_params);
+    let ivars = type_vars(add_tvars(im.all_type_params, im.type_params), receiver_const_names(im.impl_type, mod, types));
     impls = impls.append(rename_impl_type_vars(im, ivars, tvar_respellings(ivars, written)));
   }
   let traits: ast.TraitDecl[] = [];
@@ -68,14 +66,15 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
     let methods: ast.FuncDecl[] = [];
     for m in td.methods {
       let mvars = add_tvars(fn_type_vars(m, mod, types, written), tvars);
-      methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written), mvals));
+      methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written)));
     }
     traits = traits.append(ast.TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
   }
   ast.Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits }
 }
 
-function module_value_names(mod: ast.Module): string[] {
+// The names of the consts and the functions of mod.
+pub function module_value_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
     if fd.receiver_type.len() == 0 {
@@ -181,6 +180,35 @@ function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respe
   out
 }
 
+// The names that a receiver of mod gives to parameters of its type, where mod
+// also has a const or a function of that name: N in `function (b: Buf[N]) len()`.
+pub function receiver_names_over_values(receiver_type: string, values: util.NameIndex, types: TypeNames): string[] {
+  let out: string[] = [];
+  for arg in typeref.parse_type_ref(receiver_type).args {
+    if arg.args.len() == 0 && values.has(arg.base) && !types.has(arg.base) {
+      out = out.append(arg.base);
+    }
+  }
+  out
+}
+
+// The parser respells a letter that a receiver writes at a const parameter of
+// an imported type, because it does not see the type. This gives each such
+// name its written spelling. `decls` holds the types of every module.
+pub function restore_receiver_consts(mod: ast.Module, decls: ast.Module, types: TypeNames): ast.Module {
+  let funcs: ast.FuncDecl[] = [];
+  for fd in mod.funcs {
+    let respelled = receiver_const_names(fd.receiver_type, decls, types).filter((name: string): bool => typeref.looks_type_var(name));
+    funcs = funcs.append(rename_fn_type_vars(fd, respelled, tvar_respellings(respelled, true)));
+  }
+  let impls: ast.ImplInfo[] = [];
+  for im in mod.impls {
+    let respelled = receiver_const_names(im.impl_type, decls, types).filter((name: string): bool => typeref.looks_type_var(name));
+    impls = impls.append(rename_impl_type_vars(im, respelled, tvar_respellings(respelled, true)));
+  }
+  ast.Module { ...mod, funcs: funcs, impls: impls }
+}
+
 // receiver_const_names is the names a receiver spelling gives to the const
 // parameters of its struct or enum: N in `function (r: Ring[N, T]) cap()`.
 function receiver_const_names(receiver_type: string, mod: ast.Module, types: TypeNames): string[] {
@@ -257,16 +285,11 @@ function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]
   ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), sig: typeref.subst_sig(pd.sig, vars, cts), default_value: dv }
 }
 
-function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: util.NameIndex): ast.FuncDecl {
+function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[]): ast.FuncDecl {
   if vars.len() == 0 {
     return fd;
   }
   let values: string[] = [];
-  for v in vars {
-    if mvals.has(v) {
-      values = values.append(v);
-    }
-  }
   if fd.receiver_name.len() > 0 {
     values = values.append(fd.receiver_name);
   }

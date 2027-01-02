@@ -102,6 +102,7 @@ func runRcPayloadOptionCallProbe(t *testing.T, src string, wantExit int) (allocs
 }
 
 func TestSelfHostRcPayloadOptionFromCallX86_64(t *testing.T) {
+	heapBoxes(t)
 	_, frees, live, summary := runRcPayloadOptionCallProbe(t, rcPayloadOptionCallSrc, 3)
 	if live != 0 {
 		t.Errorf("%s: live_bytes=%d, want 0 — an Option[i32[]] bound from a "+
@@ -117,6 +118,7 @@ func TestSelfHostRcPayloadOptionFromCallX86_64(t *testing.T) {
 }
 
 func TestSelfHostRcPayloadResultFromCallX86_64(t *testing.T) {
+	heapBoxes(t)
 	_, frees, live, summary := runRcPayloadOptionCallProbe(t, rcPayloadResultCallSrc, 3)
 	if live != 0 {
 		t.Errorf("%s: live_bytes=%d, want 0 — a Result[i32[], i32] bound from a "+
@@ -129,6 +131,7 @@ func TestSelfHostRcPayloadResultFromCallX86_64(t *testing.T) {
 }
 
 func TestSelfHostRcPayloadOptionDirectX86_64(t *testing.T) {
+	heapBoxes(t)
 	_, _, live, summary := runRcPayloadOptionCallProbe(t, rcPayloadOptionDirectSrc, 3)
 	if live != 0 {
 		t.Errorf("%s: live_bytes=%d, want 0 — the DIRECT rc-payload form was "+

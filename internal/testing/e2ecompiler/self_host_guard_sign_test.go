@@ -96,6 +96,7 @@ func guardSignBody(t *testing.T, asm []byte, name, end string) string {
 // index. It does not compare the index with the length again, and its
 // function keeps no frame.
 func TestSelfHostGuardLeavesASignTest(t *testing.T) {
+	checksJumpToTraps(t)
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "sign.fern")
@@ -113,7 +114,7 @@ func TestSelfHostGuardLeavesASignTest(t *testing.T) {
 	}
 	for _, fn := range []struct{ name, trap string }{{"spaces", "__fern_str_oob_abort"}, {"zeros", "__fern_oob_abort"}, {"wide", "__fern_oob_abort"}} {
 		body := guardSignBody(t, asm, fn.name, ".cfi_endproc")
-		if !regexp.MustCompile(`testl (%\w+), (%\w+)\n\s+js ` + fn.trap + `\.l0\n`).MatchString(body) {
+		if !regexp.MustCompile(`testl (%\w+), (%\w+)\n\s+js ` + fn.trap + `\n`).MatchString(body) {
 			t.Errorf("%s: no sign test of the index before the read:\n%s", fn.name, body)
 		}
 		if strings.Contains(body, "jae ") {
@@ -189,6 +190,7 @@ function main(): i32 { return scan("ab\\c\"", 0) + 37; }
 // The sign test, its drop and the data pointer of the string are one read for
 // the inliner of small leaves, so a leaf at the limit is still spliced.
 func TestSelfHostGuardSignTestKeepsTheLeaf(t *testing.T) {
+	checksJumpToTraps(t)
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "leaf.fern")

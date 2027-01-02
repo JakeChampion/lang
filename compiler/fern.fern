@@ -23,6 +23,7 @@ import "./printer";
 import "./watbin";
 import "./wit_compose";
 import "./wit_decode";
+import "./codefix";
 import "./constfold";
 import "./embed";
 import "./platforms";
@@ -547,9 +548,9 @@ function json_position(file: string, line: i32, col: i32, length: i32): string {
     + ",\"length\":" + util.i32_to_string(length)
 }
 
-function json_diagnostic(position: string, severity: string, code: string, message: string, related: string[]): string {
+function json_diagnostic(position: string, severity: string, code: string, message: string, related: string[], fix: string): string {
   "{" + position + ",\"severity\":\"" + severity + "\",\"code\":\"" + json.escape(code) + "\",\"message\":\""
-    + json.escape(message) + "\",\"related\":[" + comma_joined(related) + "]}"
+    + json.escape(message) + "\",\"related\":[" + comma_joined(related) + "]" + fix + "}"
 }
 
 function finding_file(f: Finding, entry: string, files: string[], line: i32): string {
@@ -566,7 +567,7 @@ function finding_file(f: Finding, entry: string, files: string[], line: i32): st
   path
 }
 
-function finding_json(f: Finding, entry: string, files: string[], d: util.Diag): string {
+function finding_json(st: DiagStyle, f: Finding, entry: string, files: string[], d: util.Diag): string {
   let related: string[] = [];
   let unplaced = Finding { diag: d, warning: false, path: "" };
   for r in d.related {
@@ -575,7 +576,42 @@ function finding_json(f: Finding, entry: string, files: string[], d: util.Diag):
   }
   let severity: string = if f.warning { "warning" } else { "error" };
   let line: i32 = if d.line > 0 { util.pos_line(d.line) } else { 0 };
-  json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), severity, f.diag.code, d.message, related)
+  json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), severity, f.diag.code, d.message, related, json_fix(st, d.fix, entry, files))
+}
+
+function json_fix(st: DiagStyle, fix: Option[util.Fix], entry: string, files: string[]): string {
+  let Some(f) = fix else {
+    return "";
+  };
+  let Some(changes) = fix_changes(f, entry, files, (path: string): string => source_text(st, path).src) else {
+    return "";
+  };
+  let edits = changes.map((c: FileChange): string => {
+    let (line, col) = util.line_col(c.src, c.change.start);
+    "{" + json_position(c.path, line, col, c.change.end - c.change.start) + ",\"text\":\"" + json.escape(c.change.text) + "\"}"
+  });
+  ",\"fix\":{\"title\":\"" + json.escape(f.title) + "\",\"safe\":" + (if f.safe { "true" } else { "false" }) + ",\"edits\":[" + comma_joined(edits) + "]}"
+}
+
+// A change that a fix makes in the text `src` of the file `path`.
+struct FileChange { path: string, src: string, change: codefix.Change }
+
+// The changes of a fix, or None when a text does not have the place of an edit.
+// `text` gives the text of a file, and `entry` is the file of a position with no
+// path.
+function fix_changes(f: util.Fix, entry: string, files: string[], text: (string) => string): Option[FileChange[]] {
+  let out: FileChange[] = [];
+  for e in f.edits {
+    let named = util.pos_file(files, e.line);
+    let path = if named.len() > 0 { named } else { entry };
+    let src = text(path);
+    // The imports of a literate document are in the chunks of its modules.
+    if e.place == util.Import && is_literate(path) {
+      return None;
+    }
+    out = out.append(FileChange { path: path, src: src, change: codefix.change_of(src, e)? });
+  }
+  Some(out)
 }
 
 function paint(st: DiagStyle, sgr: string, text: string): string {
@@ -719,7 +755,7 @@ function finding_header(st: DiagStyle, f: Finding, entry: string, files: string[
 function finding_text(st: DiagStyle, f: Finding, entry: string, files: string[], maps: util.LineMap[]): string {
   let d = util.doc_diag(maps, f.diag);
   if st.json {
-    return finding_json(f, entry, files, d);
+    return finding_json(st, f, entry, files, d);
   }
   let head = finding_header(st, f, entry, files, d);
   if st.terse {
@@ -3127,6 +3163,7 @@ function flag_groups(): FlagGroup[] {
     ] },
     FlagGroup { title: "check", flags: [
       mode_flag("-check", "", "type-check FILE, - for stdin, or the package or workspace under DIR"),
+      sub_flag("-fix", "", ["-check", "-lint"], "with -check: write the safe fixes into the files of the package, then check again; with -lint: write those of the findings into each file"),
       mode_flag("-capabilities", "", "the capabilities each package of the program reaches"),
       mode_flag("-effects", "", "the effect row of every function"),
       mode_flag("-array-report", "", "the array decisions compiling FILE makes, on stdout, writing no output (also FERN_DEBUG_ARRAY_REPORT=1 on stderr)"),
@@ -5508,7 +5545,7 @@ function flatten_path(p: string): string {
   p.replace("/", "_")
 }
 
-function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
+function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string, fix: bool): i32 {
   let mdir = find_manifest_dir(dir);
   if mdir.len() == 0 {
     eprint(mode_message("-check", dir + " is a directory with no fern.toml — pass a .fern file, or run inside a package"));
@@ -5525,7 +5562,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.T
       eprint(mode_message("-check", "no entry module in " + mdir + " (looked for " + man.lib + " and main.fern)"));
       return 1;
     }
-    return check_file(st, entry, root, target, target_given, embed_dir);
+    return check_file(st, entry, root, target, target_given, embed_dir, fix);
   }
   let failed = 0;
   for rel in man.members {
@@ -5539,7 +5576,7 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.T
       failed += 1;
       continue;
     }
-    if check_file(st, mentry, root, target, target_given, embed_dir) != 0 {
+    if check_file(st, mentry, root, target, target_given, embed_dir, fix) != 0 {
       eprint(mode_message("-check", "FAIL " + rel));
       failed += 1;
       continue;
@@ -5554,7 +5591,98 @@ function check_dir(st: DiagStyle, dir: string, root: string, target: platforms.T
   0
 }
 
-function check_file(st: DiagStyle, entry_path: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string): i32 {
+// A fix can let the checker find the next error, so -fix checks again after it.
+const FIX_ROUNDS: i32 = 20;
+
+// Writes the safe fixes of the program of `entry_path` into the files of its
+// package.
+function fix_program(entry_path: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string): Result[(), string] {
+  let fixed = 0;
+  for _ in 0..FIX_ROUNDS {
+    let Ok(src) = read_source_file(entry_path, false) else {
+      return Ok(());
+    };
+    let ld = load_source(entry_path, src, modloader.no_buffers(), root, target, embed_dir);
+    let c = check_loaded(ld, entry_path, target, target_given, CheckHow { jobs: 1, facts: false });
+    let n = write_fixes(c, ld.b)?;
+    if n == 0 {
+      break;
+    }
+    fixed += n;
+  }
+  if fixed > 0 {
+    report_fixed(fixed);
+  }
+  Ok(())
+}
+
+function report_fixed(n: i32): () {
+  eprint(mode_message("-fix", "wrote " + util.i32_to_string(n) + " fix(es)"));
+}
+
+// Writes the safe fixes of `c` and gives their number. The next check finds a
+// fix again that overlaps another one.
+function write_fixes(c: Checked, b: Bundle): Result[i32, string] {
+  let fixes: util.Fix[] = [];
+  for f in by_position(c.findings, c.maps) {
+    if let Some(fix) = util.doc_diag(c.maps, f.diag).fix {
+      fixes = fixes.append(fix);
+    }
+  }
+  write_safe(fixes, c.entry, c.files, (path: string): bool => own_file(b, c.entry, path))
+}
+
+// Writes the safe fixes into the files that `may_write` accepts.
+function write_safe(found: util.Fix[], entry: string, files: string[], may_write: (string) => bool): Result[i32, string] {
+  let paths: string[] = [];
+  let srcs: string[] = [];
+  let fixes: codefix.Change[][][] = [];
+  for fix in found {
+    let Some(changes) = fix_changes(fix, entry, files, (path: string): string => filesystem.read(path).unwrap_or("")) else {
+      continue;
+    };
+    if !fix.safe || changes.len() == 0 || changes.any((x: FileChange): bool => x.path != changes[0].path) || !may_write(changes[0].path) {
+      continue;
+    }
+    let at = util.index_of_str(paths, changes[0].path);
+    let made = changes.map((x: FileChange): codefix.Change => x.change);
+    if at < 0 {
+      paths = paths.append(changes[0].path);
+      srcs = srcs.append(changes[0].src);
+      fixes = fixes.append([made]);
+    } else {
+      fixes = fixes.with(at, fixes[at].append(made));
+    }
+  }
+  let written = 0;
+  for i in 0..paths.len() {
+    let (text, n) = codefix.applied(srcs[i], fixes[i]);
+    let _ = filesystem.write(paths[i], text).map_err((e: IoError): string => mode_message("-fix", "cannot write " + paths[i] + ": " + e.message()))?;
+    written += n;
+  }
+  Ok(written)
+}
+
+function fix_done(r: Result[(), string]): bool {
+  match r {
+    Ok(_) => true,
+    Err(message) => {
+      eprint(message);
+      false
+    },
+  }
+}
+
+// Whether `path` is the entry or a module of the package of the entry.
+function own_file(b: Bundle, entry_path: string, path: string): bool {
+  let at = util.index_of_str(b.files, path);
+  path == entry_path || at >= 0 && at + 1 < b.package_roots.len() && b.package_roots[at + 1] == b.package_roots[0]
+}
+
+function check_file(st: DiagStyle, entry_path: string, root: string, target: platforms.Target, target_given: bool, embed_dir: string, fix: bool): i32 {
+  if fix && !fix_done(fix_program(entry_path, root, target, target_given, embed_dir)) {
+    return 1;
+  }
   match read_source_file(entry_path, false) {
     Ok(src) => {
       return report_checked(st, check_source(entry_path, src, modloader.no_buffers(), root, target, target_given, embed_dir));
@@ -6597,7 +6725,7 @@ function lsp_diagnostics(s: Texts, c: Checked, files: string[], path: string, te
     let d = util.doc_diag(c.maps, f.diag);
     let m = util.pos_file_index(d.line);
     if m < files.len() && files[m] == path {
-      out = out.append(lsp.diagnostic_with_related(t, util.pos_line(d.line), d.col, d.code, lsp_message(d.message), f.warning, lsp_fix_data(t, d), lsp_related(s, files, d.related)));
+      out = out.append(lsp.diagnostic_with_related(t, util.pos_line(d.line), d.col, d.code, lsp_message(d.message), f.warning, lsp_fix_data(s, files, d), lsp_related(s, files, d.related)));
     }
   }
   out
@@ -6615,14 +6743,30 @@ function lsp_related(s: Texts, files: string[], related: util.Related[]): string
   out
 }
 
-function lsp_fix_data(t: lsp.Text, d: util.Diag): string {
-  if let Some(f) = d.fix {
-    let col = util.ident_from(lsp.line_text(t, util.pos_line(f.line)), f.col, f.old);
-    if col > 0 {
-      return lsp.fix_data(lsp.span_range(t, util.pos_line(f.line), col, f.old.len()), f.new_text, f.title);
+function lsp_fix_data(s: Texts, files: string[], d: util.Diag): string {
+  let Some(f) = d.fix else {
+    return "";
+  };
+  // `files` has the document first, and then the files of the check.
+  let Some(changes) = fix_changes(f, files[0], files.slice(1, files.len()), (path: string): string => lsp_doc_text(s, path)) else {
+    return "";
+  };
+  let uris: string[] = [];
+  let edits: string[][] = [];
+  for c in changes {
+    let (l0, c0) = util.line_col(c.src, c.change.start);
+    let (l1, c1) = util.line_col(c.src, c.change.end);
+    let edit = lsp.text_edit(lsp.span_between(lsp.text_of(c.src), l0, c0, l1, c1), c.change.text);
+    let uri = lsp.file_uri(c.path);
+    let at = util.index_of_str(uris, uri);
+    if at < 0 {
+      uris = uris.append(uri);
+      edits = edits.append([edit]);
+    } else {
+      edits = edits.with(at, edits[at].append(edit));
     }
   }
-  ""
+  lsp.fix_data(f.title, lsp.workspace_edit(uris, edits))
 }
 
 function lsp_message(msg: string): string {
@@ -7315,7 +7459,7 @@ function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
   }
   if st.json {
     let none: string[] = [];
-    return json_diagnostic(json_position(f.file, f.line, f.col, 0), label, f.rule, f.msg, none);
+    return json_diagnostic(json_position(f.file, f.line, f.col, 0), label, f.rule, f.msg, none, json_fix(st, Some(f.fix), f.file, none));
   }
   let out: string = f.file + ":" + util.i32_to_string(f.line) + ":" + util.i32_to_string(f.col) + ": "
     + paint(st, sgr, label + "[" + f.rule + "]") + ": " + f.msg;
@@ -7349,8 +7493,8 @@ function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
     }
     out = out + "\n    " + line + "\n    " + pad + paint(st, sgr, "^");
   }
-  if f.help.len() > 0 {
-    out = out + "\n    " + paint(st, "34", "help:") + " " + f.help;
+  if f.fix.title.len() > 0 {
+    out = out + "\n    " + paint(st, "34", "help:") + " " + f.fix.title;
   }
   out
 }
@@ -7371,9 +7515,47 @@ function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: strin
   }
   for fd in lint.lint_file(cfg, shown, code, m, lx.comments, cov_files) {
     let (line, col) = util.doc_pos([lm], fd.line, fd.col);
-    out = out.append(lint.Finding { ...fd, line: line, col: col });
+    let fix = util.doc_fix([lm], fd.fix).unwrap_or(util.Fix { ...fd.fix, edits: [] });
+    out = out.append(lint.Finding { ...fd, line: line, col: col, fix: fix });
   }
   (out, true)
+}
+
+// The findings of the file `f`, and if it parses.
+function lint_source(st: DiagStyle, cfg: lint.Config, f: string, src: string, cov_files: coverreport.File[]): (lint.Finding[], bool) {
+  let out: lint.Finding[] = [];
+  let (mods, terr) = entry_sources(f, src);
+  if terr.len() > 0 {
+    eprint(terr);
+    return (out, false);
+  }
+  let parsed = true;
+  for i in 0..mods.srcs.len() {
+    let (found, ok) = lint_module(st, cfg, entry_display(f), mods.srcs[i], mods.maps[i], cov_files);
+    parsed = parsed && ok;
+    out = out.concat(found);
+  }
+  (out, parsed)
+}
+
+struct Linted { src: string, found: lint.Finding[], parsed: bool, fixed: i32 }
+
+// Lints the text `first` of the file `f`. With `fix`, it writes the safe fixes
+// into the file first, and the result is of the new text.
+function lint_path(st: DiagStyle, cfg: lint.Config, f: string, first: string, cov_files: coverreport.File[], fix: bool): Result[Linted, string] {
+  let src = first;
+  let fixed = 0;
+  for _ in 0..FIX_ROUNDS {
+    let (found, parsed) = lint_source(st, cfg, f, src, cov_files);
+    let n = if fix && parsed { write_safe(found.map((x: lint.Finding): util.Fix => x.fix), f, [], (_: string): bool => true)? } else { 0 };
+    if n == 0 {
+      return Ok(Linted { src: src, found: found, parsed: parsed, fixed: fixed });
+    }
+    fixed += n;
+    src = read_source(f).unwrap_or(src);
+  }
+  let (found, parsed) = lint_source(st, cfg, f, src, cov_files);
+  Ok(Linted { src: src, found: found, parsed: parsed, fixed: fixed })
 }
 
 function lint_cover(cfg: lint.Config, cover_path: string): (coverreport.File[], string) {
@@ -7401,7 +7583,7 @@ function lint_cover(cfg: lint.Config, cover_path: string): (coverreport.File[], 
   }
 }
 
-function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[], cover_path: string): i32 {
+function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[], cover_path: string, fix: bool): i32 {
   if paths.len() == 0 {
     eprint("usage: fern -lint PATH... (a .fern or .fern.md file, or a directory of them)");
     return 2;
@@ -7426,6 +7608,7 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
     return 2;
   }
   let covered_files = 0;
+  let fixed = 0;
   let all: lint.Finding[] = [];
   let out = "";
   let broken = false;
@@ -7447,30 +7630,32 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
     if found && is_literate(f) && !literate.is_program(src) {
       continue;
     }
-    let (mods, terr) = entry_sources(f, src);
-    if terr.len() > 0 {
-      eprint(terr);
-      broken = true;
-      continue;
-    }
+    let linted = match lint_path(st, cfg, f, src, cov_files, fix) {
+      Ok(l) => l,
+      Err(message) => {
+        eprint(message);
+        return 2;
+      },
+    };
+    broken = broken || !linted.parsed;
+    fixed += linted.fixed;
     if lint.cover_of(cov_files, f) >= 0 {
       covered_files += 1;
     }
-    for mi in 0..mods.srcs.len() {
-      let (fds, parsed) = lint_module(st, cfg, entry_display(f), mods.srcs[mi], mods.maps[mi], cov_files);
-      broken = broken || !parsed;
-      for fd in fds {
-        if all.len() > 0 && !st.terse {
-          out += "\n";
-        }
-        out = out + lint_text(st, fd, src) + "\n";
-        all = all.append(fd);
+    for fd in linted.found {
+      if all.len() > 0 && !st.terse {
+        out += "\n";
       }
+      out = out + lint_text(st, fd, linted.src) + "\n";
+      all = all.append(fd);
     }
   }
   if cfg.risk != lint.Allow && cov_files.len() > 0 && covered_files == 0 {
     eprint("fern: -lint-cover " + cover_path + " covers none of the linted files: it names " + lint.cover_names(cov_files));
     return 2;
+  }
+  if fixed > 0 {
+    report_fixed(fixed);
   }
   let sum = lint.summary(all);
   if sum.len() > 0 && !st.json {
@@ -9125,6 +9310,7 @@ struct CliFlags {
   tf: ToolFlags,
   fmt_write: bool,
   fmt_diff: bool,
+  fix: bool,
   sign_key: string,
   profile_name: string,
   chunk: string,
@@ -9171,7 +9357,7 @@ struct CliFlags {
   status: i32,
 }
 
-const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
+const CLI_FLAGS_1: string[] = ["-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections", "-fix"];
 
 const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-crash-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds", "-size-report"];
 
@@ -9186,6 +9372,9 @@ const CLI_FLAGS_6: string[] = ["-o", "-stdlib"];
 function cli_flags_1(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-w" {
     return CliFlags { ...o, fmt_write: f.on };
+  }
+  if f.name == "-fix" {
+    return CliFlags { ...o, fix: f.on };
   }
   if f.name == "-d" {
     return CliFlags { ...o, fmt_diff: f.on };
@@ -9348,6 +9537,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     tf: ToolFlags { qemu: "qemu-aarch64", explain_code: "", lcov: false, color_mode: "auto", ascii: false, diag_format: diag_format_from_env(), lint_sets: no_strs, lint_opts: no_strs, lint_cover: "", html: false, dex: "" },
     fmt_write: false,
     fmt_diff: false,
+    fix: false,
     sign_key: "",
     profile_name: "",
     chunk: "",
@@ -9683,7 +9873,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     return run_dex(tf.dex, pos);
   }
   if command == LintCommand {
-    return run_lint(st, pos, tf.lint_sets, tf.lint_opts, tf.lint_cover);
+    return run_lint(st, pos, tf.lint_sets, tf.lint_opts, tf.lint_cover, o.fix);
   }
 
   if command == ResolveCommand {
@@ -9755,7 +9945,16 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   }
 
   if command == CheckCommand && util.is_dir(entry_path) {
-    return check_dir(st, entry_path, root, target, target_given, embed_dir);
+    return check_dir(st, entry_path, root, target, target_given, embed_dir, o.fix);
+  }
+  if o.fix {
+    if entry_path == "-" {
+      eprint("fern: -fix writes into the files of a program, so it takes no -");
+      return 2;
+    }
+    if !fix_done(fix_program(entry_path, root, target, target_given, embed_dir)) {
+      return 1;
+    }
   }
 
   let bad_cover = coverage_refusal(cover_on, command, target);

@@ -6,6 +6,7 @@ import (
 )
 
 func TestSelfHostOptStrArrFieldX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

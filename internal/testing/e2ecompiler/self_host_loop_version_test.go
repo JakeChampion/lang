@@ -242,6 +242,7 @@ const versionedMain = `function main(): i32 {
 }`
 
 func TestSelfHostLoopVersioning(t *testing.T) {
+	checksJumpToTraps(t)
 	cli := buildSelfHostCLI(t)
 	program := versionedLoops + versionedMain
 	src := filepath.Join(t.TempDir(), "version.fern")

@@ -1,16 +1,31 @@
 import "./ast";
 import "./astwalk";
+import "./typeref";
+import "./typevars";
 import "./util";
 import "std/option";
 
 pub struct ConstTable { names: string[], values: ast.Expr[] }
+
+// The type parameters and the const parameters that fd declares or its
+// receiver names, as `N` in `function (b: Buf[N]) len()`. Each hides a const
+// of the module in the body.
+pub function generic_names(fd: ast.FuncDecl): string[] {
+  let out = util.append_all(fd.type_params, fd.all_type_params);
+  for arg in typeref.parse_type_ref(fd.receiver_type).args {
+    if arg.args.len() == 0 {
+      out = out.append(typevars.written_type_var(arg.base));
+    }
+  }
+  out
+}
 
 pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: ConstTable): ConstTable {
   let wanted = util.name_index(names);
   let found = util.name_index(t.names);
   let values = t.values;
   for fd in funcs {
-    if fd.is_const && wanted.has(fd.name) && fd.body.len() == 1 {
+    if fd.is_const && fd.receiver_type.len() == 0 && wanted.has(fd.name) && fd.body.len() == 1 {
       if let ast.StmtReturn(r) = fd.body[0] {
         values = values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), found, values));
         found = util.grown(found, fd.name);
@@ -28,7 +43,7 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
   // The place in `mod.funcs` of the first const with each name of the table.
   let ranks = util.filled(t.names.len(), mod.funcs.len());
   for at in 0..mod.funcs.len() {
-    if mod.funcs[at].is_const {
+    if mod.funcs[at].is_const && mod.funcs[at].receiver_type.len() == 0 {
       let k = named.find(mod.funcs[at].name);
       if k >= 0 && ranks[k] > at {
         ranks = ranks.with(k, at);
@@ -46,7 +61,7 @@ pub function substitute_const_refs(mod: ast.Module, t: ConstTable): ast.Module {
       }
       continue;
     }
-    let bound: string[] = [];
+    let bound = generic_names(fd);
     let params: ast.ParamDecl[] = [];
     for p in fd.params {
       params = params.append(ast.ParamDecl { ...p, default_value: p.default_value.map((e: ast.Expr): ast.Expr => astwalk.substitute_consts_expr(e, named, t.values)) });
@@ -109,7 +124,7 @@ pub function rewrite_assoc_const_reads(mod: ast.Module, qualifiers: string[]): a
 pub function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
   let out: string[] = [];
   for fd in funcs {
-    if fd.is_const && (fd.ret_type == "" || typed_literal_const(fd)) {
+    if fd.is_const && fd.receiver_type.len() == 0 && (fd.ret_type == "" || typed_literal_const(fd)) {
       out = out.append(fd.name);
     }
   }

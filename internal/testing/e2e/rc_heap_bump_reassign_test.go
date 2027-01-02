@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -35,6 +36,7 @@ function main(): i32 {
 }`
 
 func TestX86_64StructReassignReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, reassignReplacedFieldSrc("50"))
 	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, reassignReplacedFieldSrc("5000"))
 	if small != large {
@@ -49,6 +51,7 @@ func TestX86_64StructReassignReclaim(t *testing.T) {
 }
 
 func TestArm64StructReassignReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunArm64FreeOn, reassignReplacedFieldSrc("50"))
 	large := heapWorkingSet(t, compileAndRunArm64FreeOn, reassignReplacedFieldSrc("5000"))
 	if small != large {
@@ -63,6 +66,7 @@ func TestArm64StructReassignReclaim(t *testing.T) {
 }
 
 func TestWASMStructReassignReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, reassignReplacedFieldSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, reassignReplacedFieldSrc("5000"))
 	if small != large {

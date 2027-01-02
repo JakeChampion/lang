@@ -42,6 +42,7 @@ func writeStrAggregateSrc(t *testing.T, name, src string) string {
 }
 
 func TestSelfHostStrAggregateX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range strAggregateCases {
 		src := writeStrAggregateSrc(t, tc.name, tc.src)
@@ -56,6 +57,7 @@ func TestSelfHostStrAggregateX86_64(t *testing.T) {
 }
 
 func TestSelfHostStrAggregateNative(t *testing.T) {
+	heapBoxes(t)
 	_, runner := x86_64Tooling(t)
 	cli := buildLangBinForInterp(t)
 	for _, tc := range strAggregateCases {
@@ -77,6 +79,7 @@ func TestSelfHostStrAggregateNative(t *testing.T) {
 }
 
 func TestSelfHostStrAggregateArm64(t *testing.T) {
+	heapBoxes(t)
 	armgcc, qemu := arm64Tooling(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range strAggregateCases {
@@ -99,6 +102,7 @@ func TestSelfHostStrAggregateArm64(t *testing.T) {
 }
 
 func TestSelfHostStrAggregateWasm(t *testing.T) {
+	heapBoxes(t)
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH")
 	}

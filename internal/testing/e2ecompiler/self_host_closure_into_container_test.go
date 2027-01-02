@@ -308,6 +308,7 @@ var closureIntoContainerCases = []struct {
 }
 
 func TestSelfHostClosureIntoContainerX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range closureIntoContainerCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -325,10 +326,12 @@ func TestSelfHostClosureIntoContainerX86_64(t *testing.T) {
 }
 
 func TestSelfHostClosureIntoContainerArm64(t *testing.T) {
+	heapBoxes(t)
 	checkClosureIntoContainer(t, "arm64-linux")
 }
 
 func TestSelfHostClosureIntoContainerWasm(t *testing.T) {
+	heapBoxes(t)
 	checkClosureIntoContainer(t, "wasm32-wasi")
 }
 

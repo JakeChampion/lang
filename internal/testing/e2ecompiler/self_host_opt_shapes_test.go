@@ -693,6 +693,7 @@ function main(): i32 {
 }
 
 func TestSelfHostOptimisationShapes(t *testing.T) {
+	checksJumpToTraps(t)
 	h := selfHostCLIForHost(t)
 	for _, c := range optShapeCases {
 		t.Run(c.name, func(t *testing.T) {
