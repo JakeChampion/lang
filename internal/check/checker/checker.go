@@ -21215,7 +21215,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ll.width
 		}
 		if step, _ := c.builtinStep(x); step != nil && holdsPolymorphicNumeric(prior) {
-			return ast.ArrayType{Elem: step.TypeArgs[0]}
+			if t := (ast.ArrayType{Elem: step.TypeArgs[0]}); readTakes(prior, t) {
+				return t
+			}
 		}
 		if et, ok := prior.(ast.EnumType); ok && len(et.Args) > 0 && isVariantCall(x) {
 			if id, ok := x.Callee.(*ast.Ident); ok {
