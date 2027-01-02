@@ -9164,7 +9164,7 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 				if aa == 0 {
 					return true
 				}
-				if ea == 0 && !c.seededParams[p.Name] {
+				if ea == 0 {
 					sub[p.Name] = actual
 					return true
 				}
@@ -16943,7 +16943,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		var sub map[string]ast.Type
 		var genericFn *ast.FuncDecl
-		writtenParams := map[string]bool{}
 		recvRefused := false
 		// A type parameter that only a refused argument binds has its report
 		// in the error of that argument.
@@ -16993,7 +16992,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							continue
 						}
 						sub[fn.TypeParams[offset+i]] = ta
-						writtenParams[fn.TypeParams[offset+i]] = true
 					}
 				}
 			} else {
@@ -17232,8 +17230,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 				if sub != nil {
 					hints := c.hintNames(genericFn, hintSub)
-					seeded := c.seededParams
-					c.seededParams = writtenParams
 					if id, isName := n.Args[i].(*ast.Ident); isName && len(id.TypeArgs) > 0 && containsParamType(at) {
 					} else if c.openEnumReceiver(n.Args[i]) && c.unifyOpenParts(expected, at, sub) {
 					} else if i == 0 && genericFn.Body == nil && bareMap(at) {
@@ -17261,7 +17257,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						}
 					}
-					c.seededParams = seeded
 				} else if recvWidth {
 				} else {
 					c.litDefaulting = litRecv

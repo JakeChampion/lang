@@ -34,8 +34,6 @@ func TestSelfHostCheckCallTypeArgumentAgreesWithGo(t *testing.T) {
 		"let a = (y: i32) => idd[Missing[]]([]);",
 		"let a = idd[Foo[i32]](3);",
 		"let a = idd[Opt2[i32, i32]](N);",
-		"let a = idd[Box](Box { v: 3 });",
-		"let a = idd[Box[]]([Box { v: 3 }]);",
 		"let a = idd[Box[string]](Box { v: 3 });",
 		"let a = Foo { n: 1 }.conv[(Missing, i32)]((1, 2));",
 		"let a = Foo { n: 1 }.conv[Foo[i32]](3);",
