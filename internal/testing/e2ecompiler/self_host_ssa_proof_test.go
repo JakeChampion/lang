@@ -11,8 +11,12 @@ import (
 	"github.com/jakechampion/lang/internal/testing/tv"
 )
 
-// One conformance case of this number gives its programs to the prover.
-const ssaProofStride = 48
+// One conformance case of this number gives its programs to the prover. The
+// changes of the semantic passes are fewer, and have quick proofs.
+const (
+	ssaProofStride = 48
+	semProofStride = 12
+)
 
 // ssaProofPrograms have the changes that few conformance cases give.
 var ssaProofPrograms = []string{
@@ -95,6 +99,48 @@ const ssaProofLimit = 2500
 // Z3 proves that each validated pass of the machine SSA keeps what a function
 // does, and the prover refuses a fault in the graph after the pass.
 func TestSelfHostSSAPassesProved(t *testing.T) {
+	provePasses(t, tv.SSAProvedPasses, ssaProofStride, append([]string{writeProofSource(t, ssaProofSource)}, ssaProofPrograms...), e2eharness.SSAChanges)
+}
+
+// semProofSource has the changes that few conformance cases give.
+const semProofSource = `import "std/process";
+struct P { a: i32, b: i32, rest: i32[] }
+@noinline function shown(p: P): i32 { p.a + p.rest.len() }
+@noinline function twice(p: P, xs: i32[], i: i32): i32 {
+  let a = p.a + xs[i];
+  if i > 2 { print("more"); return a * (p.a + xs[i]); }
+  let q = P { ...p, a: a };
+  if a > 3 { return shown(q); }
+  p.b + xs[i]
+}
+@noinline function total(xs: i32[], p: P): i32 {
+  let s = 0;
+  for x in xs { if x > p.a { s = s + x * p.b; } else { s = s - p.b; } }
+  s
+}
+function main(): i32 {
+  let n = process.arguments().len();
+  let p = P { a: n, b: 2, rest: [n, 4] };
+  twice(p, [n, 5, 6, 7], n) + total([n, 2, 3], p)
+}
+`
+
+// Z3 proves the same of each validated semantic pass.
+func TestSelfHostSemPassesProved(t *testing.T) {
+	provePasses(t, tv.SemProvedPasses, semProofStride, append([]string{writeProofSource(t, semProofSource)}, ssaProofPrograms...), e2eharness.SemChanges)
+}
+
+func writeProofSource(t *testing.T, source string) string {
+	file := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(file, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// provePasses proves the changes of `passes` to a sample of the conformance
+// cases and to `programs`.
+func provePasses(t *testing.T, passes []string, stride int, programs []string, changesOf func(*testing.T, string, []string) []tv.SSAChange) {
 	tv.Z3(t)
 	cli := buildSelfHostCLI(t)
 	cases, err := filepath.Glob(e2eharness.RepoPath("conformance/cases/*/expected.stdout"))
@@ -102,31 +148,29 @@ func TestSelfHostSSAPassesProved(t *testing.T) {
 		t.Fatalf("%d conformance cases, %v", len(cases), err)
 	}
 	var files []string
-	for i := 0; i < len(cases); i += ssaProofStride {
+	for i := 0; i < len(cases); i += stride {
 		files = append(files, filepath.Join(filepath.Dir(cases[i]), "main.fern"))
 	}
-	for _, p := range ssaProofPrograms {
-		files = append(files, e2eharness.RepoPath(p))
+	for _, p := range programs {
+		if !filepath.IsAbs(p) {
+			p = e2eharness.RepoPath(p)
+		}
+		files = append(files, p)
 	}
-	small := filepath.Join(t.TempDir(), "main.fern")
-	if err := os.WriteFile(small, []byte(ssaProofSource), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, small)
 	var changes []tv.SSAChange
-	for _, c := range e2eharness.SSAChanges(t, cli.bin, files) {
+	for _, c := range changesOf(t, cli.bin, files) {
 		if c.Size() <= ssaProofLimit {
 			changes = append(changes, c)
 		}
 	}
 	proved := e2eharness.ProveSSAChanges(t, changes)
-	for _, p := range tv.SSAProvedPasses {
+	for _, p := range passes {
 		if proved[p] == 0 {
 			t.Errorf("no change of %s is proved, so the test shows nothing of it", p)
 		}
 	}
 	if !t.Failed() {
-		refuseSSAFaults(t, changes)
+		refuseSSAFaults(t, passes, changes)
 	}
 }
 
@@ -136,7 +180,7 @@ const ssaFaults = 4
 // ssaFaultLimit is the largest graph, in instructions, that gets a fault.
 const ssaFaultLimit = 500
 
-func refuseSSAFaults(t *testing.T, changes []tv.SSAChange) {
+func refuseSSAFaults(t *testing.T, passes []string, changes []tv.SSAChange) {
 	start := time.Now()
 	// A refusal in a large function is slow.
 	changes = slices.DeleteFunc(slices.Clone(changes), func(c tv.SSAChange) bool { return c.Size() > ssaFaultLimit })
@@ -171,7 +215,7 @@ func refuseSSAFaults(t *testing.T, changes []tv.SSAChange) {
 			refused[planted[i].Pass]++
 		}
 	}
-	for _, p := range tv.SSAProvedPasses {
+	for _, p := range passes {
 		if refused[p] == 0 || 2*refused[p] < count[p] {
 			t.Errorf("%s: the prover refused %d of %d faults", p, refused[p], count[p])
 		}

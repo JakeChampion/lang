@@ -10,8 +10,8 @@ import (
 )
 
 // Each open records the close count of its number in the handle, so a socket
-// program has the table of counts. Each listen of std/net makes its options and
-// its result, and frees them. A socket has no allocation of its own.
+// program has the table of counts. Each listen of std/net makes one block and
+// frees it. A socket has no allocation of its own.
 func TestSelfHostSocketsAllocateOnlyTheCloseTableX86_64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -36,8 +36,8 @@ func TestSelfHostSocketsAllocateOnlyTheCloseTableX86_64(t *testing.T) {
 		t.Fatalf("run: %v\n%s", err, out)
 	}
 	events, _ := parseHev(t, string(out))
-	// The control, the table, and two blocks for each of the 100 sockets.
-	if want := 2 * (1 + 1 + 2*100); len(events) != want {
+	// The control, the table, and one block for each of the 100 sockets.
+	if want := 2 * (1 + 1 + 100); len(events) != want {
 		t.Fatalf("want %d events, got %d:\n%s", want, len(events), out)
 	}
 	live := map[uint64]int{}

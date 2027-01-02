@@ -110,7 +110,7 @@ function with_hill(t: camera.Tile): cloud.Cloud {
   let dir = filesystem.make_temporary_directory("fern-hill").unwrap_or("");
   let picture = webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([]);
   let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.relief", relief.file_of(picture, t).unwrap_or([]));
-  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "", sharp: "" }, dir, (): i64 => 0i64)
 }
 
 // Whether the northwest side of the hill is brighter than the flat ground and its
@@ -147,6 +147,8 @@ const BRICK: i32[] = [180, 90, 60];
 
 const GRASS: i32[] = [70, 120, 50];
 
+const SLATE: i32[] = [60, 80, 110];
+
 // The blocks of a photo with one colour.
 function one_color(c: i32[]): u8[] {
   let pixels: u8[] = [];
@@ -168,31 +170,43 @@ function with_photos(t: camera.Tile): cloud.Cloud {
   for k in 0..4 {
     put(camera.Tile { z: 15, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: 0 }, "photo", []);
   }
-  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "", sharp: "" }, dir, (): i64 => 0i64)
 }
 
 // Whether the best photo of a place shows with the road on it, and the photo above it
 // shows where there is no better one. A place with no photo is as on the plain map. The
 // dark map has a darker photo. The house shows only on a photo that is too large for its
-// detail.
+// detail. A sharp photo is over the others, also when it is only on the GPU.
 function photographed(c: gl.Canvas, world: Option[archive.MapFile]): bool {
   let (x, y) = camera.place_of(2.0, 47.0);
   let even = (v: f64): i32 => (v * 16384.0) as i32 & -2;
   let t = camera.Tile { z: 14, x: even(x), y: even(y), copy: 0 };
-  let st = stage.new(stage.Source { world: world, regions: [] }, Some(with_photos(t)), (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
+  let server = with_photos(t);
+  let st = stage.new(stage.Source { world: world, regions: [] }, Some(server), (): i64 => clock.monotonic_nanos(), (): text.Fonts => faces(), (_weight: i32, _cp: i32): fonts.Found[] => []);
   let (longitude, latitude) = camera.degrees_of((t.x as f64 + 0.5) / 16384.0, (t.y as f64 + 0.5) / 16384.0);
   let plain = at(longitude, latitude, 14.0, 0.0, false);
   let before = picture(st, c, plain, false, "no-photo");
   let day = picture(st, c, look.Look { ...plain, ground: look.Photos }, false, "photo");
   let night = picture(st, c, look.Look { ...plain, ground: look.Photos, dark: true }, false, "photo-night");
-  let close = picture(st, c, look.Look { ...at(longitude, latitude, 17.2, 0.0, false), ground: look.Photos }, false, "photo-close");
+  let near = look.Look { ...at(longitude, latitude, 17.2, 0.0, false), ground: look.Photos };
+  let close = picture(st, c, near, false, "photo-close");
+  let sharp = (t: camera.Tile): () => cloud.keep(server, cloud.Item { kind: cloud.Sharp, tile: t }, one_color(SLATE));
+  sharp(t);
+  stage.again(st);
+  let best = picture(st, c, near, false, "photo-sharp");
+  for k in 0..cloud.LIVE {
+    cloud.keep(server, cloud.Item { kind: cloud.Sharp, tile: camera.Tile { z: 14, x: k, y: 0, copy: 0 } }, []);
+  }
+  stage.again(st);
+  let later = picture(st, c, near, false, "photo-later");
   let is = (f: draw.Frame, x: i32, y: i32, c: i32[], part: f64): bool => testkit.near(f.pixel(x, y), draw.rgb((c[0] as f64 * part) as i32, (c[1] as f64 * part) as i32, (c[2] as f64 * part) as i32), 6);
   let photos = is(day, 700, 1200, BRICK, 1.0) && is(day, 700, 1900, GRASS, 1.0) && is(night, 700, 1200, BRICK, 0.8);
   // The red, the green and the blue of the road are more than those of the brick.
   let road = day.pixel(700, H / 2);
   let houses = is(day, 566, 1043, BRICK, 1.0) && is(close, 781, 1392, [214, 172, 152], 1.0) && is(close, 300, 1392, BRICK, 1.0);
-  let out = photos && houses && (road >> 8 & 255) > 150 && (road & 255) > 90 && testkit.near(day.pixel(700, 100), before.pixel(700, 100), 3) && !is(before, 700, 1200, BRICK, 1.0);
-  for f in [before, day, night, close] {
+  let sharpest = is(best, 300, 1392, SLATE, 1.0) && is(later, 300, 1392, SLATE, 1.0);
+  let out = photos && houses && sharpest && (road >> 8 & 255) > 150 && (road & 255) > 90 && testkit.near(day.pixel(700, 100), before.pixel(700, 100), 3) && !is(before, 700, 1200, BRICK, 1.0);
+  for f in [before, day, night, close, best, later] {
     draw.release(f);
   }
   stage.trim(st);
@@ -206,7 +220,7 @@ function with_tower(t: camera.Tile): cloud.Cloud {
   let house = (3, [("render_height", mvt.Whole(60i64))], [9, 3996, 3996, 26, 200, 0, 0, 200, 199, 0, 15]);
   let road = drawn.layer("transportation", [(2, [("class", "primary")], [9, 0, 3960, 10, 8192, 0])]);
   let _ = filesystem.write_bytes(f"{dir}/{t.z}-{t.x}-{t.y}.mvt", drawn.of_values("building", [house]).concat(road));
-  cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64)
+  cloud.new(cloud.Servers { streets: "", relief: "", photos: "", sharp: "" }, dir, (): i64 => 0i64)
 }
 
 // Whether a building has a roof above its place and a wall below the roof when the map

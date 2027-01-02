@@ -885,6 +885,25 @@ no Go); the readout above is how to measure it by hand if it regresses:
 FERN_DEBUG_CLIFF_REPORT=1 /usr/bin/time -l $B/fern-s2 -target arm64-darwin -o $B/fern-s3 $W/compiler/fern.fern $W/internal/stdlib
 ```
 
+## The cache of runtime units
+
+A program gets its runtime routines from Fern sources in `compiler/runtime`.
+`rtcache.fern` keeps the code of each unit of routines in
+`~/.cache/fern/runtime/<target>/`, or under `$FERN_CACHE_DIR`, or
+`$XDG_CACHE_HOME/fern`. So only the first compile checks, lowers and emits a unit.
+
+- The key has the bytes of the compiler, the target, each switch of the build
+  and the roots of the unit. The file has the full key and a checksum, so a
+  damaged file is a miss.
+- A unit with a value of the program in its code is not kept. An example is the
+  number of a declaration.
+- A new compiler writes over the files of the old one. There are 16 files at
+  most for one unit and one target.
+- A `FERN_*` variable turns the cache off, because it can change the code or ask
+  for a report. `HARMLESS` in `rtcache.fern` names the exceptions.
+
+To measure without the cache, set `FERN_DEBUG_SSA_DENY=0`, which changes no code.
+
 ## The certifier's memo
 
 Every compile certifies the reference counting it emits (`rccertify.fern`,

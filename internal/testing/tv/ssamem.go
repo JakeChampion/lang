@@ -79,7 +79,7 @@ func (g *graph) box(v int, seen map[int]bool) bool {
 // box of the location is there before the effect.
 func (g *graph) changes(e *SSAInst, l location, old bool) bool {
 	switch e.Kind {
-	case "bound", "check", "arr_at", "str_at", "agg_lit", "lit_eq":
+	case "bound", "check", "arr_at", "str_at", "agg_lit", "lit_eq", "still":
 		return false
 	case "arr_st":
 		// An element starts at the offset 8 of its array.

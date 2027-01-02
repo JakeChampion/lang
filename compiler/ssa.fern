@@ -3345,7 +3345,7 @@ function cheapest_holders(f: SFunc, reg_of: i32[], holders: i32[][], ranges: Liv
   let least = gain;
   let (from, to) = web_span(ranges, web);
   for r in 0..holders.len() {
-    if (usable & 1 << r) == 0 {
+    if (usable & 1 << r) == 0 || !all_allowed(rules, ranges, web, r) {
       continue;
     }
     let cost = 0;
@@ -3358,7 +3358,7 @@ function cheapest_holders(f: SFunc, reg_of: i32[], holders: i32[][], ranges: Liv
         }
       }
     }
-    if cost < least && all_allowed(rules, ranges, web, r) {
+    if cost < least {
       least = cost;
       best = r;
     }
@@ -10027,6 +10027,8 @@ function token_split(f: SFunc, sp: TokenSplit, defs: SInst[]): SFunc {
   let zero = fast.nvals;
   let slow = token_copy(f, sp, defs, above, sp.slow_arms, zero, [SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ConstIntIns, result: zero, args: [], imm: 0, str: "", counted: false }], zero + 1);
   let join = token_joined(f, sp, region, fast, slow);
+  // Each value that map renames has a new phi.
+  let renames = join.nvals > slow.nvals;
   let after = token_renamed(eb, join.map, true);
   let sunk = write_backs(after.insts, join.insts, sp.box, defs, fast.insts);
   let blocks: SBlock[] = [];
@@ -10038,7 +10040,10 @@ function token_split(f: SFunc, sp: TokenSplit, defs: SInst[]): SFunc {
     if region[bi] {
       continue;
     }
-    let b = token_renamed(f.blocks[bi], join.map, bi == sp.e);
+    let b = f.blocks[bi];
+    if renames || bi == sp.e {
+      b = token_renamed(b, join.map, bi == sp.e);
+    }
     if bi == sp.e {
       b = SBlock { ...b, insts: util.append_all(join.insts, sunk.kept), preds: [top, top + 1] };
     }

@@ -1416,6 +1416,7 @@ TestSelfHostSeededRandomBytes 2
 TestSelfHostSelectedPhysicalContracts 183
 TestSelfHostSemIRRuntimeHelperRefusal 83
 TestSelfHostSemIRStrict 3
+TestSelfHostSemPassesProved 30
 TestSelfHostSemReachOption 10
 TestSelfHostSemReachServeWithoutH2 45
 TestSelfHostSemReachServeWithoutH3 26

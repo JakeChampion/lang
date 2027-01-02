@@ -72,7 +72,7 @@ pub function open(target: string): Memo {
 // byte for byte the same, so they share entries. The digest is read through a
 // file that maps the binary's device, inode, size and modification time to it,
 // so a compile hashes its binary only the first time it runs.
-function build_stamp(dir: string): Option[string] {
+pub function build_stamp(dir: string): Option[string] {
   let path = own_binary();
   if path == "" {
     return None;
