@@ -147,6 +147,16 @@ function mono_fn_value(e: ast.Expr, expected: string, env: typeinfer.MEnv, funcs
 function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
   let name = "";
+  // The checker gives the function type of an element or of a result as its ty.
+  if let ast.ExprLambda(lm) = c.callee {
+    return lm.params.map(typeinfer.param_spelling);
+  }
+  if let ast.ExprIndex(ix) = c.callee {
+    return typeinfer.callable_param_spellings(ix.ty);
+  }
+  if let ast.ExprCall(made) = c.callee {
+    return typeinfer.callable_param_spellings(made.ty);
+  }
   if let ast.ExprIdent(cid) = c.callee {
     if env.elook(cid.name).len() > 0 {
       return typeinfer.callable_param_spellings(env.elook(cid.name));
@@ -166,7 +176,9 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
       if folded.len() > 0 {
         return folded;
       }
-      return array_step_spellings(c, fa);
+      // A field or a tuple element that holds a function.
+      let held = typeinfer.callable_param_spellings(fa.ty);
+      return if held.len() > 0 { held } else { array_step_spellings(c, fa) };
     }
   }
   if name.len() == 0 {
@@ -2657,6 +2669,7 @@ function member_lit_dest(dest: string, name: string, funcs: monofns.MFns): strin
 function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
   let cur = ins;
   let lit_dest = dest;
+  let written = s.written;
   let member = member_lit_dest(dest, s.type_name, funcs);
   if member != dest && !typeinfer.mono_ty_mentions_var(member) {
     let mm = typeinfer.mg_ty(member, gstructs, cur);
@@ -2667,6 +2680,7 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
     let wm = typeinfer.mg_ty(s.written, gstructs, cur);
     cur = wm.mins;
     lit_dest = wm.ty;
+    written = wm.ty;
   }
   let gi = typeinfer.gstruct_index(gstructs, s.type_name);
   let vals: ast.Expr[] = [];
@@ -2695,7 +2709,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
   if gi >= 0 && typeinfer.is_clone_of(lit_dest, s.type_name) {
     tn = lit_dest;
   }
-  let written = s.written;
   if tn != s.type_name {
     written = "";
   }
@@ -3076,41 +3089,10 @@ function ms_var_ty(stamp: string, ann: string, init: ast.Expr, ninit: ast.Expr, 
     _ => {}
   }
   let t = checked_or_inferred(stamp, ninit, env, funcs);
-  if t.len() == 0 {
-    if let ast.ExprCall(sc) = ninit {
-      let scn = "";
-      match sc.callee {
-        ast.ExprIdent(sid) => {
-          scn = sid.name;
-        },
-        ast.ExprFieldAccess(sfa) => {
-          scn = sfa.field;
-        },
-        _ => {}
-      }
-      if sc.args.len() == 1 && scn == "Some" {
-        let pt = typeinfer.mono_infer(sc.args[0], env, funcs);
-        if pt.len() > 0 && !typeinfer.number_literal_tree(sc.args[0]) {
-          t = "Option[" + pt + "]";
-        }
-      } else if !any_number_literal(sc.args) {
-        t = variant_ctor_spelling(sc.callee, sc.args, env, funcs);
-      }
-    }
-  }
   if ms_concrete_ty(t, gstructs, funcs) {
     return t;
   }
   ""
-}
-
-function any_number_literal(es: ast.Expr[]): bool {
-  for i in 0..es.len() {
-    if typeinfer.number_literal_tree(es[i]) {
-      return true;
-    }
-  }
-  false
 }
 
 function ms_concrete_ty(t: string, gstructs: ast.StructDecl[], funcs: monofns.MFns): bool {
@@ -4155,45 +4137,21 @@ function me_collect_slot(ty: string, sig: Option[typeref.FnSig], enums: ast.Enum
   cur
 }
 
-// names_open_instance is true when ty is an instance of ed that names a type
-// parameter of the function that holds it.
-function names_open_instance(ty: string, ed: ast.EnumDecl): bool {
-  let args = typeref.type_args_of(ty);
-  typeinfer.strip_struct_base(ty) == ed.name && args.len() == ed.type_params.len() && args.any(typeinfer.mono_ty_mentions_var)
+// me_instance_type is the instance of ed that the type arguments `args` of a
+// constructor give, or `expected` if the checker wrote no type arguments.
+function me_instance_type(ed: ast.EnumDecl, args: string[], expected: string): string {
+  if args.len() > 0 && args.len() == ed.type_params.len() { ed.name + "[" + args.join(", ") + "]" } else { expected }
 }
 
-function me_infer_variant_key(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expected: string, env: typeinfer.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns): string {
-  let fromAnno = genum_key_from_anno(expected, ed.name, enums);
-  if fromAnno.len() > 0 || names_open_instance(expected, ed) {
-    return fromAnno;
-  }
-  if typeinfer.variant_struct_index(structs, vname, ed.name).is_none() {
-    return "";
-  }
-  let binds = typeinfer.me_variant_binds(ed, vname, args, env, structs, funcs);
-  let parts: string[] = [];
-  for tp in ed.type_params {
-    let b = binds.elook(tp);
-    if b.len() == 0 || typeinfer.mono_ty_mentions_var(b) {
-      return "";
-    }
-    parts = parts.append(b);
-  }
-  ge_parts_key(parts, enums)
+function me_variant_key(ed: ast.EnumDecl, vname: string, whole: string, enums: ast.EnumDecl[], structs: ast.StructDecl[]): string {
+  if typeinfer.variant_struct_index(structs, vname, ed.name).is_none() { "" } else { genum_key_from_anno(whole, ed.name, enums) }
 }
 
-// The type argument of an instance of a generic enum with one parameter, as
-// the constructor gives it: from the expected type, or from the payloads.
-function me_variant_carg(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expected: string, key: string, env: typeinfer.MEnv, structs: ast.StructDecl[], funcs: monofns.MFns): string {
-  let carg = genum_single_arg(expected);
-  if carg.len() > 0 {
-    return carg;
-  }
-  let bound = me_variant_bound(ed, vname, args, env, structs, funcs);
-  if keyed_by_mangle(bound) {
-    return bound;
-  }
-  key
+// me_variant_carg is the type argument of `whole`, an instance of a generic
+// enum with one parameter, or else the key of the instance.
+function me_variant_carg(whole: string, key: string): string {
+  let carg = genum_single_arg(whole);
+  if carg.len() > 0 { carg } else { key }
 }
 
 // A literal of a variant of a generic enum builds the variant of the instance
@@ -4208,21 +4166,17 @@ function me_variant_lit(s: ast.ExprStructLit, expected: string, env: typeinfer.M
     return None;
   };
   let fields = structs[vi].fields.map((f: ast.StructFieldDecl): string => f.name);
-  let args: ast.Expr[] = [];
-  for f in fields {
-    let at = util.index_of_str(s.field_names, f);
-    if at < 0 {
-      return None;
-    }
-    args = args.append(s.field_values[at]);
+  if !fields.all((f: string): bool => util.has_str(s.field_names, f)) {
+    return None;
   }
   let slots = s.field_names.map((name: string): i32 => util.index_of_str(fields, name));
-  let key = me_infer_variant_key(ed, s.type_name, args, expected, env, enums, structs, funcs);
+  let whole = me_instance_type(ed, typeref.type_args_of(s.written), expected);
+  let key = me_variant_key(ed, s.type_name, whole, enums, structs);
   if key.len() == 0 {
     return None;
   }
-  let carg = me_variant_carg(ed, s.type_name, args, expected, key, env, structs, funcs);
-  let fexps = me_variant_field_expectations(ed, s.type_name, expected, key, carg, structs, enums);
+  let carg = me_variant_carg(whole, key);
+  let fexps = me_variant_field_expectations(ed, s.type_name, whole, key, carg, structs, enums);
   let nvals: ast.Expr[] = [];
   let cur = ins;
   for i in 0..s.field_values.len() {
@@ -4235,27 +4189,7 @@ function me_variant_lit(s: ast.ExprStructLit, expected: string, env: typeinfer.M
     nvals = nvals.append(rv.rexpr);
   }
   cur = cur.iadd_arg(ed.name, key, carg);
-  Some(RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: util.mangled(s.type_name, key), enum_owner: util.mangled(ed.name, key), field_values: nvals }), rins: cur })
-}
-
-function variant_ctor_spelling(callee: ast.Expr, args: ast.Expr[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let vname = typeinfer.ctor_variant_name(callee, env, funcs);
-  if vname.len() == 0 {
-    return "";
-  }
-  let owner = typeinfer.genum_owner_of_ctor(funcs, callee, vname);
-  if owner < 0 {
-    return "";
-  }
-  let ed = funcs.enums[owner];
-  typeinfer.bound_spelling(ed.name, ed.type_params, typeinfer.me_variant_binds(ed, vname, args, env, funcs.structs, funcs))
-}
-
-function me_variant_bound(ed: ast.EnumDecl, vname: string, args: ast.Expr[], env: typeinfer.MEnv, structs: ast.StructDecl[], funcs: monofns.MFns): string {
-  if ed.type_params.len() != 1 {
-    return "";
-  }
-  typeinfer.me_variant_binds(ed, vname, args, env, structs, funcs).elook(ed.type_params[0])
+  Some(RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: util.mangled(s.type_name, key), enum_owner: util.mangled(ed.name, key), field_values: nvals, written: "" }), rins: cur })
 }
 
 function me_variant_field_expectations(ed: ast.EnumDecl, vname: string, expected: string, key: string, carg: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
@@ -4469,10 +4403,11 @@ function me_expr(e: ast.Expr, expected: string, env: typeinfer.MEnv, enums: ast.
       let carg = "";
       let fexps: string[] = [];
       if owner >= 0 {
-        key = me_infer_variant_key(enums[owner], vname, c.args, expected, env, enums, structs, funcs);
+        let whole = me_instance_type(enums[owner], c.type_args, expected);
+        key = me_variant_key(enums[owner], vname, whole, enums, structs);
         if key.len() > 0 {
-          carg = me_variant_carg(enums[owner], vname, c.args, expected, key, env, structs, funcs);
-          fexps = me_variant_field_expectations(enums[owner], vname, expected, key, carg, structs, enums);
+          carg = me_variant_carg(whole, key);
+          fexps = me_variant_field_expectations(enums[owner], vname, whole, key, carg, structs, enums);
         }
       }
       let mexps: string[] = [];
@@ -4678,7 +4613,7 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
       return typeinfer.function_value_spelling(funcs, id.name);
     },
     ast.ExprStructLit(s) => {
-      return s.type_name;
+      return if s.enum_owner.len() > 0 && s.written.len() > 0 { s.written } else { s.type_name };
     },
     ast.ExprCall(c) => {
       let vgn = typeinfer.ctor_variant_name(c.callee, env, funcs);
@@ -4686,8 +4621,11 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
       if vgn.len() > 0 {
         vgo = typeinfer.genum_owner_of_ctor(funcs, c.callee, vgn);
       }
-      if vgo >= 0 && me_infer_variant_key(enums[vgo], vgn, c.args, "", env, enums, structs, funcs).len() > 0 {
-        return typeinfer.bound_spelling(enums[vgo].name, enums[vgo].type_params, typeinfer.me_variant_binds(enums[vgo], vgn, c.args, env, structs, funcs));
+      if vgo >= 0 {
+        let whole = me_instance_type(enums[vgo], c.type_args, "");
+        if whole.len() > 0 {
+          return whole;
+        }
       }
       match c.callee {
         ast.ExprIdent(cid) => {

@@ -14,14 +14,15 @@ func TestSelfHostEnumStructPayloadDropIRArm64(t *testing.T) {
 	prog := `struct Inner { items: i32[] }
 enum Box { Full(Inner), Empty }
 @noinline function runtime(n: i32): i32 { return n; }
+@noinline function made(n: i32): Box {
+    if (n == 0) { return Empty; }
+    return Full(Inner { items: [n,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16] });
+}
 function f(): i32 {
-    let b: Box = Full(Inner { items: [runtime(1),2,3,4,5,6,7,8,9,10,11,12,13,14,15,16] });
-    let r: i32 = 0;
-    match (b) {
-        Full(inner) => { r = inner.items[0] + inner.items[15]; },
-        Empty => { r = 0; },
-    }
-    return r;
+    return match (made(runtime(1))) {
+        Full(inner) => inner.items[0] + inner.items[runtime(15)],
+        Empty => 0,
+    };
 }
 function main(): i32 { return f() - 17; }`
 	if code := arm64CensusRun(t, x86runner, driverBin, arm64gcc, qemu, "enum_struct_payload_arm64", prog); code != 0 {

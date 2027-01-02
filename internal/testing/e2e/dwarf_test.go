@@ -252,30 +252,11 @@ func TestDWARFMixedStructVars(t *testing.T) {
 	}
 }
 
-// checkMixedPerson checks that Person has only its scalar members, after the
-// string field.
+// checkMixedPerson checks that Person has its string and then its scalars.
 func checkMixedPerson(t *testing.T, st *dwarf.StructType) {
 	t.Helper()
-	byName := map[string]int64{}
-	for _, f := range st.Field {
-		byName[f.Name] = f.ByteOffset
-		if f.Type.String() != "i32" {
-			t.Errorf("field %s type = %q, want i32", f.Name, f.Type.String())
-		}
-	}
-	if _, present := byName["name"]; present {
-		t.Errorf("string field `name` should be omitted, got member at %d", byName["name"])
-	}
-	if len(st.Field) != 2 {
-		t.Errorf("described %d fields, want 2 (age, score): %v", len(st.Field), st.Field)
-	}
-	for _, f := range []string{"age", "score"} {
-		if _, ok := byName[f]; !ok {
-			t.Errorf("missing scalar member %q (have %v)", f, byName)
-		}
-	}
-	if byName["age"] == 0 {
-		t.Errorf("age at offset 0; the string field should precede it")
+	if got, want := dwarfShape(st), "Person{name@0:*struct string age@8:i32 score@16:i32}"; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
@@ -512,7 +493,7 @@ function main(): i32 {
 		t.Run(target, func(t *testing.T) {
 			d := dwarfBuild(t, bin, spath, target)
 			for _, c := range []struct{ fn, param, want string }{
-				{"total", "w", "Wait{since@0:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}} id@16:Id{n@0:i32}}"},
+				{"total", "w", "Wait{since@0:Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}} id@16:Id{n@0:i32} name@24:*struct string}"},
 				{"plain", "g", "Gap{nanos@0:i64}"},
 				{"plain", "o", "Option[Gap]{some@0:bool value@8:Gap{nanos@0:i64}}"},
 				{"pairs", "p", "Pair__Gap{a@0:Gap{nanos@0:i64} b@8:i32}"},

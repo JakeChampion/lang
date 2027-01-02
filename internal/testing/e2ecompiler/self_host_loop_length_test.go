@@ -102,7 +102,7 @@ func TestSelfHostLoopLengthLoad(t *testing.T) {
 	}
 	// A check that loads the length itself compares the index with x6.
 	ownLoad := regexp.MustCompile(`cmp x\d+, x6\n`)
-	if body := condBranchBody(t, string(asm), "pick"); ownLoad.MatchString(body) || !strings.Contains(body, "b __fern_oob_abort") || !strings.Contains(body, "b __fern_str_oob_abort") {
+	if body := condBranchBody(t, string(asm), "pick"); ownLoad.MatchString(body) || !strings.Contains(body, "bl __fern_oob_abort") || !strings.Contains(body, "bl __fern_str_oob_abort") {
 		t.Errorf("pick loads a length in a check, or has lost a check:\n%s", body)
 	}
 	// A byte read loads from two registers: the address of the elements,

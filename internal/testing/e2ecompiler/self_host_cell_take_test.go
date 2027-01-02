@@ -16,6 +16,10 @@ import (
 // keep the copy. `plain` makes the same updates on a local that no closure
 // captures, and the two results must agree.
 //
+// In `branched` and `plain_branched` an operand of each update has a branch, so
+// the read and the update are in different blocks. A branch that reads the
+// array through the closure must see its elements.
+//
 // Note has a finalizer, so the module has one. That must not stop the take.
 // An update of a captured array of notes must drop each note one time, in
 // the same order as a copy.
@@ -83,20 +87,54 @@ function plain(n: i32): i32[] {
   return key;
 }
 
-function main(): i32 {
-  let before: i32 = __arr_push_shared_count();
-  let a = captured(20000);
-  let shared: i32 = __arr_push_shared_count() - before;
-  let b = plain(20000);
+@noinline
+function branched(n: i32): i32[] {
+  let key: i32[] = [];
+  let read = (a: i32): i32 => key[a];
+  for i in 0..n {
+    key = key.append(if i % 3 == 0 && i > 4 { i * 2 } else { i });
+  }
+  for i in 0..n {
+    key = key.with(if i % 2 == 0 { i } else { 0 }, if i > 9 { i + 1 } else { i - 1 });
+  }
+  key = key.with(2, if n > 3 { read(1) + 1 } else { 0 });
+  return key;
+}
+
+@noinline
+function plain_branched(n: i32): i32[] {
+  let key: i32[] = [];
+  for i in 0..n {
+    key = key.append(if i % 3 == 0 && i > 4 { i * 2 } else { i });
+  }
+  for i in 0..n {
+    key = key.with(if i % 2 == 0 { i } else { 0 }, if i > 9 { i + 1 } else { i - 1 });
+  }
+  key = key.with(2, if n > 3 { key[1] + 1 } else { 0 });
+  return key;
+}
+
+function differs(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     print("length " + a.len().to_string());
-    return 1;
+    return true;
   }
   for i in 0..a.len() {
     if (a[i] != b[i]) {
       print("differs at " + i.to_string());
-      return 1;
+      return true;
     }
+  }
+  return false;
+}
+
+function main(): i32 {
+  let before: i32 = __arr_push_shared_count();
+  let a = captured(20000);
+  let c = branched(20000);
+  let shared: i32 = __arr_push_shared_count() - before;
+  if (differs(a, plain(20000)) || differs(c, plain_branched(20000))) {
+    return 1;
   }
   print("same, shared appends " + shared.to_string());
   print(notes().to_string());

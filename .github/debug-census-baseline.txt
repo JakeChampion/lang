@@ -8,14 +8,14 @@
 # scripts/rebank. Keep the reason in the PR, not here.
 
 arm64/jq/lines.missing 1937
-arm64/jq/variables.missing 7942
+arm64/jq/variables.missing 4721
 arm64/pigz/lines.missing 2655
-arm64/pigz/variables.missing 7838
+arm64/pigz/variables.missing 5440
 arm64/rg/lines.missing 2185
-arm64/rg/variables.missing 8238
+arm64/rg/variables.missing 4549
 x86_64/jq/lines.missing 1888
-x86_64/jq/variables.missing 7982
+x86_64/jq/variables.missing 4762
 x86_64/pigz/lines.missing 2624
-x86_64/pigz/variables.missing 7890
+x86_64/pigz/variables.missing 5520
 x86_64/rg/lines.missing 2110
-x86_64/rg/variables.missing 8241
+x86_64/rg/variables.missing 4541

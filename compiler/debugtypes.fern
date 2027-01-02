@@ -1,0 +1,512 @@
+import "./astbuild";
+import "./irtables";
+import "./semrecords";
+import "./semscalarreturn";
+import "./ssasem";
+import "./typeinfo";
+import "./util";
+import "core/cmp";
+import "core/int";
+import "std/array";
+import "std/i32";
+import "std/string";
+
+// The types of the variables that debug information describes.
+//
+// A type has a key. The key of a number type is its name, and `*` before a key
+// is a pointer to that type. Each other key has one row, whose parts have `|`
+// between them:
+//
+//   struct|KEY|NAME|SIZE and then NAME|KEY|OFFSET for each member
+//   enum|KEY|NAME|SIZE and then NAME|VALUE for each variant
+//   variants|KEY|NAME|SIZE|OFFSET|SIZE, where the last two are those of the tag,
+//     and then NAME|TAG|COUNT for each variant, each with its COUNT members
+//   slots|KEY|NAME|KEY|WORDS for consecutive values of one type. The number
+//     before them is the number of values times WORDS. With WORDS 0 no number
+//     gives how many there are.
+//
+// A row has each size and each offset in bytes. The tag of a boxed variant is
+// SHAPE_TAG and then the shape, and the emitter gives its number
+// (`asmcore.emit_debug_types`).
+pub const SHAPE_TAG: string = "shape ";
+
+// The rows of the types that the functions so far name. Without `on` no row is
+// made, and only the keys are.
+pub struct Defs { on: bool, made: Cell[Made] }
+
+struct Made { seen: util.NameIndex, rows: string[] }
+
+pub function no_defs(on: bool): Defs {
+  Defs { on: on, made: cell_new(no_made()) }
+}
+
+function no_made(): Made {
+  Made { seen: util.name_index([]), rows: [] }
+}
+
+pub function (d: Defs) rows(): string[] {
+  d.made.get().rows
+}
+
+// Adds the types of the variables of `f`.
+pub function of_func(d: Defs, f: ssasem.Func): () {
+  for i in 0..f.dbg_vals.len() {
+    word(d, f, f.values[f.dbg_vals[i]], f.dbg_names[i].source);
+  }
+  for row in f.dbg_pieces {
+    parts(d, f, row.ty, row.binding.source, row.values.len());
+  }
+}
+
+// Whether the key needs a row. The caller then makes it.
+function (d: Defs) opens(key: string): bool {
+  if !d.on || d.made.get().seen.has(key) {
+    return false;
+  }
+  let made = d.made.replace(no_made());
+  d.made.set(Made { ...made, seen: util.grown(made.seen, key) });
+  true
+}
+
+function (d: Defs) row(parts: string[]): () {
+  let made = d.made.replace(no_made());
+  d.made.set(Made { ...made, rows: made.rows.append(parts.join("|")) });
+}
+
+// `parts` with a member of a struct or of a variant, when its type has a key.
+function member(parts: string[], name: string, key: string, offset: i32): string[] {
+  if key == "" { parts } else { parts.append(shown_name(name)).append(key).append(offset.to_string()) }
+}
+
+// The name of a field as the program writes it. A field with no name has its
+// place.
+function shown_name(name: string): string {
+  let text = name;
+  if name.starts_with(astbuild.VARIANT_PAYLOAD_PREFIX) {
+    let at = astbuild.VARIANT_PAYLOAD_PREFIX.len();
+    text = "_" + (if name.len() == at { "0" } else { slice_unchecked(name, at, name.len()).to_owned() });
+  }
+  clean(text)
+}
+
+// `|` is between the parts of a row.
+function clean(s: string): string {
+  s.replace("|", "/")
+}
+
+function name_of(t: typeinfo.Type): string {
+  clean(typeinfo.spelling(t))
+}
+
+// The key of the type of a variable, or of a field that has a word of its own.
+// `source` is the type that the program gives the value, and `held` the type of
+// the value. The two differ where a newtype is its integer (semnewtype). `held`
+// gives the layout, and `source` gives the names. The key is empty for a type
+// with no description.
+pub function word(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type): string {
+  sized(d, f, held, source, 8)
+}
+
+// The key of the type of a value that has `size` bytes.
+function sized(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, size: i32): string {
+  if ssasem.is_scalar(held) {
+    if typeinfo.is_record(source) {
+      return in_place(d, f, source, 1, size);
+    }
+    return if ssasem.is_f32(held) && size == 4 { "f32.4" } else { typeinfo.spelling(held) };
+  }
+  if is_union(held) {
+    return union_key(d, f, held, source, size);
+  }
+  pointer(box_key(d, f, held, source))
+}
+
+function is_union(t: typeinfo.Type): bool {
+  if let typeinfo.TypeUnion(_) = t {
+    return true;
+  }
+  false
+}
+
+function pointer(key: string): string {
+  if key == "" { key } else { "*" + key }
+}
+
+// The type that a pointer of the type `held` names.
+function box_key(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type): string {
+  match held {
+    typeinfo.TypeString(_) => text_key(d, held),
+    typeinfo.TypeArray(a) => array_key(d, f, a, if typeinfo.is_array(source) { source } else { held }),
+    typeinfo.TypeMap(m) => map_key(d, f, m, if ssasem.is_map(source) { source } else { held }),
+    typeinfo.TypeTuple(t) => tuple_key(d, f, t, if typeinfo.is_tuple(source) { source } else { held }),
+    typeinfo.TypeStruct(_) | typeinfo.TypeEnv(_) => if typeinfo.is_cell(held) { cell_key(d, f, held, if typeinfo.is_cell(source) { source } else { held }) } else { record_key(d, f, held, source) },
+    typeinfo.TypeFunc(_) | typeinfo.TypeDyn(_) => opaque_key(d, name_of(source)),
+    typeinfo.TypeI32(_) | typeinfo.TypeBool(_) | typeinfo.TypeFloat(_) | typeinfo.TypeUnion(_) | typeinfo.TypeLanes(_) | typeinfo.TypeHandle(_) | typeinfo.TypeDescriptor(_) | typeinfo.TypeVoid(_) | typeinfo.TypeUnknown(_) | typeinfo.TypeVar(_) | typeinfo.TypeUnbound(_) | typeinfo.TypePending(_) | typeinfo.TypeErased(_) | typeinfo.TypeNever(_) | typeinfo.TypeConst(_) => "",
+  }
+}
+
+// A box whose parts have no description, so a debugger shows its address.
+function opaque_key(d: Defs, name: string): string {
+  if d.opens(name) {
+    d.opaque(name);
+  }
+  name
+}
+
+function (d: Defs) opaque(name: string): () {
+  d.row(["struct", name, name, "0"]);
+}
+
+function text_key(d: Defs, t: typeinfo.Type): string {
+  let name = name_of(t);
+  if d.opens(name) {
+    d.row(["struct", name, name, "16", "data", "*u8", "0", "length", "i64", "8"]);
+  }
+  name
+}
+
+// The part `i` of the `n` children of `source`, or `held` where the source has
+// other parts.
+function child(source: typeinfo.Type, held: typeinfo.Type, i: i32, n: i32): typeinfo.Type {
+  let parts = typeinfo.children(source);
+  if parts.len() == n { parts[i] } else { held }
+}
+
+function array_key(d: Defs, f: ssasem.Func, a: typeinfo.TypeArray, source: typeinfo.Type): string {
+  let key = name_of(source);
+  if !d.opens(key) {
+    return key;
+  }
+  let elem = child(source, a.elem, 0, 1);
+  let size = elem_bytes(a.elem);
+  let words = flat_words(f, a.elem, elem);
+  let held = if words > 0 { in_place(d, f, elem, words, size) } else { sized(d, f, a.elem, elem, size) };
+  if held == "" {
+    d.opaque(key);
+    return key;
+  }
+  let slots = key + ".elements";
+  d.row(["slots", slots, slots, held, words.max(1).to_string()]);
+  d.row(["struct", key, key, "8", "length", "i64", "0", "elements", slots, "8"]);
+  key
+}
+
+// The bytes of an element of an array, as `ssarc.elem_width` gives them in bits.
+function elem_bytes(t: typeinfo.Type): i32 {
+  if let typeinfo.TypeI32(i) = t {
+    return if i.width == typeinfo.width_ptr() { 8 } else { i.width / 8 };
+  }
+  if ssasem.is_f32(t) {
+    return 4;
+  }
+  if ssasem.is_byte_elem(t) { 1 } else { 8 }
+}
+
+// The number of slots of an element of an array that semflat laid out flat, or
+// 0 for another array.
+function flat_words(f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type): i32 {
+  if !typeinfo.is_record(source) || !ssasem.is_scalar(held) {
+    return 0;
+  }
+  let at = semrecords.find(f.records, source);
+  if at < 0 { 0 } else { f.records.list[at].fields.len() }
+}
+
+// A map is a pointer to its table. The entries start after the header and one
+// index of 4 bytes for each unit of the capacity (core/map).
+function map_key(d: Defs, f: ssasem.Func, m: typeinfo.TypeMap, source: typeinfo.Type): string {
+  let name = name_of(source);
+  if !d.opens(name) {
+    return name;
+  }
+  let key = word(d, f, m.key, child(source, m.key, 0, 2));
+  let value = word(d, f, m.value, child(source, m.value, 1, 2));
+  if key == "" || value == "" {
+    d.opaque(name);
+    return name;
+  }
+  let (table, entry, slots) = (name + ".Table", name + ".Entry", name + ".entries");
+  d.row(["struct", entry, entry, "16", "key", key, "0", "value", value, "8"]);
+  d.row(["slots", slots, slots, entry, "0"]);
+  d.row(["struct", table, table, "32", "capacity", "i32", "0", "length", "i32", "4", "entries", slots, "32"]);
+  d.row(["struct", name, name, "8", "table", "*" + table, "0"]);
+  name
+}
+
+function tuple_key(d: Defs, f: ssasem.Func, t: typeinfo.TypeTuple, source: typeinfo.Type): string {
+  let name = name_of(source);
+  if !d.opens(name) {
+    return name;
+  }
+  let n = t.elements.len();
+  let members: string[] = [];
+  for i in 0..n {
+    members = member(members, "_" + i.to_string(), word(d, f, t.elements[i], child(source, t.elements[i], i, n)), i * 8);
+  }
+  d.structure(name, name, n * 8, members);
+  name
+}
+
+function (d: Defs) structure(key: string, name: string, size: i32, members: string[]): () {
+  d.row(util.append_all(["struct", key, name, size.to_string()], members));
+}
+
+function cell_key(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type): string {
+  let name = name_of(source);
+  if d.opens(name) {
+    let elem = typeinfo.cell_elem(held);
+    d.structure(name, name, 8, member([], "value", word(d, f, elem, child(source, elem, 0, 1)), 0));
+  }
+  name
+}
+
+function record_key(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type): string {
+  let at = semrecords.find(f.records, held);
+  if at < 0 {
+    return "";
+  }
+  let rec = f.records.list[at];
+  let sources = source_fields(f, rec, source);
+  let name = name_of(if sources.len() > 0 { source } else { held });
+  if d.opens(name) {
+    d.structure(name, name, rec.fields.len().max(1) * 8, record_members(d, f, rec.fields, if sources.len() > 0 { sources } else { written(rec) }));
+  }
+  name
+}
+
+// The fields of `rec` as the program wrote them.
+function written(rec: semrecords.Record): semrecords.Field[] {
+  if rec.declared.len() > 0 { rec.declared } else { rec.fields }
+}
+
+// The fields as written of the type `source` of a value that `rec` lays out, or
+// nothing when the function has no schema for it.
+function source_fields(f: ssasem.Func, rec: semrecords.Record, source: typeinfo.Type): semrecords.Field[] {
+  let at = if typeinfo.has_fields(source) { semrecords.find(f.records, source) } else { -1 };
+  if at < 0 {
+    return [];
+  }
+  let fields = written(f.records.list[at]);
+  if fields.len() == written(rec).len() { fields } else { [] }
+}
+
+// The members of a box with the fields `held`, with the types of `sources`. A
+// field laid out in parts reads as its declared record, held in place over the
+// slots of its parts.
+function record_members(d: Defs, f: ssasem.Func, held: semrecords.Field[], sources: semrecords.Field[]): string[] {
+  let out: string[] = [];
+  let at = 0;
+  for fl in sources {
+    let slot = at;
+    let key = "";
+    if at < held.len() && held[at].name == fl.name {
+      key = word(d, f, held[at].ty, fl.ty);
+      at += 1;
+    } else {
+      at = after_parts(held, fl.name, at);
+      key = in_place(d, f, fl.ty, at - slot, 8);
+    }
+    out = member(out, fl.name, key, slot * 8);
+  }
+  out
+}
+
+// The first field of `held` from `at` that is not a part of the field `name`.
+function after_parts(held: semrecords.Field[], name: string, at: i32): i32 {
+  while at < held.len() && held[at].name.starts_with(name + "$") {
+    at += 1;
+  }
+  at
+}
+
+// The key of the type of a parameter passed as its parts. A field that
+// param_layout passes as its scalars is held in place over them.
+pub function parts(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, slots: i32): string {
+  let lay = semscalarreturn.param_layout(f, held);
+  if lay.types.len() == 0 {
+    let whole = in_place(d, f, source, slots, 8);
+    return if whole != "" { whole } else { in_place(d, f, held, slots, 8) };
+  }
+  let rec = f.records.list[semrecords.find(f.records, held)];
+  let sources = source_fields(f, rec, source);
+  let fields = if sources.len() == rec.fields.len() { sources } else { rec.fields };
+  let members: string[] = [];
+  for j in 0..rec.fields.len() {
+    let key = "";
+    if lay.nested[j] {
+      let end = if j + 1 < lay.start.len() { lay.start[j + 1] } else { lay.types.len() };
+      key = in_place(d, f, fields[j].ty, end - lay.start[j], 8);
+    } else {
+      key = word(d, f, rec.fields[j].ty, fields[j].ty);
+    }
+    members = member(members, fields[j].name, key, lay.start[j] * 8);
+  }
+  placed(d, if sources.len() > 0 { source } else { held }, slots * 8, members)
+}
+
+// A record or an Option that is not behind a pointer, over `slots` slots of
+// `size` bytes. The flag of an Option comes first, and then its payload.
+function in_place(d: Defs, f: ssasem.Func, t: typeinfo.Type, slots: i32, size: i32): string {
+  let payload = semscalarreturn.option_payload(f, t);
+  if payload.len() == 1 {
+    let value = if typeinfo.is_record(payload[0]) { in_place(d, f, payload[0], slots - 1, size) } else { word(d, f, payload[0], payload[0]) };
+    return placed(d, t, slots * size, member(member([], "some", "bool", 0), "value", value, size));
+  }
+  let at = if typeinfo.has_fields(t) { semrecords.find(f.records, t) } else { -1 };
+  if at < 0 {
+    return "";
+  }
+  let rec = f.records.list[at];
+  let sources = written(rec);
+  if size == 8 {
+    return placed(d, t, slots * size, record_members(d, f, rec.fields, sources));
+  }
+  let members: string[] = [];
+  for i in 0..rec.fields.len().min(sources.len()) {
+    members = member(members, sources[i].name, sized(d, f, rec.fields[i].ty, sources[i].ty, size), i * size);
+  }
+  placed(d, t, slots * size, members)
+}
+
+// The struct with the members. Two values of the type `t` can have different
+// places, so the key has the places too.
+function placed(d: Defs, t: typeinfo.Type, size: i32, members: string[]): string {
+  let key = name_of(t) + "@" + size.to_string() + "{" + members.join(",") + "}";
+  if d.opens(key) {
+    d.structure(key, name_of(t), size, members);
+  }
+  key
+}
+
+function union_key(d: Defs, f: ssasem.Func, held: typeinfo.Type, source: typeinfo.Type, size: i32): string {
+  let at = semrecords.find_enum(f.enums, held);
+  if at < 0 {
+    return "";
+  }
+  let e = f.enums.list[at];
+  let from = if is_union(source) { source } else { held };
+  let name = name_of(from);
+  if ssasem.immediate_enum(f, held) {
+    return index_key(d, e, name, size);
+  }
+  if ssasem.niche_option(f, held) {
+    if d.opens(name) {
+      let some = word(d, f, e.variants[0].fields[0].ty, child(from, e.variants[0].fields[0].ty, 0, 1));
+      d.structure(name, name, 8, member([], "value", some, 0));
+    }
+    return name;
+  }
+  if d.opens(name) {
+    match e.layout {
+      semrecords.BuiltinSum => {
+        d.variants(name, 16, ["0", "4"], sum_variants(d, f, e, typeinfo.children(from)));
+      },
+      semrecords.OwnVariants | semrecords.MemberStructs => {
+        d.variants(name, boxed_size(e), ["-4", "4"], tagged_variants(d, f, e));
+      },
+      semrecords.NoLayout => {
+        d.opaque(name);
+      }
+    }
+  }
+  pointer(name)
+}
+
+function (d: Defs) variants(name: string, size: i32, tag: string[], rows: string[]): () {
+  d.row(util.append_all(util.append_all(["variants", name, name, size.to_string()], tag), rows));
+}
+
+function variant_row(name: string, tag: string, members: string[]): string[] {
+  util.append_all([clean(name), tag, (members.len() / 3).to_string()], members)
+}
+
+// An enum whose value is the index of its variant.
+function index_key(d: Defs, e: semrecords.Enum, name: string, size: i32): string {
+  let key = if size == 8 { name } else { name + "." + size.to_string() };
+  if d.opens(key) {
+    let row = ["enum", key, name, size.to_string()];
+    for i in 0..e.variants.len() {
+      row = row.append(clean(e.variants[i].name)).append(i.to_string());
+    }
+    d.row(row);
+  }
+  key
+}
+
+// An Option or a Result with a box of two words. The tag is the index of the
+// variant.
+function sum_variants(d: Defs, f: ssasem.Func, e: semrecords.Enum, sources: typeinfo.Type[]): string[] {
+  let out: string[] = [];
+  for i in 0..e.variants.len() {
+    let v = e.variants[i];
+    let members: string[] = [];
+    if v.fields.len() == 1 {
+      members = member(members, "_0", word(d, f, v.fields[0].ty, if i < sources.len() { sources[i] } else { v.fields[0].ty }), 8);
+    }
+    out = util.append_all(out, variant_row(v.name, i.to_string(), members));
+  }
+  out
+}
+
+function boxed_size(e: semrecords.Enum): i32 {
+  let size = 8;
+  for v in e.variants {
+    size = size.max(v.fields.len() * 8);
+  }
+  size
+}
+
+// The variants of an enum whose value is a box with the shape of its variant in
+// the header.
+function tagged_variants(d: Defs, f: ssasem.Func, e: semrecords.Enum): string[] {
+  let out: string[] = [];
+  for v in e.variants {
+    if semrecords.inhabited(v) {
+      let shape = if e.layout == semrecords.MemberStructs { v.name } else { irtables.variant_shape(ssasem.type_key(e.ty), v.name) };
+      out = util.append_all(out, variant_row(v.name, SHAPE_TAG + shape, variant_members(d, f, v)));
+    }
+  }
+  out
+}
+
+// The members of a variant as the program wrote them. Narrow fields can share
+// one word (semsource.packing).
+function variant_members(d: Defs, f: ssasem.Func, v: semrecords.Variant): string[] {
+  if v.written.len() == 0 {
+    return labelled(v.labels, record_members(d, f, v.fields, v.fields));
+  }
+  let out: string[] = [];
+  let at = 0;
+  let shared = -1;
+  for w in v.written {
+    let offset = at * 8;
+    let key = "";
+    if w.at >= 0 {
+      if shared < 0 {
+        shared = at;
+        at += 1;
+      }
+      offset = shared * 8 + w.at;
+      key = sized(d, f, w.ty, w.ty, w.size);
+    } else if at < v.fields.len() && (v.fields[at].name == w.name || v.fields[at].name == w.name + "$0" && after_parts(v.fields, w.name, at) == at + 1) {
+      key = word(d, f, v.fields[at].ty, w.ty);
+      at += 1;
+    } else {
+      let end = after_parts(v.fields, w.name, at);
+      key = in_place(d, f, w.ty, end - at, 8);
+      at = end;
+    }
+    out = member(out, w.name, key, offset);
+  }
+  labelled(v.labels, out)
+}
+
+// The members with the names that the variant gives its fields, if it has names.
+function labelled(labels: string[], own members: string[]): string[] {
+  if labels.len() * 3 == members.len() {
+    for i in 0..labels.len() {
+      members = members.with(i * 3, labels[i]);
+    }
+  }
+  members
+}

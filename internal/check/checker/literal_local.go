@@ -102,12 +102,22 @@ func (c *checker) openFloatArg(call *ast.Call, fn *ast.FuncDecl, k int) bool {
 	if !isFloat(call.TypeArgs[k]) {
 		return false
 	}
+	if c.followsOpenFloat(call, k) && c.openBesideFunc(call, fn, fn.TypeParams[k]) {
+		return true
+	}
 	parts, ok := typeParamArgParts(fn, call, fn.TypeParams[k])
 	if !ok {
 		return false
 	}
 	_, open := c.litPartLocalsAll(parts, nil, true)
 	return open
+}
+
+// followsOpenFloat reports that type argument k of call follows a group of
+// float literals that has no width yet.
+func (c *checker) followsOpenFloat(call *ast.Call, k int) bool {
+	ll := c.litFollowLeaders[call][k]
+	return ll != nil && ll.float && !ll.fixed
 }
 
 // argPart is an argument of a call with the path of a type parameter in the
@@ -1143,10 +1153,33 @@ func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos
 			c.linkLitPart(ll, e, pos)
 			return
 		}
-		if other := c.litReadPart(e, rest); other != nil {
+		if other := c.litPartGroup(e, rest); other != nil {
 			c.linkLitLocals(ll, other, pos)
 		}
 	})
+}
+
+// litPartGroup is the open literal group of the part at path of e, a read of a
+// composite local or a generic call.
+func (c *checker) litPartGroup(e ast.Expr, path []int) *litLocal {
+	if call, ok := e.(*ast.Call); ok {
+		return c.litCallLeader(call, path)
+	}
+	return c.litReadPart(e, path)
+}
+
+// litCallLeader is the open literal group that the type argument of the
+// generic call follows, where its result has that type argument at path.
+func (c *checker) litCallLeader(call *ast.Call, path []int) *litLocal {
+	_, fn, declared := c.genericCallProjection(call)
+	if fn == nil {
+		return nil
+	}
+	at, ok := typeAt(declared, path).(ast.ParamType)
+	if !ok {
+		return nil
+	}
+	return c.litFollowLeaders[call][slices.Index(fn.TypeParams, at.Name)]
 }
 
 // litReadPart is the literal part at path of the composite local part that e
@@ -2593,7 +2626,7 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 				return append(acc, parts[i]), true
 			}
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
 			return append(acc, ll), true
@@ -2601,12 +2634,12 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.Index:
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litTreeLocals(x.Operand, acc)
@@ -2654,6 +2687,18 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		}
 	}
 	return acc, false
+}
+
+// litCallPartLocals is litReadLocals that also takes a part of a generic call
+// of literals, such as `mk(2).v`.
+func (c *checker) litCallPartLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	if call, parts, k := c.literalReadArgs(e); k >= 0 {
+		// A wide literal gives the part the type i64.
+		if _, isInt := call.TypeArgs[k].(ast.NumberType); isInt && c.polymorphicIntDefault(call.Args...).Width != 64 {
+			return c.litPartLocalsAll(parts, acc, false)
+		}
+	}
+	return c.litReadLocals(e, acc, false)
 }
 
 // litReadLocals is litTreeLocals, or litFloatTreeLocals when float holds, for e,
@@ -2812,7 +2857,7 @@ func (c *checker) litPartLocalsAll(parts []argPart, acc []*litLocal, float bool)
 	for _, p := range parts {
 		c.walkLitInitParts(p.arg, p.path, func(e ast.Expr, rest []int) {
 			if len(rest) > 0 {
-				ll := c.litReadPart(e, rest)
+				ll := c.litPartGroup(e, rest)
 				if ll == nil || ll.float != float {
 					open = false
 					return
@@ -3567,9 +3612,6 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 		if slices.ContainsFunc(gen.TypeParams, func(tp string) bool { return paramInFuncType(gen.ReturnType, tp) }) {
 			return false
 		}
-		if _, direct := gen.ReturnType.(ast.ParamType); !direct && !c.hintBindsResult(gen) {
-			return false
-		}
 	}
 	ft := c.info.FuncSigs[id.Name]
 	if t, local := s.lookup(id.Name); local {
@@ -3580,23 +3622,6 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 	}
 	_, isFunc := ft.Params[i].(*ast.FuncType)
 	return isFunc
-}
-
-// hintBindsResult reports whether the destination hint of the call binds
-// each type parameter that the composite result of gen names.
-func (c *checker) hintBindsResult(gen *ast.FuncDecl) bool {
-	for _, tp := range gen.TypeParams {
-		if !typeMentionsParam(gen.ReturnType, tp) {
-			continue
-		}
-		if c.expectedType == nil {
-			return false
-		}
-		if _, ok := c.genericResultBinding(gen.ReturnType, c.expectedType, tp); !ok {
-			return false
-		}
-	}
-	return true
 }
 
 // paramInFuncType reports whether t names the type parameter tp inside a
@@ -4061,17 +4086,21 @@ func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
 	return false
 }
 
-// defaultLitFuncWide gives the open result of the lambda value e its default
-// type when it is a float, or an integer that an i32 cannot hold, and e is an
-// argument beside a literal receiver. A float in the types sub of the receiver,
-// then a number type that the destination types dest give the result of t, comes
-// before the default of an integer. The receiver then takes it.
+// defaultLitFuncWide gives the open integer result of the lambda value e its
+// default type when an i32 cannot hold it, and e is an argument beside a
+// literal receiver. A float in the types sub of the receiver, then a number type
+// that the destination types dest give the result of t, comes before that
+// default. The receiver then takes it.
 func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[string]ast.Type) {
 	ll := c.litFuncValues[e]
-	if ll == nil || !ll.float && c.litGroupDefault(ll).Width != 64 {
+	if ll == nil || ll.float || c.litGroupDefault(ll).Width != 64 {
 		return
 	}
-	if ft, ok := t.(*ast.FuncType); ok && !ll.float {
+	if ft, ok := t.(*ast.FuncType); ok {
+		// The receiver gives no part of such a result, as in `o.map((v) => n)`.
+		if containsParamType(substituteType(ft.Result, sub)) {
+			return
+		}
 		if w := substituteType(ft.Result, sub); isFloat(w) {
 			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
 			return
@@ -4081,6 +4110,52 @@ func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[strin
 		}
 	}
 	c.settleLitFuncDefault(ll, e.Pos())
+}
+
+// defaultLitFuncFloat gives the open float result of the lambda value e, an
+// argument at the parameter type t, its default type when the receiver recv at
+// the parameter type rt is an integer that takes no float. Such a receiver has
+// an integer type in sub, or reads an integer literal local.
+func (c *checker) defaultLitFuncFloat(e ast.Expr, t ast.Type, recv ast.Expr, rt ast.Type, sub map[string]ast.Type) {
+	ll := c.litFuncValues[e]
+	ft, ok := t.(*ast.FuncType)
+	if ll == nil || !ll.float || !ok {
+		return
+	}
+	tp, ok := ft.Result.(ast.ParamType)
+	if !ok || !isInteger(sub[tp.Name]) {
+		return
+	}
+	if isPolymorphicNumeric(sub[tp.Name]) && !c.readsIntLocalAt(recv, rt, tp.Name) {
+		return
+	}
+	c.settleLitFuncDefault(ll, e.Pos())
+}
+
+// readsIntLocalAt is true when a part of arg at the type parameter tp of the
+// parameter type t reads an open integer literal local. Such a local does not
+// become a float.
+func (c *checker) readsIntLocalAt(arg ast.Expr, t ast.Type, tp string) bool {
+	paths, _ := paramPaths(t, tp, nil)
+	var parts []argPart
+	for _, path := range paths {
+		parts = append(parts, argPart{arg: arg, path: path})
+	}
+	locals, _ := c.litPartLocalsAll(parts, nil, false)
+	return slices.ContainsFunc(locals, c.readsIntLocal)
+}
+
+// readsIntLocal is true for the group of an integer literal local, and for the
+// group of a lambda result with a value that reads one.
+func (c *checker) readsIntLocal(ll *litLocal) bool {
+	return ll.decl != nil || slices.ContainsFunc(ll.vals, func(v ast.Expr) bool {
+		read, _ := c.litTreeLocals(v, nil)
+		return len(read) > 0
+	})
+}
+
+func isOpenFloat(t ast.Type) bool {
+	return isFloat(t) && isPolymorphicNumeric(t)
 }
 
 // openFuncResult gives the returned literals of the lambda value e, an
@@ -4230,6 +4305,9 @@ func (c *checker) readType(e ast.Expr) ast.Type {
 			return decl.Type
 		}
 	case *ast.StructLit:
+		if x.EnumName != "" && len(x.TypeArgs) == 0 {
+			return nil
+		}
 		return writtenLitType(x)
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {
@@ -4652,7 +4730,10 @@ func (c *checker) decideLitReceiver(n *ast.Call, fn *ast.FuncDecl, declared, ft 
 		if isCompositeType(have) {
 			t = takeSettledParts(t, have)
 		}
-		if isPolymorphicNumeric(have) && (settledNumeric(t) || !isFloat(have) && isFloat(t)) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
+		if isFloat(have) && !isFloat(t) || isOpenFloat(t) && isPolymorphicNumeric(have) && !isFloat(have) && c.readsIntLocalAt(n.Args[0], declared.Params[0], tp) {
+			continue
+		}
+		if isPolymorphicNumeric(have) && (settledNumeric(t) || isFloat(t)) || isCompositeType(have) && !ast.Equal(have, t) && openPartsTake(have, t) {
 			want[tp] = t
 		}
 	}
@@ -4754,7 +4835,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		fnArgs := map[int]*litLocal{}
 		callArgs := map[int]*litLocal{}
 		rt, direct := fn.ReturnType.(ast.ParamType)
-		followsFn := direct && rt.Name == tp || !typeMentionsParam(fn.ReturnType, tp)
+		followsFn := !paramInFuncType(fn.ReturnType, tp)
 		for i := range n.Args {
 			switch pt := paramAt(ft, i).(type) {
 			case ast.ParamType:
@@ -4804,6 +4885,13 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		}
 		if isFloat(sub[tp]) && !open[leader].float && c.readsLiteralPart(n.Args[leader]) {
 			// The check of the instance reports the integer that the read gives.
+			continue
+		}
+		if first := idx[0]; first < leader && isFloat(argTypes[first]) && fnArgs[leader] != nil && !open[leader].float && c.readsIntLocal(fnArgs[leader]) {
+			// The float binds tp first, so the lambda does not fit.
+			c.settleLitFuncDefault(open[leader], n.Args[leader].Pos())
+			want := substituteType(paramAt(ft, leader), map[string]ast.Type{tp: argTypes[first]})
+			c.errArgMismatch(n, leader, recvIsArg0, want, c.postSettleType(n.Args[leader], argTypes[leader]))
 			continue
 		}
 		if !isPolymorphicNumeric(sub[tp]) {

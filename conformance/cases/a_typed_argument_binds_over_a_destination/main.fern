@@ -1,0 +1,49 @@
+// A typed argument gives a type parameter its type, and the destination then
+// widens the result. A literal beside it takes the type of the argument.
+struct Duo[K, V] {
+  k: K,
+  v: V,
+}
+
+function (d: Duo[K, V]) or(k: K, v: V): V {
+  if false { d.v } else { v }
+}
+
+function make[A, B](a: A, b: B): Duo[A, B] {
+  Duo { k: a, v: b }
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function apply[T](a: T, f: (T) => T): T {
+  f(a)
+}
+
+function head[T](a: T, b: T[]): T {
+  if b.len() > 1 { b[1] } else { a }
+}
+
+function twice(x: i32): i32 {
+  x * 2
+}
+
+function main(): i32 {
+  let n: i32 = 1;
+  let xs: i32[] = [1, 2];
+  let a: i64 = apply(2000000000, (x: i32) => x - 1);
+  let b: i64 = apply(21, twice);
+  let c: i64 = head(1, xs);
+  let d: i64 = make(2.5, 7).or(2.5, 3000000000);
+  print(f"{a + 4000000000} {b} {c} {d}");
+  let e: (i64, i64)[] = id[(i64, i64)[]]([(n, 1), (2, n)]);
+  for (x, y) in e {
+    print(f"{x + 4000000000} {y + 4000000000}");
+  }
+  let f: (i64, Option[i64])[] = [(n, None), (1, Some(n))];
+  for (x, y) in f {
+    print(f"{x + 4000000000} {match y { Some(v) => v + 4000000000, None => 0 }}");
+  }
+  0
+}

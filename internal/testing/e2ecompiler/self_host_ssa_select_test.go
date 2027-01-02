@@ -159,9 +159,11 @@ func TestSelfHostSSASelectsAreConditionalMoves(t *testing.T) {
 		move   *regexp.Regexp
 		branch *regexp.Regexp
 		pick   *regexp.Regexp
+		// join is the move of `both`, which one ccmp makes on arm64.
+		join *regexp.Regexp
 	}{
-		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+cmov[a-z]+q `), regexp.MustCompile(`(?m)^\s+j[a-ln-z]\w* `), regexp.MustCompile(`(?m)^\s+minsd `)},
-		{"arm64-linux", regexp.MustCompile(`(?m)^\s+csel `), regexp.MustCompile(`(?m)^\s+(?:b\.\w+|cbn?z|tbn?z) `), regexp.MustCompile(`(?m)^\s+fcsel `)},
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+cmov[a-z]+q `), regexp.MustCompile(`(?m)^\s+j[a-ln-z]\w* `), regexp.MustCompile(`(?m)^\s+minsd `), regexp.MustCompile(`(?m)^\s+cmov[a-z]+q `)},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+csel `), regexp.MustCompile(`(?m)^\s+(?:b\.\w+|cbn?z|tbn?z) `), regexp.MustCompile(`(?m)^\s+fcsel `), regexp.MustCompile(`(?m)^\s+ccmp `)},
 	}
 	selects := []string{"mn", "mx_u", "clamp", "ab", "order", "both", "fpick", "busy", "spill"}
 	// tag_kept reads the variant's tag twice, so the join an inlined probe
@@ -193,7 +195,11 @@ func TestSelfHostSSASelectsAreConditionalMoves(t *testing.T) {
 			if fn == "" {
 				t.Fatalf("%s: no __fn_%s in the listing", c.target, name)
 			}
-			if c.branch.MatchString(fn) || !c.move.MatchString(fn) {
+			move := c.move
+			if name == "both" {
+				move = c.join
+			}
+			if c.branch.MatchString(fn) || !move.MatchString(fn) {
 				t.Errorf("%s: %s should be a conditional move with no conditional branch:\n%s", c.target, name, fn)
 			}
 		}

@@ -44,6 +44,35 @@ pub function turn(color: i32, degrees: f64, round: bool): (draw.Frame, i32, i32,
   }
 }
 
+// The bits of the directions of a lane, and their angles.
+const WAYS: (i32, f64)[] = [(2, 0.0), (4, -135.0), (8, -90.0), (16, -45.0), (32, 45.0), (64, 90.0), (128, 135.0), (256, 180.0), (512, -25.0), (1024, 25.0)];
+
+// An arrow with one point for each direction of a lane. The direction `on` has the
+// color `ink`, and the other ones have the color `faint`.
+pub function lane(ink: i32, faint: i32, ways: i32, on: i32): (draw.Frame, i32, i32, i32, i32) => () {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+    let s = w.min(h) as f64 * 0.36;
+    let r = ((s / 6.0) as i32).max(1);
+    let (cx, cy) = ((x + w / 2) as f64, (y + h / 2) as f64 + s * 0.15);
+    for bright in [false, true] {
+      let color = if bright { ink } else { faint };
+      for (bit, degrees) in WAYS {
+        if (ways & bit) == 0 && !(bit == 2 && ways < 2) || (on & bit) != 0 != bright {
+          continue;
+        }
+        let a = degrees * math.PI / 180.0;
+        let (ex, ey) = (cx + a.sin() * s, cy - a.cos() * s);
+        stroke(f, cx, cy + s, cx, cy, r, color);
+        stroke(f, cx, cy, ex, ey, r, color);
+        for side in [-1.0, 1.0] {
+          let b = a + side * 2.45;
+          stroke(f, ex, ey, ex + b.sin() * s * 0.5, ey - b.cos() * s * 0.5, r, color);
+        }
+      }
+    }
+  }
+}
+
 // The side of an icon as a part of its box, in hundredths.
 const SIDE: i32 = 42;
 

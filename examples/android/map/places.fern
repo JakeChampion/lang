@@ -67,6 +67,12 @@ function rank(p: Place, q: string): i32 {
   if p.keys.contains(" " + q) || p.keys.contains("-" + q) { 2 } else { 3 }
 }
 
+// True when a place has the text in its name, and false for a name that is almost
+// the same. A place with no keys is an answer of its own.
+pub function sure(p: Place, text: string): bool {
+  p.keys == "" || rank(p, folded(text.trim().to_owned())) < 3
+}
+
 // The first `most` places for what the person typed, the best rank first. The
 // file has the places with the most people first, and the places with one rank
 // keep that order. When no place has the text, the answer is the places with a
@@ -132,6 +138,48 @@ function pair(s: string): Option[Place] {
     return None;
   }
   Some(Place { name: written(latitude, longitude), country: "", latitude: latitude, longitude: longitude, zoom: NEAR, keys: "" })
+}
+
+// The note of a place that the person saved.
+pub const SAVED: string = "Saved place";
+
+// The zoom for a saved place.
+const HOUSE: f64 = 17.0;
+
+// A place that the person saves with a name. The search finds it as it finds a town.
+pub function saved(name: string, latitude: f64, longitude: f64): Place {
+  let text = name.replace("\t", " ").replace("\n", " ").trim().to_owned();
+  // A person can type an address with no commas, and a postcode with no space.
+  let plain = folded(text.replace(",", ""));
+  Place { name: text, country: SAVED, latitude: latitude, longitude: longitude, zoom: HOUSE, keys: ";" + folded(text) + ";" + plain + ";" + plain.fields().take((plain.fields().len() - 1).max(0)).join(" ") + plain.fields().last().unwrap_or("") + ";" }
+}
+
+// The saved places as text, one in each line.
+pub function kept(all: [Place]): string {
+  let out: string[] = [];
+  for p in all {
+    out = out.append(p.name + "\t" + p.latitude.to_string_prec(7) + "\t" + p.longitude.to_string_prec(7));
+  }
+  out.join("\n")
+}
+
+// The saved places of such a text. A line that is not a place is not in the list.
+pub function read_kept(text: string): Place[] {
+  let out: Place[] = [];
+  for line in text.split("\n") {
+    if let Some(p) = kept_place(line) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+function kept_place(line: string): Option[Place] {
+  let f = line.split("\t");
+  if f.len() != 3 || f[0] == "" {
+    return None;
+  }
+  Some(saved(f[0], number(f[1])?, number(f[2])?))
 }
 
 // A latitude and a longitude with five digits after the point, which is about

@@ -16,7 +16,7 @@ var urlCoreIRCases = []struct {
 	{"decode", "import \"std/url\";\nfunction main(): i32 { return url.decode(\"a%20b\").len(); }\n"},
 	{"roundtrip", "import \"std/url\";\nfunction main(): i32 { return url.decode(url.encode(\"hi there\")).len(); }\n"},
 	{"host-len", "import \"std/url\";\nfunction main(): i32 { match (url.parse(\"http://example.com/p\")) { Ok(u) => { return u.host.len(); }, Err(_) => { return 0; }, } }\n"},
-	{"port", "import \"std/url\";\nfunction main(): i32 { match (url.parse(\"http://x.com:42/p\")) { Ok(u) => { return u.port; }, Err(_) => { return 0; }, } }\n"},
+	{"port", "import \"std/option\";\nimport \"std/url\";\nfunction main(): i32 { match (url.parse(\"http://x.com:42/p\")) { Ok(u) => { return u.port.unwrap_or(0); }, Err(_) => { return 0; }, } }\n"},
 	{"query", "import \"std/url\";\nfunction main(): i32 { let m = url.query_parse(\"a=1&b=2\"); return m.len(); }\n"},
 }
 

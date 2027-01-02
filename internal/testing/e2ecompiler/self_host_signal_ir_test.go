@@ -58,7 +58,7 @@ const signalReadOpsProg = `function main(): i32 {
 }`
 
 // throughStdSignal gives a probe in the form a checking driver accepts: the
-// signal builtins are reserved for std/signal (E097).
+// builtins are reserved for std/signal and std/process (E097).
 func throughStdSignal(prog string) string {
 	return "import \"std/process\";\nimport \"std/result\";\nimport \"std/signal\";\n" + strings.NewReplacer(
 		"args()", "process.arguments()",

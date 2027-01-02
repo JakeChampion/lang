@@ -266,7 +266,7 @@ func TestSelfHostAbortBacktraceArm64(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	bin := compileDeep(t, cli, "arm64-linux", nil)
 	frames, stderr := abortFrames(t, bin, runArm64Bin(qemu, bin))
-	checkAbortBacktrace(t, frames, stderr, "mid", "main", "_start")
+	checkAbortBacktrace(t, frames, stderr, "inner", "mid", "main", "_start")
 }
 
 var helperTrapSrcs = []struct{ name, src, cause string }{

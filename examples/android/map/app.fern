@@ -23,6 +23,7 @@ import "./archive";
 import "./cloud";
 import "./journey";
 import "./look";
+import "./lookup";
 import "./map";
 import "./stage";
 import "./store";
@@ -259,7 +260,9 @@ function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
 // The servers of the app. The README has their rules.
 const TILES: string = "https://tiles.openfreemap.org/planet";
 
-const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan" };
+const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan", limits: "https://valhalla1.openstreetmap.de/trace_attributes" };
+
+const LOOKUP: lookup.Servers = lookup.Servers { places: "https://api.transitous.org/api/v1/geocode", postcodes: "https://api.postcodes.io/postcodes" };
 
 function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): map.Device {
   let listener: Cell[Option[location.Location]] = cell_new(None);
@@ -274,8 +277,17 @@ function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): ma
     drive: (text: Option[string]): () => g.drive(ctx, text),
     cloud: Some(c),
     servers: SERVERS,
+    lookup: LOOKUP,
     languages: android.languages(ctx),
-    show: (l: look.Look): () => stage.show(st, l),
+    clock: (seconds: i32): string => {
+      let ms = clock.unix_millis() + seconds as i64 * 1000i64;
+      let minutes = ((ms + android.utc_offset_ms(ctx, ms) as i64) / 60000i64 % 1440i64) as i32;
+      f"{minutes / 60}:" + (if minutes % 60 < 10 { "0" } else { "" }) + f"{minutes % 60}"
+    },
+    show: (l: Option[look.Look]): () => match l {
+      Some(now) => stage.show(st, now),
+      None => stage.hide(st),
+    },
     show_regions: (fs: archive.MapFile[]): () => {
       stage.show_regions(st, fs);
       log.info(f"map: {fs.len()} map files");

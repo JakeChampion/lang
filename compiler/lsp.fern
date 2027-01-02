@@ -3,6 +3,8 @@ import "std/array";
 import "std/io";
 import "std/json";
 import "std/number_parse";
+import "std/option";
+import "core/cmp";
 import "./util";
 import "std/string";
 
@@ -265,6 +267,27 @@ function quote(s: string): string {
   "\"" + json.escape(s) + "\""
 }
 
+const ORGANIZE_IMPORTS: string = "source.organizeImports";
+
+// The paths of the folders that an `initialize` request names.
+pub function folders(params: json.JsonValue): string[] {
+  let uris: string[] = [];
+  for folder in json.get_array(params, "workspaceFolders").unwrap_or([]) {
+    uris = uris.append(get_string(folder, "uri"));
+  }
+  if uris.len() == 0 {
+    uris = [get_string(params, "rootUri")];
+  }
+  let out: string[] = [];
+  for uri in uris {
+    let path = uri_path(uri);
+    if path.len() > 0 {
+      out = out.append(util.clean_path(path));
+    }
+  }
+  out
+}
+
 pub function initialize_result(): string {
   let types: string[] = [];
   for t in semantic_token_types() {
@@ -273,18 +296,21 @@ pub function initialize_result(): string {
   let caps: string = "\"textDocumentSync\":2,\"documentFormattingProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,"
     + "\"completionProvider\":{\"triggerCharacters\":[\".\"]},"
     + "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"],\"retriggerCharacters\":[\",\"]},"
-    + "\"documentSymbolProvider\":true,\"inlayHintProvider\":true,\"codeActionProvider\":true,\"referencesProvider\":true,\"renameProvider\":true,"
+    + "\"documentSymbolProvider\":true,\"inlayHintProvider\":true,\"referencesProvider\":true,\"renameProvider\":{\"prepareProvider\":true},"
+    + "\"codeActionProvider\":{\"codeActionKinds\":[\"quickfix\",\"" + ORGANIZE_IMPORTS + "\"]},\"documentRangeFormattingProvider\":true,"
+    + "\"documentHighlightProvider\":true,\"typeDefinitionProvider\":true,\"implementationProvider\":true,"
+    + "\"foldingRangeProvider\":true,\"callHierarchyProvider\":true,\"workspaceSymbolProvider\":true,"
     + "\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":" + json_array(types) + ",\"tokenModifiers\":[]},\"full\":true}";
   "{\"capabilities\":{" + caps + "},\"serverInfo\":{\"name\":\"fern\"}}"
 }
 
 pub function semantic_token_types(): string[] {
-  ["function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace"]
+  ["function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace", "interface"]
 }
 
 // The kinds of a semantic token. The number of a kind is its place in
 // `semantic_token_types`.
-pub enum TokenKind { FunctionToken, MethodToken, StructToken, EnumToken, EnumMemberToken, ParameterToken, VariableToken, PropertyToken, TypeToken, NamespaceToken }
+pub enum TokenKind { FunctionToken, MethodToken, StructToken, EnumToken, EnumMemberToken, ParameterToken, VariableToken, PropertyToken, TypeToken, NamespaceToken, TraitToken }
 
 pub function token_number(k: TokenKind): i32 {
   match k {
@@ -298,6 +324,7 @@ pub function token_number(k: TokenKind): i32 {
     PropertyToken => 7,
     TypeToken => 8,
     NamespaceToken => 10,
+    TraitToken => 11,
   }
 }
 
@@ -400,14 +427,28 @@ pub function signature_help(label: string, starts: i32[], ends: i32[], active: i
   "{\"signatures\":[" + sig + "}],\"activeSignature\":0,\"activeParameter\":" + util.i32_to_string(active) + "}"
 }
 
+@derive(cmp.Eq)
+pub enum FoldKind { CodeFold, ImportsFold, CommentFold }
+
+pub function folding_range(first: i32, last: i32, kind: FoldKind): string {
+  let named = match kind {
+    CodeFold => "",
+    ImportsFold => ",\"kind\":\"imports\"",
+    CommentFold => ",\"kind\":\"comment\"",
+  };
+  "{\"startLine\":" + util.i32_to_string(first) + ",\"endLine\":" + util.i32_to_string(last) + named + "}"
+}
+
 // The kinds of a document symbol that the server sends.
-pub enum SymbolKind { MethodSymbol, FieldSymbol, EnumSymbol, FunctionSymbol, ConstantSymbol, EnumMemberSymbol, StructSymbol }
+@derive(cmp.Eq)
+pub enum SymbolKind { MethodSymbol, FieldSymbol, EnumSymbol, TraitSymbol, FunctionSymbol, ConstantSymbol, EnumMemberSymbol, StructSymbol }
 
 function symbol_number(k: SymbolKind): i32 {
   match k {
     MethodSymbol => 6,
     FieldSymbol => 8,
     EnumSymbol => 10,
+    TraitSymbol => 11,
     FunctionSymbol => 12,
     ConstantSymbol => 14,
     EnumMemberSymbol => 22,
@@ -497,8 +538,25 @@ pub function fix_data(title: string, edits: string): string {
   "{\"title\":" + quote(title) + ",\"edit\":" + edits + "}"
 }
 
-pub function code_actions(params: json.JsonValue): string {
+// If the client wants the actions of the kind `kind`. A client that names no
+// kind wants all of them.
+function wants(params: json.JsonValue, kind: string): bool {
+  match json.get_array(get_value(params, "context"), "only") {
+    Some(only) => only.any((k: json.JsonValue): bool => if let json.JString(name) = k { name == kind || kind.starts_with(name + ".") } else { false }),
+    None => true,
+  }
+}
+
+// The fixes of the diagnostics in `params`, and the action that puts the
+// imports of the document in order, if `imports` has its edits.
+pub function code_actions(params: json.JsonValue, imports: string[]): string {
   let out: string[] = [];
+  if imports.len() > 0 && wants(params, ORGANIZE_IMPORTS) {
+    out = out.append("{\"title\":\"organize the imports\",\"kind\":\"" + ORGANIZE_IMPORTS + "\",\"edit\":" + workspace_edit([document_uri(params)], [imports]) + "}");
+  }
+  if !wants(params, "quickfix") {
+    return json_array(out);
+  }
   match json.get_array(get_value(params, "context"), "diagnostics") {
     Some(ds) => {
       for d in ds {
@@ -517,6 +575,56 @@ pub function code_actions(params: json.JsonValue): string {
 
 pub function text_edit(range: string, text: string): string {
   "{\"range\":" + range + ",\"newText\":" + quote(text) + "}"
+}
+
+// An edit that replaces the lines from `first` to before `last`.
+pub function line_edit(src: Text, first: i32, last: i32, text: string): string {
+  let end = last;
+  let character = 0;
+  if end >= src.starts.len() {
+    end = src.starts.len() - 1;
+    let tail = line_text(src, end + 1);
+    character = utf16_units(tail, tail.len());
+  }
+  text_edit(range_json(first, 0, end, character), text)
+}
+
+// The range of a name after ASCII text. `line` and `col` start at 1.
+pub function name_range(line: i32, col: i32, len: i32): string {
+  range_json(line - 1, col - 1, line - 1, col - 1 + len)
+}
+
+pub function highlight(range: string, declared: bool): string {
+  "{\"range\":" + range + ",\"kind\":" + (if declared { "3" } else { "2" }) + "}"
+}
+
+pub function rename_range(range: string, name: string): string {
+  "{\"range\":" + range + ",\"placeholder\":" + quote(name) + "}"
+}
+
+pub function symbol_information(name: string, kind: SymbolKind, place: string, container: string): string {
+  let out = "{\"name\":" + quote(name) + ",\"kind\":" + util.i32_to_string(symbol_number(kind)) + ",\"location\":" + place;
+  if container.len() > 0 {
+    out = out + ",\"containerName\":" + quote(container);
+  }
+  out + "}"
+}
+
+// A function of a call hierarchy. Its `data` names it in the program that the
+// document `root` loads, for the request of its callers or callees.
+pub function call_item(name: string, detail: string, kind: SymbolKind, uri: string, range: string, selection: string, root: string, line: i32, col: i32): string {
+  let data = "{\"uri\":" + quote(root) + ",\"line\":" + util.i32_to_string(line) + ",\"col\":" + util.i32_to_string(col) + "}";
+  "{\"name\":" + quote(name) + ",\"detail\":" + quote(detail) + ",\"kind\":" + util.i32_to_string(symbol_number(kind)) + ",\"uri\":" + quote(uri)
+    + ",\"range\":" + range + ",\"selectionRange\":" + selection + ",\"data\":" + data + "}"
+}
+
+pub function asked_item(params: json.JsonValue): (string, i32, i32) {
+  let data = get_value(get_value(params, "item"), "data");
+  (get_string(data, "uri"), json.get[i32](data, "line").unwrap_or(0), json.get[i32](data, "col").unwrap_or(0))
+}
+
+pub function call(side: string, item: string, ranges: string[]): string {
+  "{\"" + side + "\":" + item + ",\"fromRanges\":" + json_array(ranges) + "}"
 }
 
 pub function include_declaration(params: json.JsonValue): bool {

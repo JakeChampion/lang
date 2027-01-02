@@ -712,7 +712,7 @@ func TestSelfHostOptimisationShapes(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				body := selfHostFnBody(t, asm, c.fn)
+				body := selfHostFnBody(t, withoutTrapJumps(asm), c.fn)
 				for _, re := range c.want[target] {
 					if !regexp.MustCompile(re).MatchString(body) {
 						t.Errorf("%s: %s lacks %q:\n%s", target, c.fn, re, body)

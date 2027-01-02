@@ -70,6 +70,13 @@ pub function new(own source: Source, cloud: Option[cloud.Cloud], now: () => i64,
   Stage { show: cell_new(Show { ...empty(), source: source, tiles: map_new(128), missing: map_new(128) }), cloud: cloud, now: now, fonts: fonts, find: find }
 }
 
+// The stage draws nothing while a page is over the map.
+pub function hide(st: Stage): () {
+  if st.show.get().look.is_some() {
+    st.show.set(Show { ...st.show.replace(empty()), look: None });
+  }
+}
+
 // The map shows `l` from the next frame on.
 pub function show(st: Stage, l: look.Look): () {
   if let Some(old) = st.show.get().look {

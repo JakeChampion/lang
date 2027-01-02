@@ -210,6 +210,8 @@ jobs:
           FERN_REQUIRE_X86_64_TOOLING: ${{ matrix.host == 'x86_64' && '1' || '' }}
           # internal/testing/tv's tests prove with z3, which setup-fern installs.
           FERN_REQUIRE_Z3: "1"
+          # internal/syntax/grammar holds editors/ to the grammar with it.
+          FERN_REQUIRE_TREE_SITTER: "1"
         # The package set is DERIVED, not enumerated — see
         # scripts/unit-test-packages, which is also what the Netlify smoke
         # lane's `units` stage runs, so the two cannot cover different sets.

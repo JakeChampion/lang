@@ -164,8 +164,8 @@ decoder, a compatible encoder, and WAV tools.
 - **Embedding and sharing.** `-embed DIR` compiles assets into the binary.
   `-shared -export` emits a `.so` loadable with `dlopen` or Android's
   `System.loadLibrary`. `docs/EMBED.md`.
-- **Editor support.** `fern -lsp`, a language server, plus a VS Code
-  extension in `editors/`.
+- **Editor support.** `fern -lsp`, a language server, with configurations for VS Code,
+  Neovim, Helix, Zed and Emacs in `editors/`.
 - **Async.** Colourless concurrency through `std/async`: tasks that park,
   and `gather`, `race` and `with_deadline` over `Future[T]`, with real
   overlapping socket I/O on every compiled target. `docs/ASYNC.md`.

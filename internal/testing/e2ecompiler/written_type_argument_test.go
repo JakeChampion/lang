@@ -1,0 +1,110 @@
+package e2ecompiler
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+const writtenTypeArgumentDecls = `import "std/option";
+enum E[T] { A(T), B }
+struct Box[T] { v: T }
+struct S { n: i32 }
+function idd[T](x: T): T { x }
+function two[T](x: T, y: T): T { x }
+function wr[T](x: T): Option[T] { Some(x) }
+function (self: S) m[T](x: T): T { x }
+`
+
+// TestWrittenTypeArgumentIsFixed gives a call a type argument that names a
+// generic type without its type arguments. An argument does not add them.
+func TestWrittenTypeArgumentIsFixed(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	for _, tc := range []struct{ stmt, want string }{
+		{`let a = idd[E](A(3));`, `error[E038]: argument 1 to "idd": expected E, got E[i32]`},
+		{`let a = idd[E[]]([A(3)]);`, `error[E038]: argument 1 to "idd": expected E[], got E[i32][]`},
+		{`let a = idd[(Option, i32)]((Some(3), 3));`, `error[E038]: argument 1 to "idd": expected (Option, i32), got (Option[i32], i32)`},
+		{`let a = idd[Box](Box { v: 3 });`, `error[E038]: argument 1 to "idd": expected Box, got Box[i32]`},
+		{`let v: E[i32] = A(3); let a = idd[E](v);`, `error[E038]: argument 1 to "idd": expected E, got E[i32]`},
+		{`let a: E[i32] = idd[E](A(3));`, `error[E038]: argument 1 to "idd": expected E, got E[i32]`},
+		{`let a = two[E](A(3), B);`, `error[E038]: argument 1 to "two": expected E, got E[i32]`},
+		{`let a = two[E](B, A(3));`, `error[E038]: argument 2 to "two": expected E, got E[i32]`},
+		{`let a = wr[Option](Some(3));`, `error[E038]: argument 1 to "wr": expected Option, got Option[i32]`},
+		{`let a = S { n: 1 }.m[E](A(3));`, `error[E038]: argument 1 to "m": expected E, got E[i32]`},
+		{`let a = S { n: 1 }.m[E[]]([A(3)]);`, `error[E038]: argument 1 to "m": expected E[], got E[i32][]`},
+		{`let a = Some[E](A(3));`, `error[E036]: variant Some payload 0 type E[i32], expected E`},
+		{`let a = Box[E] { v: A(3) };`, `error[E043]: field "v": expected E, got E[i32]`},
+		{`let a = idd[E](B); let b = wr[Option](None); let c = S { n: 1 }.m[E](B);`, ``},
+		{`let a: E[u8] = idd[E[u8]](A(3)); let b = S { n: 1 }.m[E[i64]](A(3));`, ``},
+		{`let a = idd[Option[S]](Some(3));`, `error[E038]: argument 1 to "idd": expected Option[S], got Option[i32]`},
+		{`let a = idd[Option[bool]](Some(true)); let b = S { n: 1 }.m[Option[S]](Some(S { n: 1 })); let c = idd[Option[E]](Some(B));`, ``},
+		{`let a = two[Option[i64]](None, Some(3)); let b = idd[E[E[i64]]](A(B));`, ``},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkBothAgree(t, cli, oracle, writtenTypeArgumentDecls, tc.stmt, tc.want) })
+	}
+}
+
+const declaredReceiverDecls = `import "core/map";
+import "std/option";
+import "std/result";
+enum E[T] { A(T), B }
+struct Box[T] { v: T }
+function mk(): Box[E] { Box { v: B } }
+function wr[T](x: T): Option[T] { Some(x) }
+function (self: Box[T]) put(x: T): i32 { 1 }
+`
+
+// TestArgumentKeepsADeclaredReceiverType calls a method on a receiver whose
+// type names a generic enum without its type arguments. An argument gives them
+// only when no source text declares the type.
+func TestArgumentKeepsADeclaredReceiverType(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const put = `error[E038]: argument 1 to "put": expected E, got E[i32]`
+	const insert = `error[E038]: argument 2 to "insert": expected E, got E[i32]`
+	for _, tc := range []struct{ stmt, want string }{
+		{`let b: Box[E] = Box { v: B }; let k = b.put(A(3));`, put},
+		{`let b = Box[E] { v: B }; let k = b.put(A(3));`, put},
+		{`let k = Box[E] { v: B }.put(A(3));`, put},
+		{`let b = mk(); let k = b.put(A(3));`, put},
+		{`let k = mk().put(A(3));`, put},
+		{`let b: Box[E] = mk(); let c = b; let k = c.put(A(3));`, put},
+		{`let b: Box[E] = mk(); let t = Box { v: b }; let k = t.v.put(A(3));`, put},
+		{`let b: Box[Option[E]] = Box { v: None }; let k = b.put(Some(A(3)));`, `error[E038]: argument 1 to "put": expected Option[E], got Option[E[i32]]`},
+		{`let m = map_new[i32, E](8).insert(1, A(3));`, insert},
+		{`let m = map_new[i32, E](8); let n = m.insert(1, A(3));`, insert},
+		{`let m: Map[i32, E] = map_new(8); m = m.insert(1, A(3));`, insert},
+		{`let b = Box { v: B }; let k = b.put(A(3));`, ``},
+		{`let b = Box { v: B }; let c = b; let k = c.put(A(3));`, ``},
+		{`let b = Box { v: None }; let k = b.put(Some(3));`, ``},
+		{`let b = Box { v: B }; if true { let b: Box[E] = mk(); let j = b.put(A(3)); }`, put},
+		{`let b: Box[E] = mk(); let k = b.put(B); let c: Box[E[i64]] = Box { v: B }; let j = c.put(A(3));`, ``},
+		{`let r = Err("e"); let t: Result[u8, string] = r;`, ``},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) { checkBothAgree(t, cli, oracle, declaredReceiverDecls, tc.stmt, tc.want) })
+	}
+}
+
+// checkBothAgree checks stmt in main with the two checkers. Each one gives the
+// diagnostic want, or accepts the program when want is empty.
+func checkBothAgree(t *testing.T, cli *selfHostCLI, oracle, decls, stmt, want string) {
+	t.Helper()
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(decls+"function main(): i32 { "+stmt+" 0 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, cmd := range map[string]*exec.Cmd{
+		"oracle":    exec.Command(oracle, "-check", src),
+		"self-host": runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib),
+	} {
+		_, stderr, code := runInterpCLI(t, cmd, "")
+		if (code == 0) != (want == "") || !strings.Contains(stderr, want) {
+			t.Errorf("%s: exit %d, want %q; stderr:\n%s", name, code, want, stderr)
+		}
+	}
+}

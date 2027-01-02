@@ -301,6 +301,7 @@ which ones.
 | `HARDENING.md` | [reference] | Binary hardening: opt-in `-harden` for BTI and PAC on arm64-linux, and the default W^X segment layout. |
 | `STACK-REPORT.md` | [reference] | `fern -stack-report`: the largest stack of a program and of each interrupt handler, the check against a stack size, and the bounds of a recursion. |
 | `SIZE-REPORT.md` | [reference] | `fern -size-report`: the bytes of each function, literal and format part of an image, as text or JSON, and the size gate of four real programs. |
+| `DEBUGGING.md` | [reference] | A `-g` program in gdb and LLDB: the script that shows each type, what a debugger can see, and where the compiler makes the data. |
 | `LINT.md` | [reference] | `fern -lint`: why it runs on the parse tree, its rules including cyclomatic complexity, `[lint]` config and allow comments. |
 | `FMT-CHECK.md` | [reference] | The check that `fern -fmt` makes on its output: the tokens, comments and syntax tree that must stay, and each difference that it permits (#20661). |
 | `LITERATE.md` | [reference] | Literate programming: `.fern.md` documents, the chunk grammar, tangle and weave, and diagnostic line remapping. |
@@ -312,7 +313,7 @@ which ones.
 | `SECURITY-TESTING.md` | [reference] | Cross-target security smoke tests, strict prerequisites, JSON evidence, and hardware limits. |
 | `SANITIZER.md` | [reference] | `-sanitize` / `FERN_SANITIZE=1`: rc over-release, use-after-free quarantine and leak census, with output and exit codes. |
 | `TEST-GATES.md` | [reference] | Which suites prove what for which kind of change, which look authoritative and are not, and what nothing gates. |
-| `TRANSLATION-VALIDATION.md` | [reference] | SMT (Z3) translation validation of compiler rewrites, Alive2-style: strength reduction, removed bounds checks, and the local passes of the machine SSA. |
+| `TRANSLATION-VALIDATION.md` | [reference] | SMT (Z3) translation validation of compiler rewrites, Alive2-style: strength reduction, removed bounds checks, and the passes of the machine SSA. |
 | `DIAGNOSTIC-UX-RESEARCH.md` | [research] | Survey of compiler diagnostics (Elm, Rust, ReasonML, TypeScript) and what Fern's would need to match them (#4413). |
 | `IDE-COMPILATION-RESEARCH.md` | [research] | Survey of rust-analyzer-style incremental compilation for `fern -lsp`: what to port and in what order (#4415). |
 | `READING-NOTES-2026-10-21.md` | [research] | Seven outside sources (CRAP, Highlights, packslip, STE, MultiTable, constmap, usage) read against the code on 2026-10-21, with the decision each led to. |

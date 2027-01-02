@@ -4,6 +4,7 @@ import "../asm_arm64_ir";
 import "../ir";
 import "../ircore";
 import "../irtables";
+import "../sourcepos";
 import "../irverifygate";
 import "../rccertify";
 import "../ast";
@@ -135,7 +136,7 @@ function renamed(g: ircore.Gated): () {
 
 function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
   let recs = builder.new(4096);
-  let r = irtables.LowerResult { ...g.cache[0], n_locals: 1, ops: [ir.op_const_i32(43), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()], dbg_slots: [0], dbg_names: ["observed"], dbg_types: ["i32"] };
+  let r = irtables.LowerResult { ...g.cache[0], n_locals: 1, ops: [ir.op_const_i32(43), ir.op_store_local(0), ir.op_load_local(0), ir.op_return()], dbg_vars: [irtables.DebugVar { slot: 0, name: "observed", ty: "i32", place: sourcepos.whole_function(false) }] };
   let rows: ssaprepare.Emitted[] = [];
   if arm {
     let s = asmcore.new_state();
@@ -154,7 +155,7 @@ function debug_body(g: ircore.Gated, arm: bool, var_rows: bool): () {
   } else {
     require(rows[0].body.seen_vals.len() == 0 && rows[0].body.seen_slots.len() == 0, 44);
   }
-  require(rows[0].body.lowered.dbg_names[0] == "observed" && rows[0].body.lowered.ops[0].i32_imm == 43, 42);
+  require(rows[0].body.lowered.dbg_vars[0].name == "observed" && rows[0].body.lowered.ops[0].i32_imm == 43, 42);
   allocation.consistent(rows[0]);
   let code = recs.take();
   require(code.len() > 0, 43);

@@ -55,7 +55,7 @@ func TestSelfHostCallerBelowLength(t *testing.T) {
 			t.Errorf("%s: at keeps a check that its callers prove:\n%s", target, body)
 		}
 		// The caller proves the upper bound alone, so signed_at needs only a sign test.
-		sign := map[string]string{"x86-64-linux": "js ", "arm64-linux": "b.ge 1f"}[target]
+		sign := map[string]string{"x86-64-linux": "js ", "arm64-linux": "b.lt "}[target]
 		if body := condBranchBody(t, string(asm), "signed_at"); !strings.Contains(body, sign) {
 			t.Errorf("%s: signed_at lost its caller-proven upper bound:\n%s", target, body)
 		}

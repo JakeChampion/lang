@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -194,7 +195,9 @@ function main(): i32 {
 	treeshake.Run(prog, info)
 	for _, target := range []string{e2eharness.TargetWasm32Wasi, "wasm32-wasi-http", "arm64-freestanding", "x86-64-freestanding"} {
 		vs := platforms.Enforce(prog, target)
-		if len(vs) == 0 || vs[0].Builtin != "reader_from_fd" || vs[0].Capability != "proc" {
+		if !slices.ContainsFunc(vs, func(v platforms.Violation) bool {
+			return v.Builtin == "reader_from_fd" && v.Capability == "proc"
+		}) {
 			t.Errorf("platforms.Enforce on %s: %v, want reader_from_fd refused on proc", target, vs)
 		}
 	}
