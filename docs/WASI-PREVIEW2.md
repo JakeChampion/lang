@@ -136,17 +136,17 @@ left are TCP (handled in step 4) plus args / env (step 5 or 6).
 
 ### Step 4 — Migrate sockets to `wasi:sockets/tcp` (shipped)
 
-`tcp_listen(port)` now works guest-side. The pipeline:
+`tcp_listen_with(ip, port, backlog, reuse_port)` works guest-side. The pipeline:
 
 1. `wasi:sockets/instance-network.instance-network()` produces the
    network handle (cached at memory[124], init bit 4 in the
    flags byte).
-2. `wasi:sockets/tcp-create-socket.create-tcp-socket(ipv4)`
+2. `wasi:sockets/tcp-create-socket.create-tcp-socket(family)`
    allocates a `tcp-socket` resource.
 3. `tcp-socket.start-bind` (15-i32 lowering: self + `borrow<network>`
    + 12 i32s for the `ip-socket-address` variant + retptr) +
-   `finish-bind` set the address; we always emit the IPv4 case
-   bound to 0.0.0.0:port.
+   `finish-bind` set the address. The length of `ip` selects the IPv4
+   or the IPv6 case.
 4. `start-listen` + `finish-listen` flip the socket into listen
    mode.
 5. `tcp_accept` on a blocking listener calls `tcp-socket.subscribe` +
@@ -157,7 +157,7 @@ left are TCP (handled in step 4) plus args / env (step 5 or 6).
 
 The user-facing builtins keep their preview-1 shape for
 backward compatibility — every "fd" the program sees from
-`tcp_listen` / `tcp_accept` is now a heap pointer to a 20-byte
+`tcp_listen_with` / `tcp_accept` is a heap pointer to a 20-byte
 record `(tcp_socket, input_stream, output_stream, kind, nonblocking)`,
 where `nonblocking` is what `tcp_socket_ctl` op 3 last set. Listener
 records leave the two stream slots zero. `tcp_recv_into` /

@@ -116,7 +116,7 @@ file at a nonzero offset, reads distinct bytes back, unmaps and closes, pins
 the errno of a bad descriptor, and round-trips bytes through the byte store.
 The Darwin legs run in the Apple Silicon lane.
 
-`tcp_listen`, `tcp_listen_with`, `tcp_connect_with`, `tcp_accept`, `tcp_accept_with`,
+`tcp_listen_with`, `tcp_connect_with`, `tcp_accept`, `tcp_accept_with`,
 `tcp_local_port`, `tcp_close`, `tcp_socket_ctl`, `tcp_addr_into`, `tcp_recv_into`,
 `tcp_send_bytes`, `udp_bind`, `udp_bind_with`, `udp_connect`, `udp_sendto`
 and `udp_recvfrom` are one Fern body each in `asmcore.fern` over this floor, on x86-64-linux,
@@ -320,7 +320,7 @@ of these at check time there.
 
 | Primitive | Linux natives | arm64-darwin | wasm32-wasi | wasi-http | `fern-oracle -interp` |
 | --- | --- | --- | --- | --- | --- |
-| `tcp_listen`, `tcp_accept`, `tcp_local_port`, `tcp_close`, `tcp_pollable`, `tcp_send_bytes` | Fern body; `tcp_pollable` answers the descriptor itself | Fern body; `tcp_pollable` answers the descriptor itself | wasi:sockets/tcp bodies (`wasm_ir.fern`); a "fd" is the 20-byte record (a datagram socket's is 16 bytes) | E066 | net package |
+| `tcp_accept`, `tcp_local_port`, `tcp_close`, `tcp_pollable`, `tcp_send_bytes` | Fern body; `tcp_pollable` answers the descriptor itself | Fern body; `tcp_pollable` answers the descriptor itself | wasi:sockets/tcp bodies (`wasm_ir.fern`); a "fd" is the 20-byte record (a datagram socket's is 16 bytes) | E066 | net package |
 | `tcp_accept_with(sock, nonblocking)` | Fern body: one `accept4(2)` with `SOCK_CLOEXEC`, and `SOCK_NONBLOCK` when asked | Fern body: `accept(2)`, then `fcntl(2)` for `FD_CLOEXEC` and, when asked, `O_NONBLOCK` | the `tcp_accept` body with the record's blocking flag set from the argument | E066 | net package; the connection is marked non-blocking when asked |
 | `tcp_listen_with`, `tcp_connect_with` (byte address) | Fern body | Fern body | `__fern_ip_flat` then start-bind or start-connect; a started connect is kind 4 | E066 | net package, `JoinHostPort`; a started connect is finished before answering |
 | `tcp_socket_ctl` | Fern body; op 7 answers 0 on a datagram socket; ops 10, 11 and 12 set `UDP_GRO`, `IP_RECVTOS` and `IPV6_RECVTCLASS`; ops 13 to 18 set the IPv4 and IPv6 multicast TTL, loopback and sending interface, the IPv4 interface as an `ip_mreqn` | Fern body; op 7 answers 0 on a datagram socket; ops 10 to 12 `-EINVAL`; ops 13 to 18 set the multicast options, the IPv4 interface through `IP_MULTICAST_IFINDEX` | ops 2, 4, 5 and 7 through wasi:sockets, op 3 a flag in the record; 1, 6 and 13 to 18 `-ENOTSUP`; every op `-ENOTSUP` on a datagram record, op 7 0 | E066 | net package controls; op 3 makes `tcp_recv_into` and `tcp_send_bytes` one read(2) or write(2) on the descriptor, so a send answers what the kernel took or -EAGAIN; op 5 answers 0 at once; op 6 reads the host's send queue; op 7 keys `RemoteAddr`, 0 on a datagram socket; ops 10 to 12 set the options, op 10 `-ENOPROTOOPT` off Linux |

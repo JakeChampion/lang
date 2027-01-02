@@ -22,7 +22,8 @@ func TestSelfHostWasiSocketErrors(t *testing.T) {
 	const src = `import "./wasm_ir";
 function main(): i32 {
     write(wasm_ir.wasi_socket_errno_func());
-    write(wasm_ir.tcp_listen_func());
+    write(wasm_ir.ip_flat_func());
+    write(wasm_ir.tcp_listen_with_func());
     return 0;
 }`
 	if err := os.WriteFile(filepath.Join(dir, "socket_errors.fern"), []byte(src), 0o644); err != nil {
@@ -35,6 +36,7 @@ function main(): i32 {
 	}
 	const prelude = `(module
   (memory 1)
+  (data (i32.const 1024) "\04\00\00\00\04\00\00\00\7f\00\00\01")
   (global $code (mut i32) (i32.const 0))
   (func $__fern_alloc (param i32) (result i32) (i32.const 16))
   (func $__fern_raw_free (param $p i32) (param $n i32)
@@ -47,12 +49,13 @@ function main(): i32 {
     (i32.store8 offset=4 (local.get $ret) (global.get $code)))
   (func $__fern_wasi_tcp_start_bind (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32))
   (func $__fern_wasi_tcp_finish_bind (param i32 i32))
+  (func $__fern_wasi_tcp_set_listen_backlog_size (param i32 i64 i32))
   (func $__fern_wasi_tcp_start_listen (param i32 i32))
   (func $__fern_wasi_tcp_finish_listen (param i32 i32))
   (func $__fern_wasi_tcp_socket_drop (param i32) unreachable)
   (func (export "probe") (param $c i32) (result i32)
     (global.set $code (local.get $c))
-    (call $__fern_tcp_listen (i32.const 0)))
+    (call $__fern_tcp_listen_with (i32.const 1024) (i32.const 0) (i32.const 128) (i32.const 0)))
 `
 	p := filepath.Join(dir, "socket-errors.wat")
 	if err := os.WriteFile(p, []byte(prelude+string(helper)+")"), 0o644); err != nil {

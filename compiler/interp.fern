@@ -4967,7 +4967,7 @@ function call_host_net(heap: interpheap.Heap, name: string, args: Value[]): Valu
   if util.has_str(["udp_bind", "udp_bind_shared", "udp_bind_with", "udp_connect", "udp_multicast", "udp_recvfrom", "udp_recvmmsg"], name) {
     return call_host_udp(name, args);
   }
-  if util.has_str(["tcp_listen_with", "tcp_connect_with", "tcp_listen"], name) {
+  if util.has_str(["tcp_listen_with", "tcp_connect_with"], name) {
     return call_host_tcp_open(name, args);
   }
   if util.has_str(["tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_recv_into", "tcp_addr_into"], name) {
@@ -5106,9 +5106,6 @@ function call_host_udp(name: string, args: Value[]): Value {
 }
 
 function call_host_tcp_open(name: string, args: Value[]): Value {
-  if name == "tcp_listen" {
-    return opened_socket(net.listen_with(arg_i32(args, 0), net.listen_options()));
-  }
   if name == "tcp_listen_with" {
     return opened_socket(net.listen_at(arg_addr(args, 0), net.ListenOptions { backlog: arg_i32(args, 2), reuse_port: arg_bool(args, 3) }));
   }
