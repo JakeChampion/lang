@@ -80,7 +80,7 @@ for src in "$BENCH_DIR"/*.fern; do
   # Static: emit assembly and count instruction lines. Every emitted
   # instruction is indented; labels and directives are not.
   ./bin/fern -target "$TARGET" "$src" > "$work/$name.s"
-  text="$(grep -c '^[[:space:]]' "$work/$name.s" || true)"
+  text="$(grep -c '^[[:space:]][[:space:]]*[^.[:space:]]' "$work/$name.s" || true)"
   printf '%s/%s.text\t%s\n' "$ARCH" "$name" "$text" >> "$work/report"
 
   [ "$have_valgrind" = 1 ] || continue

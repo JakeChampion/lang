@@ -6826,7 +6826,126 @@ function coercible(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
 // not fit `Box[E[i64]]`. A literal or a generic call takes its parts from the
 // destination.
 function value_fits(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
-  coercible(from, to, s) && !(fills_bare_part(from, to) && has_fixed_type(e, s))
+  coercible(from, to, s) && !keeps_bare_part(e, to, s)
+}
+
+// keeps_bare_part is true when bare_part_value finds a value in e.
+function keeps_bare_part(e: ast.Expr, to: typeinfo.Type, s: Scope): bool {
+  typeinfo.any_child(to, holds_enum_instance) && bare_part_value(e, check_expr(e, s), to, s).is_some()
+}
+
+// holds_enum_instance is true when a part of t is an enum with type arguments.
+function holds_enum_instance(t: typeinfo.Type): bool {
+  typeinfo.union_name(t).len() > 0 && !bare_type(t) || typeinfo.any_child(t, holds_enum_instance)
+}
+
+// bare_field_diags reports the fields of the struct literal sl that have a
+// bare_part_value at the type to of the join that holds sl.
+function bare_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  let dests = lit_field_dests(sl, to, s);
+  for i in 0..dests.len() {
+    if let Some(dest) = dests[i] {
+      let v = sl.field_values[i];
+      if let Some(part) = bare_part_value(v, check_expr(v, s), dest, s) {
+        out = util.append_diags(out, bare_part_diags([part], "E043", "field \"" + sl.field_names[i] + "\""));
+      }
+    }
+  }
+  out
+}
+
+// bare_element_diags reports the elements of a that have a bare_part_value at
+// the element type of a.
+function bare_element_diags(a: ast.ExprArray, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  for elem in type_parts(check_expr(ast.ExprArray(a), s)) {
+    let dests = a.elements.map((_: ast.Expr): typeinfo.Type => elem);
+    out = util.append_diags(out, bare_part_diags(bare_parts_in(a.elements, dests, [s]), "E034", "array element"));
+    for element in a.elements {
+      if let ast.ExprStructLit(sl) = element {
+        out = util.append_diags(out, bare_field_diags(sl, elem, s));
+      }
+    }
+  }
+  out
+}
+
+// bare_arm_diags reports the values of the value block c, which have the given
+// types, that have a bare_part_value at the type of c.
+function bare_arm_diags(c: ast.ExprCall, types: typeinfo.Type[], s: Scope): util.Diag[] {
+  if !types.any(holds_bare_enum) {
+    return [];
+  }
+  bare_part_diags(bare_part_arms(c, check_expr(ast.ExprCall(c), s), s), "E031", "branch value")
+}
+
+function holds_enum(t: typeinfo.Type): bool {
+  typeinfo.union_name(t).len() > 0 || typeinfo.any_child(t, holds_enum)
+}
+
+struct BarePart { e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type }
+
+// bare_part_value is the value in e whose type from the source text has a bare
+// enum in a part where to has type arguments. It can be e, an element of an
+// array or a tuple, a payload of a variant or the value of a branch.
+function bare_part_value(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): Option[BarePart] {
+  if !fills_bare_part(from, to) {
+    return None;
+  }
+  if has_fixed_type(e, s) {
+    return Some(BarePart { e: e, from: from, to: to });
+  }
+  if let ast.ExprArray(a) = e {
+    return first_part(bare_parts_in(a.elements, a.elements.map((_: ast.Expr): typeinfo.Type => type_parts(to)[0]), [s]));
+  }
+  if let ast.ExprTuple(t) = e {
+    return first_part(bare_parts_in(t.elements, type_parts(to), [s]));
+  }
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  if ast.is_value_block(c) {
+    return first_part(bare_part_arms(c, to, s));
+  }
+  if variant_ctor_call(c, s) { first_part(bare_parts_in(c.args, payload_dests(c, to, s), [s])) } else { None }
+}
+
+// bare_parts_in is the bare_part_value of each of the values es at the types
+// dests. Each value has its own scope, or scopes has one entry.
+function bare_parts_in(es: ast.Expr[], dests: typeinfo.Type[], scopes: Scope[]): BarePart[] {
+  let out: BarePart[] = [];
+  for i in 0..es.len().min(dests.len()) {
+    let s = join_scope(scopes, i);
+    if let Some(found) = bare_part_value(es[i], check_expr(es[i], s), dests[i], s) {
+      out = out.append(found);
+    }
+  }
+  out
+}
+
+function first_part(found: BarePart[]): Option[BarePart] {
+  if found.len() > 0 { Some(found[0]) } else { None }
+}
+
+// bare_part_arms is bare_parts_in for the values that the value block c gives.
+function bare_part_arms(c: ast.ExprCall, to: typeinfo.Type, s: Scope): BarePart[] {
+  let body = ast.vb_body(c);
+  let inner = block_scope(c, s);
+  let none = t_unknown("no destination");
+  let local = vb_local_name(body);
+  if local.len() > 0 {
+    let leaves = vb_leaf_stores(body, local, none, inner);
+    let es = leaves.exprs();
+    return bare_parts_in(es, es.map((_: ast.Expr): typeinfo.Type => to), leaves.scopes);
+  }
+  let es = mx_body_result_exprs(body);
+  bare_parts_in(es, es.map((_: ast.Expr): typeinfo.Type => to), with_body_types(BranchValues { types: [], scopes: [] }, body, none, inner).scopes)
+}
+
+// bare_part_diags reports the values that bare_parts_in found in a join.
+function bare_part_diags(found: BarePart[], code: string, label: string): util.Diag[] {
+  found.map((v: BarePart): util.Diag => dg_at(code, label + ": expected " + type_label(v.to) + ", got " + type_label(v.from), expr_line(v.e), expr_col(v.e)))
 }
 
 // fills_bare_part is true when to gives type arguments to a bare enum that is
@@ -19166,7 +19285,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
   let out: util.Diag[] = [];
   let local = vb_local_name(lm.body);
   if lm.params.len() == 0 && typeinfer.is_value_local_name(local) {
-    out = mx_value_local_arms(lm.body, local, want, s, unions, enums, c.line, c.col);
+    out = util.append_diags(bare_arm_diags(c, vb_leaf_stores(lm.body, local, want, s).types(), s), mx_value_local_arms(lm.body, local, want, s, unions, enums, c.line, c.col));
   }
   if lm.params.len() == 0 && lm.body.len() == 1 {
     let arms = mx_body_result_exprs(lm.body);
@@ -19179,6 +19298,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
         }
+        out = util.append_diags(out, bare_arm_diags(c, mts, s));
         let settled = mx_arm_types(mts, arms, want, values.scopes);
         out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, values.scopes));
         if !enum_match {
@@ -19195,6 +19315,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
       ast.StmtIf(f) => {
         let values = mx_branch_types(lm.body[0], want, s);
         let fts = values.types;
+        out = util.append_diags(out, bare_arm_diags(c, fts, s));
         let settled = mx_arm_types(fts, arms, want, values.scopes);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, values.scopes));
         if lm.origin == ast.IfLambda && f.sugar.lits.len() == 0 {
@@ -21996,6 +22117,9 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
 }
 
 function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if keeps_bare_part(e, want, s) {
+    return false;
+  }
   // The operands come first. The type of e itself takes a walk of all of e, and
   // a long sum has as many levels as terms.
   if is_float(want) && block_arithmetic_settles(e, want, s) {
@@ -25517,6 +25641,9 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   if a.elements.len() >= 2 {
     let anchor = check_expr(a.elements[0], s);
+    if holds_enum(anchor) {
+      out = util.append_diags(out, bare_element_diags(a, s));
+    }
     if type_contains_unknown(anchor) {
       for index in 1..a.elements.len() {
         let candidate = check_expr(a.elements[index], s);
@@ -27983,6 +28110,9 @@ function scoped_leaves(e: ast.Expr, s: Scope): (ScopedLeaf[], bool) {
 }
 
 function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): ScopedLeaf[] {
+  if literals.branch_exits(body) {
+    return out;
+  }
   let cur = s;
   // A value local that stores no number is no literal, also after a walk gave it a group.
   let typed = value_local_body(body) && lit_body_stores_no_number(body, s);
@@ -36792,8 +36922,8 @@ function lu_returns_stores(st: ast.Stmt): ast.Stmt {
   st
 }
 
-// A branch that leaves has a value that is not reached after the jump, as in
-// the other value blocks.
+// A branch that leaves has a value that is not reached after the jump, as the
+// parser adds one in the other value blocks: a copy of its `return`.
 function lu_body_returns(body: ast.Stmt[]): ast.Stmt[] {
   if body.len() == 0 {
     return body;
@@ -36809,6 +36939,11 @@ function lu_body_returns(body: ast.Stmt[]): ast.Stmt[] {
   }
   if let ast.StmtMatch(_) = last {
     return body.with(body.len() - 1, lu_returns_stores(last));
+  }
+  if let ast.StmtReturn(r) = last {
+    if let ast.ExprUnknown(_) = r.value {} else {
+      return body.append(last);
+    }
   }
   body.append(astbuild.s_return(matchdesugar.value_placeholder()))
 }
@@ -63397,6 +63532,80 @@ function lit_walk_value(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitIn
   LitInfer { ...out, walks: out.walks.append(lit_first_tail_at(lm.body)), walk_first: out.walk_first.append(first) }
 }
 
+// lit_returning_block is the value block e in the form where each branch
+// returns its value, which lit_walk_value takes. None means that e is in that
+// form, or that its type is open. A store in the value local then gives a
+// branch the type of its sibling.
+function lit_returning_block(e: ast.Expr, s: Scope, st: LitInfer): Option[ast.Expr] {
+  if !block_operand(e) || !tail_value_local(e) || is_unknown(check_expr(e, lit_typed_scope(e, s, st))) {
+    return None;
+  }
+  Some(returning_tail(e))
+}
+
+// tail_value_local is true when e, or a block that gives its value, stores
+// its value in a value local.
+function tail_value_local(e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  ast.is_value_block(c) && (value_local_body(ast.vb_body(c)) || value_block_tails(ast.vb_body(c)).any(tail_value_local))
+}
+
+// value_block_tails is the value that each branch of body returns.
+function value_block_tails(body: ast.Stmt[]): ast.Expr[] {
+  if body.len() == 0 {
+    return [];
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return [r.value];
+  }
+  if let ast.StmtIf(f) = last {
+    return util.append_all(value_block_tails(f.then_body), value_block_tails(f.else_body));
+  }
+  if let ast.StmtMatch(m) = last {
+    return m.arms.flat_map((a: ast.MatchArm): ast.Expr[] => value_block_tails(a.body));
+  }
+  []
+}
+
+function returning_tail(e: ast.Expr): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return e;
+  };
+  if !ast.is_value_block(c) {
+    return e;
+  }
+  let body = lm.body;
+  if value_local_body(body) {
+    if let Some(branch) = lu_value_branch(lm) {
+      body = [branch];
+    }
+  }
+  ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: returning_body(body) }) })
+}
+
+function returning_body(body: ast.Stmt[]): ast.Stmt[] {
+  if body.len() == 0 {
+    return body;
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return body.with(body.len() - 1, ast.StmtReturn(ast.StmtReturn { ...r, value: returning_tail(r.value) }));
+  }
+  if let ast.StmtIf(f) = last {
+    return body.with(body.len() - 1, ast.StmtIf(ast.StmtIf { ...f, then_body: returning_body(f.then_body), else_body: returning_body(f.else_body) }));
+  }
+  if let ast.StmtMatch(m) = last {
+    return body.with(body.len() - 1, ast.StmtMatch(ast.StmtMatch { ...m, arms: m.arms.map((a: ast.MatchArm): ast.MatchArm => ast.MatchArm { ...a, body: returning_body(a.body) }) }));
+  }
+  body
+}
+
 // lit_walk_block_once is lit_walk_value of the value block e, or st when e is
 // no value block or a walk of it is in st.
 function lit_walk_block_once(e: ast.Expr, opens: bool, s: Scope, st: LitInfer): LitInfer {
@@ -63428,9 +63637,21 @@ function read_origin(e: ast.Expr): ast.Expr {
   e
 }
 
+// lit_leaves is true for a branch that leaves its block, and that ends in the
+// copy of its `return` that the parser adds. A walk records that copy.
+function lit_leaves(body: ast.Stmt[]): bool {
+  if !literals.branch_exits(body) {
+    return false;
+  }
+  if let ast.StmtReturn(r) = body[body.len() - 1] { lit_tail_at(r) != 0 } else { false }
+}
+
 // lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
 // tail that no walk has recorded.
 function lit_walkable(body: ast.Stmt[], st: LitInfer): bool {
+  if lit_leaves(body) {
+    return true;
+  }
   if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all((v: ast.Expr) => number_tree_shape(v, false)) {
     return false;
   }
@@ -63508,8 +63729,20 @@ function lit_open_tail_id(e: ast.Expr, s: Scope): i32 {
   lit_id(held)
 }
 
+// lit_record_tail records the walk of body, a branch that leaves.
+function lit_record_tail(body: ast.Stmt[], s: Scope, st: LitInfer): LitInfer {
+  let ast.StmtReturn(r) = body[body.len() - 1] else {
+    return st;
+  };
+  let tails = st.tails.append(lit_tail_at(r));
+  LitInfer { ...st, tails: tails, tail_at: st.tail_at.with_last_position(tails), tail_scopes: st.tail_scopes.append(s) }
+}
+
 // lit_walk_arms walks a body that lit_walkable accepts.
 function lit_walk_arms(body: ast.Stmt[], opens: bool, s: Scope, st: LitInfer): LitInfer {
+  if lit_leaves(body) {
+    return lit_record_tail(body, s, lit_stmts(body, s, st));
+  }
   let cur = s;
   let out = st;
   let last = body.len() - 1;
@@ -63656,10 +63889,10 @@ function lit_walk_first(lm: ast.ExprLambda, st: LitInfer): i32 {
 }
 
 function lit_arms(body: ast.Stmt[], s: Scope, ids: i32[], st: LitInfer): (i32, i32[], LitInfer) {
-  if !mx_branch_yields(body) {
-    return (0, ids, lit_stmts(body, s, st));
-  }
   let walked = lit_body_walked(body, st);
+  if !mx_branch_yields(body) {
+    return (0, ids, if walked { st } else { lit_stmts(body, s, st) });
+  }
   let cur = s;
   let out = st;
   let last = body.len() - 1;
@@ -64871,12 +65104,6 @@ function field_type_given(t: typeinfo.Type, field: string, s: Scope): bool {
 // holds_number is true for a type with a number or an open number literal.
 function holds_number(t: typeinfo.Type): bool {
   is_integer(t) || is_float(t) || lit_id(t) >= 0 || typeinfo.any_child(t, holds_number)
-}
-
-// may_hold_number is holds_number that is also true for a type with a part
-// that is not known yet.
-function may_hold_number(t: typeinfo.Type): bool {
-  is_unknown(t) || is_integer(t) || is_float(t) || lit_id(t) >= 0 || lit_open_id(t) >= 0 || typeinfo.any_child(t, may_hold_number)
 }
 
 // may_hold_float is true for a type with a float, or with a part that can
@@ -70343,7 +70570,7 @@ function lit_type_has_float(t: typeinfo.Type): bool {
 // lit_float_call_tails gives the settled float type want to each branch
 // value of a value block that holds a generic call, such as `id(2.5) * 2.0`.
 function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if body.len() == 0 {
+  if body.len() == 0 || literals.branch_exits(body) {
     return st;
   }
   let cur = s;
@@ -70394,7 +70621,7 @@ function lit_nested_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: Lit
 // lit_float_leaves reads each value of body as a float where want makes it
 // one, before a place demand settles a local that two values read.
 function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if body.len() == 0 {
+  if body.len() == 0 || literals.branch_exits(body) {
     return st;
   }
   let cur = s;
@@ -70547,7 +70774,7 @@ function lit_place_float_parts(join: typeinfo.Type, want: typeinfo.Type): typein
 // lit_stored_float_tails gives the float want to each `if let` value that
 // an arm of body gives, because its hidden local holds the value itself.
 function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if body.len() == 0 {
+  if body.len() == 0 || literals.branch_exits(body) {
     return st;
   }
   let cur = s;
@@ -70601,6 +70828,9 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.T
 
 function lit_value_body(body: ast.Stmt[], want: typeinfo.Type, fwant: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let walked = lit_body_walked(body, st);
+  if walked && lit_leaves(body) {
+    return st;
+  }
   let cur = s;
   let i = 0;
   while i + 1 < body.len() {
@@ -70766,6 +70996,9 @@ function lit_float_body(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: Lit
     let (next, out) = lit_stmt(body[i], cur, st);
     cur = next;
     st = out;
+  }
+  if literals.branch_exits(body) {
+    return st;
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
@@ -72241,12 +72474,8 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
 // branches each yield a composite literal. The literal parts of the branches
 // are linked, so that the local settles at its first use. The arguments of
 // the type can stay open. A wide literal part stays open while the branches
-// join, as in an array literal. A block whose type holds no number has no
-// literal part, so its arms are not walked here.
+// join, as in an array literal.
 function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
-  if block_operand(e) && !may_hold_number(check_expr(e, lit_typed_scope(e, s, st))) {
-    return (t_unknown("no literal part"), st, false);
-  }
   if st.open_wide {
     return lit_value_arms_joined(e, s, st);
   }
@@ -74116,6 +74345,10 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         let t = var_declared_type(v, s);
         let demanded = lit_demand(v.init, t, s, st);
         return (s.bind(v.name, t), demanded);
+      }
+      if let Some(block) = lit_returning_block(v.init, s, st) {
+        v = ast.StmtVar { ...v, init: block };
+        stmt = ast.StmtVar(v);
       }
       if is_nested_match_subject(v.name) && struct_lit_without_base(v.init) {
         let (held, next) = lit_scrutinee(v.init, s, st);

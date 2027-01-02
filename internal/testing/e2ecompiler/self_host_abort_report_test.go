@@ -68,9 +68,9 @@ function at(bs: [u8], i: i32): u8 { return bs[i]; }
 function main(): i32 { let xs: u8[] = [10, 20, 30]; return at(xs, ` + index + `) as i32; }`
 }
 
-// A line of a backtrace is an address, and a name when a function of the
-// program holds the address.
-var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+))?$`)
+// A line of a backtrace is an address, a name when a function of the program
+// holds the address, and a source line when the table has one.
+var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+)(?: at (\S+:\d+))?)?$`)
 
 var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.c:`)
 

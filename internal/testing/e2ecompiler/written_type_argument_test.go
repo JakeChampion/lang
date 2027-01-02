@@ -136,6 +136,58 @@ func TestBareEnumPartIsATypeOfItsOwn(t *testing.T) {
 	}
 }
 
+const bareJoinDecls = `enum E[T] { A(T), B }
+struct Box[T] { v: T }
+@noinline
+function b(): E[] { [B] }
+@noinline
+function c(): E[i64][] { [A(4)] }
+@noinline
+function n(): i32 { 1 }
+`
+
+// Each value of a join fits the type of the join, as it fits a destination. A
+// value is also a part of a literal, a payload or the result of a block.
+func TestBareEnumPartDoesNotJoin(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const got = `: expected E[i64][], got E[]`
+	const element, branch = `error[E034]: array element` + got, `error[E031]: branch value` + got
+	for _, tc := range []struct{ stmt, want string }{
+		{`let t = [b(), c()];`, element},
+		{`let t = [c(), b()];`, element},
+		{`let t = [(b(), 1), (c(), 2)];`, element},
+		{`let t = [Some(b()), Some(c())];`, element},
+		{`let t = [[b()], [c()]];`, element},
+		{`let t = [Box { v: b() }, Box { v: c() }];`, `error[E043]: field "v"` + got},
+		{`let t = if n() > 0 { b() } else { c() };`, branch},
+		{`let t = if n() > 0 { c() } else { b() };`, branch},
+		{`let t = if n() > 0 { b() } else if n() > 1 { b() } else { c() };`, branch},
+		{`let t = match n() { 1 => b(), _ => c() };`, branch},
+		{`let t = match Some(b()) { Some(x) => x, None => c() };`, branch},
+		{`let t = if n() > 0 { Some(b()) } else { Some(c()) };`, branch},
+		{`let t = { let g = b(); if n() > 0 { g } else { c() } };`, branch},
+		{`let t: E[i64][] = if n() > 0 { b() } else { c() };`, branch},
+		{`let t: E[i64][] = if n() > 0 { b() } else { b() };`, `error[E003]: variable "t"` + got},
+		{`let t: E[i64][][] = [b()];`, `error[E003]: variable "t": expected E[i64][][], got E[][]`},
+		{`let t: (E[i64][], i32) = (b(), 1);`, `error[E003]: variable "t": expected (E[i64][], i32), got (E[], i32)`},
+		{`let t: Option[E[i64][]] = Some(b());`, `error[E003]: variable "t": expected Option[E[i64][]], got Option[E[]]`},
+		{`let t = if n() > 0 { [B] } else { c() };`, ``},
+		{`let t = [b(), [B]]; let u = [c(), [B], [A(3)]];`, ``},
+		{`let t = (if n() > 0 { b() } else { b() }, c());`, ``},
+		{`let t: E[i64][] = if n() > 0 { [b()[0]] } else { c() };`, ``},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) {
+			checkBothAgree(t, cli, oracle, bareJoinDecls, tc.stmt, tc.want)
+			if tc.want == "" {
+				if stderr, code := cli.exitOf(t, bareJoinDecls+"function main(): i32 { "+tc.stmt+" 0 }\n", "x86-64-linux"); code != 0 {
+					t.Errorf("exit %d, want 0\n%s", code, stderr)
+				}
+			}
+		})
+	}
+}
+
 const openReceiverDecls = `enum E[T] { A(T), B }
 struct Box[T] { v: T }
 function (self: Box[T]) put(x: T): i32 { match x { _ => 1 } }

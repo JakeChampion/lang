@@ -241,6 +241,12 @@ function main(): i32 {
     // overlapping windows and the scalar remainder.
     let mk: Arm64GasProg = arm64_gas_program("ld1 {v0.16b}, [x8]\nld1 {v1.16b}, [x9]\neor v0.16b, v0.16b, v1.16b\ncmtst v0.16b, v0.16b, v0.16b\nshrn v0.8b, v0.8h, #4\nfmov x11, d0\nrbit x11, x11\nclz x11, x11\nlsr x11, x11, #2\ncsel x1, x5, x1, gt\nldr x11, [x8, x14]\nldr w15, [x9, x14]\neor x11, x11, x14\neor w11, w11, w15\nldrb w11, [x8]\n");
     if (mk.unknown.len() != 0) { return 60; }
+    // A .short in .rodata holds the distance between two labels, which must
+    // fit, and nothing else.
+    let sd: Arm64GasProg = arm64_gas_program(".text\na: nop\nnop\nb: nop\n.section .rodata\n.byte 9\n.short b - a\n");
+    if (sd.unknown.len() != 0 || sd.asm.text[16 + 1] as i32 != 8 || sd.asm.text[16 + 2] as i32 != 0) { return 64; }
+    if (arm64_gas_program(".text\na: nop\nb: nop\n.section .rodata\n.short a - b\n").unknown.len() != 1) { return 65; }
+    if (arm64_gas_program(".text\nnop\n.section .rodata\n.short 7\n").unknown.len() != 1) { return 66; }
     return 0;
 }
 `

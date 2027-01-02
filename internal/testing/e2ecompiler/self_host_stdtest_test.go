@@ -740,6 +740,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"jpeg", langSrcAbs(t, "tests/stdlib/jpeg_test.fern"), ""},
 		{"jpeg_huffman", langSrcAbs(t, "tests/stdlib/jpeg_huffman_test.fern"), ""},
 		{"qoi", langSrcAbs(t, "tests/stdlib/qoi_test.fern"), ""},
+		{"etc2", langSrcAbs(t, "tests/stdlib/etc2_test.fern"), ""},
 		{"qr", langSrcAbs(t, "tests/stdlib/qr_test.fern"), ""},
 		{"qr_decode", langSrcAbs(t, "tests/stdlib/qr_decode_test.fern"), ""},
 		{"datamatrix", langSrcAbs(t, "tests/stdlib/datamatrix_test.fern"), ""},

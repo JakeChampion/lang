@@ -60,7 +60,7 @@ to compile with E066 instead of failing at run time.
 | `-sections` | off | `-target` for Linux and Android executables: add a section header table that gives the range of the code as `.text`, so that `objdump -d` reads the image. The code and the data do not change. A `-g` image has the table without this flag. |
 | `-size` | off | Build for size over speed, and leave the backtrace walk out unless `-backtrace` asks for it. `FERN_SIZE=1` makes it the default. |
 | `-harden` | off | `arm64-linux` and `x86-64-linux` executables: stack canaries. ARM64 also uses BTI landing pads and signed return addresses. An ARM64 Linux executable also gives each block a memory tag where the kernel offers MTE. `wasm32-wasi` and `wasm32-wasi-http`: a zero fill of each released block. |
-| `-backtrace` | on | Print a frame-pointer backtrace under a fatal abort's cause line. `-backtrace=false` leaves the walk out of the binary. |
+| `-backtrace` | on | Print a backtrace with names and lines under a fatal abort's cause line. `-backtrace=false` leaves the walk out of the binary. |
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
@@ -374,9 +374,19 @@ is an error rather than an uninstrumented build.
 ## Debugging
 
 A fatal abort — an out-of-range index, an exhausted arena — names its
-cause on stderr and prints a frame-pointer backtrace under it. Build
-with `-g` and the addresses resolve to function names through `nm` or
-`addr2line`.
+cause on stderr and prints a backtrace under it. Each line of the backtrace
+has the address, the function, and the file and the line of the call:
+
+```text
+fern: array index out of range
+backtrace:
+  0x0000000000401234 shop.Basket.price at shop.fern:12
+  0x0000000000401290 main at main.fern:31
+```
+
+A path starts at the directory of the file that you compile.
+`-remap-path-prefix` sets a different start. `-size` leaves the names and the
+lines out.
 
 GDB and LLDB stop a `-g` program at a source line and show its variables. Load
 [`fern_debugger.py`](https://github.com/jakechampion/lang/blob/main/scripts/fern_debugger.py)
