@@ -21,13 +21,15 @@ const SOURCE: string = "Timetables: Transitous. Their makers are at transitous.o
 // The most connections that the app shows.
 const MOST: i32 = 3;
 
-// The address of the question for the next connections.
-pub function address(base: string, e: online.Ends): string {
-  let place = (x: f64, y: f64): string => {
-    let (latitude, longitude) = online.degrees(x, y);
+// The address of the question for the next connections after the time `from_when`, or
+// from now on.
+pub function address(base: string, a: online.Place, b: online.Place, from_when: Option[time.Timestamp]): string {
+  let place = (p: online.Place): string => {
+    let (latitude, longitude) = online.degrees(p.x, p.y);
     latitude.to_string_prec(6) + "," + longitude.to_string_prec(6)
   };
-  base + "?" + url.query_encode([("fromPlace", place(e.x0, e.y0)), ("toPlace", place(e.x1, e.y1))])
+  let later = from_when.map((t: time.Timestamp): (string, string)[] => [("time", t.format_rfc3339())]).unwrap_or([]);
+  base + "?" + url.query_encode([("fromPlace", place(a)), ("toPlace", place(b))].concat(later))
 }
 
 // The word for a vehicle.
@@ -94,8 +96,12 @@ function line_of(l: online.Item): string {
   if name == "" { vehicle(l.text("mode")) } else { name }
 }
 
-// The plan of one connection, or None when a part of it does not run.
-function plan_in(o: online.Item, u: units.Units): Option[guide.Plan] {
+// A connection. `begin` and `end` are its clock times, `start` and `finish` the same
+// times of the world, and `lines` the names of its vehicles.
+struct Ride { trip: guide.Trip, begin: string, end: string, start: time.Timestamp, finish: time.Timestamp, lines: string[] }
+
+// One connection, or None when a part of it does not run.
+function ride_in(o: online.Item, u: units.Units): Option[Ride] {
   let p = online.no_path();
   let steps: guide.Step[] = [];
   let legs = o.all("legs");
@@ -112,32 +118,73 @@ function plan_in(o: online.Item, u: units.Units): Option[guide.Plan] {
   if p.points.len() < 4 {
     return None;
   }
-  let begin = clock_at(o.text("startTime"), legs[0].get("from")?.text("tz"));
+  let (start, finish) = (tz.zoned_parse_rfc3339(o.text("startTime")).ok()?, tz.zoned_parse_rfc3339(o.text("endTime")).ok()?);
   let end = clock_at(o.text("endTime"), legs[legs.len() - 1].get("to")?.text("tz"));
   let last = guide.step(guide.Arrive, "", end, p.points.len() / 2 - 1);
-  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps.append(last), seconds: o.number("duration")? as i32, times: [], shape: "" };
-  Some(guide.Plan { trip: trip, note: begin + " – " + end + " · " + rides.map(line_of).join(", "), source: SOURCE })
+  Some(Ride {
+    trip: guide.Trip { points: p.points, metres: p.metres, steps: steps.append(last), seconds: o.number("duration")? as i32, times: [], shapes: [] },
+    begin: clock_at(o.text("startTime"), legs[0].get("from")?.text("tz")),
+    end: end,
+    start: start.timestamp,
+    finish: finish.timestamp,
+    lines: rides.map(line_of),
+  })
 }
 
 // The connections of an answer, the first one first.
-pub function plans(text: string, u: units.Units): guide.Plan[] {
-  let out: guide.Plan[] = [];
+function rides(text: string, u: units.Units): Ride[] {
+  let out: Ride[] = [];
   let Some(top) = online.item(text) else {
     return out;
   };
   for o in top.all("itineraries") {
-    if let Some(p) = plan_in(o, u) {
-      out = out.append(p);
+    if let Some(r) = ride_in(o, u) {
+      out = out.append(r);
     }
   }
-  out.take(MOST)
+  out
 }
 
-// Asks the server at `base` for the connections from now on.
-pub function ask(base: string, e: online.Ends, u: units.Units): Result[guide.Plan[], online.Fault] {
-  let Some((200, text)) = server.answer(address(base, e)) else {
+function (r: Ride) plan(): guide.Plan {
+  guide.Plan { trip: r.trip, note: r.begin + " – " + r.end + " · " + r.lines.join(", "), source: SOURCE }
+}
+
+pub function plans(text: string, u: units.Units): guide.Plan[] {
+  rides(text, u).take(MOST).map((r: Ride): guide.Plan => r.plan())
+}
+
+function asked(base: string, a: online.Place, b: online.Place, from_when: Option[time.Timestamp], u: units.Units): Result[Ride[], online.Fault] {
+  let Some((200, text)) = server.answer(address(base, a, b, from_when)) else {
     return Err(online.Silent);
   };
-  let all = plans(text, u);
+  let all = rides(text, u);
   if all.len() == 0 { Err(online.NoWay) } else { Ok(all) }
+}
+
+// Asks the server at `base` for the connections from now on. After a stop, the trip goes
+// on with the first connection that comes to the next stop.
+pub function ask(base: string, from: online.Place, stops: guide.Stop[], u: units.Units): Result[guide.Plan[], online.Fault] {
+  let all = asked(base, from, online.place_of(stops[0]), None, u)?;
+  if stops.len() == 1 {
+    return Ok(all.take(MOST).map((r: Ride): guide.Plan => r.plan()));
+  }
+  let way = first(all);
+  for i in 1..stops.len() {
+    let ready = way.finish.add(time.duration_minutes(stops[i - 1].stay as i64));
+    let next = first(asked(base, online.place_of(stops[i - 1]), online.place_of(stops[i]), Some(ready), u)?);
+    let part = guide.Trip { ...next.trip, seconds: next.finish.since(ready).as_seconds() as i32 };
+    way = Ride { ...way, trip: guide.joined([way.trip, part], [stops[i - 1]]), end: next.end, finish: next.finish, lines: way.lines.concat(next.lines) };
+  }
+  Ok([way.plan()])
+}
+
+// The connection that arrives first.
+function first(all: Ride[]): Ride {
+  let out = all[0];
+  for r in all {
+    if r.finish.cmp(out.finish) < 0 {
+      out = r;
+    }
+  }
+  out
 }

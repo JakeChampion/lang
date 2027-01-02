@@ -144,6 +144,14 @@ pub function draw_all(c: gl.Canvas, p: mesh.Painter, s: Shapes, m: look.Marks, c
   for (a, b) in m.gaps {
     dots(p, s, a, b, cam, v, d);
   }
+  for (x, y) in m.stops {
+    let o = spot(cam, v, x, y);
+    if o.far > 0.05 {
+      let r = 7.0 * d;
+      p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, r, r), all(), draw.rgb(255, 255, 255), 1.0);
+      p.line(s.ring, s.ring.all(), at(v, o.x, o.y, r, r), all(), edge(4.0 * d, r), draw.rgb(217, 48, 37), 1.0);
+    }
+  }
   if let Some(me) = m.me {
     let o = spot(cam, v, me.x, me.y);
     if o.far > 0.05 {

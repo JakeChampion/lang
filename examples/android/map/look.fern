@@ -11,7 +11,7 @@ pub struct Me { x: f64, y: f64, metres: f64, heading: Option[f64] }
 // The marks on the map: the place of the phone, the pin of the place that the
 // person chose, and the two ends of each part of the way that is on no road.
 @derive(cmp.Eq)
-pub struct Marks { me: Option[Me], pin: Option[(f64, f64)], gaps: ((f64, f64), (f64, f64))[] }
+pub struct Marks { me: Option[Me], pin: Option[(f64, f64)], stops: (f64, f64)[], gaps: ((f64, f64), (f64, f64))[] }
 
 // What the map shows under the streets: one colour for each kind of ground, the light
 // and the contour lines of the hills too, or photos of the earth.

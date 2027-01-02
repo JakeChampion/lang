@@ -2,8 +2,10 @@
 // and a person on foot.
 import "core/cmp";
 import "std/array";
+import "std/clock";
 import "std/f64";
 import "std/i32";
+import "std/i64";
 import "std/json";
 import "std/option";
 import "std/string";
@@ -12,11 +14,12 @@ import "./camera";
 import "./graph";
 import "./guide";
 import "./modes";
+import "./order";
 import "./server";
 
-// The start and the end of a way, in the units of the world. `heading` is the
-// direction of a person who moves, as an angle from the east to the right.
-pub struct Ends { x0: f64, y0: f64, heading: Option[f64], x1: f64, y1: f64 }
+// A place of a way, in the units of the world. `heading` is the direction of a person
+// who moves, as an angle from the east to the right.
+pub struct Place { x: f64, y: f64, heading: Option[f64] }
 
 // Why a server gives no way: it does not answer, or it knows none.
 @derive(cmp.Eq)
@@ -26,6 +29,9 @@ const SOURCE: string = "Route: Valhalla at FOSSGIS. Report an error of the map a
 
 // The most ways of one answer, without the first.
 const OTHERS: i32 = 2;
+
+// The most places that the server takes in one question.
+const PLACES: i32 = 10;
 
 // The latitude and the longitude of a place in the units of the world.
 pub function degrees(x: f64, y: f64): (f64, f64) {
@@ -41,19 +47,20 @@ function costing(m: modes.Mode): string {
   }
 }
 
-function location(x: f64, y: f64, heading: Option[f64]): string {
-  let (latitude, longitude) = degrees(x, y);
-  let way = match heading {
+function location(p: Place): string {
+  let (latitude, longitude) = degrees(p.x, p.y);
+  let way = match p.heading {
     Some(h) => f",\"heading\":{(h * 180.0 / 3.14159265 + 450.0).round() as i32 % 360}",
     None => "",
   };
   "{\"lat\":" + latitude.to_string_prec(6) + ",\"lon\":" + longitude.to_string_prec(6) + way + "}"
 }
 
-// The address of the question for a way. `base` is that of the server.
-pub function address(base: string, m: modes.Mode, e: Ends): string {
-  let places = location(e.x0, e.y0, e.heading) + "," + location(e.x1, e.y1, None);
-  base + "?" + url.query_encode([("json", "{\"locations\":[" + places + f"],\"costing\":\"{costing(m)}\",\"alternates\":{OTHERS},\"units\":\"kilometers\",\"turn_lanes\":true" + "}")])
+// The address of the question for a way through places. `base` is that of the server,
+// which has no other ways for more than two places.
+pub function address(base: string, m: modes.Mode, ps: Place[]): string {
+  let others = if ps.len() == 2 { f",\"alternates\":{OTHERS}" } else { "" };
+  base + "?" + url.query_encode([("json", "{\"locations\":[" + ps.map(location).join(",") + f"],\"costing\":\"{costing(m)}\"{others},\"units\":\"kilometers\",\"turn_lanes\":true" + "}")])
 }
 
 // A line and, for each point of its text, the index of that point in the line.
@@ -162,17 +169,18 @@ pub function (o: Item) yes(key: string): bool {
 
 // The items of an array, or none for a key that is not there.
 pub function (o: Item) all(key: string): Item[] {
+  o.get(key).map((list: Item): Item[] => list.items()).unwrap_or([])
+}
+
+function (o: Item) items(): Item[] {
   let out: Item[] = [];
-  let Some(list) = o.get(key) else {
-    return out;
-  };
-  let at = list.doc.first(list.node);
+  let at = o.doc.first(o.node);
   loop {
     let Some(n) = at else {
       return out;
     };
-    out = out.append(Item { doc: list.doc, node: n });
-    at = list.doc.next(list.node, n);
+    out = out.append(Item { doc: o.doc, node: n });
+    at = o.doc.next(o.node, n);
   }
 }
 
@@ -232,10 +240,14 @@ function steps_in(leg: Item, p: Path): Option[(guide.Step[], f64[])] {
   if steps.len() < 2 || steps[steps.len() - 1].turn != guide.Arrive { None } else { Some((steps, times)) }
 }
 
-// The note of a trip: its largest road, and what costs money or time.
-function note_of(t: guide.Trip, sum: Item): string {
+// A way of an answer: the trip to each of its stops and to its end, and what costs
+// money or time.
+struct Way { legs: guide.Trip[], toll: bool, ferry: bool }
+
+// The note of a way: its largest road, and what costs money or time.
+function note_of(t: guide.Trip, w: Way): string {
   let out: string[] = [];
-  for (on, word) in [(true, guide.via(t)), (sum.yes("has_toll"), "toll"), (sum.yes("has_ferry"), "ferry")] {
+  for (on, word) in [(true, guide.via(t)), (w.toll, "toll"), (w.ferry, "ferry")] {
     if on && word != "" {
       out = out.append(word);
     }
@@ -243,53 +255,136 @@ function note_of(t: guide.Trip, sum: Item): string {
   out.join(" · ")
 }
 
-// The trip of an answer. Its first leg is the whole of it.
-function trip_in(t: Item): Option[guide.Plan] {
-  let sum = t.get("summary")?;
-  let leg = t.all("legs").first()?;
+function leg_in(leg: Item): Option[guide.Trip] {
   let p = no_path().with_line(leg.text("shape"), 6);
-  if p.points.len() < 4 {
-    return None;
-  }
   let (steps, times) = steps_in(leg, p)?;
-  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps, seconds: sum.number("time")?.round() as i32, times: times, shape: leg.text("shape") };
-  Some(guide.Plan { trip: trip, note: note_of(trip, sum), source: SOURCE })
+  Some(guide.Trip { points: p.points, metres: p.metres, steps: steps, seconds: leg.get("summary")?.number("time")?.round() as i32, times: times, shapes: [(0, leg.text("shape"))] })
+}
+
+function way_in(t: Item): Option[Way] {
+  let sum = t.get("summary")?;
+  let legs: guide.Trip[] = [];
+  for leg in t.all("legs") {
+    legs = legs.append(leg_in(leg)?);
+  }
+  Some(Way { legs: legs, toll: sum.yes("has_toll"), ferry: sum.yes("has_ferry") })
 }
 
 // The ways of an answer, the best one first.
-pub function plans(text: string): guide.Plan[] {
-  let out: guide.Plan[] = [];
+function ways(text: string): Way[] {
+  let out: Way[] = [];
   let Some(top) = item(text) else {
     return out;
   };
-  let trips: Item[] = match top.get("trip") {
-    Some(t) => [t],
-    None => [],
-  };
-  for other in top.all("alternates") {
-    if let Some(t) = other.get("trip") {
-      trips = trips.append(t);
-    }
-  }
-  for t in trips {
-    if let Some(p) = trip_in(t) {
-      out = out.append(p);
+  for o in [top].concat(top.all("alternates")) {
+    if let Some(w) = o.get("trip").and_then(way_in) {
+      out = out.append(w);
     }
   }
   out
 }
 
-// Asks the server at `base` for the ways.
-pub function ask(base: string, m: modes.Mode, e: Ends): Result[guide.Plan[], Fault] {
-  let Some((status, text)) = server.answer(address(base, m, e)) else {
+// The plans of the ways that have a trip to each of the stops and to the end.
+function plans_of(ws: Way[], stops: guide.Stop[]): guide.Plan[] {
+  let out: guide.Plan[] = [];
+  for w in ws {
+    if w.legs.len() == stops.len() {
+      let trip = guide.joined(w.legs, stops);
+      if trip.metres.len() > 1 {
+        out = out.append(guide.Plan { trip: trip, note: note_of(trip, w), source: SOURCE });
+      }
+    }
+  }
+  out
+}
+
+// The plans of an answer for a trip to `stops`, the best one first.
+pub function plans(text: string, stops: guide.Stop[]): guide.Plan[] {
+  plans_of(ways(text), stops)
+}
+
+function asked(base: string, m: modes.Mode, ps: Place[]): Result[Way[], Fault] {
+  let Some((status, text)) = server.answer(address(base, m, ps)) else {
     return Err(Silent);
   };
   // The server gives 400 when no road goes there.
   if status != 200 {
     return Err(if status == 400 { NoWay } else { Silent });
   }
-  let all = plans(text);
+  let all = ways(text);
   if all.len() == 0 { Err(NoWay) } else { Ok(all) }
+}
+
+// Waits until `pace` ms after the question at the time `began`.
+function rest(began: i64, pace: i64): () {
+  let left = pace - (clock.monotonic_nanos() - began) / 1000000i64;
+  if left > 0i64 {
+    clock.sleep_millis(left);
+  }
+}
+
+// Asks the server at `base` for the ways from `from` to `stops`. A trip with many stops
+// needs some questions, and the last place of one is the first place of the next one.
+// `pace` is the smallest time in ms from one question to the next.
+pub function ask(base: string, pace: i64, m: modes.Mode, from: Place, stops: guide.Stop[]): Result[guide.Plan[], Fault] {
+  let ps = [from].concat(stops.map(place_of));
+  let began = clock.monotonic_nanos();
+  let all = asked(base, m, ps.take(PLACES))?;
+  let at = PLACES - 1;
+  while at < ps.len() - 1 {
+    rest(began, pace);
+    began = clock.monotonic_nanos();
+    let (a, b) = (all[0], asked(base, m, ps.drop(at).take(PLACES))?[0]);
+    all = [Way { legs: a.legs.concat(b.legs), toll: a.toll || b.toll, ferry: a.ferry || b.ferry }];
+    at += PLACES - 1;
+  }
+  let out = plans_of(all, stops);
+  if out.len() == 0 { Err(NoWay) } else { Ok(out) }
+}
+
+pub function place_of(s: guide.Stop): Place {
+  Place { x: s.x * graph.WORLD, y: s.y * graph.WORLD, heading: None }
+}
+
+// The address of the question for the times from some places to some places.
+pub function times_address(base: string, m: modes.Mode, from: Place[], to: Place[]): string {
+  base + "?" + url.query_encode([("json", "{\"sources\":[" + from.map(location).join(",") + "],\"targets\":[" + to.map(location).join(",") + f"],\"costing\":\"{costing(m)}\",\"verbose\":false" + "}")])
+}
+
+// The seconds of an answer from each place to each place, by rows.
+pub function times_in(text: string): f64[][] {
+  let rows = item(text).and_then((top: Item): Option[Item] => top.get("sources_to_targets")).map((t: Item): Item[] => t.all("durations")).unwrap_or([]);
+  rows.map((row: Item): f64[] => row.items().map((v: Item): f64 => v.doc.as_f64(v.node).unwrap_or(order.NEVER)))
+}
+
+// The seconds from each place to each place as `order.best` needs them, or None when the
+// server does not tell all of them. At the end, the server permits the next question.
+pub function times(base: string, pace: i64, m: modes.Mode, ps: Place[]): Option[f64[]] {
+  let n = ps.len();
+  let out: f64[] = [];
+  for _ in 0..n * n {
+    out = out.append(order.NEVER);
+  }
+  for a in 0..(n + PLACES - 1) / PLACES {
+    for b in 0..(n + PLACES - 1) / PLACES {
+      let (from, to) = (ps.drop(a * PLACES).take(PLACES), ps.drop(b * PLACES).take(PLACES));
+      let began = clock.monotonic_nanos();
+      let Some((200, text)) = server.answer(times_address(base, m, from, to)) else {
+        return None;
+      };
+      rest(began, pace);
+      let rows = times_in(text);
+      if rows.len() != from.len() || rows.any((row: f64[]): bool => row.len() != to.len()) {
+        return None;
+      }
+      for i in 0..from.len() {
+        for j in 0..to.len() {
+          out = out.with((a * PLACES + i) * n + b * PLACES + j, rows[i][j]);
+        }
+      }
+    }
+  }
+  Some(out)
 }
 
 // The question for the speed limits of the line `shape`.

@@ -14,9 +14,23 @@ import "./trip";
 
 // What the person does at the start of a step. `Round` has the number of the
 // exit of a roundabout. `Foot` is a walk between two stops, and `Board` and
-// `Alight` are for a vehicle of public transport.
+// `Alight` are for a vehicle of public transport. `Halt` is a stop on the way, with
+// the minutes that the person stays there.
 @derive(cmp.Eq)
-pub enum Turn { Leave, Straight, Left, Right, SlightLeft, SlightRight, SharpLeft, SharpRight, Back, KeepLeft, KeepRight, ExitLeft, ExitRight, Join, Round(i32), Ferry, Foot, Board, Alight, Arrive }
+pub enum Turn { Leave, Straight, Left, Right, SlightLeft, SlightRight, SharpLeft, SharpRight, Back, KeepLeft, KeepRight, ExitLeft, ExitRight, Join, Round(i32), Ferry, Foot, Board, Alight, Halt(i32), Arrive }
+
+// True at the end of the trip and at a stop on the way.
+pub function (t: Turn) stops(): bool {
+  match t {
+    Halt(_) | Arrive => true,
+    _ => false,
+  }
+}
+
+// A place that a trip goes to, in parts of the world, and the minutes that the person
+// stays there.
+@derive(cmp.Eq)
+pub struct Stop { name: string, x: f64, y: f64, stay: i32 }
 
 // A step starts at the point `point` of the trip. `name` and `number` are those
 // of the road after it. For public transport they are the vehicle or the stop,
@@ -37,8 +51,55 @@ pub function step(turn: Turn, name: string, number: string, point: i32): Step {
 // `points` has the x and the y of each point in the world, and `metres` the
 // distance from the start to each point. `seconds` is the time of the trip.
 // `times` has the seconds from the start to each step, or nothing when the app knows
-// only the sum. `shape` is the line as the server wrote it, or "" for the phone.
-pub struct Trip { points: i32[], metres: f64[], steps: Step[], seconds: i32, times: f64[], shape: string }
+// only the sum. `shapes` has the line to each stop as the server wrote it, with the
+// index of its first point, or nothing for the phone.
+pub struct Trip { points: i32[], metres: f64[], steps: Step[], seconds: i32, times: f64[], shapes: (i32, string)[] }
+
+// The seconds from the start to each step. Where the app knows only the sum, each
+// metre takes the same part of it.
+function (t: Trip) clock(): f64[] {
+  if t.times.len() == t.steps.len() {
+    return t.times;
+  }
+  let all = t.metres[t.metres.len() - 1].max(1.0);
+  t.steps.map((s: Step): f64 => t.seconds as f64 * t.metres[s.point] / all)
+}
+
+// The trip over `parts`, one after the other. Each part before the last one ends at the
+// stop with the same index.
+pub function joined(parts: Trip[], stops: Stop[]): Trip {
+  let out = parts[0];
+  for i in 1..parts.len() {
+    out = out.with_part(stops[i - 1], parts[i]);
+  }
+  out
+}
+
+// The trip that goes on with the trip `b` after the stop `s`.
+function (a: Trip) with_part(s: Stop, b: Trip): Trip {
+  let (n, last) = (a.metres.len(), a.steps.len() - 1);
+  let (dx, dy) = ((b.points[0] - a.points[2 * n - 2]) as f64, (b.points[1] - a.points[2 * n - 1]) as f64);
+  // No point is in the line two times in a row.
+  let same = if dx == 0.0 && dy == 0.0 { 1 } else { 0 };
+  let (from, far) = (n - same, a.metres[n - 1] + dx.hypot(dy) * graph.metres(b.points[1]));
+  let (old, new, wait) = (a.clock(), b.clock(), 60 * s.stay);
+  let steps = a.steps.take(last).append(Step { ...a.steps[last], turn: Halt(s.stay), name: s.name });
+  let times = old;
+  for i in 0..b.steps.len() {
+    if b.steps[i].turn != Leave {
+      steps = steps.append(Step { ...b.steps[i], point: b.steps[i].point + from });
+      times = times.append(old[last] + wait as f64 + new[i]);
+    }
+  }
+  Trip {
+    points: a.points.concat(b.points.drop(2 * same)),
+    metres: a.metres.concat(b.metres.drop(same).map((m: f64): f64 => m + far)),
+    steps: steps,
+    seconds: a.seconds + wait + b.seconds,
+    times: times,
+    shapes: a.shapes.concat(b.shapes.map((p: (i32, string)): (i32, string) => (p.0 + from, p.1))),
+  }
+}
 
 // A trip that the person can choose. `note` tells it from the others, and
 // `source` names the service that found it, or is "" for the phone.
@@ -376,19 +437,17 @@ pub function trip_of(w: trip.Ways, legs: trip.Leg[], a: trip.Spot, b: trip.Spot,
     }
   }
   let end = walk.with_step(Arrive, label(g, all, all.len() - 1));
-  Trip { points: end.points, metres: end.metres, steps: end.steps, seconds: (tenths + 5) / 10, times: [], shape: "" }
+  Trip { points: end.points, metres: end.metres, steps: end.steps, seconds: (tenths + 5) / 10, times: [], shapes: [] }
 }
 
 // The trip between two places of the world, or None when no road goes
 // there.
 pub function plan(w: trip.Ways, x0: f64, y0: f64, x1: f64, y1: f64): Option[Trip] {
-  let a = trip.nearest(w.graph, w.who, x0, y0)?;
-  plan_from(w, a, x1, y1)
+  plan_between(w, trip.nearest(w.graph, w.who, x0, y0)?, trip.nearest(w.graph, w.who, x1, y1)?)
 }
 
-// The trip from the place `a` on a road.
-pub function plan_from(w: trip.Ways, a: trip.Spot, x1: f64, y1: f64): Option[Trip] {
-  let b = trip.nearest(w.graph, w.who, x1, y1)?;
+// The trip between two places on roads.
+pub function plan_between(w: trip.Ways, a: trip.Spot, b: trip.Spot): Option[Trip] {
   let (legs, tenths) = trip.legs(w, a, b)?;
   Some(trip_of(w, legs, a, b, tenths))
 }

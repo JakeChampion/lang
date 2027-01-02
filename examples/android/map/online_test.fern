@@ -18,6 +18,7 @@ import "std/serve";
 import "std/signal";
 import "std/string";
 import "std/test";
+import "std/url";
 import "std/utf8";
 import "std/jpeg";
 import "std/webp";
@@ -27,10 +28,12 @@ import "./cloud";
 import "./drive";
 import "./guide";
 import "./journey";
+import "./look";
 import "./lookup";
 import "./map";
 import "./modes";
 import "./online";
+import "./order";
 import "./phone";
 import "./places";
 import "./relief";
@@ -65,13 +68,56 @@ function encoded(places: (i32, i32)[]): string {
 // two times.
 const BLOCK: (i32, i32)[] = [(1000, 1000), (1000, 6000), (1000, 6000), (6000, 6000)];
 
-function trip_text(seconds: i32, name: string, toll: bool): string {
-  "{\"summary\":{\"time\":" + f"{seconds}.4,\"has_toll\":{toll}" + "},\"legs\":[{\"shape\":\"" + encoded(BLOCK) + "\",\"maneuvers\":[{\"type\":1,\"street_names\":[\"Short Street\"],\"time\":100.0,\"begin_shape_index\":0},{\"type\":15,\"time\":0.4,\"lanes\":[{\"directions\":8,\"active\":8},{\"directions\":10,\"active\":8},{\"directions\":2}],\"street_names\":[\"" + name + "\"],\"begin_shape_index\":2},{\"type\":27,\"begin_shape_index\":2},{\"type\":26,\"time\":200.0,\"lanes\":[{\"directions\":2},{\"directions\":2}],\"roundabout_exit_count\":2,\"sign\":{\"exit_toward_elements\":[{\"text\":\"Harbour\"}]},\"begin_shape_index\":2},{\"type\":4,\"begin_shape_index\":3}]}]}"
+// The leg with the number `i`. One with an odd number goes back.
+function leg_text(seconds: i32, name: string, i: i32): string {
+  let line = if i % 2 == 0 { BLOCK } else { BLOCK.reverse() };
+  "{\"summary\":{\"time\":" + f"{seconds}.4" + "},\"shape\":\"" + encoded(line) + "\",\"maneuvers\":[{\"type\":1,\"street_names\":[\"Short Street\"],\"time\":100.0,\"begin_shape_index\":0},{\"type\":15,\"time\":0.4,\"lanes\":[{\"directions\":8,\"active\":8},{\"directions\":10,\"active\":8},{\"directions\":2}],\"street_names\":[\"" + name + "\"],\"begin_shape_index\":2},{\"type\":27,\"begin_shape_index\":2},{\"type\":26,\"time\":200.0,\"lanes\":[{\"directions\":2},{\"directions\":2}],\"roundabout_exit_count\":2,\"sign\":{\"exit_toward_elements\":[{\"text\":\"Harbour\"}]},\"begin_shape_index\":2},{\"type\":4,\"begin_shape_index\":3}]}"
+}
+
+function trip_text(seconds: i32, name: string, toll: bool, legs: i32): string {
+  let all = iter.range(0, legs).map((i: i32): string => leg_text(seconds, name, i)).collect();
+  "{\"summary\":{\"time\":" + f"{seconds * legs}.4,\"has_toll\":{toll}" + "},\"legs\":[" + all.join(",") + "]}"
 }
 
 function road_answer(name: string): string {
-  "{\"trip\":" + trip_text(300, name, false) + ",\"alternates\":[{\"trip\":" + trip_text(420, "Toll Road", true) + "}]}"
+  "{\"trip\":" + trip_text(300, name, false, 1) + ",\"alternates\":[{\"trip\":" + trip_text(420, "Toll Road", true, 1) + "}]}"
 }
+
+// The places of a question, each one with its latitude.
+function latitudes(question: string, key: string): f64[] {
+  let text = url.decode(question).split_once("?json=").map((p: (string, string)): string => p.1).unwrap_or("");
+  online.item(text).map((o: online.Item): online.Item[] => o.all(key)).unwrap_or([]).map((o: online.Item): f64 => o.number("lat").unwrap_or(0.0))
+}
+
+// The answer for the roads through the places of a question. The server takes ten of
+// them, and tells other ways for two.
+function roads_for(question: string): HttpResponse {
+  let name = if question.contains("bicycle") { "Bike Way" } else { "Long Road" };
+  let n = latitudes(question, "locations").len();
+  if question.contains("pedestrian") || n < 2 || n > 10 || n > 2 && question.contains("alternates") {
+    return http.text(400, "{}");
+  }
+  http.text(200, if n == 2 { road_answer(name) } else { "{\"trip\":" + trip_text(300, name, false, n - 1) + "}" })
+}
+
+// The times of a question. A place farther to the north takes more time.
+function times_for(question: string): HttpResponse {
+  let (from, to) = (latitudes(question, "sources"), latitudes(question, "targets"));
+  if from.len() * to.len() > 100 {
+    return http.text(400, "{}");
+  }
+  let rows = from.map((a: f64): string => "[" + to.map((b: f64): string => if a == 0.5 { "null" } else { f"{((a - b).abs() * 1000000.0).round() as i32}" }).join(",") + "]");
+  http.text(200, "{\"sources_to_targets\":{\"durations\":[" + rows.join(",") + "]}}")
+}
+
+function some_stops(latitudes: f64[]): guide.Stop[] {
+  latitudes.map((latitude: f64): guide.Stop => {
+    let (x, y) = camera.place_of(0.006, latitude);
+    guide.Stop { name: f"{latitude}", x: x, y: y, stay: 0 }
+  })
+}
+
+const END: guide.Stop = guide.Stop { name: "End", x: 0.5, y: 0.5, stay: 0 };
 
 function stop(name: string, latitude: string, longitude: string): string {
   "{\"name\":\"" + name + "\",\"lat\":" + latitude + ",\"lon\":" + longitude + ",\"tz\":\"Europe/Amsterdam\",\"track\":\"4\"}"
@@ -88,24 +134,73 @@ function transit_answer(): string {
   "{\"itineraries\":[" + connection("08", true) + "," + connection("09", false) + "," + connection("22", false) + "]}"
 }
 
+// The connections after a time. The one that leaves first is not the one that arrives
+// first.
+function later_answer(question: string): string {
+  if !question.contains("time=2027-07-01T09%3A35%3A00Z") { "{}" } else { "{\"itineraries\":[" + connection("10", false).replace("T10:25", "T19:25") + "," + connection("11", false) + "]}" }
+}
+
 function steps(p: guide.Plan): string {
   p.trip.steps.map((s: guide.Step): string => f"{p.trip.metres[s.point].round() as i32} {drive.action(s)}" + (if s.number == "" { "" } else { f" [{s.number}]" })).join(", ")
 }
 
 function test_roads(): test.TestOutcome {
-  let all = online.plans(road_answer("Long Road"));
+  let all = online.plans(road_answer("Long Road"), [END]);
   if all.len() != 2 {
     return test.fail(f"{all.len()} plans");
   }
-  let none = [online.plans("no JSON"), online.plans("{\"trip\":{}}"), online.plans(road_answer("x").replace("\"begin_shape_index\":3", "\"begin_shape_index\":9").take(700))].all((p: guide.Plan[]): bool => p.len() == 0);
+  let none = [online.plans("no JSON", [END]), online.plans("{\"trip\":{}}", [END]), online.plans(road_answer("x").replace("\"begin_shape_index\":3", "\"begin_shape_index\":9").take(700), [END])].all((p: guide.Plan[]): bool => p.len() == 0);
   test.assert_eq(f"{steps(all[0])}; {all[0].note} {all[0].trip.seconds}; {all[1].note} {all[1].trip.seconds}; {none}", "0 start on Short Street, 557 turn left onto Long Road, 557 at the roundabout, take the second exit towards Harbour, 1113 you arrive; via Short Street 300; via Short Street · toll 420; true")
+}
+
+// A trip with two stops before its end, and with more stops than one question can have.
+function test_legs(): test.TestOutcome {
+  let stops = some_stops([0.1, 0.2, 0.3]);
+  let long = guide.Stop { ...stops[0], name: "Mill", stay: 10 };
+  let all = online.plans("{\"trip\":" + trip_text(300, "Long Road", false, 3) + "}", [long].concat(stops.drop(1)));
+  let few = online.plans("{\"trip\":" + trip_text(300, "Long Road", false, 2) + "}", stops).len();
+  let Some(p) = all.first() else {
+    return test.fail("no plan");
+  };
+  let t = p.trip;
+  let text = t.steps.take(4).enumerate().map((s: (i32, guide.Step)): string => f"{t.times[s.0].round() as i32} {t.metres[s.1.point].round() as i32} {drive.action(s.1)}").join(", ");
+  let from = online.Place { x: 1.0, y: 1.0, heading: None };
+  let count = (n: i32): string => match online.ask(HOME + "/route", 0i64, modes.Drive, from, some_stops(iter.range(1, n + 1).map((i: i32): f64 => i as f64 / 100.0).collect())) {
+    Ok(ps) => f"{ps.len()} {ps[0].trip.steps.count_where((s: guide.Step): bool => s.turn.stops())} {ps[0].trip.seconds}",
+    Err(_) => "error",
+  };
+  test.assert_eq(f"{text}; {t.seconds} {t.steps.len()} {t.shapes.map((s: (i32, string)): string => f"{s.0}").join(" ")} {few}; {count(1)}, {count(9)}, {count(10)}, {count(25)}", "0 0 start on Short Street, 100 557 turn left onto Long Road, 100 557 at the roundabout, take the second exit towards Harbour, 300 1113 you arrive at Mill; 1500 10 0 2 4 0; 2 1 300, 1 9 2700, 1 10 3000, 1 25 7500")
+}
+
+// The times between more places than one question can have.
+function test_times(): test.TestOutcome {
+  let places = some_stops(iter.range(0, 23).map((i: i32): f64 => i as f64 / 1000.0).collect()).map(online.place_of);
+  let began = clock.monotonic_nanos();
+  let Some(all) = online.times(HOME + "/times", 20i64, modes.Drive, places) else {
+    return test.fail("no times");
+  };
+  let slow = clock.monotonic_nanos() - began >= 180000000i64;
+  let good = iter.range(0, 23 * 23).all((k: i32): bool => (all[k] - ((k / 23 - k % 23).abs() * 1000) as f64).abs() < 2.0);
+  let none = online.times_in("{\"sources_to_targets\":{\"durations\":[[0,null],[5,0]]}}");
+  test.assert_eq(f"{good} {slow} {none.len()} {none[0][1] == order.NEVER} {online.times(HOME + "/none", 0i64, modes.Drive, places).is_none()}", "true true 2 true true")
+}
+
+// A trip by public transport over a stop: the next connection is after the stay, and it
+// is the one that arrives first.
+function test_change(): test.TestOutcome {
+  let stops = some_stops([0.003, 0.006]);
+  let from = online.Place { x: 1.0, y: 1.0, heading: None };
+  match transit.ask(HOME + "/plan", from, [guide.Stop { ...stops[0], name: "Mill", stay: 10 }, stops[1]], units.Metres) {
+    Ok(ps) => test.assert_eq(f"{ps.len()} {ps[0].note} {ps[0].trip.seconds}; {steps(ps[0])}", "1 11:00 – 13:25 · IC 7, IC 7 8700; 0 walk to Central [4 min, 300 m], 111 take the train IC 7 to Harbour [11:05 from Central, track 4], 824 get off at East [11:25], 824 you arrive at Mill [11:25], 1611 walk to Central [4 min, 300 m], 1723 take the train IC 7 to Harbour [13:05 from Central, track 4], 2435 get off at East [13:25], 2435 you arrive [13:25]"),
+    Err(_) => test.fail("no connection"),
+  }
 }
 
 // The number of an exit, its road and its place come from the sign, and not from the
 // road before it.
 function test_sign(): test.TestOutcome {
   let sign = "\"street_names\":[\"M1\"],\"sign\":{\"exit_number_elements\":[{\"text\":\"4\"}],\"exit_branch_elements\":[{\"text\":\"A2\"}],\"exit_toward_elements\":[{\"text\":\"Airport\"}]}";
-  let all = online.plans(road_answer("x").replace("\"type\":15", "\"type\":21," + sign).replace("\"street_names\":[\"x\"],", ""));
+  let all = online.plans(road_answer("x").replace("\"type\":15", "\"type\":21," + sign).replace("\"street_names\":[\"x\"],", ""), [END]);
   let Some(p) = all.first() else {
     return test.fail("no plan");
   };
@@ -133,9 +228,9 @@ function test_transit(): test.TestOutcome {
 }
 
 function test_address(): test.TestOutcome {
-  let e = online.Ends { x0: 67108864.0, y0: 67108864.0, heading: Some(0.0), x1: 67108864.0, y1: 67108864.0 };
-  let a = online.address("http://s/route", modes.Cycle, e);
-  let b = transit.address("http://s/plan", e);
+  let e = online.Place { x: 67108864.0, y: 67108864.0, heading: Some(0.0) };
+  let a = online.address("http://s/route", modes.Cycle, [e, e]);
+  let b = transit.address("http://s/plan", e, e, None);
   let c = lookup.address(lookup.Question { text: " a & b ", latitude: 51.50101, longitude: -0.14156, servers: lookup.Servers { places: "http://s/geocode", postcodes: "" } });
   if c != "http://s/geocode?text=a+%26+b&language=en&place=51.50%2C-0.14&placeBias=5" && c != "http://s/geocode?text=a%20%26%20b&language=en&place=51.50%2C-0.14&placeBias=5" {
     return test.fail(c);
@@ -255,9 +350,10 @@ function serve_all(): string {
     "/photo/7/7/7" => http.bytes(200, webp.encode_lossless(webp.Image { width: 1, height: 1, pixels: [0u8, 0u8, 0u8, 255u8] }).unwrap_or([])),
     "/day/7/1/1" => http.text(204, ""),
     "/day/7/2/2" => http.text(500, "error"),
-    "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
+    "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else { roads_for(req.path) },
+    "/times" => times_for(req.path),
     "/limits" => if req.method == "POST" && req.body_text_lossy().contains("edge_walk") { http.text(200, LIMITS) } else { http.text(400, "") },
-    "/plan" => http.text(200, transit_answer()),
+    "/plan" => http.text(200, if req.path.contains("time=") { later_answer(req.path) } else { transit_answer() }),
     "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=19") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
@@ -451,7 +547,7 @@ function card(p: phone.Phone): sim.Sim[map.Model, map.Msg] {
 }
 
 function online_phone(): phone.Phone {
-  phone.Phone { ...phone.phone(), servers: journey.Servers { roads: HOME + "/route", transit: HOME + "/plan", limits: HOME + "/limits" }, lookup: lookup.Servers { places: HOME + "/geocode", postcodes: HOME + "/codes" } }
+  phone.Phone { ...phone.phone(), servers: journey.Servers { roads: HOME + "/route", transit: HOME + "/plan", limits: HOME + "/limits", times: HOME + "/times", pace: 0i64 }, lookup: lookup.Servers { places: HOME + "/geocode", postcodes: HOME + "/codes" } }
 }
 
 const HIGH: lookup.Address = lookup.Address { latitude: 51.5, longitude: -0.1, house: "18", street: "High Street", name: "18", town: "Alton", postcode: "SW1A 1AA", country: "United Kingdom" };
@@ -701,6 +797,55 @@ function test_drive(): test.TestOutcome {
   held(good && heard.contains(" yards, turn left onto Long Road. Use the 2 left lanes.") && last.contains("Turn left onto Long Road. Then at the roundabout, take the second exit towards Harbour."), f"{first} / {last}")
 }
 
+// The names of the stops on their page.
+function names(s: sim.Sim[map.Model, map.Msg]): string {
+  s.shell.app.stops.all.map((p: guide.Stop): string => p.name.split(",")[0] + (if p.stay == 0 { "" } else { f"+{p.stay}" })).join(" ")
+}
+
+// The page of the stops with one more place.
+function with_stop(own s: sim.Sim[map.Model, map.Msg], p: phone.Phone, place: string): own sim.Sim[map.Model, map.Msg] {
+  phone.rest(sim.enter(sim.type_in(sim.tap(s, "Add a stop"), "search", place)), p)
+}
+
+// The person adds, moves and removes stops, before the drive and during it.
+function test_app_stops(): test.TestOutcome {
+  let p = online_phone();
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { f"{what}: {names(s)} {all(s)}\n" };
+  let s = with_stop(sim.tap(card(p), "Add a stop"), p, "0.004, 0.006");
+  s = with_stop(with_stop(s, p, "0.002, 0.006"), p, "0.005, 0.006");
+  out = out.append(need("the stops", names(s) == "0.00400 0.00200 0.00500 0.00600" && !s.shell.app.journey.ask, s));
+  // The back key of the search goes back to the stops.
+  s = sim.back(sim.tap(s, "Add a stop"));
+  out = out.append(need("the back key", s.shell.app.page == map.Stops && s.shell.app.stops.all.len() == 4, s));
+  s = phone.rest(sim.jobs_done(sim.tap(s, "Best order")), p);
+  out = out.append(need("the best order", sim.shows(s, "4 stops") && all(s).contains("20 min") && s.shell.app.journey.stops.map((t: guide.Stop): string => t.name.take(5)).join(" ") == "0.002 0.004 0.005 0.006", s));
+  s = sim.tap(s, "4 stops");
+  s = sim.tap(sim.tap(sim.tap(s, "Stop 1, 0.00200, 0.00600"), "More time"), "More time");
+  out = out.append(need("the stay", names(s).starts_with("0.00200+10 ") && sim.shows(s, "10 min at this stop") && !sim.shows(s, "Earlier"), s));
+  s = sim.tap(sim.tap(s, "Later"), "Less time");
+  s = sim.tap(sim.tap(s, "Stop 3, 0.00500, 0.00600"), "Remove");
+  out = out.append(need("the changes", names(s) == "0.00400 0.00200+5 0.00600", s));
+  s = phone.rest(sim.jobs_done(sim.back(s)), p);
+  out = out.append(need("the time with the stay", sim.shows(s, "3 stops") && all(s).contains("20 min") && sim.shows(s, "Start"), s));
+  // A look at the stops with no change needs no new way.
+  let turn = s.shell.app.journey.turn;
+  s = sim.back(sim.tap(s, "3 stops"));
+  out = out.append(need("no change", s.shell.app.journey.turn == turn && s.shell.app.page == map.Map, s));
+  let pins = map.shows(s.shell.app, phone.device(p)).map((l: look.Look): i32 => 10 * l.marks.stops.len() + l.marks.gaps.len()).unwrap_or(0);
+  out = out.append(need(f"the marks {pins}", pins == 24, s));
+  s = sim.jobs_done(sim.tap(s, "Start"));
+  out = out.append(need("the next stop", all(s).contains("0.00400") && all(s).contains("5 min · 12:15") && all(s).contains("20 min"), s));
+  // The stop that the person adds in a drive is the next one.
+  s = phone.rest(sim.jobs_done(sim.tap(with_stop(sim.tap(s, "Stops"), p, "0.003, 0.006"), "Route")), p);
+  out = out.append(need("one more stop", s.shell.app.journey.drives() && all(s).contains("0.00300") && s.shell.app.journey.stops.len() == 4, s));
+  s = sim.tap(sim.tap(sim.tap(s, "Stops"), "Stop 1, 0.00300, 0.00600"), "Remove");
+  s = phone.rest(sim.jobs_done(sim.tap(s, "Route")), p);
+  out = out.append(need("one stop less", s.shell.app.journey.drives() && all(s).contains("0.00400") && !all(s).contains("0.00300"), s));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
+}
+
 // With no permission for the internet, the app asks no server. The setting stays
 // after a restart.
 function test_offline(): test.TestOutcome {
@@ -747,6 +892,10 @@ function main(): i32 {
   let r = test.new("map online");
   r = r.it("the ways on the roads of an answer", test_roads);
   r = r.it("the sign and the lanes of a step", test_sign);
+  r = r.it("a trip with more than one leg", (): test.TestOutcome => with_server(test_legs));
+  r = r.it("the times between many places", (): test.TestOutcome => with_server(test_times));
+  r = r.it("a connection after a stop", (): test.TestOutcome => with_server(test_change));
+  r = r.it("the stops of a trip in the app", (): test.TestOutcome => with_server(test_app_stops));
   r = r.it("the speed limits of a line", test_limits);
   r = r.it("a drive with the speed limit and the lanes", (): test.TestOutcome => with_server(test_drive));
   r = r.it("the connections of an answer", test_transit);
