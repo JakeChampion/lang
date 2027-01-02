@@ -27681,7 +27681,7 @@ pub function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: 
     owner = found.name;
   } else {
     owner = open_call_nominal(mfa.obj, s);
-    if owner.len() == 0 && constructs_variant(mfa.obj, s) {
+    if owner.len() == 0 && (constructs_variant(mfa.obj, s) || holds_open_enum(receiver, s)) {
       owner = typeinfo.union_name(receiver);
     }
     if owner.len() == 0 {
@@ -54467,7 +54467,7 @@ function with_literal_default(lm: ast.ExprLambda, s: Scope): ast.ExprLambda {
 // literal, joined is the type that the entries of the full literal give to its
 // open calls, or unknown.
 function annotate_call(written: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
-  let c = settle_literal_branches(written, s);
+  let c = receiver_before_annotate(settle_literal_branches(written, s), t_unknown("no destination"), s);
   let e = ast.ExprCall(c);
   let nargs: ast.Expr[] = [];
   for arg in args_before_annotate(c, s) {
@@ -55872,6 +55872,42 @@ function call_lambdas_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ast.Ex
   ast.ExprCall(ast.ExprCall { ...c, args: args })
 }
 
+// receiver_before_annotate is the method call c of the type dest, where a
+// receiver whose type a lambda leaves open has the type that c gives it, such
+// as `run(() => None)` in `run(() => None).unwrap_or(1)`.
+function receiver_before_annotate(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): ast.ExprCall {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return c;
+  };
+  if !lambda_in_chain(fa.obj) {
+    return c;
+  }
+  let plain = check_expr(fa.obj, s);
+  if !holds_open_enum(plain, s) {
+    return c;
+  }
+  let given = receiver_dest(c, fa, plain, dest, s);
+  if type_contains_unknown(given) {
+    return c;
+  }
+  ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settle_before_annotate(fa.obj, given, s) }) }
+}
+
+// lambda_in_chain is true for a chain of calls where a call has a lambda as its
+// callee or as an argument.
+function lambda_in_chain(e: ast.Expr): bool {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if ast.is_value_block(c) {
+    return false;
+  }
+  if open_result_lambda(c.callee) || c.args.any(open_result_lambda) {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee { lambda_in_chain(fa.obj) } else { false }
+}
+
 // settle_before_annotate gives six forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
 // place, a read of a literal or a value block of such reads, at a number place,
@@ -55938,6 +55974,14 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
     if c.args.any((arg: ast.Expr): bool => open_enum_lambda(arg, s)) {
       return call_lambdas_at(c, t, s);
     }
+    if let ast.ExprLambda(lm) = c.callee {
+      if open_enum_lambda(c.callee, s) {
+        if let typeinfo.TypeFunc(f) = check_expr(c.callee, s) {
+          return ast.ExprCall(ast.ExprCall { ...c, callee: lambda_result_at(lm, typeinfo.TypeFunc { ...f, ret_type: t }, s) });
+        }
+      }
+    }
+    return ast.ExprCall(receiver_before_annotate(c, t, s));
   }
   let (read, obj, obj_want) = lit_read_base(e, t, s);
   if read {

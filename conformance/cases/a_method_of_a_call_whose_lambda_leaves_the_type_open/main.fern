@@ -1,0 +1,27 @@
+// A lambda leaves the type of the receiver open. The method call gives it.
+import "std/option";
+import "std/result";
+
+enum Slot[T] { Full(T), Empty }
+function (s: Slot[T]) get(other: T): T {
+  match s { Full(v) => v, Empty => other }
+}
+
+function run[T](make: () => T): T {
+  make()
+}
+
+function main(): i32 {
+  print(run(() => None).unwrap_or(1));
+  print(run(() => None).unwrap_or("none"));
+  let wide: i64 = 5;
+  print(run(() => None).unwrap_or(wide) + 1);
+  print(run(() => None).or(Some(4)).unwrap_or(2));
+  print(run(() => None).map((x: i32) => x + 1).unwrap_or(6));
+  print(None.unwrap_or_else(() => None).unwrap_or(7));
+  print((() => None)().unwrap_or(8));
+  print(run(() => Empty).get(9));
+  print(run(() => Err("x")).or(Ok(10)).unwrap_or(1));
+  print(run(() => None).eq(Some(3)).to_string());
+  0
+}
