@@ -11239,8 +11239,8 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     all = checked_rows(ck, "dispatch", dispatched.all);
     names = dispatched.names;
     instance_contracts = dispatched.contracts;
+    all = checked_rows(ck, "niche-options", niche_options(all));
   }
-  all = checked_rows(ck, "niche-options", niche_options(all));
   if opts.shape_slot {
     all = with_shape_slots(all);
   }
