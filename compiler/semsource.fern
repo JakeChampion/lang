@@ -9560,6 +9560,8 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
     ssasem.Contract { name: "getxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "lgetxattr", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.t_string()) },
     ssasem.Contract { name: "lgetxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string()], modes: [b, b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
+    ssasem.Contract { name: "listxattr", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
+    ssasem.Contract { name: "llistxattr", params: [typeinfo.t_string()], modes: [b], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })) },
     ssasem.Contract { name: "setxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },
     ssasem.Contract { name: "setxattr_bytes", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b, b, b], result: done },
     ssasem.Contract { name: "lsetxattr", params: [typeinfo.t_string(), typeinfo.t_string(), typeinfo.t_string()], modes: [b, b, b], result: done },

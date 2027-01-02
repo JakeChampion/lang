@@ -8845,6 +8845,8 @@ function fs_op_site(own r: irtables.LowerState, ins: ssa.SInst): Lowered {
     "getxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_getxattr_bytes())) },
     "lgetxattr" => Lowered { found: true, r: emit(r, ir.op_lgetxattr()) },
     "lgetxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_lgetxattr_bytes())) },
+    "listxattr" => Lowered { found: true, r: emit(r, ir.packed(ir.op_listxattr())) },
+    "llistxattr" => Lowered { found: true, r: emit(r, ir.packed(ir.op_llistxattr())) },
     "setxattr" => Lowered { found: true, r: emit(r, ir.op_setxattr()) },
     "setxattr_bytes" => Lowered { found: true, r: emit(r, ir.packed(ir.op_setxattr_bytes())) },
     "lsetxattr" => Lowered { found: true, r: emit(r, ir.op_lsetxattr()) },

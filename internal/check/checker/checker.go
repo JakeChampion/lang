@@ -1936,6 +1936,14 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			}},
 		}
 	}
+	for _, name := range []string{"listxattr", "llistxattr"} {
+		c.info.FuncSigs[name] = &ast.FuncType{
+			Params: []ast.Type{ast.StringType{}},
+			Result: ast.EnumType{Name: "Result", Args: []ast.Type{
+				ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}, ast.EnumType{Name: "IoError"},
+			}},
+		}
+	}
 	for _, name := range []string{"setxattr_bytes", "lsetxattr_bytes"} {
 		c.info.FuncSigs[name] = &ast.FuncType{
 			Params: []ast.Type{ast.StringType{}, ast.StringType{}, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},

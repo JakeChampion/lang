@@ -13706,6 +13706,12 @@ function emit_rt_collections_and_proc_part_5(s: asmcore.EmitState, darwin: bool)
     if s.has_need("lgetxattr_bytes_u8") {
       fs_roots = fs_roots + " " + "__fern_lgetxattr_bytes_u8";
     }
+    if s.has_need("listxattr") {
+      fs_roots = fs_roots + " " + "__fern_listxattr";
+    }
+    if s.has_need("llistxattr") {
+      fs_roots = fs_roots + " " + "__fern_llistxattr";
+    }
     if s.has_need("setxattr_bytes") {
       fs_roots = fs_roots + " " + "__fern_setxattr_bytes";
     }
@@ -16214,7 +16220,7 @@ function needs_fs_runtime(s: asmcore.EmitState): bool {
     "hostname", "uname_field",
     "read_file", "read_file_bytes", "read_file_bytes_u8", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec",
     "remove_file", "create_dir_all", "create_dir", "remove_dir",
-    "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at", "truncate",
+    "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "listxattr", "llistxattr", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at", "truncate",
     "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "pty_open", "set_file_times", "writer_set_times", "read_link", "read_link_bytes", "map_file",
     "getcwd", "chdir", "chroot", "setuid", "setgid", "setgroups", "umask", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache", "sync",
     "temp_dir", "stat", "lstat", "statfs", "mounts", "sysctl", "access", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes",
