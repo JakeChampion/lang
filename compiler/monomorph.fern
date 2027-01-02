@@ -3825,17 +3825,9 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
   dyn_has_trait(t, tr)
 }
 
-// dyn_has_trait says whether t is a dyn type with the trait tr. t is the type
-// or its key in the name of an instance, as `dyn Area` or `dynArea`.
+// dyn_has_trait says whether t is a dyn type with the trait tr.
 function dyn_has_trait(t: string, tr: string): bool {
-  if !t.starts_with("dyn") {
-    return false;
-  }
-  let traits = dyntraits.dyn_trait_set("dyn " + slice_unchecked(t, 3, t.len()).to_owned());
-  traits.any((of: string) => {
-    let name = typeref.derive_simple_name(util.base_type_name(of));
-    name == tr || util.has_mangled_head(name, tr)
-  })
+  dyntraits.dyn_trait_set(t).any((of: string) => typeref.derive_simple_name(util.base_type_name(of)) == tr)
 }
 
 // A pass over the module. `grown` is a generic type whose methods must be
@@ -4063,9 +4055,9 @@ function ge_inst_of(ty: string, enums: ast.EnumDecl[]): GEInst {
 }
 
 // keyed_by_mangle is true for a type argument whose key is a mangle of its
-// spelling: a tuple, an array, or an applied type such as Opt[u8].
+// spelling: a tuple, an array, an applied type such as Opt[u8], or a dyn type.
 function keyed_by_mangle(t: string): bool {
-  t.len() > 0 && (t[0] == b'(' || typeref.type_ends_arr(t) || typeref.first_bracket(t) > 0)
+  t.len() > 0 && (t[0] == b'(' || typeref.type_ends_arr(t) || typeref.first_bracket(t) > 0 || t.starts_with("dyn "))
 }
 
 function me_rewrite_ty(ty: string, enums: ast.EnumDecl[]): string {
@@ -4102,9 +4094,6 @@ function me_rewrite_sig(sig: Option[typeref.FnSig], enums: ast.EnumDecl[]): Opti
 
 // The key of one type argument, with each enum instance in it by its name.
 function ge_targ_key(arg: string, enums: ast.EnumDecl[]): string {
-  if util.contains(arg, "dyn ") {
-    return "";
-  }
   instkey.sanitize_key(me_rewrite_ty(arg, enums))
 }
 
@@ -4177,7 +4166,7 @@ function me_variant_carg(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expe
     return carg;
   }
   let bound = me_variant_bound(ed, vname, args, env, structs, funcs);
-  if keyed_by_mangle(bound) || typeref.first_bracket(bound) > 0 {
+  if keyed_by_mangle(bound) {
     return bound;
   }
   key
