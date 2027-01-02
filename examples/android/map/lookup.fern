@@ -9,6 +9,7 @@ import "std/result";
 import "std/string";
 import "std/u8";
 import "std/url";
+import "std/utf8";
 import "./online";
 import "./places";
 import "./server";
@@ -99,27 +100,58 @@ pub function code_in(text: string): Option[places.Place] {
   Some(place(r.text("postcode"), region + ". This is the middle of the postcode. For the exact place, search with the house number and the street too.", r.number("latitude")?, r.number("longitude")?))
 }
 
-// The town and the country of a place.
-function region(o: online.Item): string {
-  let (town, country) = ("", o.text("country"));
-  for a in o.all("areas") {
-    if a.yes("default") {
-      town = a.text("name");
-    }
-    if a.number("adminLevel") == Some(2.0) {
-      country = a.text("name");
-    }
+// The words of a text, without case, accents and marks.
+function words(text: string): string[] {
+  let out: u8[] = [];
+  for b in places.folded(text.replace("'", "").replace("’", "")).bytes() {
+    out = out.append(if b < 128 && !b.is_ascii_alphanumeric() { b' ' } else { b });
   }
-  joined([town, country])
+  utf8.from_bytes_lossy(out).fields()
 }
 
-function place_in(o: online.Item): Option[places.Place] {
+// The house number at the start of the words of an address, or "".
+function number_in(asked: string[]): string {
+  if asked.len() > 1 && asked[0].bytes()[0].is_ascii_digit() { asked[0] } else { "" }
+}
+
+// The town and the country of a place. The town is the one in the words of the
+// person when the place is in it.
+function region(o: online.Item, asked: string[]): string {
+  let (town, named, country) = ("", "", o.text("country"));
+  for a in o.all("areas") {
+    let name = a.text("name");
+    if a.yes("default") {
+      town = name;
+    }
+    if a.number("adminLevel") == Some(2.0) {
+      country = name;
+    } else if words(name).all((w: string): bool => asked.contains(w)) {
+      named = name;
+    }
+  }
+  joined([if named == "" { town } else { named }, country])
+}
+
+// A place of an answer, and its points: two for each word of the person that it has,
+// and one for the house number. The right street is thus before the right number.
+struct Hit { place: places.Place, points: i32 }
+
+function hit(o: online.Item, asked: string[]): Option[Hit] {
   let (latitude, longitude, name) = (o.number("lat")?, o.number("lon")?, o.text("name"));
   if name == "" {
     return None;
   }
   let stop = if o.text("type") == "STOP" { "Stop" } else { "" };
-  Some(place(name, joined([stop, region(o)]), latitude, longitude))
+  let text = name;
+  for a in o.all("areas") {
+    text = text + " " + a.text("name");
+  }
+  let has = words(text);
+  let house = number_in(asked);
+  let there = house != "" && words(name).contains(house);
+  let n = 2 * asked.filter((w: string): bool => w != house && has.contains(w)).len() + (if there { 1 } else { 0 });
+  let note = if house == "" || there || o.text("type") != "ADDRESS" { "" } else { f"The map has no number {house} here. Hold a finger on the house to put a pin there. " };
+  Some(Hit { place: place(name, note + joined([stop, region(o, asked)]), latitude, longitude), points: n })
 }
 
 // About 100 metres, in degrees.
@@ -130,16 +162,35 @@ function same(a: places.Place, b: places.Place): bool {
   a.name == b.name && a.country == b.country && (a.latitude - b.latitude).abs() < SAME && (a.longitude - b.longitude).abs() < SAME
 }
 
-// The places of an answer, the best one first.
-pub function places_in(text: string): places.Place[] {
+// An address and its postcode are at most this far apart, in degrees of the
+// latitude. It is about one kilometre.
+const AREA: f64 = 0.01;
+
+function near(p: places.Place, code: Option[places.Place]): bool {
+  match code {
+    Some(c) => (p.latitude - c.latitude).abs() < AREA && (p.longitude - c.longitude).abs() < 2.0 * AREA,
+    None => true,
+  }
+}
+
+// The places of an answer that have the most points for the words `asked`, in the order of the
+// server. With a postcode, they are the ones near it.
+pub function places_in(text: string, asked: string, code: Option[places.Place]): places.Place[] {
   let out: places.Place[] = [];
+  let most = 0;
   let Some(top) = online.item("{\"all\":" + text + "}") else {
     return out;
   };
   for o in top.all("all") {
-    if let Some(p) = place_in(o) {
-      if !out.any((old: places.Place): bool => same(old, p)) {
-        out = out.append(p);
+    if let Some(h) = hit(o, words(asked)) {
+      if h.points >= most && near(h.place, code) {
+        if h.points > most {
+          out = [];
+          most = h.points;
+        }
+        if !out.any((old: places.Place): bool => same(old, h.place)) {
+          out = out.append(h.place);
+        }
       }
     }
   }
@@ -160,43 +211,25 @@ pub function parts(text: string): (string, Option[string]) {
   (text.trim().to_owned(), None)
 }
 
-// The places of the server for an address.
-function at_server(q: Question, text: string): Option[places.Place[]] {
+// The places of the server for the text `asked`. `text` is what the server gets.
+function at_server(q: Question, text: string, asked: string, code: Option[places.Place]): Option[places.Place[]] {
   match server.answer(address(Question { ...q, text: text })) {
-    Some((200, answer)) => Some(places_in(answer)),
+    Some((200, answer)) => Some(places_in(answer, asked, code)),
     _ => None,
   }
 }
 
-// An address and its postcode are at most this far apart, in degrees of the
-// latitude. It is about one kilometre.
-const AREA: f64 = 0.01;
-
-function near(all: places.Place[], c: places.Place): places.Place[] {
-  let out: places.Place[] = [];
-  for p in all {
-    if (p.latitude - c.latitude).abs() < AREA && (p.longitude - c.longitude).abs() < 2.0 * AREA {
-      out = out.append(p);
-    }
-  }
-  out
-}
-
 // The places with the address `text` near the postcode `c`. The data does not have
-// each house, so the postcode and the places near it are the answer when none is the address.
+// each house. The postcode comes first when the house is not there.
 function at_code(q: Question, text: string, c: places.Place): places.Place[] {
   let here = Question { ...q, latitude: c.latitude, longitude: c.longitude };
-  let found = near(at_server(here, text).unwrap_or([]), c);
-  let words = text.fields();
-  if found.len() == 0 && words.len() > 1 && words[0].bytes()[0].is_ascii_digit() {
-    found = near(at_server(here, words.drop(1).join(" ")).unwrap_or([]), c);
+  let house = number_in(words(text));
+  let found = at_server(here, text, text, Some(c)).unwrap_or([]);
+  if found.len() == 0 && house != "" {
+    found = at_server(here, text.fields().drop(1).join(" "), text, Some(c)).unwrap_or([]);
   }
-  for p in found {
-    if p.name.eq_ignore_case(text) {
-      return [p];
-    }
-  }
-  [c].concat(found)
+  let exact = house != "" && found.any((p: places.Place): bool => words(p.name).contains(house));
+  if exact { found } else { [c].concat(found) }
 }
 
 // Looks for the text, or gives None when no server answers. It is the work of a
@@ -210,5 +243,5 @@ pub function find(q: Question): Option[places.Place[]] {
       }
     }
   }
-  at_server(q, q.text)
+  at_server(q, q.text, q.text, None)
 }

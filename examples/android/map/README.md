@@ -131,7 +131,10 @@ phone. When the answer has one place, the map goes there.
 
 A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
 `10 Downing Street SW1A 2AA`, gives the exact place. The data does not have each house.
-For such a house, the search shows the postcode and the places near it.
+For such a house, the search shows the street or the postcode, and it says so. A long
+press then puts a pin on the house.
+
+The search shows only the places that have the most words of the text.
 
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
