@@ -1138,6 +1138,14 @@ function open_inlines(s: EmitState, r: irtables.Lowered): EmitState {
   s
 }
 
+// Writes text that is not an instruction: the load of a slot before it still
+// makes a store to the same slot after it redundant.
+pub function write_note(s: EmitState, text: string): EmitState {
+  let after_load = s.slot_load_at >= 0 && s.slot_load_at == s.out_pos();
+  s = s.write(text);
+  if after_load { EmitState { ...s, slot_load_at: s.out_pos() } } else { s }
+}
+
 // Marks the change from the position `from` to `to` for a profile, when they
 // are in different inlined calls.
 function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
@@ -1148,7 +1156,7 @@ function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
   let call = if scope > 0 { s.inlines.base + scope } else { 0 };
   let label = ".Linl_" + number_text(s, "p", s.inlines.marks.len());
   s = EmitState { ...s, inlines: InlineTab { ...s.inlines, marks: s.inlines.marks.append(call) } };
-  s.write(label + ":\n")
+  write_note(s, label + ":\n")
 }
 
 // Ends the last inlined call of a function body.
@@ -2158,7 +2166,7 @@ function line_here(s: EmitState, place: i64, at: i32): EmitState {
   }
   let t = s.lines;
   let label = t.prefix + "r" + util.i32_to_string(t.count);
-  EmitState { ...s, lines: LineTab { ...place_row(t, label, place, at), count: t.count + 1, last: place } }.write(label + ":\n")
+  write_note(EmitState { ...s, lines: LineTab { ...place_row(t, label, place, at), count: t.count + 1, last: place } }, label + ":\n")
 }
 
 // Starts the row of a slow path, when its line is not the line of the last one.
@@ -6289,6 +6297,37 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
 
 pub struct DbgVars { at: bool[], rows: string[] }
 
+// The location of each value. A block that runs before the frame exists can
+// have a parameter in another place, which `early` has. The place changes at
+// each position of `cuts`, and the first change is to `early`.
+pub struct DbgHomes { locs: string[], early: string[], cuts: i32[] }
+
+// `before_frame` tells which blocks of `f` run before the frame.
+pub function dbg_homes(f: ssa.SFunc, locs: string[], early: string[], before_frame: bool[]): DbgHomes {
+  let cuts: i32[] = [];
+  let pos = 0;
+  for bi in 0..before_frame.len() {
+    if before_frame[bi] != (cuts.len() % 2 == 1) {
+      cuts = cuts.append(pos);
+    }
+    pos += f.blocks[bi].insts.len() + 1;
+  }
+  DbgHomes { locs: locs, early: early, cuts: cuts }
+}
+
+function (h: DbgHomes) at(v: i32, pos: i32): string {
+  let early = false;
+  for cut in h.cuts {
+    early = early != cut <= pos;
+  }
+  if early { h.early[v] } else { h.locs[v] }
+}
+
+// The positions after `lo` and before `hi` where the value v changes its place.
+function (h: DbgHomes) moves(v: i32, lo: i32, hi: i32): i32[] {
+  if h.cuts.len() == 0 || h.early[v] == h.locs[v] { [] } else { h.cuts.filter((cut: i32): bool => cut > lo && cut < hi) }
+}
+
 function has_dbg_vars(vars: irtables.DebugVar[], pieces: irtables.DebugPieces[]): bool {
   vars.len() > 0 || pieces.len() > 0
 }
@@ -6298,7 +6337,7 @@ function dbg_row(s: EmitState, fn_label: string, name: string, ty: string, place
   fn_label + "|" + scope_text(s, variable_scope(s.inlines, place)) + "|" + name + "|" + ty + "|" + (if place.param { "1" } else { "0" }) + "|"
 }
 
-pub function dbg_vars(s: EmitState, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
+pub function dbg_vars(s: EmitState, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], homes: DbgHomes, npos: i32): DbgVars {
   if !s.var_rows || !has_dbg_vars(r.dbg_vars, r.dbg_pieces) {
     return DbgVars { at: [], rows: [] };
   }
@@ -6312,20 +6351,24 @@ pub function dbg_vars(s: EmitState, fn_label: string, a: ssa.Alloc, r: irtables.
     let row = dbg_row(s, fn_label, b.name, b.ty, b.place);
     let j = if b.slot >= 0 && b.slot < seen.head.len() { seen.head[b.slot] } else { -1 };
     while j >= 0 {
-      let v = dbg_home(a, repl, locs, npos, seen_vals[j]);
+      let v = dbg_home(a, repl, homes.locs, npos, seen_vals[j]);
       if v >= 0 && done[v] != i {
         done = done.with(v, i);
         let lo = a.def_pos[v] + 1;
-        let hi = a.hi[v] + 1;
-        at = at.with(lo, true).with(hi, true);
-        rows = rows.append(row + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + locs[v]);
+        let end = a.hi[v] + 1;
+        at = at.with(lo, true);
+        for hi in homes.moves(v, lo, end).append(end) {
+          at = at.with(hi, true);
+          rows = rows.append(row + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + homes.at(v, lo));
+          lo = hi;
+        }
       }
       j = seen.next[j];
     }
   }
   let d = DbgVars { at: at, rows: rows };
   for pieces in r.dbg_pieces {
-    d = dbg_pieces(d, dbg_row(s, fn_label, pieces.name, pieces.ty, pieces.place), fn_label, a, pieces, repl, seen, seen_vals, locs, npos);
+    d = dbg_pieces(d, dbg_row(s, fn_label, pieces.name, pieces.ty, pieces.place), fn_label, a, pieces, repl, seen, seen_vals, homes, npos);
   }
   d
 }
@@ -6334,33 +6377,36 @@ pub function dbg_vars(s: EmitState, fn_label: string, a: ssa.Alloc, r: irtables.
 // Each range between two such moves gets one DW_OP_piece composition. A part
 // with no home in the range is an empty piece. A constant part has its value in
 // the whole function, and a row of one part needs no composition.
-function dbg_pieces(d: DbgVars, row: string, fn_label: string, a: ssa.Alloc, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
-  // homes[k] holds the values that hold part k at some point.
-  let homes: i32[][] = [];
+function dbg_pieces(d: DbgVars, row: string, fn_label: string, a: ssa.Alloc, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], homes: DbgHomes, npos: i32): DbgVars {
+  // held[k] holds the values that hold part k at some point.
+  let held: i32[][] = [];
   let points: i32[] = if pieces.known.len() > 0 { [0, npos] } else { [] };
   for slot in pieces.slots {
     let vs: i32[] = [];
     let j = if slot >= 0 && slot < seen.head.len() { seen.head[slot] } else { -1 };
     while j >= 0 {
-      let v = dbg_home(a, repl, locs, npos, seen_vals[j]);
+      let v = dbg_home(a, repl, homes.locs, npos, seen_vals[j]);
       if v >= 0 {
         vs = vs.append(v);
-        points = dbg_point(dbg_point(points, a.def_pos[v] + 1), a.hi[v] + 1);
+        let (lo, hi) = (a.def_pos[v] + 1, a.hi[v] + 1);
+        for point in homes.moves(v, lo, hi).append(lo).append(hi) {
+          points = dbg_point(points, point);
+        }
       }
       j = seen.next[j];
     }
-    homes = homes.append(vs);
+    held = held.append(vs);
   }
   for k in 1..points.len() {
     let lo = points[k - 1];
     let hi = points[k];
     let expr = "";
     let available = false;
-    for i in 0..homes.len() {
+    for i in 0..held.len() {
       let part = "";
-      for v in homes[i] {
+      for v in held[i] {
         if a.def_pos[v] + 1 <= lo && a.hi[v] + 1 >= hi {
-          part = locs[v];
+          part = homes.at(v, lo);
         }
       }
       for c in pieces.known {
@@ -6370,7 +6416,7 @@ function dbg_pieces(d: DbgVars, row: string, fn_label: string, a: ssa.Alloc, pie
       }
       available = available || part != "";
       // DW_OP_piece 8
-      expr = expr + part + (if homes.len() > 1 { "9308" } else { "" });
+      expr = expr + part + (if held.len() > 1 { "9308" } else { "" });
     }
     if available {
       d = DbgVars {
@@ -6446,7 +6492,7 @@ pub function dbg_label_name(fn_label: string, pos: i32): string {
 
 pub function dbg_label(s: EmitState, d: DbgVars, fn_label: string, pos: i32): EmitState {
   if pos < d.at.len() && d.at[pos] {
-    return s.write(dbg_label_name(fn_label, pos) + ":\n");
+    return write_note(s, dbg_label_name(fn_label, pos) + ":\n");
   }
   s
 }
@@ -6836,7 +6882,7 @@ pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
     row += " prologue_end";
     s = EmitState { ...s, dw_first: false };
   }
-  mark_inline(s.write(row + "\n"), last, packed)
+  mark_inline(write_note(s, row + "\n"), last, packed)
 }
 
 // The row at the symbol start names the declaration, so a stop on the function's name

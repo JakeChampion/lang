@@ -109,21 +109,17 @@ function loop_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i32, 
   Some(inner)
 }
 
-function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i32, appended: i32): bool {
+// The values of the loop, when nothing outside it reads one.
+function private_values(f: ssasem.Func, c: semunroll.Counted, phi: i32, step: i32, appended: i32): Option[bool[]] {
   let Some(inner) = loop_values(f, c, phi, step, appended) else {
-    return false;
+    return None;
   };
-  for value in f.dbg_vals {
-    if marked(inner, value) {
-      return false;
-    }
-  }
   for bi in 0..f.graph.blocks.len() {
     if bi != c.head && bi != c.bodies[0] && reads_inner(f.graph.blocks[bi], inner) {
-      return false;
+      return None;
     }
   }
-  true
+  Some(inner)
 }
 
 function exit_position(f: ssasem.Func, c: semunroll.Counted): Option[i32] {
@@ -248,15 +244,28 @@ pub function fill(f: ssasem.Func, c: semunroll.Counted, phi: i32, bound: i32, be
   let Some(exit) = exit_position(f, c) else {
     return None;
   };
-  if !private_values(f, c, phi, induction.args[c.latch], append.result) {
+  let Some(inner) = private_values(f, c, phi, induction.args[c.latch], append.result) else {
     return None;
-  }
+  };
   let counted = ssasem.word_reference_array(f.values[phi]);
-  Some(Filled { f: replace(f, c, phi, array.args[c.entry], bound, before, zero, exit, append, written), zeroed: written.kernel.is_none(), counted: counted && written.kernel.is_some() })
+  Some(Filled { f: replace(without_bindings(f, inner), c, phi, array.args[c.entry], bound, before, zero, exit, append, written), zeroed: written.kernel.is_none(), counted: counted && written.kernel.is_some() })
 }
 
 function jump(target: i32): ssa.STerm {
   ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0, targets: [] }
+}
+
+// A debug binding on a value of the loop has no value in the kernel, so it goes.
+function without_bindings(f: ssasem.Func, inner: bool[]): ssasem.Func {
+  let vals: i32[] = [];
+  let names: ssasem.DebugName[] = [];
+  for i in 0..f.dbg_vals.len() {
+    if !marked(inner, f.dbg_vals[i]) {
+      vals = vals.append(f.dbg_vals[i]);
+      names = names.append(f.dbg_names[i]);
+    }
+  }
+  ssasem.Func { ...f, dbg_vals: vals, dbg_names: names, dbg_pieces: ssasem.pieces_kept(f.dbg_pieces, inner) }
 }
 
 // The zeroed array of `bound` elements, then the kernel of `written` when the

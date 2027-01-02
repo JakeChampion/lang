@@ -118,6 +118,62 @@ func TestSelfHostGDBShowsEachType(t *testing.T) {
 	})
 }
 
+// TestSelfHostGDBFollowsMovedValues stops before and after the frame of a
+// function that makes its frame late, and after an instruction that computes two
+// variables. gdb must show the value of each, or no value for the variable that
+// has no register.
+func TestSelfHostGDBFollowsMovedValues(t *testing.T) {
+	gdb, target := e2eharness.GDB(t)
+	cli := newStrictCLI(t)
+	for _, tc := range []struct {
+		name, src string
+		stops     []int
+		want      []string
+	}{
+		{"early-exit", earlyExitSrc, []int{9, 13}, []string{
+			`x = 5\ny = 5\n`, `x = 6\ny = 8\nr = 6\nq = 8\n`,
+		}},
+		{"index-sum", indexSumSrc, []int{8}, []string{
+			`x = 1\ny = 0\n(?:.*\n)*?less = 0\n`, `x = 2\ny = 0\n(?:.*\n)*?less = 1\n`,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src, bin := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main")
+			if err := os.WriteFile(src, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if o, err := runX86_64Bin(cli.runner, cli.bin, "-g", "-target", target, "-o", bin, src, cli.stdlib).CombinedOutput(); err != nil {
+				t.Fatalf("-g build: %v\n%s", err, o)
+			}
+			args := []string{"-nx", "-batch"}
+			for _, line := range tc.stops {
+				args = append(args, "-ex", fmt.Sprintf("break main.fern:%d", line))
+			}
+			args = append(args, "-ex", "run")
+			for i := range tc.want {
+				if i > 0 {
+					args = append(args, "-ex", "continue")
+				}
+				args = append(args, "-ex", fmt.Sprintf("echo stop %d\\n", i), "-ex", "info args", "-ex", "info locals")
+			}
+			out, err := exec.Command(gdb, append(args, bin)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("gdb: %v\n%s", err, out)
+			}
+			stops := regexp.MustCompile(`(?m)^stop \d+\n`).Split(string(out), -1)[1:]
+			for i, want := range tc.want {
+				if i >= len(stops) || !regexp.MustCompile(want).MatchString(stops[i]) {
+					t.Errorf("stop %d does not match %q\n%s", i, want, out)
+				}
+			}
+			if wrong := regexp.MustCompile(`(?m)^sum = [-\d].*$`).FindAllString(string(out), -1); len(wrong) > 0 {
+				t.Errorf("gdb shows %q for a variable with no register\n%s", wrong, out)
+			}
+		})
+	}
+}
+
 // TestSelfHostDWARFVerifies builds each program of the conformance corpus with
 // -g, for one of the three native targets in turn, and gives the image to the
 // verifier of LLVM. A warning is a failure.

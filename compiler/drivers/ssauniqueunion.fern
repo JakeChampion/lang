@@ -97,7 +97,7 @@ function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): () {
   let no_records = semrecords.no_records();
   check(metadata(row, physicalbody.Metadata { ...m, records: semrecords.Records { ...m.records, names: no_records.names } }), true);
   for t in [typeinfo.t_descriptor("Reader"), typeinfo.env_type("first", [], false)] {
-    let record = semrecords.Record { flat: false, ty: t, fields: v.fields, views: false, nests_func: false, declared: [], secret: false, checked: false, id: 0, needs: semrecords.unknown_needs() };
+    let record = semrecords.Record { flat: false, ty: t, fields: v.fields, views: false, nests_func: false, declared: [], secret: false, checked: false, source: false, id: 0, needs: semrecords.unknown_needs() };
     let bad = semrecords.Enum { ...e, variants: [semrecords.Variant { ...v, name: ssasem.type_key(t) }] };
     check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([bad]), records: semrecords.records_of([record]) }), false);
   }

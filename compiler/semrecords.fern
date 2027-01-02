@@ -15,7 +15,9 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
 // Two records of a module with the same `id`, not 0, have the same type. A change to the type must clear it.
 // `needs` is as `needs_of` gives it. A change to the fields must set it to unknown_needs.
-pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool, id: i32, needs: i32[] }
+// `source` marks a type that only debug information names (semnewtype), so no
+// value has it and it gets no code.
+pub struct Record { ty: typeinfo.Type, fields: Field[], views: bool, nests_func: bool, declared: Field[], secret: bool, flat: bool, checked: bool, source: bool, id: i32, needs: i32[] }
 
 pub struct Records { list: Record[], names: util.NameIndex, start: Start }
 
@@ -183,8 +185,8 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 // `names` has the names of the variants of an enum that passed own_enum_error,
 // and is empty for all others. `bare` is set when no variant has a field. A
 // change to its type or variants must set both again (own_checked_enum).
-// `id` and `needs` are as in Record.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex, bare: bool, id: i32, needs: i32[] }
+// `source`, `id` and `needs` are as in Record.
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: bool, nests_func: bool, names: util.NameIndex, bare: bool, source: bool, id: i32, needs: i32[] }
 
 // `types` has the type of each enum of `list`.
 pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
