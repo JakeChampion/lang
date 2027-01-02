@@ -350,7 +350,7 @@ function single_form(o: ir.Op, plan: Plan, home: i32[], wants: bool, i: i32): ir
   }
   if t == ir.ConstF64Kind && wants {
     let word = ir.op_const_i32(f32_bits(f64_from_bits(ir.const_f64_bits(o)) as f32));
-    return [ir.Op { ...word, source: o.source }, ir.Op { ...ir.op_fs(ir.FsFromBitsKind), source: o.source }];
+    return [ir.Op { ...word, source: o.source }, ir.Op { ...ir.op_fs_from_bits(), source: o.source }];
   }
   if t == ir.LoadLocalKind || writes_slot(o) {
     return [ir.Op { ...o, i32_imm: home[o.i32_imm] }];
@@ -390,7 +390,7 @@ function rewritten(b: Body, flow: Flow, plan: Plan, held: bool[], n_params: i32)
       f32_slots = f32_slots.append(home[s]);
     }
     if home[s] != s {
-      out = out.append(ir.op_load_local(s)).append(ir.op_fs(ir.FsNarrowKind)).append(ir.op_store_local(home[s]));
+      out = out.append(ir.op_load_local(s)).append(ir.op_fs_narrow()).append(ir.op_store_local(home[s]));
       n_locals = home[s] + 1;
     }
   }
@@ -401,7 +401,7 @@ function rewritten(b: Body, flow: Flow, plan: Plan, held: bool[], n_params: i32)
       out = out.append(w);
     }
     if converts(o, flow, plan, wants, i) {
-      out = out.append(ir.Op { ...ir.op_fs(if wants { ir.FsNarrowKind } else { ir.FsWidenKind }), source: o.source });
+      out = out.append(ir.Op { ...if wants { ir.op_fs_narrow() } else { ir.op_fs_widen() }, source: o.source });
     }
   }
   let f64_slots = b.f64_slots.filter((s: i32) => s < n_params || !held[s]);

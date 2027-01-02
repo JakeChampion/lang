@@ -68,8 +68,7 @@ On x86-64 `__fern_unwind_step` takes each step from the unwind table of the imag
 A step from the table obeys the same limits. The next frame must be above the frame before it, 8-byte aligned, and not above the top.
 The table is read-only data, and the helper reads the stack only between the current frame and the top.
 
-The startup code keeps the first stack pointer of the process in the word above the top.
-The helper finds the program headers from it, through the auxiliary vector.
+The helper finds the program headers through `__ehdr_start`, the address of the ELF header of the image.
 
 It stops after 64 frames.
 It also stops at a frame pointer below the stack pointer, or not 8-byte aligned, and at a return address below 64 KiB.

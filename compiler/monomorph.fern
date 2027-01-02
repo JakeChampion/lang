@@ -670,7 +670,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
         ast.ExprFieldAccess(fac) => {
           match fac.obj {
             ast.ExprIdent(modid) => {
-              if let Some(call) = mono_associated_call(c, modid.name, fac.field, "", env, funcs, ins) {
+              if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, "", env, funcs, ins) {
                 return call;
               }
               let qn = modid.name + "." + fac.field;
@@ -923,17 +923,29 @@ function assoc_owner(owner: string, field: string, funcs: monofns.MFns): Option[
   if monofns.is_structural(owner) {
     return structural_assoc_owner(owner, field, funcs);
   }
-  if typeref.first_bracket(owner) <= 0 {
-    return None;
-  }
   let at = typeinfer.bg_find(funcs, associated_template_name(typeinfer.strip_struct_base(owner), field));
   if at < 0 {
     return None;
   }
-  Some(AssocOwner { template: funcs.decls[at], args: typeref.type_args_of(owner) })
+  // A bare name gives no arguments, and the call then supplies them.
+  let args: string[] = if typeref.first_bracket(owner) > 0 { typeref.type_args_of(owner) } else { [] };
+  Some(AssocOwner { template: funcs.decls[at], args: args })
+}
+
+// The type whose associated function fa names, where id is the name before the
+// dot. The checker gives the instance where the source writes the bare name of
+// a generic type. It is "" where id is a local.
+function associated_owner_type(id: ast.ExprIdent, fa: ast.ExprFieldAccess, env: typeinfer.MEnv): string {
+  if env.elook(id.name).len() > 0 {
+    return "";
+  }
+  if typeref.first_bracket(fa.obj_ty) > 0 && typeinfer.strip_struct_base(fa.obj_ty) == id.name { fa.obj_ty } else { id.name }
 }
 
 function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
+  if owner.len() == 0 {
+    return None;
+  }
   let Some(found) = assoc_owner(owner, field, funcs) else {
     return None;
   };
@@ -1011,7 +1023,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
           ast.ExprFieldAccess(fac) => {
             match fac.obj {
               ast.ExprIdent(modid) => {
-                if let Some(call) = mono_associated_call(c, modid.name, fac.field, expected, env, funcs, ins) {
+                if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, expected, env, funcs, ins) {
                   return call;
                 }
                 let qn = modid.name + "." + fac.field;
@@ -1433,7 +1445,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bounds, fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false, never: fd.never,
       });
     } else {
       out = out.append(fd);
@@ -1506,7 +1518,7 @@ pub function register_map_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false, never: fd.never,
       });
     } else {
       out = out.append(fd);
@@ -1660,7 +1672,7 @@ function is_plain_receiver(name: string, structs: ast.StructDecl[], enums: ast.E
 }
 
 // A bound type qualifier supplies the impl arguments without a runtime receiver.
-function associated_template_name(base: string, field: string): string {
+pub function associated_template_name(base: string, field: string): string {
   "__assoc_" + base + "." + field
 }
 
@@ -1673,14 +1685,25 @@ function structural_assoc_template(fd: ast.FuncDecl): ast.FuncDecl {
   ast.FuncDecl { ...associated_template(fd, vars), name: structural_assoc_name(fd) }
 }
 
-function associated_receiver_vars(fd: ast.FuncDecl): string[] {
-  if fd.receiver_name.len() > 0 || fd.type_params.len() == 0 {
+// The names that the receiver of the associated function fd gives to the
+// parameters of its struct or enum. It is empty for any other receiver.
+function associated_receiver_vars(fd: ast.FuncDecl, mod: ast.Module, types: typevars.TypeNames): string[] {
+  if fd.receiver_name.len() > 0 || typeref.first_bracket(fd.receiver_type) <= 0 || fd.receiver_type.ends_with("[]") {
     return [];
+  }
+  let base = typeinfer.strip_struct_base(fd.receiver_type);
+  let si = types.structs.find(base);
+  if si >= 0 {
+    return receiver_param_names(fd.receiver_type, mod.structs[si].type_params, mod.structs[si].const_params);
+  }
+  let ei = types.enums.find(base);
+  if ei >= 0 {
+    return receiver_param_names(fd.receiver_type, mod.enums[ei].type_params, mod.enums[ei].const_params);
   }
   struct_receiver_typevars(fd.receiver_type)
 }
 
-function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
+pub function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
   let vars = recv;
   for tp in fd.type_params {
     if !util.has_str(vars, tp) {
@@ -1689,15 +1712,16 @@ function associated_template(fd: ast.FuncDecl, recv: string[]): ast.FuncDecl {
   }
   let bounds: string[] = [];
   for tp in vars {
-    bounds = bounds.append(parser.declared_bound(fd, tp));
+    bounds = bounds.append(if typeref.looks_type_var(tp) { parser.declared_bound(fd, tp) } else { typeref.CONST_BOUND });
   }
   ast.FuncDecl { ...fd, name: associated_template_name(typeinfer.strip_struct_base(fd.receiver_type), fd.name), receiver_type: "", type_params: vars, all_type_params: vars, bound_traits: bounds, bound_modules: bound_modules_for(fd, vars) }
 }
 
 pub function register_struct_method_generics(mod: ast.Module): ast.Module {
+  let types = typevars.type_names(mod);
   let any_sm = false;
   for ci in 0..mod.funcs.len() {
-    if is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums) || associated_receiver_vars(mod.funcs[ci]).len() > 0 || monofns.is_structural_assoc(mod.funcs[ci]) {
+    if is_generic_method_own_tps(mod.funcs[ci], mod.structs, mod.enums) || associated_receiver_vars(mod.funcs[ci], mod, types).len() > 0 || monofns.is_structural_assoc(mod.funcs[ci]) {
       any_sm = true;
     }
   }
@@ -1735,14 +1759,14 @@ pub function register_struct_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bnames, fip: false, fbip: false, fip_allowance: 0, async: fd.async,
         is_pub: true,
-        is_const: fd.is_const, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: fd.is_const, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false, never: fd.never,
       });
     } else {
       out = out.append(fd);
       if monofns.is_structural_assoc(fd) {
         out = out.append(structural_assoc_template(fd));
       }
-      let recv = associated_receiver_vars(fd);
+      let recv = associated_receiver_vars(fd, mod, types);
       if recv.len() > 0 {
         out = out.append(associated_template(fd, recv));
       }
@@ -2399,7 +2423,7 @@ function lane_map_decl(key: string): ast.FuncDecl {
     astbuild.s_return(out),
   ];
   let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 };
-  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
+  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false, never: false }
 }
 
 function generic_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
@@ -3822,7 +3846,12 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
     }
     return bounds_met(im, ns, ts, g, impls, depth);
   }
-  false
+  dyn_has_trait(t, tr)
+}
+
+// dyn_has_trait says whether t is a dyn type with the trait tr.
+function dyn_has_trait(t: string, tr: string): bool {
+  dyntraits.dyn_trait_set(t).any((of: string) => typeref.derive_simple_name(util.base_type_name(of)) == tr)
 }
 
 // A pass over the module. `grown` is a generic type whose methods must be
@@ -4050,9 +4079,9 @@ function ge_inst_of(ty: string, enums: ast.EnumDecl[]): GEInst {
 }
 
 // keyed_by_mangle is true for a type argument whose key is a mangle of its
-// spelling: a tuple, an array, or an applied type such as Opt[u8].
+// spelling: a tuple, an array, an applied type such as Opt[u8], or a dyn type.
 function keyed_by_mangle(t: string): bool {
-  t.len() > 0 && (t[0] == b'(' || typeref.type_ends_arr(t) || typeref.first_bracket(t) > 0)
+  t.len() > 0 && (t[0] == b'(' || typeref.type_ends_arr(t) || typeref.first_bracket(t) > 0 || t.starts_with("dyn "))
 }
 
 function me_rewrite_ty(ty: string, enums: ast.EnumDecl[]): string {
@@ -4089,9 +4118,6 @@ function me_rewrite_sig(sig: Option[typeref.FnSig], enums: ast.EnumDecl[]): Opti
 
 // The key of one type argument, with each enum instance in it by its name.
 function ge_targ_key(arg: string, enums: ast.EnumDecl[]): string {
-  if util.contains(arg, "dyn ") {
-    return "";
-  }
   instkey.sanitize_key(me_rewrite_ty(arg, enums))
 }
 
@@ -4164,7 +4190,7 @@ function me_variant_carg(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expe
     return carg;
   }
   let bound = me_variant_bound(ed, vname, args, env, structs, funcs);
-  if keyed_by_mangle(bound) || typeref.first_bracket(bound) > 0 {
+  if keyed_by_mangle(bound) {
     return bound;
   }
   key

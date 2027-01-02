@@ -362,7 +362,9 @@ func Encode(p Pair) (string, error) {
 			"(then (try-for (then solve-eqs simplify smt) 1000) fail-if-undecided) " +
 			"(then (try-for (then (using-params simplify :mul2concat true) solve-eqs ctx-simplify smt) 1000) fail-if-undecided) qfbv))\n")
 	} else {
-		q.WriteString("(check-sat-using qfbv)\n")
+		// A multiplication by a power of two and the shift that replaces it become one form.
+		q.WriteString("(check-sat-using (or-else " +
+			"(then (try-for (then (using-params simplify :mul2concat true) qfbv) 1000) fail-if-undecided) qfbv))\n")
 	}
 	return q.String(), nil
 }

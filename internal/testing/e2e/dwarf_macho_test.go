@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 const machoDwarfSrc = `@noinline function helper(x: i32): i32 {
@@ -179,14 +181,8 @@ func TestDWARFMachO(t *testing.T) {
 	}
 }
 
-func TestLLDBBreakpointByLine(t *testing.T) {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("lldb runs an arm64-darwin image only on Apple Silicon")
-	}
-	lldb, err := exec.LookPath("lldb")
-	if err != nil {
-		t.Skip("lldb not on PATH")
-	}
+func TestArm64DarwinLLDBBreakpointByLine(t *testing.T) {
+	lldb := e2eharness.LLDB(t)
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	p := filepath.Join(dir, "prog.fern")

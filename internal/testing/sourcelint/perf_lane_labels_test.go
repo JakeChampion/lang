@@ -15,6 +15,7 @@ var perfLaneLabels = []string{
 	"certify-census-x86_64",
 	"compile-cost-x86_64",
 	"compile-times-x86_64",
+	"debug-census-x86_64",
 }
 
 // recordedPerfLanes returns the LANE of each LANE REPORT pair that a

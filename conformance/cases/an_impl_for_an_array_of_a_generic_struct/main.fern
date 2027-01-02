@@ -1,0 +1,34 @@
+// The type of an impl can hold an instance of a generic struct.
+struct Box[T] { v: T }
+
+trait Total {
+  function (self: Self) total(): i32;
+}
+
+impl Total for Box[i32][] {
+  function (self: Self) total(): i32 {
+    let sum = 0;
+    for b in self {
+      sum += b.v;
+    }
+    sum
+  }
+}
+
+impl Total for Box[string] {
+  function (self: Self) total(): i32 {
+    self.v.len()
+  }
+}
+
+function twice[T: Total](x: T): i32 {
+  x.total() * 2
+}
+
+function main(): i32 {
+  let boxes: Box[i32][] = [Box { v: 1 }, Box { v: 2 }];
+  print(f"{boxes.total()} {twice(boxes)}");
+  let word = Box { v: "abc" };
+  print(f"{word.total()} {twice(word)}");
+  0
+}

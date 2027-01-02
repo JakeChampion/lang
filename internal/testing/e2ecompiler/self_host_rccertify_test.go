@@ -1122,6 +1122,12 @@ function pick(name: string): Case {
         // A send helper returns a fresh copy, so the caller owns its result.
         return Case { f: one_block(0, 2, [call(0, "__sem_send_T", []), const_int(1, 0)], ret(1)), modes: [], returns_unit: false };
     }
+    if (name == "send-table-leaked" || name == "send-table-released") {
+        // The caller owns the table of copied boxes until __sem_seen_free takes it.
+        let insts: ssa.SInst[] = [param(0), call(1, "__sem_seen_new", []), call(2, "__sem_sendpart_T", [0, 1]), call(3, "__sem_release_T", [2])];
+        if (name == "send-table-released") { insts = insts.append(call(4, "__sem_seen_free", [1])); }
+        return Case { f: func(1, 6, [block(0, [], insts.append(const_int(5, 0)), ret(5))]), modes: [passing.Borrow], returns_unit: false };
+    }
     if (name == "null-tested-against-an-i64-zero") {
         // A 64-bit zero is a constant whose text is its value.
         let b0: ssa.SBlock = block(0, [], [call(0, "__fern_str_own", []), inst(ssa.ConstI64Ins, 1, [], 64, "0"), inst(ssa.BinaryIns, 2, [0, 1], 64, "ne")], brif(2, 1, 2));
@@ -1341,6 +1347,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"unknown-callee-refused", []string{"cannot be certified: calls mystery, which has no rc signature and no ABI"}, 0},
 		{"unknown-generated-callee-refused", []string{"cannot be certified: calls __sem_mystery, which has no rc signature and no ABI"}, 0},
 		{"send-helper-result-leaked", []string{"leaked at return of v0"}, 0},
+		{"send-table-leaked", []string{"of v1"}, 0},
+		{"send-table-released", nil, 0},
 		{"unknown-contract-returns-a-phi-of-a-fresh-box", nil, 1},
 		{"loop-phi-borrows-a-held-box", nil, 0},
 		{"loop-phi-borrows-a-box-never-released", []string{"of v1"}, 0},

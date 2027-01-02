@@ -276,6 +276,8 @@ has the type of that local. A call of the lambda is a use of the local:
 after `let n = 1; let f = () => n;`, the line `let y: u8 = f();` makes `n`
 a `u8`. This rule applies to a lambda that a `let` binds. It also applies to
 a lambda argument for a parameter of a function type.
+The local does not become a float: `let n = 1; let y: f32 = apply(() => n);`
+is an E003.
 
 In an array, a tuple, a struct, an assignment or a value branch, the
 lambda result settles to `i32`, or to `f64` for a float. A lambda that

@@ -1,6 +1,8 @@
 import "./sysreg";
 import "./util";
 import "./gas";
+import "./cfikind";
+import "./framewalk";
 import "std/builder";
 import "std/string";
 import "std/option";
@@ -807,6 +809,8 @@ pub struct X86Asm {
   code_end: i32,
   bss_size: i32,
   data_offset: i32,
+  // The distance from the ELF header of the image to the text, or 0.
+  header_gap: i32,
   dfix_offs: i32[],
   dfix_names: string[],
   dfix_idx: i32[],
@@ -850,12 +854,12 @@ pub struct X86Asm {
 }
 
 function x86_asm_new(): X86Asm {
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: [], lab_secs: [], lab_offs: [], lab_head: gas.empty_buckets(), lab_tail: gas.empty_buckets(), lab_next: [], fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: false, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 function x86_asm_new_prepared(labs: GasLabels): X86Asm {
   let n = labs.names.len() + labs.nids;
-  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
+  X86Asm { code: builder.new(4096), text: [], rodata: [], ro: [], relro: [], relro_pad: 0, rfix_offs: [], rfix_names: [], rfix_idx: [], diff_offs: [], diff_exprs: [], ro_base: -1, code_end: -1, bss_size: 0, data_offset: -1, header_gap: 0, files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [], dfix_offs: [], dfix_names: [], dfix_idx: [], afix_offs: [], afix_names: [], afix_idx: [], lab_names: labs.names, lab_secs: util.filled(n, gas.NoSection), lab_offs: util.filled(n, -1), lab_head: labs.head, lab_tail: labs.tail, lab_next: labs.next, fixq: builder.new(0), fix_names: [], fixes: [], fix_tail_offs: [], fix_tail_bytes: [], relaxing: true, brq: builder.new(0), br_offs: [], br_hi: [], br_names: [], unknown: [], cfi: gas.cfi_new(cfi_profile_x86()), pads: [], ro_align: 16, pad_labels: [], pad_marks: [] }
 }
 
 pub function x86_eh_frame(a: X86Asm, text_vaddr: i64, eh_vaddr: i64): i32[] {
@@ -1431,12 +1435,12 @@ pub function x86_resolve_data(own a: X86Asm, text_vaddr: i32): X86Asm {
   X86Asm { ...a, rodata: rodata, text: text }
 }
 
-pub function x86_link(a: X86Asm, text_vaddr: i32, data_vaddr: i32): X86Asm {
+// `image_vaddr` is the address of the ELF header, which __ehdr_start names.
+pub function x86_link(a: X86Asm, text_vaddr: i32, data_vaddr: i32, image_vaddr: i32): X86Asm {
   if text_vaddr % a.ro_align != 0 {
-    let bad = X86Asm { ...a, unknown: a.unknown.append(".align " + a.ro_align.to_string() + ": the text is at an address that is not a multiple of it") };
-    return x86_resolve_data(x86_patch(X86Asm { ...bad, data_offset: data_vaddr - text_vaddr }), text_vaddr);
+    a = X86Asm { ...a, unknown: a.unknown.append(".align " + a.ro_align.to_string() + ": the text is at an address that is not a multiple of it") };
   }
-  x86_resolve_data(x86_patch(X86Asm { ...a, data_offset: data_vaddr - text_vaddr }), text_vaddr)
+  x86_resolve_data(x86_patch(X86Asm { ...a, data_offset: data_vaddr - text_vaddr, header_gap: text_vaddr - image_vaddr }), text_vaddr)
 }
 
 function x86_resolve(own a: X86Asm): X86Asm {
@@ -1514,7 +1518,9 @@ function x86_patch(own a: X86Asm): X86Asm {
       name = a.lab_names[idx];
     }
     let target = x86_final_target(a, name, idx, padded_text, bss_base);
-    if target < 0 {
+    if target < 0 && (hi & 1) == 0 && a.header_gap > 0 && name == "__ehdr_start" {
+      code = x86_patch_rel32_bytes(code, patch_off, x86_rel_to(-a.header_gap, patch_off) - x86_fix_tail(a, patch_off));
+    } else if target < 0 {
       a = X86Asm { ...a, unknown: a.unknown.append("unresolved symbol " + name) };
     } else if (hi & 1) != 0 {
       let rel8 = target - (patch_off + 1);
@@ -5905,17 +5911,18 @@ pub function x86_gas_assemble(src: string): X86Asm {
 }
 
 pub function x86_gas_assemble_words(src: string, words: u8[]): X86Asm {
-  x86_patch(x86_gas_assemble_words_unlinked(src, words))
+  x86_patch(x86_gas_assemble_words_unlinked(src, words, false))
 }
 
-pub function x86_gas_assemble_words_unlinked(src: string, words: u8[]): X86Asm {
+// With `helpers`, a function that has no CFI directives gets unwind data.
+pub function x86_gas_assemble_words_unlinked(src: string, words: u8[], helpers: bool): X86Asm {
   let prog = x86_gas_prepare(src, words);
   let pl = prog.lines;
   prog = GasText { ...prog, lines: [] };
   let labs = x86_gas_label_table(pl, prog.nids);
   pl = x86_gas_link_labels(pl, labs);
   prog = GasText { ...prog, lines: pl };
-  let a = x86_gas_assemble_pass_prepared(prog, labs, words);
+  let a = x86_gas_assemble_pass_prepared(prog, labs, words, helpers);
   for name in labs.twice {
     a = x86_gas_bad(a, "label " + name + " defined twice");
   }
@@ -7360,9 +7367,10 @@ function x86_gas_values(line: string): string[] {
   x86_gas_split_ops(slice_unchecked(line, start, line.len()).trim())
 }
 
-function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u8[]): X86Asm {
+function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u8[], helpers: bool): X86Asm {
   let a = x86_asm_new_prepared(labs);
   let cfi = gas.cfi_new(cfi_profile_x86());
+  let walk = framewalk.start(helpers, framewalk.FrameRegs { sp: 7, fp: 6, entry: 8, ra: 16 }, labs.names.len() + labs.nids);
   let section = gas.TextSection;
   let ops = prog.ops;
   let args = prog.args;
@@ -7370,22 +7378,58 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
     let op = ops[oi];
     let ox = args[2 * oi];
     let oy = args[2 * oi + 1];
+    if (op == BytesEntry || op == JumpEntry || op == NamedRelEntry || op == NamedAbsEntry) && walk.due() {
+      let settled = walk.settled(cfi, a.code.len());
+      walk = settled.walk;
+      cfi = settled.cfi;
+    }
     if op == BytesEntry {
-      a = x86_gas_bytes(a, words, ox, oy);
+      if ox < 0 {
+        a = x86_gas_bytes(a, words, ox, oy);
+        continue;
+      }
+      let at = ox;
+      let moved = false;
+      while at < oy {
+        let end = at + 1 + words[at] as i32;
+        if moved && walk.due() {
+          let settled = walk.settled(cfi, a.code.len());
+          walk = settled.walk;
+          cfi = settled.cfi;
+        }
+        a = x86_gas_bytes(a, words, at, end);
+        moved = x86_frame_bytes(words, at + 1, end);
+        if moved {
+          walk = x86_walk_bytes(walk, words, at + 1, end);
+        }
+        if walk.entering() {
+          let reg = x86_pushed_by(words, at + 1, end);
+          cfi = walk.saved(cfi, reg, 0, a.code.len());
+          let first = reg >= 0 || walk.fp >= 0;
+          walk = walk.past(first);
+        }
+        at = end;
+      }
       continue;
     }
     if op == JumpEntry {
       a = x86_gas_jump_id(a, labs, ox, oy);
+      walk = walk.jump(labs.names.len() + oy);
       continue;
     }
     if op == LabelEntry {
+      walk = walk.inner_label(labs.names.len() + ox);
       a = x86_label_at(a, "", labs.names.len() + ox);
       continue;
     }
     if op == NamedRelEntry {
       let name = prog.named[oy];
+      let target = x86_gas_label_lookup(labs, name);
       a = x86_gas_bytes(a, words, ox, ox + 1 + words[ox] as i32);
-      a = x86_queue_rel32_at(a, name, x86_gas_label_lookup(labs, name));
+      a = x86_queue_rel32_at(a, name, target);
+      if util.is_inner_label(name) && (words[ox + 1] == 233u8 || words[ox + 1] == 15u8 && (words[ox + 2] & 240u8) == 128u8) {
+        walk = walk.jump(target);
+      }
       continue;
     }
     if op == NamedAbsEntry {
@@ -7400,7 +7444,11 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       } else {
         let w0 = gas.words_i32(words, ox);
         let cfi_bad_before = cfi.bad.len();
-        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, gas.words_i32(words, ox + 4), a.code.len());
+        let n = gas.words_i32(words, ox + 4);
+        cfi = gas.cfi_record(cfi, w0 & 255, w0 >> 8 & 255, n, a.code.len());
+        if let Some(kind) = cfikind.of_byte(w0 & 255) {
+          walk = walk.directive(gas.CfiStep { kind: kind, reg: w0 >> 8 & 255, n: n });
+        }
         if cfi.bad.len() > cfi_bad_before {
           a = X86Asm { ...a, unknown: a.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
         }
@@ -7416,6 +7464,14 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       } else if section == gas.BssSection {
         a = x86_bss_label_at(a, lbl, pline.def_idx);
       } else {
+        // The stub of a trap has a name in `.c` and no symbol.
+        if util.is_inner_label(lbl) && !lbl.ends_with(".c") || x86_gas_number_label(lbl) {
+          walk = walk.inner_label(pline.def_idx);
+        } else {
+          let started = walk.function_label(cfi, lbl, a.code.len());
+          walk = started.walk;
+          cfi = started.cfi;
+        }
         a = x86_label_at(a, lbl, pline.def_idx);
       }
     }
@@ -7427,6 +7483,8 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
         a = x86_loc_row(a, line);
       } else if line.starts_with(".fern_inline ") {
         a = X86Asm { ...a, inlines: a.inlines.append(slice_unchecked(line, 13, line.len()).to_owned()) };
+      } else if line == ".fern_frame" {
+        walk = walk.recorded();
       } else if line.starts_with(".fern_var ") {
         a = X86Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
       } else if line.starts_with(".file ") {
@@ -7437,21 +7495,44 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
         } else {
           let cfi_bad_before = cfi.bad.len();
           cfi = gas.cfi_directive(cfi, line, a.code.len());
+          if let Some(d) = gas.cfi_parsed(cfi.profile, line) {
+            walk = walk.directive(d);
+          }
           if cfi.bad.len() > cfi_bad_before {
             a = X86Asm { ...a, unknown: a.unknown.append(cfi.bad[cfi.bad.len() - 1]) };
           }
         }
       } else if line.starts_with(".section") {
         let to = x86_section_kind(line);
+        if section == gas.TextSection {
+          let closed = walk.closed(cfi, a.code.len());
+          walk = closed.walk;
+          cfi = closed.cfi;
+        }
         a = x86_enter_section(a, section, to);
         section = to;
       } else if line == ".text" {
+        if section == gas.TextSection {
+          let closed = walk.closed(cfi, a.code.len());
+          walk = closed.walk;
+          cfi = closed.cfi;
+        }
         a = x86_enter_section(a, section, gas.TextSection);
         section = gas.TextSection;
       } else if line == ".bss" {
+        if section == gas.TextSection {
+          let closed = walk.closed(cfi, a.code.len());
+          walk = closed.walk;
+          cfi = closed.cfi;
+        }
         a = x86_enter_section(a, section, gas.BssSection);
         section = gas.BssSection;
       } else if line == ".data" {
+        if section == gas.TextSection {
+          let closed = walk.closed(cfi, a.code.len());
+          walk = closed.walk;
+          cfi = closed.cfi;
+        }
         a = x86_enter_section(a, section, gas.DataSection);
         section = gas.DataSection;
       } else if section == gas.BssSection && x86_gas_data_width(line) > 0 {
@@ -7499,10 +7580,184 @@ function x86_gas_assemble_pass_prepared(prog: GasText, labs: GasLabels, words: u
       }
       continue;
     }
+    if section == gas.TextSection && walk.due() {
+      let settled = walk.settled(cfi, a.code.len());
+      walk = settled.walk;
+      cfi = settled.cfi;
+    }
     a = x86_gas_emit_op(a, pline);
+    walk = x86_walk_line(walk, pline);
+    if walk.entering() {
+      let reg = if pline.mnem == "pushq" { x86_saved_reg(x86_gas_reg64(pline.rest.trim())) } else { -1 };
+      cfi = walk.saved(cfi, reg, 0, a.code.len());
+      let first = reg >= 0 || walk.fp >= 0 || pline.mnem == "endbr64";
+      walk = walk.past(first);
+    }
+  }
+  if section == gas.TextSection {
+    cfi = walk.closed(cfi, a.code.len()).cfi;
   }
   a = X86Asm { ...a, cfi: cfi };
   x86_take(x86_enter_section(a, section, gas.TextSection))
+}
+
+// True when the instruction in b[i] to b[end - 1] can move the stack pointer or
+// the frame pointer. x86_walk_bytes reads each instruction that this accepts.
+function x86_frame_bytes(b: u8[], i: i32, end: i32): bool {
+  let wide = b[i] >= 72u8 && b[i] < 80u8;
+  let p = if b[i] >= 64u8 && b[i] < 80u8 { i + 1 } else { i };
+  let op = b[p] as i32;
+  if op >= 80 && op < 96 || op == 104 || op == 106 || op == 143 || op == 201 || op == 255 {
+    return true;
+  }
+  if !wide || p + 1 >= end {
+    return false;
+  }
+  let m = b[p + 1] as i32;
+  if op == 141 { (m >> 3 & 7) == 4 } else { m >= 192 && ((m & 6) == 4 || (m >> 3 & 6) == 4) }
+}
+
+// The frame after an instruction of a record, whose bytes are b[i] to b[end - 1].
+function x86_walk_bytes(own w: framewalk.FrameWalk, b: u8[], i: i32, end: i32): framewalk.FrameWalk {
+  let rex = if (b[i] & 240u8) == 64u8 { b[i] as i32 } else { 0 };
+  let p = if rex != 0 { i + 1 } else { i };
+  let op = b[p] as i32;
+  let m = if p + 1 < end { b[p + 1] as i32 } else { -1 };
+  if op >= 80 && op < 88 || op == 104 || op == 106 || op == 255 && (m >> 3 & 7) == 6 {
+    return w.moved(8);
+  }
+  if op >= 88 && op < 96 {
+    return x86_walk_pop(w, if (rex & 1) == 0 && op == 93 { "%rbp" } else { "" });
+  }
+  if op == 143 {
+    return w.moved(-8);
+  }
+  if op == 201 {
+    return w.at_frame(0).moved(-8).unframed();
+  }
+  if (rex & 8) == 0 {
+    return w;
+  }
+  if (op == 131 || op == 129) && (rex & 1) == 0 && (m == 236 || m == 196) {
+    let n = if op == 131 { x86_signed_byte(b[p + 2]) } else { gas.words_i32(b, p + 2) };
+    return w.moved(if m == 236 { n } else { -n });
+  }
+  if (op == 131 || op == 129) && (rex & 1) == 0 && m == 228 {
+    return w.lost();
+  }
+  // add, or, and, sub and mov from a register to the stack pointer.
+  if m >> 6 == 3 && (rex & 1) == 0 && (m & 7) == 4 && (op == 1 || op == 9 || op == 33 || op == 41 || op == 137) && m != 236 {
+    return w.lost();
+  }
+  if op == 137 && m == 229 && (rex & 5) == 0 || op == 139 && m == 236 && (rex & 5) == 0 {
+    return w.framed(0);
+  }
+  if op == 137 && m == 236 && (rex & 5) == 0 || op == 139 && m == 229 && (rex & 5) == 0 {
+    return w.at_frame(0);
+  }
+  if op == 141 && (m >> 3 & 7) == 4 && (rex & 4) == 0 {
+    let at = if (m & 7) == 4 { p + 3 } else { p + 2 };
+    let n = if m >> 6 == 1 { x86_signed_byte(b[at]) } else if m >> 6 == 2 { gas.words_i32(b, at) } else { 0 };
+    if (rex & 1) == 0 && (m & 7) == 5 && m >> 6 > 0 {
+      return w.at_frame(n);
+    }
+    if (rex & 3) == 0 && (m & 7) == 4 && b[p + 2] == 36u8 {
+      return w.moved(-n);
+    }
+    return w.lost();
+  }
+  w
+}
+
+// The DWARF number of a register whose value a callee keeps, or -1. The
+// argument is the number of the register in an instruction.
+function x86_saved_reg(reg: i32): i32 {
+  if reg == 5 { 6 } else if reg == 3 || reg >= 12 && reg <= 15 { reg } else { -1 }
+}
+
+// The register that a push in b[i] to b[end - 1] saves, as x86_saved_reg
+// gives it.
+function x86_pushed_by(b: u8[], i: i32, end: i32): i32 {
+  let op = b[end - 1] as i32;
+  if op < 80 || op >= 88 || end - i > 2 || end - i == 2 && b[i] != 65u8 {
+    return -1;
+  }
+  x86_saved_reg(op - 80 + (if end - i == 2 { 8 } else { 0 }))
+}
+
+function x86_signed_byte(b: u8): i32 {
+  if b < 128u8 { b as i32 } else { b as i32 - 256 }
+}
+
+function x86_walk_pop(own w: framewalk.FrameWalk, reg: string): framewalk.FrameWalk {
+  w = w.moved(-8);
+  if reg == "%rbp" { w.unframed() } else if reg == "%rsp" { w.lost() } else { w }
+}
+
+// The frame after an instruction of a text line.
+function x86_walk_line(own w: framewalk.FrameWalk, l: GasLine): framewalk.FrameWalk {
+  if l.kind == JccForm || l.kind == BranchForm {
+    if l.mnem == "call" && l.ref_idx >= 0 && util.is_inner_label(l.rest) {
+      return w.called(l.ref_idx);
+    }
+    if l.ref_idx < 0 || l.mnem == "call" || !util.is_inner_label(l.rest) && !x86_gas_number_label(slice_unchecked(l.rest, 0, l.rest.len() - 1).to_owned()) {
+      return w;
+    }
+    return w.jump(l.ref_idx);
+  }
+  if l.mnem == "pushq" || l.mnem == "pushfq" {
+    return w.moved(8);
+  }
+  if l.mnem == "popq" {
+    return x86_walk_pop(w, l.rest.trim());
+  }
+  if l.mnem == "popfq" {
+    return w.moved(-8);
+  }
+  if l.mnem == "leave" {
+    return w.at_frame(0).moved(-8).unframed();
+  }
+  x86_walk_operands(w, l)
+}
+
+// The frame after an instruction that can have a register of the frame as its
+// destination.
+function x86_walk_operands(own w: framewalk.FrameWalk, l: GasLine): framewalk.FrameWalk {
+  if !l.rest.ends_with("%rsp") && !l.rest.ends_with("%rbp") {
+    return w;
+  }
+  let ops = x86_gas_split_ops(l.rest);
+  if ops.len() != 2 {
+    return w;
+  }
+  let (from, to) = (ops[0].trim(), ops[1].trim());
+  if to == "%rbp" {
+    return if l.mnem == "movq" && from == "%rsp" { w.framed(0) } else { w };
+  }
+  if l.mnem == "cmpq" || l.mnem == "testq" {
+    return w;
+  }
+  if l.mnem == "leaq" {
+    return x86_walk_lea(w, from);
+  }
+  if l.mnem == "movq" && from == "%rbp" {
+    return w.at_frame(0);
+  }
+  if (l.mnem == "addq" || l.mnem == "subq") && from.starts_with("$") {
+    let n = x86_gas_atoi(slice_unchecked(from, 1, from.len()).to_owned());
+    return w.moved(if l.mnem == "subq" { n } else { -n });
+  }
+  w.lost()
+}
+
+function x86_walk_lea(own w: framewalk.FrameWalk, from: string): framewalk.FrameWalk {
+  if from.ends_with("(%rsp)") {
+    return w.moved(-x86_gas_atoi(slice_unchecked(from, 0, from.len() - 6).to_owned()));
+  }
+  if from.ends_with("(%rbp)") {
+    return w.at_frame(x86_gas_atoi(slice_unchecked(from, 0, from.len() - 6).to_owned()));
+  }
+  w.lost()
 }
 
 pub function cfi_profile_x86(): gas.CfiProfile {

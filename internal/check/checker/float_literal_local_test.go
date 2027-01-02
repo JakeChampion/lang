@@ -627,6 +627,31 @@ func TestLambdaFollowsItsLiteralLocal(t *testing.T) {
 	}
 }
 
+// A lambda that returns an integer literal local has the type of that local,
+// which does not become a float. A later integer use of the call settles it.
+func TestLambdaKeepsItsIntegerLocal(t *testing.T) {
+	const before = "enum Opt[T] { Has(T), No }\nfunction (o: Opt[T]) or(f: () => T): T { match o { Has(v) => v, No => f() } }\nfunction app[T](f: () => T): T { f() }\nfunction two[T](a: Opt[T], f: () => T): T { f() }\nfunction main(): () { "
+	for _, test := range []struct {
+		name, src, codes string
+	}{
+		{"only argument", "let n = 5; let q: f64 = app(() => n);", "E003"},
+		{"beside a literal", "let n = 5; let q: f32 = two(Has(3), () => n);", "E003"},
+		{"beside an integer use", "let n = 5; let q: f32 = two(Has(3), () => n); let a = [1, 2]; print(a[n]);", "E003"},
+		{"literal result", "let q: f32 = two(Has(3), () => 5);", ""},
+		{"integer place", "let n = 5; let q: u8 = two(Has(3), () => n);", ""},
+		{"method, later use", "let n = 5; let q = Has(3).or(() => n); let p: u8 = q;", ""},
+		{"method, later use of the local", "let n = 5; let q = Has(3).or(() => n); let p: u8 = n; let r: u8 = q;", ""},
+		{"method, later uses that differ", "let n = 5; let q = Has(3).or(() => n); let p: u8 = q; let r: string = n;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, before+test.src+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestLambdaMixesATypedAndALiteralReturn(t *testing.T) {
 	for _, test := range []struct {
 		name, body, codes string

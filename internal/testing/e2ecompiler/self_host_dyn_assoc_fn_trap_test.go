@@ -50,8 +50,8 @@ func TestSelfHostDynAssocFnDispatchX86_64(t *testing.T) {
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		_ = cmd.Run()
-		if code := cmd.ProcessState.ExitCode(); code != 3 || !strings.Contains(stderr.String(), "dyn method has no implementation: make") {
-			t.Errorf("an unchecked associated-function call through dyn: driver exited %d, want 3 naming the method:\n%s", code, stderr.String())
+		if code := cmd.ProcessState.ExitCode(); code != 70 || !strings.Contains(stderr.String(), "dyn method has no implementation: make") {
+			t.Errorf("an unchecked associated-function call through dyn: driver exited %d, want 70 naming the method:\n%s", code, stderr.String())
 		}
 	})
 	for _, tc := range dynAssocFnCases {

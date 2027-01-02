@@ -355,21 +355,6 @@ func TestArm64DarwinDwarfSymtab(t *testing.T) {
 	}
 }
 
-// llvmDwarfdump is the path of llvm-dwarfdump, or "" when PATH has none. A
-// Linux distribution can install it only with a version suffix.
-func llvmDwarfdump() string {
-	names := []string{"llvm-dwarfdump"}
-	for v := 22; v >= 14; v-- {
-		names = append(names, fmt.Sprintf("llvm-dwarfdump-%d", v))
-	}
-	for _, name := range names {
-		if path, err := exec.LookPath(name); err == nil {
-			return path
-		}
-	}
-	return ""
-}
-
 func TestArm64DarwinEhFrame(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
@@ -469,10 +454,7 @@ func TestArm64DarwinEhFrame(t *testing.T) {
 		}
 	}
 
-	dump := llvmDwarfdump()
-	if dump == "" {
-		t.Skip("no llvm-dwarfdump on PATH; FDE ranges checked structurally only")
-	}
+	dump := e2eharness.LLVMDwarfdump(t)
 	o, err := exec.Command(dump, "--eh-frame", out).Output()
 	if err != nil {
 		t.Fatalf("llvm-dwarfdump rejects the image's __eh_frame: %v", err)

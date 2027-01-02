@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<svg xmlns=\"http://www.w3.org/2000/s9\" height=\"9\" mask=\"url(vg\" xmlns:xlink=\"htt\xf0://www.wJ3.org/1999/xlink\" viewBox=\"0 0 40 40\"><g id=\"a\">\"b\"><use href=\"#a\"/><rect width=\"9\" height=\"9\" mask=\"url(#m)\"/></g><mask id=\"m\" mask=\"url(#m)\"><use href=\"#a\"/></mask></svg>")

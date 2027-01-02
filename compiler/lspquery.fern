@@ -674,7 +674,7 @@ pub function parts_text(name: string, parts: Parts): string {
 }
 
 pub function func_parts(sig: checker.FuncSig): Parts {
-  Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: label(sig.ret_type, sig.ret_type_name) }
+  Parts { params: label_list(sig.param_types, sig.param_type_names, 0), ret: if sig.never { "never" } else { label(sig.ret_type, sig.ret_type_name) } }
 }
 
 pub function method_parts(ms: checker.MethodSig): Parts {

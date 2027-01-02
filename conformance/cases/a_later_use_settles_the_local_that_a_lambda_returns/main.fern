@@ -1,0 +1,22 @@
+import "std/option";
+
+// A later use of the result of a method gives its type to the literal local
+// that the lambda argument returns.
+function main(): () {
+  let n = 250;
+  let empty: Option[string] = None;
+  let q = Some(3).unwrap_or_else(() => n);
+  let p: u8 = q;
+  print(p + 254);
+  print(n + 10);
+
+  let m = 7;
+  let o = Some(5000000000);
+  let r = o.unwrap_or_else(() => m + 1);
+  let s: i64 = r;
+  print(s + m);
+
+  let k = 9;
+  print(Some(k).unwrap_or_else(() => k) / 2);
+  print(empty.map_or(k, (v: string) => k) / 2);
+}

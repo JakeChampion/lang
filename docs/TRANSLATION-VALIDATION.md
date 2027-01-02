@@ -244,8 +244,8 @@ The tests:
 - `TestSSAPassTable` (`internal/testing/tv`) fails when a pass has no row in the
   table below.
 
-On 2027-01-02, Z3 proved 2669 of the 2688 changes of the first test. The other
-19 change a store or a call, and the model does not have them. In 768 fernsmith
+On 2027-01-02, Z3 proved 3458 of the 3480 changes of the first test. The other
+22 change a store or a call, and the model does not have them. In 768 fernsmith
 programs it proved each change that the model has.
 
 ### The passes

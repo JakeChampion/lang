@@ -12,7 +12,7 @@ function elf_ph_size(): i32 {
   56
 }
 
-function elf_base_vaddr(): i32 {
+pub function elf_base_vaddr(): i32 {
   4194304
 }
 
@@ -1381,9 +1381,12 @@ function dw_type_abbrevs(b: i32[]): i32[] {
   b = dw_uleb(dw_uleb(b, 7), 15).append(0);
   b = dw_attr(dw_attr(b, 11, 11), 73, 19);
   b = dw_attr(b, 0, 0);
-  b = dw_uleb(dw_uleb(b, 8), 19).append(1);
-  b = dw_attr(dw_attr(b, 3, 8), 11, 15);
-  b = dw_attr(b, 0, 0);
+  // A struct with fields is 8, and a struct with none is 17.
+  for with_fields in [1, 0] {
+    b = dw_uleb(dw_uleb(b, if with_fields == 1 { 8 } else { 17 }), 19).append(with_fields);
+    b = dw_attr(dw_attr(b, 3, 8), 11, 15);
+    b = dw_attr(b, 0, 0);
+  }
   b = dw_uleb(dw_uleb(b, 9), 13).append(0);
   b = dw_attr(dw_attr(dw_attr(b, 3, 8), 73, 19), 56, 15);
   b = dw_attr(b, 0, 0);
@@ -1534,8 +1537,12 @@ function dw_type_emit(e: DwEmit, t: DwTypes, k: i32): DwEmit {
   if t.kinds[k] == 4 {
     name = slice_unchecked(key, 1, key.len()).to_owned();
   }
-  e = DwEmit { ...e, die: dw_uleb(elf_str_bytes(dw_uleb(e.die, 8), name), t.sizes[k]) };
   let m = t.m_head[k];
+  let abbrev = if m < 0 { 17 } else { 8 };
+  e = DwEmit { ...e, die: dw_uleb(elf_str_bytes(dw_uleb(e.die, abbrev), name), t.sizes[k]) };
+  if m < 0 {
+    return e;
+  }
   while m >= 0 {
     e = dw_type_ref(DwEmit { ...e, die: elf_str_bytes(dw_uleb(e.die, 9), t.m_names[m]) }, t.m_types[m]);
     e = DwEmit { ...e, die: dw_uleb(e.die, t.m_offs[m]) };
