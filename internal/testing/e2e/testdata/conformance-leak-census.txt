@@ -401,6 +401,7 @@ an_argument_of_a_built_in_method_gives_a_generic_call_its_type 0
 an_associated_function_of_an_enum_of_another_module 0
 an_open_call_beside_a_plain_error_type               0
 an_open_call_takes_the_type_of_the_operand_beside_it 0
+an_operator_on_a_type_parameter_has_its_type         0
 derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
 an_element_of_an_append_result_takes_the_type_of_its_place 0

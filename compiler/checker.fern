@@ -2191,6 +2191,9 @@ function (s: Scope) overload_ret(method: string, t: typeinfo.Type): typeinfo.Typ
   if method == "" {
     return t_unknown("operator has no overload form");
   }
+  if let Some(bound) = bound_method(s, tp_receiver(t, s), method) {
+    return bound.ret_type;
+  }
   let recv = cmp_method_receiver(t);
   if recv == "" {
     return t_unknown("operand is not a nominal type");
