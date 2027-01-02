@@ -22,7 +22,9 @@ import "std/array";
 // `words[i]` is the field of `types.types[i]`. `refused` gives each record that
 // keeps its box, and why. `sources` keeps a schema for each source type, which
 // debug information names.
-pub struct Plan { types: semtypes.TypeIndex, words: semrecords.Field[], refused: string[], sources: bool }
+pub struct Plan { types: semtypes.TypeIndex, words: semrecords.Field[], refused: Refused[], sources: bool }
+
+pub struct Refused { ty: typeinfo.Type, why: string }
 
 pub function no_plan(): Plan {
   Plan { types: semtypes.no_types(), words: [], refused: [], sources: false }
@@ -33,8 +35,10 @@ pub function is_empty(p: Plan): bool {
 }
 
 // A function of the module. `outside` marks a function that code outside the
-// module calls, so the types of its signature keep their layout.
-pub struct Member { name: string, f: ssasem.Func, live: bool, bodyless: bool, outside: bool }
+// module calls, so the types of its signature keep their layout. `norc` marks a
+// function that has no heap, so each newtype in it must lose its box. `absent`
+// marks a function whose body another build has.
+pub struct Member { name: string, f: ssasem.Func, live: bool, bodyless: bool, outside: bool, norc: bool, absent: bool }
 
 // `dyns` has the `dyn` types that the scan met. Each function has the same
 // concrete types for one of them, so the scan reads them one time.
@@ -222,7 +226,7 @@ function plan_of(s: Scan): Plan {
     if s.why[i] == "" {
       p = Plan { ...p, types: semtypes.with_type(p.types, s.types.types[i]), words: p.words.append(s.words[i]) };
     } else {
-      p = Plan { ...p, refused: p.refused.append(typeinfo.spelling(s.types.types[i]) + ": " + s.why[i]) };
+      p = Plan { ...p, refused: p.refused.append(Refused { ty: s.types.types[i], why: s.why[i] }) };
     }
   }
   p
@@ -274,11 +278,33 @@ function kept_apart(own s: Scan, p: Plan): Scan {
   s
 }
 
-// The newtypes of the module whose schemas are `records` and `enums`.
-pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], sources: bool): Plan {
+// The newtypes that a body with no heap names.
+pub function needed(bodies: Member[], records: semrecords.Records, finalizers: ssasem.Finalizer[]): semtypes.TypeIndex {
+  let out = semtypes.no_types();
+  for b in bodies {
+    if !b.live || !b.norc {
+      continue;
+    }
+    for t in b.f.values {
+      let at = semrecords.find(records, t);
+      if at >= 0 && candidate(records.list[at], finalizers) && out.find(t) < 0 {
+        out = semtypes.with_type(out, t);
+      }
+    }
+  }
+  out
+}
+
+// The newtypes of the module whose schemas are `records` and `enums`, or only
+// those in `only` when it has one.
+pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], sources: bool, only: Option[semtypes.TypeIndex]): Plan {
   let s = Scan { types: semtypes.no_types(), words: [], why: [], records: records, enums: enums, dyns: semtypes.no_types() };
   for r in records.list {
-    if candidate(r, finalizers) {
+    let wanted = match only {
+      Some(types) => types.find(r.ty) >= 0,
+      None => true,
+    };
+    if wanted && candidate(r, finalizers) {
       s = Scan { ...s, types: semtypes.with_type(s.types, r.ty), words: s.words.append(r.fields[0]), why: s.why.append("") };
     }
   }
@@ -288,7 +314,7 @@ pub function plan(bodies: Member[], records: semrecords.Records, enums: semrecor
   let local = util.name_index([]);
   let foreign = util.name_index([]);
   for b in bodies {
-    if b.live {
+    if b.live || b.absent {
       local = local.added(b.name);
     } else if b.bodyless {
       foreign = foreign.added(b.name);

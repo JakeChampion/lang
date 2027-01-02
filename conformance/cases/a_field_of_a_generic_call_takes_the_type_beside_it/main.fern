@@ -1,4 +1,6 @@
 // The field of a generic call that only literals bind acts as its literal.
+import "std/option";
+
 struct Box[T] {
   v: T,
 }
@@ -53,5 +55,11 @@ function main(): i32 {
   small = mk(9).v;
   let byte: u8 = small;
   print(byte);
+  let open = 1.5;
+  print(open * (id(7) / 2));
+  let narrow: f32 = open;
+  print(narrow);
+  let one: u64 = 1;
+  print(mk(Some(5000000000)).v.unwrap_or(1) + one);
   0
 }

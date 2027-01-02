@@ -5,12 +5,12 @@ import "testing"
 // A read of an array after an atomic that changed it gives the new number.
 const atomicArrayWriteSrc = `@noinline function bump(xs: u8[]): i32 {
   let before = xs[0] as i32;
-  unsafe { let was = __atomic_fetch_add(__bytes_data(xs), 5i64); }
+  unsafe { let was = __atomic_add("64.seqcst", __bytes_data(xs), 5i64); }
   before * 1000 + xs[0] as i32
 }
 @noinline function swap(xs: u8[]): i32 {
   let before = xs[0] as i32;
-  unsafe { let was = __atomic_cas(__bytes_data(xs), 6i64, 9i64); }
+  unsafe { let was = __atomic_cas("64.seqcst", __bytes_data(xs), 6i64, 9i64); }
   before * 1000 + xs[0] as i32
 }
 function main(): i32 {

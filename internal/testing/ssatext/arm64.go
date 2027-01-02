@@ -434,7 +434,7 @@ func armMemory(name string, o []operand, lists int, before bool, add func(op)) e
 			}
 		}
 		for i, x := range regs {
-			if x.kind == regOperand && (name[0] != 's' && i == len(regs)-1 || strings.HasPrefix(name, "stxr") && i == 0 || strings.HasPrefix(name, "stlxr") && i == 0 || strings.HasPrefix(name, "swp") && i == 1) {
+			if x.kind == regOperand && (name[0] == 'l' && i == len(regs)-1 || strings.HasPrefix(name, "cas") && i == 0 || strings.HasPrefix(name, "stxr") && i == 0 || strings.HasPrefix(name, "stlxr") && i == 0 || strings.HasPrefix(name, "swp") && i == 1) {
 				add(op{kind: writeOp, to: x})
 			}
 		}

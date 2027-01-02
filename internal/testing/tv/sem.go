@@ -3,7 +3,9 @@ package tv
 import (
 	"encoding/hex"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -19,7 +21,7 @@ import (
 //   - `still`: each other effect.
 
 // SemProvedPasses are the semantic passes that the prover validates.
-var SemProvedPasses = []string{"cse", "lent-rereads", "prune", "sink", "sink-to-uses"}
+var SemProvedPasses = []string{"cse", "fold-constants", "hoist", "hoist-merged", "lent-rereads", "prune", "sink", "sink-to-uses"}
 
 // ParseSem reads each semantic change that the compiler wrote to `stderr`. The
 // compiler can build more than one module, such as the program and the runtime.
@@ -36,18 +38,112 @@ func ParseSem(stderr string) ([]SSAChange, error) {
 			return nil, err
 		}
 		for _, c := range changes {
-			// A value that one graph gets from the translation has a number that is
-			// free in both.
 			free := max(c.Before.values(), c.After.values())
+			types := map[int]string{}
 			for _, f := range []*SSAFunc{&c.Before, &c.After} {
-				if *f, err = semantic(*f, writers, free); err != nil {
+				t := &translation{writers: writers, types: types, lends: map[int]int{}, def: map[int]SSAInst{}, free: free}
+				if *f, err = t.semantic(*f); err != nil {
 					return nil, fmt.Errorf("%s: %s: %w", c.Pass, f.Name, err)
 				}
 			}
+			c.Typed = typeSpans(types)
 			out = append(out, c)
 		}
 	}
 	return out, nil
+}
+
+// integer has the bits and the sign of an integer type. The register holds a
+// number as 64 bits, and a smaller number as a number of its type.
+type integer struct {
+	bits   int
+	signed bool
+}
+
+var integerTypes = map[string]integer{
+	"i8": {8, true}, "i16": {16, true}, "i32": {32, true}, "i64": {64, true}, "isize": {64, true},
+	"u8": {8, false}, "u16": {16, false}, "u32": {32, false}, "u64": {64, false}, "usize": {64, false},
+}
+
+func (n integer) span() interval {
+	if n.bits == 64 {
+		return whole
+	}
+	if n.signed {
+		return interval{-1 << (n.bits - 1), 1<<(n.bits-1) - 1}
+	}
+	return interval{0, 1<<n.bits - 1}
+}
+
+// typeSpans has the numbers that the type of each value permits.
+func typeSpans(types map[int]string) map[int]interval {
+	out := map[int]interval{}
+	for v, ty := range types {
+		if ty == "bool" {
+			out[v] = interval{0, 1}
+		} else if n, ok := integerTypes[ty]; ok {
+			out[v] = n.span()
+		}
+	}
+	return out
+}
+
+// integerOperators have the operation of the machine SSA. A division, a shift
+// and an order also have a sign.
+var integerOperators = map[string]string{
+	"+": "add", "-": "sub", "*": "mul", "&": "and", "|": "or", "^": "xor", "<<": "shl", ">>": "shr", "/": "div", "%": "rem",
+	"==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge",
+}
+
+// arithmetic gives an operation on integers as one of the machine SSA. It is
+// false for each other operation.
+func (t *translation) arithmetic(d SSAInst, operator, from, ty string) bool {
+	n, known := integerTypes[from]
+	if d.Imm != 0 || !known && from != "bool" {
+		return false
+	}
+	to, wrap := integerTypes[ty]
+	emit := func(kind, op, text string, wrap bool, args ...int) {
+		v := d.Result
+		if wrap {
+			v = t.next
+			t.next++
+		}
+		imm := int64(0)
+		if kind == "binary" && n.bits == 64 {
+			imm = 64
+		}
+		t.out = append(t.out, SSAInst{Kind: kind, Op: op, Result: v, Imm: imm, Text: text, Args: args})
+		if wrap {
+			t.out = append(t.out, SSAInst{Kind: "unary", Op: "int_cast", Result: d.Result, Text: "int_cast:" + ty, Args: []int{v}})
+		}
+	}
+	switch op := integerOperators[operator]; {
+	case d.Kind == "cast" && wrap && to.bits < 64:
+		emit("unary", "int_cast", "int_cast:"+ty, false, d.Args...)
+	case d.Kind == "cast" && wrap:
+		emit("copy", "", "", false, d.Args...)
+	case d.Kind == "unary" && d.Text == "!":
+		emit("unary", "not", "", false, d.Args...)
+	case d.Kind == "unary" && d.Text == "-" && known:
+		zero := t.next
+		t.next++
+		t.out = append(t.out, SSAInst{Kind: "const_int", Result: zero})
+		emit("binary", "sub", "", n.bits < 64, zero, d.Args[0])
+	case d.Kind != "binary" || op == "" || len(d.Args) != 2:
+		return false
+	default:
+		switch op {
+		case "shr", "div", "rem", "lt", "le", "gt", "ge":
+			if n.signed {
+				op += "_s"
+			} else {
+				op += "_u"
+			}
+		}
+		emit("binary", op, "", wrap && n.bits < 64, d.Args...)
+	}
+	return true
 }
 
 // modules cuts the dump before the first calls of each module.
@@ -199,8 +295,7 @@ func (f SSAFunc) values() int {
 
 // semantic gives the graph in the form that ProveSSA reads. Its new values have
 // the numbers from `free`.
-func semantic(f SSAFunc, w writers, free int) (SSAFunc, error) {
-	t := &translation{writers: w, types: map[int]string{}, lends: map[int]int{}, next: free}
+func (t *translation) semantic(f SSAFunc) (SSAFunc, error) {
 	for _, b := range f.Blocks {
 		for _, d := range b.Insts {
 			_, ty, err := semOperation(d)
@@ -208,6 +303,7 @@ func semantic(f SSAFunc, w writers, free int) (SSAFunc, error) {
 				return f, err
 			}
 			t.types[d.Result] = ty
+			t.def[d.Result] = d
 			if d.Kind == "array_lend" {
 				t.lends[d.Result] = d.Args[0]
 			}
@@ -228,13 +324,20 @@ func semantic(f SSAFunc, w writers, free int) (SSAFunc, error) {
 type translation struct {
 	writers writers
 	types   map[int]string
+	def     map[int]SSAInst
 	// lends has the array of each value that lends a whole array.
 	lends map[int]int
-	next  int
-	out   []SSAInst
+	// free is above each value of the two graphs, and next is the next new value.
+	free, next int
+	out        []SSAInst
 }
 
+// newValues is above the count of the new values for one instruction.
+const newValues = 8
+
 func (t *translation) add(d SSAInst) {
+	// The new values for a result have the same numbers in the two graphs.
+	t.next = t.free + newValues*d.Result
 	operator, ty, _ := semOperation(d)
 	from := ""
 	if len(d.Args) > 0 {
@@ -247,6 +350,7 @@ func (t *translation) add(d SSAInst) {
 	emit := func(kind, op string, result int, args ...int) {
 		t.out = append(t.out, SSAInst{Kind: kind, Op: op, Result: result, Args: args, Imm: d.Imm, Text: d.Text, Counted: d.Counted})
 	}
+	lane, isLane := t.laneOf(d)
 	args := slices.Clone(d.Args)
 	if lent && (d.Kind == "length" || d.Kind == "array_get") {
 		args[0] = array
@@ -254,7 +358,13 @@ func (t *translation) add(d SSAInst) {
 	switch {
 	case sharedKinds[d.Kind]:
 		d.Op = ""
+		if n, ok := wideNumber(d, ty); ok {
+			d.Imm, d.Text = n, ""
+		} else if x, ok := floatNumber(d, ty); ok {
+			d.Kind, d.Imm, d.Text = "const_float", 0, strconv.FormatInt(int64(math.Float64bits(x)), 10)
+		}
 		t.out = append(t.out, d)
+	case t.arithmetic(d, operator, from, ty) || t.floats(d, operator, from, ty):
 	case d.Kind == "length":
 		emit("pure", "length", d.Result, args...)
 	case d.Kind == "array_get" || d.Kind == "str_index":
@@ -266,6 +376,8 @@ func (t *translation) add(d SSAInst) {
 		emit("pure", d.Kind+" "+ty, d.Result, args...)
 	case pureKinds[d.Kind]:
 		emit("pure", strings.Join([]string{d.Kind, operator, from, ty}, " "), d.Result, d.Args...)
+	case isLane:
+		t.out = append(t.out, SSAInst{Kind: "copy", Result: d.Result, Args: []int{lane}})
 	case d.Kind == "call" && (pureCalls[d.Text] || pureLanes(d.Text)):
 		emit("pure", "call", d.Result, d.Args...)
 	case d.Kind == "map_slot_get":
@@ -280,6 +392,93 @@ func (t *translation) add(d SSAInst) {
 	default:
 		emit("still", d.Kind+" "+ty, d.Result, d.Args...)
 	}
+}
+
+// wideNumber is the number of a literal that has its digits as text.
+func wideNumber(d SSAInst, ty string) (int64, bool) {
+	if _, ok := integerTypes[ty]; !ok || d.Kind != "const_int" || d.Text == "" {
+		return 0, false
+	}
+	if n, err := strconv.ParseInt(d.Text, 0, 64); err == nil {
+		return n, true
+	}
+	n, err := strconv.ParseUint(d.Text, 0, 64)
+	return int64(n), err == nil
+}
+
+// floatNumber is the number of a float literal. An f32 has the nearest number
+// that an f32 holds.
+func floatNumber(d SSAInst, ty string) (float64, bool) {
+	if ty != "f32" && ty != "f64" || d.Kind != "const_int" {
+		return 0, false
+	}
+	if d.Text == "" {
+		return float64(d.Imm), true
+	}
+	x, err := strconv.ParseFloat(d.Text, 64)
+	if ty == "f32" {
+		x = float64(float32(x))
+	}
+	return x, err == nil
+}
+
+// floatOperators have the operation of the machine SSA on two f64. The one on
+// two f32 has a different start.
+var floatOperators = map[string]string{
+	"+": "add", "-": "sub", "*": "mul", "/": "div", "==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge",
+}
+
+// floats gives an operation on floats as one of the machine SSA. It is false
+// for each other operation.
+func (t *translation) floats(d SSAInst, operator, from, ty string) bool {
+	if d.Imm != 0 || from != "f32" && from != "f64" {
+		return false
+	}
+	start := "f"
+	if from == "f32" {
+		start = "fs_"
+	}
+	out := SSAInst{Kind: d.Kind, Result: d.Result, Args: d.Args}
+	switch op := floatOperators[operator]; {
+	case d.Kind == "binary" && op != "" && len(d.Args) == 2:
+		out.Op = start + op
+	case d.Kind == "unary" && d.Text == "-":
+		out.Op = start + "neg"
+	case d.Kind == "cast" && from == "f64" && ty == "f32":
+		out.Kind, out.Op = "unary", "fs_narrow"
+	case d.Kind == "cast" && (ty == "f64" || ty == "f32"):
+		out.Kind = "copy"
+	default:
+		return false
+	}
+	t.out = append(t.out, out)
+	return true
+}
+
+// laneOf gives the operand that a read of one lane gives, when the lanes come
+// from a builtin that puts each operand in one lane.
+func (t *translation) laneOf(d SSAInst) (int, bool) {
+	lanes, ok := strings.CutSuffix(d.Text, "_lane")
+	if !ok || d.Kind != "call" || len(d.Args) != 2 {
+		return 0, false
+	}
+	built, k := t.source(d.Args[0]), t.source(d.Args[1])
+	if built.Kind != "call" || built.Text != lanes+"_of" || k.Kind != "const_int" || k.Text != "" || k.Imm < 0 || int(k.Imm) >= len(built.Args) {
+		return 0, false
+	}
+	return built.Args[k.Imm], true
+}
+
+// source is the instruction that gives `v`, before its copies.
+func (t *translation) source(v int) SSAInst {
+	for range len(t.def) {
+		d := t.def[v]
+		if d.Kind != "copy" && d.Kind != "phi" || len(d.Args) != 1 {
+			return d
+		}
+		v = d.Args[0]
+	}
+	return SSAInst{}
 }
 
 // callsBack is whether the call gets a function, which a builtin can call.
@@ -335,11 +534,69 @@ func (t *translation) word(d SSAInst) {
 		return t.next - 1
 	}
 	start := add("pure", "call", 0, "__raw_arr_ptr", t.lends[d.Args[0]])
-	first := add("pure", "binary + usize usize", 0, "", start, add("const_int", "", 8, ""))
-	at := add("pure", "binary + usize usize", 0, "", first, add("pure", "cast none "+t.types[d.Args[1]]+" usize", 0, "", d.Args[1]))
+	first := add("binary", "add", 64, "", start, add("const_int", "", 8, ""))
+	at := add("binary", "add", 64, "", first, d.Args[1])
 	t.out = append(t.out, SSAInst{Kind: "read", Op: "load", Result: d.Result, Imm: wordBytes[d.Text], Args: []int{at}})
 }
 
 func semanticCheck(d *SSAInst) bool {
 	return d.Kind == "still" && d.Result < 0 && strings.HasPrefix(d.Op, "check ")
+}
+
+// canOnlyFail is whether the effect gives a new value or stops the program, and
+// does nothing else. Two such effects can change places.
+func canOnlyFail(d *SSAInst) bool {
+	kind, _, _ := strings.Cut(d.Op, " ")
+	switch kind {
+	case "check", "with", "append", "truncate", "array_new":
+		return d.Kind == "still"
+	}
+	return false
+}
+
+// checksInOrder gives the graph `a` the order of `b` for the effects that can
+// change places.
+func checksInOrder(b, a SSAFunc) SSAFunc {
+	a = a.clone()
+	for i := range a.Blocks {
+		want, have := effectRuns(b.Blocks[i]), effectRuns(a.Blocks[i])
+		if len(want) != len(have) {
+			continue
+		}
+		for k := range have {
+			order := texts(want[k])
+			if slices.Equal(order, texts(have[k])) || !slices.Equal(slices.Sorted(slices.Values(order)), slices.Sorted(slices.Values(texts(have[k])))) {
+				continue
+			}
+			sorted := make([]SSAInst, len(order))
+			for n, d := range want[k] {
+				sorted[n] = *d
+			}
+			for n, d := range have[k] {
+				*d = sorted[n]
+			}
+		}
+	}
+	return a
+}
+
+func texts(insts []*SSAInst) []string {
+	out := make([]string, len(insts))
+	for i, d := range insts {
+		out[i] = d.String()
+	}
+	return out
+}
+
+// effectRuns has the effects between each two that cannot change places.
+func effectRuns(b SSABlock) [][]*SSAInst {
+	runs := [][]*SSAInst{nil}
+	for k := range b.Insts {
+		if d := &b.Insts[k]; canOnlyFail(d) {
+			runs[len(runs)-1] = append(runs[len(runs)-1], d)
+		} else if classOf(*d) == effect && d.Kind != "line" {
+			runs = append(runs, nil)
+		}
+	}
+	return runs
 }

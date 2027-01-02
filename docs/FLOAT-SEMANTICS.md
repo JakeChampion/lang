@@ -166,6 +166,14 @@ like `1.0e38f32`). The differential oracle still excludes f32 from
 its generated programs by policy (see below), but the snippets above
 are supported everywhere.
 
+## The type of a step
+
+An arithmetic operator with an `f32` operand and no `f64` operand computes at
+`f32`. A literal beside the `f32` operand is an `f32`. An `f64` place widens the
+result and does not change the step: with `a: f32`, `let b: f64 = a * 3.0;`
+rounds the product to `f32` first. An `f64` operand widens the `f32` operand
+beside it. A `const` initializer obeys the same rule.
+
 ## Comparison: operators are IEEE, `eq` and `cmp` are a total order
 
 `==`, `!=`, `<`, `<=`, `>` and `>=` on `f32` / `f64` are the IEEE comparisons

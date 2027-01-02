@@ -1,0 +1,12 @@
+// Writes a space and the text at `p`, which starts with its length, at `out`.
+@noinline
+function __fern_frame_text(p: usize, out: usize): usize {
+  let len = __load_u8(p) as i32;
+  __raw_store8(out, 0, 32);
+  let i = 0;
+  while i < len {
+    i += 1;
+    __raw_store8(out, i, __load_u8(p + i as usize) as i32);
+  }
+  len as usize + 1
+}

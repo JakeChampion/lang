@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./typeinfo";
 import "./typeref";
 import "./settle";
 import "./util";
@@ -11,11 +12,12 @@ pub enum Scalar { IntValue(i64), FloatValue(f64), BoolValue(bool), StringValue(s
 // check, because an ill-typed initializer is a type error.
 // size is the number of scalars in the value: 1 for a scalar, and the sum of
 // the elements for an aggregate. code is the code of a definite error that is
-// not E093.
-pub struct Value { data: Scalar, error: string, definite: bool, size: i32, code: string }
+// not E093. ty is the type of a number, or empty for a number that only
+// literals give.
+pub struct Value { data: Scalar, error: string, definite: bool, size: i32, code: string, ty: string }
 
 function empty(): Value {
-  Value { data: Aggregate, error: "", definite: false, size: 1, code: "" }
+  Value { data: Aggregate, error: "", definite: false, size: 1, code: "", ty: "" }
 }
 
 // A variant with no payload, which no operator takes.
@@ -66,21 +68,27 @@ function first_error(a: Value, b: Value): Value {
 }
 
 function number(v: i64, ty: string): Value {
-  let n = v;
-  if ty == "i32" {
-    n = (v as i32) as i64;
-  }
-  if ty == "u32" {
-    n = (v as u32) as i64;
-  }
-  if ty == "u8" {
-    n = (v as u8) as i64;
-  }
-  Value { ...empty(), data: IntValue(n) }
+  Value { ...empty(), data: IntValue(low_bits(v, ty)), ty: if integer_type(ty) { ty } else { "" } }
 }
 
-function floating(v: f64): Value {
-  Value { ...empty(), data: FloatValue(v) }
+// The value of v in the type: its low bits, with the sign of the type.
+function low_bits(v: i64, ty: string): i64 {
+  let bits = width_bits(ty);
+  if bits == 0 || bits == 64 {
+    return v;
+  }
+  let up = 64 - bits;
+  if unsigned(ty) {
+    return ((v << up) as u64 >> up as u64) as i64;
+  }
+  v << up >> up
+}
+
+function floating(v: f64, ty: string): Value {
+  if ty == "f32" {
+    return Value { ...empty(), data: FloatValue((v as f32) as f64), ty: ty };
+  }
+  Value { ...empty(), data: FloatValue(v), ty: if ty == "f64" { ty } else { "" } }
 }
 
 function logical(v: bool): Value {
@@ -88,7 +96,7 @@ function logical(v: bool): Value {
 }
 
 function unsigned(ty: string): bool {
-  ty == "u8" || ty == "u32" || ty == "u64"
+  ty == "u8" || ty == "u16" || ty == "u32" || ty == "u64" || ty == "usize"
 }
 
 const I64_MIN: i64 = -9223372036854775808;
@@ -99,6 +107,9 @@ const I64_MAX: i64 = 9223372036854775807;
 function width_bits(ty: string): i64 {
   if ty == "u8" {
     return 8;
+  }
+  if ty == "i16" || ty == "u16" {
+    return 16;
   }
   if ty == "i32" || ty == "u32" {
     return 32;
@@ -113,6 +124,12 @@ function width_bits(ty: string): i64 {
 function holds(v: i64, ty: string): bool {
   if ty == "u8" {
     return v >= 0 && v <= 255;
+  }
+  if ty == "i16" {
+    return v >= -32768 && v <= 32767;
+  }
+  if ty == "u16" {
+    return v >= 0 && v <= 65535;
   }
   if ty == "i32" {
     return v >= -2147483648i64 && v <= 2147483647i64;
@@ -311,12 +328,13 @@ function unsigned_compare(op: ast.Operator, a: u64, b: u64): Value {
   }
 }
 
-function float_binary(op: ast.Operator, a: f64, b: f64): Value {
+function float_binary(op: ast.Operator, left: f64, right: f64, ty: string): Value {
+  let (a, b) = if ty == "f32" { ((left as f32) as f64, (right as f32) as f64) } else { (left, right) };
   match op {
-    ast.AddOp => floating(a + b),
-    ast.SubOp => floating(a - b),
-    ast.MulOp => floating(a * b),
-    ast.DivOp => floating(a / b),
+    ast.AddOp => floating(a + b, ty),
+    ast.SubOp => floating(a - b, ty),
+    ast.MulOp => floating(a * b, ty),
+    ast.DivOp => floating(a / b, ty),
     _ => float_compare(op, a, b),
   }
 }
@@ -395,7 +413,7 @@ function binary_values(op: ast.Operator, left: Scalar, right: Scalar, ty: string
     },
     FloatValue(s) => {
       if let FloatValue(t) = right {
-        return float_binary(op, s, t);
+        return float_binary(op, s, t, ty);
       }
       return fail("binary `" + ast.binary_text(op) + "` mixes float with non-float; conversions must be explicit even in constants");
     },
@@ -441,7 +459,7 @@ function unary(op: ast.UnaryOperator, v: Value, ty: string): Value {
       return number(-n, ty);
     }
     if let FloatValue(n) = v.data {
-      return floating(-n);
+      return floating(-n, ty);
     }
     return fail("unary `-` requires a number or float operand");
   }
@@ -487,8 +505,125 @@ function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], value
   Value { ...out, size: total }
 }
 
-function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], values: Value[], width: string): Value {
-  let operand = evaluate(u.operand, ty, names, values);
+// The type of a part of a constant expression. An `Open` part has only
+// literals with no suffix, and takes the type beside it. Its type is the one
+// that it has alone.
+enum PartType { Typed(string), Open(string), NoNumber }
+
+function part_join(a: PartType, b: PartType): PartType {
+  match (a, b) {
+    (NoNumber(), _) => b,
+    (Typed(x), Typed(y)) => if integer_type(x) && integer_type(y) { Typed(typeinfo.spelling(typeinfo.integer_join(typeinfo.integer_literal_type(x), typeinfo.integer_literal_type(y)))) } else { a },
+    (Typed(_), _) => a,
+    (Open(_), Typed(_)) => b,
+    (Open(_), NoNumber()) => a,
+    (Open(x), Open(y)) => if x == "f64" || y == "i32" { a } else { b },
+  }
+}
+
+// The type that an operand of the part computes in, or empty.
+function part_width(p: PartType): string {
+  match p {
+    Typed(ty) => ty,
+    Open(ty) => ty,
+    NoNumber => "",
+  }
+}
+
+function value_part(v: Value): PartType {
+  if v.ty.len() > 0 {
+    return Typed(v.ty);
+  }
+  match v.data {
+    IntValue(n) => Open(if holds(n, "i32") { "i32" } else { "i64" }),
+    FloatValue(_) => Open("f64"),
+    BoolValue(_) => NoNumber,
+    StringValue(_) => NoNumber,
+    Aggregate => NoNumber,
+  }
+}
+
+function part_type(e: ast.Expr, names: string[], values: Value[]): PartType {
+  if let ast.ExprNumber(n) = e {
+    return value_part(literal_number(n));
+  }
+  if let ast.ExprIdent(id) = e {
+    let i = util.index_of_str(names, id.name);
+    return if i >= 0 { value_part(values[i]) } else { NoNumber };
+  }
+  if let ast.ExprUnary(u) = e {
+    return unary_part(u, names, values);
+  }
+  if let ast.ExprBinary(b) = e {
+    if ast.is_comparison(b.op) || b.op == ast.AndOp || b.op == ast.OrOp {
+      return NoNumber;
+    }
+    let left = part_type(b.left, names, values);
+    if b.op == ast.ShlOp || b.op == ast.ShrOp {
+      return left;
+    }
+    return part_join(left, part_type(b.right, names, values));
+  }
+  NoNumber
+}
+
+function unary_part(u: ast.ExprUnary, names: string[], values: Value[]): PartType {
+  if u.op == ast.CastOp {
+    return Typed(u.cast);
+  }
+  if u.op == ast.NotOp {
+    return NoNumber;
+  }
+  if let ast.ExprNumber(n) = u.operand {
+    if u.op == ast.NegOp && !n.is_float && n.suffix.len() == 0 && util.lit_to_i64(n.text) == 2147483648i64 {
+      return Open("i32");
+    }
+  }
+  part_type(u.operand, names, values)
+}
+
+// A cast gives a constant number the value that it gives in code.
+function cast(v: Value, from: string, to: string): Value {
+  if v.error.len() > 0 {
+    return v;
+  }
+  match v.data {
+    IntValue(n) => {
+      if integer_type(to) {
+        return number(n, to);
+      }
+      if unsigned(from) {
+        return floating(if to == "f32" { ((n as u64) as f32) as f64 } else { (n as u64) as f64 }, to);
+      }
+      return floating(if to == "f32" { (n as f32) as f64 } else { n as f64 }, to);
+    },
+    FloatValue(x) => {
+      if !integer_type(to) {
+        return floating(x, to);
+      }
+      return number(saturated(x, to), to);
+    },
+    BoolValue(_) => {},
+    StringValue(_) => {},
+    Aggregate => {}
+  }
+  fail("only a number can have a cast in a constant expression")
+}
+
+// The conversion has 64 bits, or 32 bits for a narrower type.
+function saturated(x: f64, ty: string): i64 {
+  if ty == "usize" || width_bits(ty) == 64 {
+    return if unsigned(ty) { (x as u64) as i64 } else { x as i64 };
+  }
+  if unsigned(ty) { (x as u32) as i64 } else { (x as i32) as i64 }
+}
+
+function evaluate_unary(u: ast.ExprUnary, names: string[], values: Value[], width: string): Value {
+  if u.op == ast.CastOp {
+    let from = part_width(part_type(u.operand, names, values));
+    return cast(step(u.operand, from, names, values), from, u.cast);
+  }
+  let operand = step(u.operand, width, names, values);
   // The literal range rule judges a negated literal.
   if u.op == ast.NegOp && !is_number(u.operand) {
     if let Some(refused) = checked_negate(operand, width) {
@@ -498,8 +633,31 @@ function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], 
   unary(u.op, operand, width)
 }
 
+// The value of e at a place of the type ty. A typed operand of e gives the type
+// of the steps, and the place can widen the result. Only literals take the type
+// of the place.
 pub function evaluate(e: ast.Expr, ty: typeref.TypeRef, names: string[], values: Value[]): Value {
+  match e {
+    ast.ExprArray(a) => {
+      return elements(a.elements, ty, names, values, false);
+    },
+    ast.ExprTuple(t) => {
+      return elements(t.elements, ty, names, values, true);
+    },
+    ast.ExprStructLit(s) => {
+      return elements(s.field_values, typeref.parse_type_ref(""), names, values, false);
+    },
+    _ => {}
+  }
+  if let Typed(own) = part_type(e, names, values) {
+    return step(e, own, names, values);
+  }
   let width = scalar_width(ty);
+  step(e, if number_type(width) { width } else { "" }, names, values)
+}
+
+// The value of a scalar expression that computes in the number type width.
+function step(e: ast.Expr, width: string, names: string[], values: Value[]): Value {
   match e {
     ast.ExprNumber(n) => {
       return literal_number(n);
@@ -514,19 +672,10 @@ pub function evaluate(e: ast.Expr, ty: typeref.TypeRef, names: string[], values:
       return earlier_value(id.name, names, values);
     },
     ast.ExprUnary(u) => {
-      return evaluate_unary(u, ty, names, values, width);
+      return evaluate_unary(u, names, values, width);
     },
     ast.ExprBinary(b) => {
-      return evaluate_binary(b, ty, names, values);
-    },
-    ast.ExprArray(a) => {
-      return elements(a.elements, ty, names, values, false);
-    },
-    ast.ExprTuple(t) => {
-      return elements(t.elements, ty, names, values, true);
-    },
-    ast.ExprStructLit(s) => {
-      return elements(s.field_values, typeref.parse_type_ref(""), names, values, false);
+      return evaluate_binary(b, width, names, values);
     },
     _ => {
       return empty();
@@ -555,6 +704,7 @@ pub function settle(v: Value, ty: string): Value {
     if integer_type(ty) {
       return fail("declared type " + ty + " does not match initialiser type f64");
     }
+    return floating(n, ty);
   }
   v
 }
@@ -571,7 +721,12 @@ pub function settle_folded(v: Value, ty: string): Value {
 }
 
 function integer_type(ty: string): bool {
-  ty == "i32" || ty == "i64" || ty == "u8" || ty == "u32" || ty == "u64" || ty == "usize"
+  ty == "i32" || ty == "i64" || ty == "i16" || unsigned(ty)
+}
+
+// True for a type that a cast in a constant expression can have.
+pub function number_type(ty: string): bool {
+  integer_type(ty) || ty == "f32" || ty == "f64"
 }
 
 function scalar_width(ty: typeref.TypeRef): string {
@@ -584,14 +739,13 @@ function scalar_width(ty: typeref.TypeRef): string {
 
 function literal_number(n: ast.ExprNumber): Value {
   if ast.float_settled_int(n) {
-    return floating((util.lit_to_i64(n.text) as u64) as f64);
+    return floating((util.lit_to_i64(n.text) as u64) as f64, "");
   }
   if n.is_float {
-    // The oracle retains f64 precision while it evaluates constant expressions.
-    return floating(f64_from_bits(n.bits));
+    return floating(f64_from_bits(n.bits), n.suffix);
   }
   // Literal truncation occurs at operators, matching the Go constant folder.
-  number(util.lit_to_i64(n.text), "")
+  Value { ...number(util.lit_to_i64(n.text), ""), ty: if integer_type(n.suffix) { n.suffix } else { "" } }
 }
 
 function earlier_value(name: string, names: string[], values: Value[]): Value {
@@ -602,15 +756,25 @@ function earlier_value(name: string, names: string[], values: Value[]): Value {
   refuse("\"" + name + "\" is not a constant (must reference an earlier `const` declaration)")
 }
 
-function evaluate_binary(b: ast.ExprBinary, ty: typeref.TypeRef, names: string[], values: Value[]): Value {
-  let left = evaluate(b.left, ty, names, values);
-  let right = evaluate(b.right, ty, names, values);
+function evaluate_binary(b: ast.ExprBinary, width: string, names: string[], values: Value[]): Value {
+  let ty = width;
+  let count = width;
+  if ast.is_comparison(b.op) {
+    ty = part_width(part_join(part_type(b.left, names, values), part_type(b.right, names, values)));
+    count = ty;
+  } else if b.op == ast.ShlOp || b.op == ast.ShrOp {
+    if let Typed(own) = part_type(b.right, names, values) {
+      count = own;
+    }
+  }
+  let left = step(b.left, ty, names, values);
+  let right = step(b.right, count, names, values);
   if let FloatValue(_) = left.data {
     right = beside_float(b.right, right, names, values);
   } else if let FloatValue(_) = right.data {
     left = beside_float(b.left, left, names, values);
   }
-  binary(b.op, left, right, scalar_width(ty))
+  binary(b.op, left, right, ty)
 }
 
 // An integer-literal operand of a float is a float, as the checker settles it.

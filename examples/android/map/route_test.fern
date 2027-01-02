@@ -2,6 +2,7 @@
 // with its steps, the file of the roads, the road that a car is on, and the
 // drive along a trip.
 import "core/cmp";
+import "core/iter";
 import "std/array";
 import "std/f64";
 import "std/filesystem";
@@ -14,6 +15,7 @@ import "./drive";
 import "./graph";
 import "./guide";
 import "./modes";
+import "./order";
 import "./track";
 import "./roadfile";
 import "./roads";
@@ -279,6 +281,105 @@ function test_drive(): test.TestOutcome {
   test.assert_true(left < 25.0 && seconds < 5 && d.lost())
 }
 
+// A trip over two stops. The person stays 10 minutes at the first one, and the line after
+// it goes back on the same road.
+function stopped(w: trip.Ways): Option[guide.Trip] {
+  let spot = (x: f64, y: f64): Option[trip.Spot] => trip.nearest(w.graph, w.who, x, y);
+  let (a, b) = (spot(town.corner(2), town.corner(0) + 80.0)?, spot(town.corner(12) + 80.0, town.corner(9))?);
+  let (c, d) = (spot(town.corner(9) + 80.0, town.corner(9))?, spot(town.corner(2), town.corner(15) + 80.0)?);
+  let parts = [guide.plan_between(w, a, b)?, guide.plan_between(w, b, c)?, guide.plan_between(w, c, d)?];
+  let stop = (name: string, stay: i32): guide.Stop => guide.Stop { name: name, x: 0.0, y: 0.0, stay: stay };
+  Some(guide.joined(parts, [stop("Mill", 10), stop("Bank", 0), stop("Home", 0)]))
+}
+
+function test_stops(): test.TestOutcome {
+  let w = ways(town.town());
+  let Some(t) = stopped(w) else {
+    return test.fail("no trip");
+  };
+  let stops = t.steps.filter((s: guide.Step): bool => s.turn.stops());
+  let order_good = iter.range(1, t.metres.len()).all((i: i32): bool => t.metres[i] > t.metres[i - 1]) && t.times.len() == t.steps.len() && t.times[t.times.len() - 1].round() as i32 == t.seconds;
+  let d = drive.start(t, modes.Drive, track.Fix { x: t.points[0] as f64, y: t.points[1] as f64, metres: 5.0, heading: None });
+  let out = [f"{stops.len()} {order_good}"];
+  let (at, leg) = (t.metres[stops[0].point], 0);
+  for f in trace(t, 12.0, 15.0) {
+    d = d.moved(f, 1.0);
+    // The car waits for 5 minutes at the first stop.
+    if d.metres > at - 12.0 && d.leg() == 0 && d.waited == 0.0 {
+      let before = d.seconds();
+      for _ in 0..300 {
+        d = d.moved(track.Fix { ...f, heading: None }, 1.0);
+      }
+      out = out.append(f"waited {before - d.seconds()} {d.visited()} {d.leg()}");
+    }
+    let (next, text) = d.spoken(units.Metres);
+    d = next;
+    if d.leg() != leg {
+      leg = d.leg();
+      out = out.append(f"leg {leg} {d.visited()} {d.waited}");
+    }
+    if let Some(s) = text {
+      if s.starts_with("You arrive") {
+        out = out.append(s);
+      }
+    }
+  }
+  test.assert_eq(out.join(" / "), "3 true / You arrive at Mill. / waited 300 1 0 / leg 1 1 0 / You arrive at Bank. / leg 2 2 0 / You arrive.")
+}
+
+// A car that is on a road beside a stop for some minutes does not go there again, and a
+// car that leaves the way long before the stop does.
+function test_beside(): test.TestOutcome {
+  let w = ways(town.town());
+  let Some(t) = stopped(w) else {
+    return test.fail("no trip");
+  };
+  let after = (minutes: i32): i32 => {
+    let d = drive.start(t, modes.Drive, track.Fix { x: t.points[0] as f64, y: t.points[1] as f64, metres: 5.0, heading: None });
+    for f in trace(t, 12.0, 0.0) {
+      if d.metres < t.metres[t.steps.filter((s: guide.Step): bool => s.turn.stops())[0].point] - 60.0 {
+        d = d.moved(f, 1.0);
+      }
+    }
+    for _ in 0..60 * minutes + 3 {
+      d = d.moved(track.Fix { x: town.corner(12), y: town.corner(10) + 80.0, metres: 5.0, heading: None }, 1.0);
+    }
+    if d.lost() { d.visited() } else { -1 }
+  };
+  test.assert_eq(f"{after(0)} {after(3)}", "0 1")
+}
+
+// The app compares all the orders of some places, and finds the way around a circle for
+// many.
+function test_order(): test.TestOutcome {
+  let n = 7;
+  let seed = 5;
+  let times: f64[] = [];
+  for _ in 0..n * n {
+    seed = seed * 75 % 65537;
+    times = times.append((seed % 100 + 1) as f64);
+  }
+  let least = 1.0e9;
+  let best: i32[] = [];
+  for code in 0..5 * 5 * 5 * 5 * 5 {
+    let middle = [code % 5, code / 5 % 5, code / 25 % 5, code / 125 % 5, code / 625].map((i: i32): i32 => i + 1);
+    let sum = order.sum(times, [0].concat(middle).append(n - 1), n);
+    if cmp.sort(middle) == [1, 2, 3, 4, 5] && sum < least {
+      least = sum;
+      best = [0].concat(middle).append(n - 1);
+    }
+  }
+  let many = 26;
+  let angle = (i: i32): f64 => (i * 7 % many) as f64 * 2.0 * math.PI / (many as f64);
+  let far = iter.range(0, many * many).map((k: i32): f64 => (angle(k / many).cos() - angle(k % many).cos()).hypot(angle(k / many).sin() - angle(k % many).sin())).collect();
+  let around = order.best(far, many);
+  let steps = iter.range(1, many).map((i: i32): i32 => around[i] * 7 % many).collect();
+  let whole = cmp.sort(around) == iter.range(0, many).collect() && around[0] == 0 && around[many - 1] == many - 1;
+  // The last place has the angle 19 of 26, so the way goes on around and comes back.
+  let limit = order.sum(far, iter.range(0, many).filter((i: i32): bool => i != 19).map((i: i32): i32 => i * 15 % many).collect().append(many - 1), many);
+  test.assert_eq(f"{order.best(times, n) == best} {order.best([0.0, 1.0, 1.0, 0.0], 2).len()} {whole} {order.sum(far, around, many) <= limit + 1.0e-6} {steps.len()}", "true 2 true true 25")
+}
+
 // A person in a house near the start keeps the place of the fix, and gets no new
 // trip, until the car is on the trip. `metre` is the units of a metre.
 function test_parked(): test.TestOutcome {
@@ -331,6 +432,9 @@ function main(): i32 {
   r = r.it("a track finds the road of wrong fixes", test_match);
   r = r.it("a drive speaks before each step and sees a car that leaves", test_drive);
   r = r.it("a drive waits for a person who is not on the road yet", test_parked);
+  r = r.it("a drive goes to each stop, and a stay there changes its time", test_stops);
+  r = r.it("a stop at a road beside the way", test_beside);
+  r = r.it("the order of the stops with the shortest time", test_order);
   r = r.it("miles for the countries that use them", test_miles);
   r = r.it("distances and times are simple to read", test_texts);
   r.finish()

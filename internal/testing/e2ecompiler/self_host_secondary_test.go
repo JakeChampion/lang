@@ -88,7 +88,7 @@ func TestSelfHostSecondaryFormatKeepsTheAttribute(t *testing.T) {
 }
 
 // The first "done when" item of #14258: two cores increment one counter with
-// __atomic_fetch_add, and the result is exact. Core 1 releases a flag when it
+// __atomic_add, and the result is exact. Core 1 releases a flag when it
 // is done, and core 0 waits for the flag with an acquire load.
 const secondaryCountSrc = `import "./board";
 
@@ -99,10 +99,10 @@ function count(shared: usize): () {
   unsafe {
     let i = 0i64;
     while (i < ROUNDS) {
-      let old = __atomic_fetch_add(shared, 1i64);
+      let old = __atomic_add("64.seqcst", shared, 1i64);
       i += 1i64;
     }
-    __atomic_store_release(shared + 8 as usize, 1i64);
+    __atomic_store("64.release", shared + 8 as usize, 1i64);
   }
 }
 
@@ -115,11 +115,11 @@ function main(): i32 {
     let started = __hvc(0xc4000003i64, 1i64, __secondary_entry() as i64, shared as i64);
     let i = 0i64;
     while (i < ROUNDS) {
-      let old = __atomic_fetch_add(shared, 1i64);
+      let old = __atomic_add("64.seqcst", shared, 1i64);
       i += 1i64;
     }
-    while (__atomic_load_acquire(shared + 8 as usize) == 0i64) {}
-    print("cpu_on " + started.to_string() + ", counter " + __atomic_load_acquire(shared).to_string());
+    while (__atomic_load("64.acquire", shared + 8 as usize) == 0i64) {}
+    print("cpu_on " + started.to_string() + ", counter " + __atomic_load("64.acquire", shared).to_string());
   }
   board.power_off_hvc();
   return 0;

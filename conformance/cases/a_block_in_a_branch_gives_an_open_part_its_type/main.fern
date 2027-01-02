@@ -1,0 +1,80 @@
+enum Two[A, B] {
+  Nil,
+  Has(Option[A], B),
+}
+
+function (o: Two[A, B]) right(d: B): B {
+  match o {
+    Two.Has(_, y) => y,
+    Two.Nil => d,
+  }
+}
+
+function find(k: i32): Option[i32] {
+  if k > 0 { Some(k) } else { None }
+}
+
+// The string of the last arm gives the payload of `w` its type, also when a
+// block gives the name `x`.
+function branches(c: bool): string {
+  let w = Two.Has(None, 3);
+  let g = match w {
+    Two.Has(Some(x), _) => if c {
+      x
+    } else { x },
+    _ => "sibling",
+  };
+  let h: u8 = w.right(0);
+  f"{g} {h + 252}"
+}
+
+function leaves(k: i32): string {
+  let w = Two.Has(None, 4);
+  let g = match w {
+    Two.Has(Some(x), _) => {
+      let Some(_) = find(k) else {
+        return "left";
+      };
+      x
+    },
+    _ => "let-else",
+  };
+  let h: u8 = w.right(0);
+  f"{g} {h + 251}"
+}
+
+function chained(c: bool): string {
+  let w = Two.Has(None, 5);
+  let g = if c {
+    "first"
+  } else if let Two.Has(Some(x), _) = w {
+    x
+  } else {
+    return "left";
+  };
+  let h: u8 = w.right(0);
+  f"{g} {h + 250}"
+}
+
+function declared(c: bool): string {
+  let w = Two.Has(None, 6);
+  let g: string = if c {
+    "declared"
+  } else {
+    match w {
+      Two.Has(Some(x), _) => x,
+      _ => {
+        return "left";
+      },
+    }
+  };
+  let h: u8 = w.right(0);
+  f"{g} {h + 249}"
+}
+
+function main(): i32 {
+  print(f"{branches(true)} | {leaves(1)}");
+  print(f"{chained(true)} | {chained(false)}");
+  print(f"{declared(true)} | {declared(false)}");
+  0
+}

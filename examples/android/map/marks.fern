@@ -116,6 +116,15 @@ function spot(c: camera.Camera, v: camera.View, x: f64, y: f64): camera.Spot {
   c.spot(v, x - (across + 0.5).floor(), y)
 }
 
+// Draws a disc with a line around it. `r` and `line` are in pixels.
+function dot(p: mesh.Painter, s: Shapes, cam: camera.Camera, v: camera.View, place: (f64, f64), r: f64, line: f64, inside: i32, around: i32): () {
+  let o = spot(cam, v, place.0, place.1);
+  if o.far > 0.05 {
+    p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, r, r), all(), inside, 1.0);
+    p.line(s.ring, s.ring.all(), at(v, o.x, o.y, r, r), all(), edge(line, r), around, 1.0);
+  }
+}
+
 // The dp from one dot of a gap to the next, and the most dots.
 const DOTS: f64 = 11.0;
 
@@ -144,11 +153,18 @@ pub function draw_all(c: gl.Canvas, p: mesh.Painter, s: Shapes, m: look.Marks, c
   for (a, b) in m.gaps {
     dots(p, s, a, b, cam, v, d);
   }
+  let white = draw.rgb(255, 255, 255);
+  // The nearest place is on top.
+  for i in 0..m.spots.len() {
+    dot(p, s, cam, v, m.spots[m.spots.len() - 1 - i], 8.0 * d, 2.5 * d, draw.rgb(196, 78, 0), white);
+  }
+  for place in m.stops {
+    dot(p, s, cam, v, place, 7.0 * d, 4.0 * d, white, draw.rgb(217, 48, 37));
+  }
   if let Some(me) = m.me {
     let o = spot(cam, v, me.x, me.y);
     if o.far > 0.05 {
       let blue = draw.rgb(66, 133, 244);
-      let white = draw.rgb(255, 255, 255);
       let wide = me.metres * cam.metre(v, me.y) / o.far;
       if wide > 10.0 * d {
         p.fill(s.disc, s.disc.all(), at(v, o.x, o.y, wide, wide * cam.lean.cos()), all(), blue, 0.16);

@@ -94,27 +94,17 @@ func genFamily(b *strings.Builder) {
 	}
 }
 
-const leafSpellings = 4
-
-// A match over strings needs a wildcard arm, and the feature census caps those.
-// A group smaller than this is a chain of comparisons.
-const matchSpellings = 4
+// A group of this size or smaller is a chain of comparisons. A match over
+// strings needs a wildcard arm, and the feature census caps those.
+const leafSpellings = 3
 
 func genFamilyGroup(b *strings.Builder, name string, depth int, group []spelling) {
 	if len(group) <= leafSpellings {
 		fmt.Fprintf(b, "function %s(mnem: string): i32 {\n", name)
-		if len(group) < matchSpellings {
-			for _, s := range group {
-				fmt.Fprintf(b, "    if mnem == %q { return %s(); }\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
-			}
-			b.WriteString("    -1\n}\n")
-			return
-		}
-		b.WriteString("    return match mnem {\n")
 		for _, s := range group {
-			fmt.Fprintf(b, "        %q => %s(),\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
+			fmt.Fprintf(b, "    if mnem == %q { return %s(); }\n", s.mnem, familyID(arm64tbl.Scalar[s.fam]))
 		}
-		b.WriteString("        _ => -1,\n    };\n}\n")
+		b.WriteString("    -1\n}\n")
 		return
 	}
 	byByte := map[byte][]spelling{}

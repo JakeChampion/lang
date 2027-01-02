@@ -50,7 +50,7 @@ results() {
     [ "$arch" = arm64 ] || model=x86tso-mixed.cat
     for file in tests/litmus/"$arch"/*.litmus; do
       name="$(basename "$file" .litmus)"
-      out="$("$herd" -model "$model" "$file" 2>&1)"
+      out="$("$herd" -model "$model" "$file" 2>&1)" || true
       case "$out" in
         *"Observation $name Never "*) result=forbidden ;;
         *"Observation $name "*) result=reachable ;;

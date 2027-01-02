@@ -42,9 +42,10 @@ The app needs Android 8 or later.
 | `paint.fern` | The meshes of the tiles on the GPU, and the order of a frame. |
 | `names.fern` | The names that have room on the window, and the places of their letters. |
 | `room.fern` | The boxes that the names take. |
-| `marks.fern` | The blue dot, the arrow of a car and the pin. |
+| `marks.fern` | The blue dot, the arrow of a car, the pin and the stops. |
 | `line.fern` | The line of a trip. |
 | `stage.fern` | The tiles and the names from frame to frame, and the memory of the GPU. |
+| `nearby.fern` | The places of a kind near the person, from the tiles of the map. |
 | `places.fern` | The search in the places of the app. |
 | `lookup.fern` | The search on the internet, and its answer. |
 | `store.fern` | The directory with the map files of the app. |
@@ -59,7 +60,10 @@ The app needs Android 8 or later.
 | `graph.fern` | The roads of all the tiles of a file as one graph. |
 | `hierarchy.fern` | The order of the nodes of the graph, and the search for the fastest way. |
 | `trip.fern` | The times of the roads, and a route from one place on a road to another. |
-| `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
+| `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. It also joins the trips from stop to stop. |
+| `order.fern` | The order of the stops with the shortest time. |
+| `stops.fern` | The page of the stops. |
+| `wishes.fern` | The options of a trip: what it must avoid, the vehicle and the bicycle. |
 | `roadfile.fern` | The files with the graph of a map file. |
 | `units.fern` | The distances and the speeds in the units of the country. |
 | `track.fern` | The road that a person is on, from its last fixes. |
@@ -229,6 +233,22 @@ The search shows only the places that have the most words of the text.
 The names on the map are in the language of the phone. A place with no name in
 that language shows its usual name.
 
+### Places nearby
+
+An empty search page has buttons for food, coffee, pubs, supermarkets, petrol, chargers,
+parking, cash, pharmacies, toilets and hotels. The list has the nearest place first. `Map`
+shows all of them as dots, and a tap on a dot opens its card. The buttons are also there
+when you add a stop to a trip.
+
+- No server gets the question. The places come from the map files and from the tiles of the
+  map. The server of the tiles sees only which tiles the phone asks for.
+- No place can pay for a better position in the list.
+- The app starts with the tile of the person and goes to the outside until it has 20
+  places. It looks in at most five rings of tiles, which is about 7 km in the United Kingdom.
+- With no internet, the app uses the map files and the tiles that it has.
+- The tiles do not have the opening hours. They also do not tell which car parks are
+  private.
+
 ## Routes
 
 `Route` is on the card of a place. The card then has a tab for each way to travel:
@@ -239,7 +259,7 @@ public transport shows its two times and its lines, in the time zone of the stop
 `Steps` shows all the turns, or the stops and the tracks. The trip starts at the place of the phone. `Change` is for a different start.
 
 A line of dots shows each part of the way that is on no road: from the phone to the
-start of the trip, and from its end to the place.
+start of the trip, and from the trip to each stop.
 
 A person who is at the place gets `You are at this place`, with no way. The app looks for the
 way when that person leaves.
@@ -273,6 +293,57 @@ The screen of a drive shows this:
 The distances are in miles and yards for a phone with the language `en-GB`, and in miles
 and feet for the United States and Liberia. All other phones show kilometres.
 
+### Options
+
+`Options` on the card opens the page for the way to travel that you look at:
+
+| Way to travel | Options |
+|---|---|
+| By car | Avoid tolls, motorways, ferries and roads with no hard surface. The vehicle is a car, a motorcycle, a van, a car with a caravan or a truck. |
+| On foot | Avoid ferries and steps, and use streets with light. |
+| By bicycle | Avoid ferries, and use quiet streets. The bicycle is for the city, for the road or for the mountains. |
+
+A van, a caravan and a truck have a height, a width, a length and a weight. The buttons
+`+` and `−` change them. The map does not have each low bridge, so the driver must obey
+the signs.
+
+The card tells how much longer the way is, for example `No motorways, 54 min longer`. The
+app asks Valhalla one more time for this, with no options. When each way has a toll, a
+motorway or a ferry that you want to avoid, the card says so. The app keeps the options
+for its next start. The roads on the phone do not use the options, and the card says that
+too.
+
+### Stops
+
+`Add a stop` on the card opens the page of the stops. A trip can have 25 of them, for
+each way to travel. A new stop goes before the last one, which is the end of the trip. A
+tap on a stop shows its buttons:
+
+- `Earlier` and `Later` move it, and `Remove` takes it away.
+- `−` and `+` set the time that the person stays there. The time at the end of the trip
+  includes it.
+
+`Best order` puts the stops in the order with the shortest time. The last stop stays the
+last one. `order.fern` needs the time between each pair of places, from Valhalla or from
+the roads on the phone. For public transport, it uses the straight lines.
+
+It compares all the orders of up to 11 stops (Held and Karp, 1962). For more stops, it starts with an
+order that always goes to the nearest stop. It then moves and turns parts of the order
+while that makes the time shorter.
+
+The bar of a drive shows the next stop, with its time. `Stops` opens the page, and a new
+stop is then the next one. The voice says each stop. The drive goes on when the person
+leaves a stop:
+
+- A person who stands still near a stop for two minutes was there. A parking place at a
+  different road is near enough, up to 150 metres.
+- The way back from a stop can be the same road as the way to it. The app uses the
+  direction of the person to know which one it is.
+- When the person leaves the way, the new one goes only to the stops that are left.
+
+A trip by public transport leaves each stop after the stay there. It uses the connection
+that comes to the next stop first.
+
 ### The servers
 
 | Way to travel | Server |
@@ -294,13 +365,16 @@ Northern Ireland has a licence of its own, so read it before you earn money with
 app.
 
 The app sends the start and the end of the trip to one of them, and only for the
-tab that the person looks at. It also sends the direction of a person who moves. At the
-start of a drive, it sends the line of the trip to Valhalla to get the speed limits.
+tab that the person looks at. It sends the stops too, and the direction of a person who
+moves. At the start of a drive and after each stop, it sends the line to the next stop to
+Valhalla to get the speed limits.
 
 Volunteers run these servers for everyone. Obey their rules before you give this
 app to other people:
 
-- FOSSGIS permits one request each second, and no heavy use.
+- FOSSGIS permits one request each second, and no heavy use. One request can have 10 places,
+  so the app needs some requests for a trip with many stops. `pace` in `SERVERS` is the
+  time between them.
 - Transitous is for open source apps that do not earn money. It wants a name, a
   version and a contact in the `User-Agent`. `AGENT` in `server.fern` has the name
   and the version. Add your contact there.
@@ -462,7 +536,7 @@ The second line comes at the start of the next movement.
 | `map_test.fern` | The app on a simulated phone. |
 | `download_test.fern` | The map file of an area, a download that stops and goes on, the answers of a server, and a download in the app. |
 | `hierarchy_test.fern` | The fastest ways, against a plain search on random graphs. |
-| `route_test.fern` | The roads of a tile, the trips and their steps, the roads for each way to travel, the file of the roads, the road of a car, and a drive. |
+| `route_test.fern` | The roads of a tile, the trips and their steps, the roads for each way to travel, the file of the roads, the road of a car, a drive with stops, and the best order of the stops. |
 | `gpu_test.fern` | The pixels of the map and of the line of a trip, with the OpenGL ES of Mesa. |
 | `online_test.fern` | The tiles and the routes of a server on the same computer, and each way to travel in the app. |
 

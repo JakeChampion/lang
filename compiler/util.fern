@@ -1638,8 +1638,13 @@ pub function is_ident(s: string): bool {
   true
 }
 
-// The prefix of an entry-module function that shadows a builtin.
+// The prefix of an entry-module function that shadows a builtin, and of a
+// declared type with a name that an instance of a generic type can have.
 pub const ENTRY_SHADOW_PREFIX: string = "__entry__";
+
+// The prefix of such a type of an imported module. The prefix of the module
+// comes after it.
+pub const IMPORT_SHADOW_PREFIX: string = "__import__";
 
 // The first line of each arm64 assembly file: the baseline of the arm64 targets.
 pub const ARM64_ARCH: string = ".arch armv8.2-a+crypto+fp16+dotprod";
@@ -1655,6 +1660,9 @@ pub function arm64_arch_line(line: string): bool {
 pub function demangle(name: string): string {
   if name.starts_with(ENTRY_SHADOW_PREFIX) {
     return slice_unchecked(name, ENTRY_SHADOW_PREFIX.len(), name.len()).to_owned();
+  }
+  if name.starts_with(IMPORT_SHADOW_PREFIX) {
+    return demangle(slice_unchecked(name, IMPORT_SHADOW_PREFIX.len(), name.len()).to_owned());
   }
   let cut = dunder_at(name);
   if cut < 0 {

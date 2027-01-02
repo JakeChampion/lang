@@ -185,7 +185,7 @@ function k(n: i32): i32 {
   return n.marked() + n.plain();
 }
 
-struct Box { v: i32 }
+struct Box { v: i32, w: i32 }
 
 @norc
 function (b: Box) get(): i32 {
@@ -625,5 +625,95 @@ function main(): i32 { return g(0 as usize); }
 		if !strings.Contains(out, "error[E102]") {
 			t.Errorf("%s in a @norc function: got %q, want E102", call, out)
 		}
+	}
+}
+
+// A struct of one integer is a scalar of the rule: a parameter, a local, a
+// result, a literal, a field read and a method. It has no heap box, also in a
+// build that keeps the boxes of such structs in other functions.
+const norcWordSrc = `struct Reg { at: usize }
+
+struct Count { n: i64 }
+
+@norc
+@noinline
+function reg(base: usize, k: i32): Reg {
+  Reg { at: base + (k * 4) as usize }
+}
+
+@norc
+@noinline
+function (r: Reg) bump(by: i32): i32 {
+  unsafe {
+    let old = __load_i32(r.at);
+    __store_i32(r.at, old + by);
+    return old;
+  }
+}
+
+@norc
+@noinline
+function total(base: usize): Count {
+  let first: Reg = reg(base, 0);
+  let second = reg(base, 1);
+  let c = Count { n: (first.bump(5) + second.bump(7)) as i64 };
+  c = Count { n: c.n + first.bump(0) as i64 };
+  c
+}
+
+function main(): i32 {
+  unsafe {
+    let p = __alloc(8);
+    __store_i32(p, 10);
+    __store_i32(p + 4, 17);
+    let before = __heap_alloc_count();
+    let c = total(p);
+    let made = __heap_alloc_count() - before;
+    __free(p, 8);
+    return c.n as i32 + made as i32;
+  }
+}
+`
+
+func TestSelfHostNoRCStructOfOneInteger(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		for _, env := range [][]string{nil, {"FERN_NO_NEWTYPES=1"}} {
+			if out, code := cli.exitOf(t, norcWordSrc, target, env...); code != 42 {
+				t.Errorf("%s %v: exit %d, want 42\n%s", target, env, code, out)
+			}
+		}
+	}
+	quick := *cli
+	quick.flags = append(quick.flags[:len(quick.flags):len(quick.flags)], "-quick")
+	if out, code := quick.exitOf(t, norcWordSrc, "x86-64-linux"); code != 42 {
+		t.Errorf("-quick: exit %d, want 42\n%s", code, out)
+	}
+}
+
+// A struct of one integer that must keep its box is not a scalar. The build
+// refuses the function that uses it, and not the function that does not.
+func TestSelfHostNoRCRefusesABoxedWord(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "boxed.fern")
+	const prog = `struct W { at: i32 }
+trait Show { function (self: Self) show(): i32; }
+impl Show for W { function (self: W) show(): i32 { self.at } }
+@norc
+function f(w: W): i32 { w.at + 1 }
+@norc
+function g(n: i32): i32 { n }
+function main(): i32 {
+  let d: dyn Show = W { at: 1 };
+  f(W { at: d.show() }) + g(1)
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := cli.compileCmd("x86-64-linux", filepath.Join(t.TempDir(), "boxed"), src).CombinedOutput()
+	const want = "boxed.fern:5:1: error[E102]: `@norc` function \"f\" uses W, which has a heap box in this program: it is a value of dyn Show"
+	if err == nil || !strings.Contains(string(msg), want) || strings.Count(string(msg), "error[") != 1 {
+		t.Errorf("err %v; want only %q in:\n%s", err, want, msg)
 	}
 }

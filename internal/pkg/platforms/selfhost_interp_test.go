@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/syntax/atomics"
 )
 
 func TestSelfHostInterpImplementsHostedBuiltins(t *testing.T) {
@@ -44,6 +46,11 @@ func TestSelfHostInterpImplementsHostedBuiltins(t *testing.T) {
 	for _, m := range regexp.MustCompile(`checker\.(\w+)\(name\)`).FindAllStringSubmatch(src, -1) {
 		for _, n := range predicateNames(t, "../../../compiler/checker.fern", m[1]) {
 			dispatched[n] = true
+		}
+	}
+	if strings.Contains(src, "if atomics.intrinsic(name) {") {
+		for n := range gatedBuiltins {
+			dispatched[n] = dispatched[n] || atomics.Intrinsic(n)
 		}
 	}
 	if !dispatched["print"] || !dispatched["read_file"] {

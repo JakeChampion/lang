@@ -814,13 +814,13 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
     let channels: i64 = __load_i64(ring + CHANNELS_AT as usize);
     let capacity: i64 = __load_i64(ring + CAPACITY_AT as usize);
     let read: i64 = __load_i64(ring + READ_AT as usize);
-    let mark: i64 = __atomic_load_acquire(ring + FLUSH_AT as usize);
+    let mark: i64 = __atomic_load("64.acquire", ring + FLUSH_AT as usize);
     if mark > read {
       read = mark;
-      __atomic_store_release(ring + HEARD_FROM_AT as usize, mark);
+      __atomic_store("64.release", ring + HEARD_FROM_AT as usize, mark);
     }
     let want: i64 = frames as i64 * channels;
-    let n: i64 = __atomic_load_acquire(ring + WRITE_AT as usize) - read;
+    let n: i64 = __atomic_load("64.acquire", ring + WRITE_AT as usize) - read;
     if n > want {
       n = want;
     }
@@ -840,20 +840,20 @@ function music_data(stream: usize, ring: usize, data: usize, frames: i32): i32 {
       __store_u8(data + (k * 2i64 + 1i64) as usize, 0);
       k += 1i64;
     }
-    __atomic_store_release(ring + READ_AT as usize, read + n);
+    __atomic_store("64.release", ring + READ_AT as usize, read + n);
     if frames as i64 > __load_i64(ring + LARGEST_AT as usize) {
-      __atomic_store_release(ring + LARGEST_AT as usize, frames as i64);
+      __atomic_store("64.release", ring + LARGEST_AT as usize, frames as i64);
     }
     let time: usize = ring + TIMESPEC_AT as usize;
     if c_clock_gettime(1, time) == 0 {
       let now: i64 = __load_i64(time) * 1000000000i64 + __load_i64(time + 8 as usize);
       let last: i64 = __load_i64(ring + LAST_NS_AT as usize);
       if __load_i64(ring + CALLS_AT as usize) > 0i64 && now - last > __load_i64(ring + GAP_NS_AT as usize) {
-        __atomic_store_release(ring + GAP_NS_AT as usize, now - last);
+        __atomic_store("64.release", ring + GAP_NS_AT as usize, now - last);
       }
       __store_i64(ring + LAST_NS_AT as usize, now);
     }
-    __atomic_store_release(ring + CALLS_AT as usize, __load_i64(ring + CALLS_AT as usize) + 1i64);
+    __atomic_store("64.release", ring + CALLS_AT as usize, __load_i64(ring + CALLS_AT as usize) + 1i64);
     return 0;
   }
 }
@@ -883,7 +883,7 @@ function free_ring(ring: usize): () {
 // plays.
 function ring_next(ring: usize): i64 {
   unsafe {
-    return __atomic_load_acquire(ring + READ_AT as usize).max(__load_i64(ring + FLUSH_AT as usize));
+    return __atomic_load("64.acquire", ring + READ_AT as usize).max(__load_i64(ring + FLUSH_AT as usize));
   }
 }
 
@@ -940,7 +940,7 @@ pub function (m: Buffered) flush(): () {
   }
   if m.ring != 0 as usize {
     unsafe {
-      __atomic_store_release(m.ring + FLUSH_AT as usize, __load_i64(m.ring + WRITE_AT as usize));
+      __atomic_store("64.release", m.ring + FLUSH_AT as usize, __load_i64(m.ring + WRITE_AT as usize));
     }
   }
   settled(m.ptr, PAUSING);
@@ -977,7 +977,7 @@ pub function (m: Buffered) write(samples: [i32]): i32 {
       __store_u8(to, v & 255);
       __store_u8(to + 1 as usize, v >> 8 & 255);
     }
-    __atomic_store_release(m.ring + WRITE_AT as usize, at + n as i64);
+    __atomic_store("64.release", m.ring + WRITE_AT as usize, at + n as i64);
     return n;
   }
 }
@@ -1022,7 +1022,7 @@ pub function (m: Buffered) write_f32(samples: [f32]): Result[i32, pcm.AudioError
         position = 0i64;
       }
     }
-    __atomic_store_release(m.ring + WRITE_AT as usize, at + n as i64);
+    __atomic_store("64.release", m.ring + WRITE_AT as usize, at + n as i64);
     return Ok(n);
   }
 }
@@ -1047,7 +1047,7 @@ pub function (m: Buffered) callbacks(): Callbacks {
     return Callbacks { calls: 0i64, largest_frames: 0, largest_gap_ns: -1i64 };
   }
   unsafe {
-    return Callbacks { calls: __atomic_load_acquire(m.ring + CALLS_AT as usize), largest_frames: __atomic_load_acquire(m.ring + LARGEST_AT as usize) as i32, largest_gap_ns: __atomic_load_acquire(m.ring + GAP_NS_AT as usize) };
+    return Callbacks { calls: __atomic_load("64.acquire", m.ring + CALLS_AT as usize), largest_frames: __atomic_load("64.acquire", m.ring + LARGEST_AT as usize) as i32, largest_gap_ns: __atomic_load("64.acquire", m.ring + GAP_NS_AT as usize) };
   }
 }
 
@@ -1061,8 +1061,8 @@ pub function (m: Buffered) recent(n: i32): i32[] {
   }
   unsafe {
     let capacity = __load_i64(m.ring + CAPACITY_AT as usize);
-    let read = __atomic_load_acquire(m.ring + READ_AT as usize);
-    let heard = read - __atomic_load_acquire(m.ring + HEARD_FROM_AT as usize);
+    let read = __atomic_load("64.acquire", m.ring + READ_AT as usize);
+    let heard = read - __atomic_load("64.acquire", m.ring + HEARD_FROM_AT as usize);
     let count = (n as i64).min((HISTORY * m.channels) as i64).min(heard).max(0i64);
     let k = read - count;
     while k < read {

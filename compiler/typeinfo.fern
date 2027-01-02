@@ -1221,6 +1221,26 @@ pub function mixed_integer_join(left: Type, right: Type): Type {
   TypeUnknown(TypeUnknown { reason: "integer operands have no lossless common type" })
 }
 
+// The type of an operator on two integers that can mix.
+pub function integer_join(left: Type, right: Type): Type {
+  if let TypeI32(a) = left {
+    if let TypeI32(b) = right {
+      let mixed = mixed_integer_join(left, right);
+      if let TypeI32(_) = mixed {
+        return mixed;
+      }
+      if !is_pointer(a) && (is_pointer(b) || b.width > a.width) {
+        return right;
+      }
+    }
+  }
+  left
+}
+
+function is_pointer(t: TypeI32): bool {
+  t.width == width_ptr() && !t.is_char
+}
+
 function fixed_integer(t: TypeI32): bool {
   !t.is_char && !t.polymorphic && t.width > 0
 }

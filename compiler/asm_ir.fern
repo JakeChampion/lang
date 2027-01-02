@@ -2,6 +2,7 @@ import "./internalerror";
 import "./sourcepos";
 import "./lexer";
 import "./ast";
+import "./atomics";
 import "./aborts";
 import "./asmcore";
 import "./rtcache";
@@ -11997,42 +11998,77 @@ function ssa_sysreg(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s))
 }
 
-// An atomic access of the word at %rcx. x86-64 orders a load as acquire and a
-// store as release, so both are plain moves. lock xadd and lock cmpxchg are
-// sequentially consistent. cmpxchg compares %rax, writes %rdx, and gives the
-// old word in %rax. The operands go through the stack, as for an MMIO store,
-// because %rax, %rcx and %rdx can hold one of them.
+// The spelling of an access of one width: its suffix, the names of the low
+// bits of %rax and %rdx, a load of the word at %rcx into %rax, and the
+// instruction that clears %rax above the width.
+struct AtomicText { sfx: string, ax: string, dx: string, read: string, extend: string }
+
+function atomic_text(w: atomics.Width): AtomicText {
+  match w {
+    W8 => AtomicText { sfx: "b", ax: "%al", dx: "%dl", read: "    movzbl (%rcx), %eax\n", extend: "    movzbl %al, %eax\n" },
+    W16 => AtomicText { sfx: "w", ax: "%ax", dx: "%dx", read: "    movzwl (%rcx), %eax\n", extend: "    movzwl %ax, %eax\n" },
+    W32 => AtomicText { sfx: "l", ax: "%eax", dx: "%edx", read: "    movl (%rcx), %eax\n", extend: "    movl %eax, %eax\n" },
+    W64 => AtomicText { sfx: "q", ax: "%rax", dx: "%rdx", read: "    movq (%rcx), %rax\n", extend: "" },
+  }
+}
+
+// Changes the word at %rcx to itself `op` the value in %rdx, and gives the
+// old word in %rax. x86-64 has no such instruction that gives the old word,
+// so a loop writes the new word when no other thread changed the old one.
+function atomic_bits(op: string, w: AtomicText, s: asmcore.EmitState): asmcore.EmitState {
+  let again = asmcore.fresh_label(ssa_push_r(s, "%rdx"));
+  s = again.state.write(w.read + again.name + ":\n    movq %rax, %rdx\n    " + op + " (%rsp), %rdx\n    lock cmpxchg" + w.sfx + " " + w.dx + ", (%rcx)\n    jne " + again.name + "\n");
+  ssa_pop_r(s, "%rdx")
+}
+
+// An atomic access of the word at %rcx, or a fence. x86-64 orders a load as
+// acquire and a store as release, so both are plain moves, and only a
+// sequentially consistent store or fence needs more: xchg and each
+// instruction with a lock order every access. cmpxchg compares %rax, writes
+// %rdx, and gives the old word in %rax. The operands go through the stack, as
+// for an MMIO store, because %rax, %rcx and %rdx can hold one of them.
 function ssa_atomic(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  if ins.str == "dev_atomic_load_acquire" {
-    s = san_atomic_access(ssa_load(reg_of, ins.args[0], "%rcx", s), false);
-    s = s.write("    movq (%rcx), %rax\n");
+  let (access, f) = atomics.lifted(ins.str);
+  let w = atomic_text(f.width);
+  if access == atomics.Fence {
+    s = s.write((if f.order == atomics.SeqCst { "    mfence\n" } else { "" }) + "    xorl %eax, %eax\n");
+    return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  }
+  if access == atomics.Load {
+    s = san_atomic_access(ssa_load(reg_of, ins.args[0], "%rcx", s), atomics.bits(f), false).write(w.read);
     return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
   }
   for a in ins.args {
     s = ssa_push_operand(reg_of, a, s);
   }
-  if ins.str == "dev_atomic_cas" {
-    s = san_atomic_access(ssa_pop_r(ssa_pop_r(ssa_pop_r(s, "%rdx"), "%rax"), "%rcx"), true);
-    s = s.write("    lock cmpxchgq %rdx, (%rcx)\n");
-  } else if ins.str == "dev_atomic_fetch_add" {
-    s = san_atomic_access(ssa_pop_r(ssa_pop_r(s, "%rax"), "%rcx"), true);
-    s = s.write("    lock xaddq %rax, (%rcx)\n");
-  } else {
-    s = san_atomic_access(ssa_pop_r(ssa_pop_r(s, "%rax"), "%rcx"), true);
-    s = s.write("    movq %rax, (%rcx)\n    xorl %eax, %eax\n");
+  s = ssa_pop_r(s, "%rdx");
+  if access == atomics.Cas {
+    s = ssa_pop_r(s, "%rax");
   }
+  s = san_atomic_access(ssa_pop_r(s, "%rcx"), atomics.bits(f), true);
+  s = match access {
+    Load | Fence => s,
+    Store => s.write("    " + (if f.order == atomics.SeqCst { "xchg" } else { "mov" }) + w.sfx + " " + w.dx + ", (%rcx)\n    xorl %eax, %eax\n"),
+    Swap => s.write("    movq %rdx, %rax\n    xchg" + w.sfx + " " + w.ax + ", (%rcx)\n" + w.extend),
+    Add => s.write("    movq %rdx, %rax\n    lock xadd" + w.sfx + " " + w.ax + ", (%rcx)\n" + w.extend),
+    And => atomic_bits("andq", w, s),
+    Or => atomic_bits("orq", w, s),
+    Cas => s.write("    lock cmpxchg" + w.sfx + " " + w.dx + ", (%rcx)\n" + w.extend),
+  };
   ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s))
 }
 
 // The address of the atomic is in %rcx. An aligned word of a released block
-// reports as a raw load or a raw store does: the acquire load reads the word,
-// and each other atomic writes it.
-function san_atomic_access(s: asmcore.EmitState, write: bool): asmcore.EmitState {
+// reports as a raw load or a raw store does: the load reads the word, and
+// each other atomic writes it.
+function san_atomic_access(s: asmcore.EmitState, bits: i32, write: bool): asmcore.EmitState {
   if !asmcore.san_atomic_check(s) {
     return s;
   }
-  let ok = asmcore.fresh_label(s);
-  s = ok.state.need("san_misaligned").write("    testb $7, %cl\n    jz " + ok.name + "\n    call __fern_san_abort_mis\n" + ok.name + ":\n");
+  if bits > 8 {
+    let ok = asmcore.fresh_label(s);
+    s = ok.state.need("san_misaligned").write("    testb $" + util.i32_to_string(bits / 8 - 1) + ", %cl\n    jz " + ok.name + "\n    call __fern_san_abort_mis\n" + ok.name + ":\n");
+  }
   if write { san_write(s, "(%rcx)") } else { san_read(s, "(%rcx)") }
 }
 

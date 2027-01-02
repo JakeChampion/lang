@@ -94,8 +94,8 @@ function main(): f32 { return TWO_PI; }`)
 	if !ok {
 		t.Fatalf("return value should be FloatLit, got %T", returnLit(t, prog))
 	}
-	if lit.Value != 6.28 {
-		t.Errorf("got %v, want 6.28", lit.Value)
+	if want := float64(float32(6.28)); lit.Value != want {
+		t.Errorf("got %v, want %v", lit.Value, want)
 	}
 }
 

@@ -58,7 +58,7 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 		if !ok || h.Name != x.Name {
 			return t, false
 		}
-		if !c.holdsOpenEnum(t) {
+		if !c.holdsOpenPart(t) {
 			return t, true
 		}
 		if len(x.Args) == 0 {
@@ -85,7 +85,7 @@ func (c *checker) fillOpenEnums(t, hint ast.Type) (ast.Type, bool) {
 		if !ok || h.Name != x.Name {
 			return t, false
 		}
-		if !c.holdsOpenEnum(t) {
+		if !c.holdsOpenPart(t) {
 			return t, true
 		}
 		if len(x.Args) == 0 {
@@ -253,6 +253,7 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	c.settleOpenCall(decl, filled)
 	c.settleNumeric(decl.Init, filled)
 	c.stampStructTypeArgs(decl.Init, filled)
+	c.refineCallTypeArgsFromDest(decl.Init, filled)
 	for _, jp := range c.openJoinParts[decl] {
 		c.fixJoinedPart(jp, typeAt(filled, jp.rest))
 	}

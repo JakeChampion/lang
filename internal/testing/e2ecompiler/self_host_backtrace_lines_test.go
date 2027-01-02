@@ -1,11 +1,14 @@
 package e2ecompiler
 
 import (
+	"debug/dwarf"
+	"debug/elf"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -68,7 +71,7 @@ const backtraceLinesTale = "# A tale\n\nThe text is a part of the line count.\n\
 
 // TestSelfHostBacktraceLines checks the file and the line of each frame: the
 // line of a call in an arm of a match, of a check in a body that a caller
-// inlines, of a module, of a literate module, and of a check that is far from
+// inlines, which has a line of its own with -g, of a module, of a literate module, and of a check that is far from
 // the start of its function.
 func TestSelfHostBacktraceLines(t *testing.T) {
 	_, qemu := arm64Tooling(t)
@@ -101,10 +104,13 @@ func TestSelfHostBacktraceLines(t *testing.T) {
 					t.Fatalf("self-host CLI %v: %v\n%s", args, err, out)
 				}
 				for i, frames := range want {
+					if i == 1 && slices.Contains(flags, "-g") {
+						frames = append([]string{"small at /src/main.fern:8 (inlined)"}, frames...)
+					}
 					out, _ := run(bin, make([]string, i)...).CombinedOutput()
 					var got []string
 					for _, line := range abortFrameRe.FindAllStringSubmatch(string(out), -1) {
-						got = append(got, line[2]+" at "+line[3])
+						got = append(got, line[2]+" at "+line[3]+line[4])
 					}
 					if len(got) < len(frames) || !slices.Equal(got[:len(frames)], frames) {
 						t.Errorf("with %d arguments the frames are %q, want %q first:\n%s", i+1, got, frames, out)
@@ -196,4 +202,94 @@ function main(): i32 {
 			}
 		})
 	}
+}
+
+// TestSelfHostBacktraceInlinedCalls checks that a -g image names each inlined
+// call of a frame at the address of the frame, the innermost first, and that a
+// report has at most 7 of them. A build with no -g has the line of the
+// outermost call.
+func TestSelfHostBacktraceInlinedCalls(t *testing.T) {
+	_, qemu := arm64Tooling(t)
+	cli := buildSelfHostCLI(t)
+	const depth = 9
+	var src strings.Builder
+	src.WriteString("import \"std/process\";\nfunction f0(xs: i32[], i: i32): i32 { return xs[i]; }\n")
+	for i := 1; i < depth; i++ {
+		fmt.Fprintf(&src, "function f%d(xs: i32[], i: i32): i32 { return f%d(xs, i) + 1; }\n", i, i-1)
+	}
+	fmt.Fprintf(&src, "@noinline\nfunction shallow(xs: i32[], i: i32): i32 {\n  let a = f1(xs, i);\n  return a + 1;\n}\n")
+	fmt.Fprintf(&src, "@noinline\nfunction deep(xs: i32[], i: i32): i32 {\n  let a = f%d(xs, i);\n  return a + 1;\n}\n", depth-1)
+	src.WriteString("function main(): i32 {\n  let n = process.arguments().len() + 4;\n  let xs = [1, 2, 3];\n  if n == 5 {\n    return shallow(xs, n) + 1;\n  }\n  return deep(xs, n) + 1;\n}\n")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.fern"), []byte(src.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outer := []string{fmt.Sprintf("shallow at main.fern:%d", depth+4), fmt.Sprintf("deep at main.fern:%d", depth+9)}
+	for target, run := range map[string]func(bin string, args ...string) *exec.Cmd{
+		"x86-64-linux": func(bin string, args ...string) *exec.Cmd { return runX86_64Bin(cli.runner, bin, args...) },
+		"arm64-linux":  func(bin string, args ...string) *exec.Cmd { return runArm64Bin(qemu, bin, args...) },
+	} {
+		for _, flags := range [][]string{nil, {"-g"}, {"-g", "-harden"}} {
+			t.Run(strings.Join(append([]string{target}, flags...), ""), func(t *testing.T) {
+				bin := filepath.Join(t.TempDir(), "prog")
+				args := append(slices.Clone(flags), "-target", target, "-o", bin, filepath.Join(dir, "main.fern"), cli.stdlib)
+				if out, err := runX86_64Bin(cli.runner, cli.bin, args...).CombinedOutput(); err != nil {
+					t.Fatalf("self-host CLI %v: %v\n%s", args, err, out)
+				}
+				for i, calls := range []int{2, 7} {
+					var want []string
+					for k := 0; k < calls && flags != nil; k++ {
+						want = append(want, fmt.Sprintf("f%d at main.fern:%d (inlined)", k, k+2))
+					}
+					want = append(want, outer[i])
+					out, _ := run(bin, make([]string, i)...).CombinedOutput()
+					lines := abortFrameRe.FindAllStringSubmatch(string(out), -1)
+					if len(lines) < len(want) {
+						t.Fatalf("%d lines, want %q first:\n%s", len(lines), want, out)
+					}
+					if flags != nil {
+						if file, line := dwarfCallLine(t, bin, lines[0][1]); filepath.Base(file) != "main.fern" || line != 2 {
+							t.Errorf("the DWARF row of the failed check is %s:%d, want main.fern:2", file, line)
+						}
+					}
+					for k, frame := range want {
+						if got := lines[k][2] + " at " + lines[k][3] + lines[k][4]; got != frame || lines[k][1] != lines[0][1] {
+							t.Errorf("line %d is %q at %s, want %q at %s:\n%s", k, got, lines[k][1], frame, lines[0][1], out)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+// dwarfCallLine reads the source line of the call that returns to an address.
+func dwarfCallLine(t *testing.T, bin, address string) (string, int) {
+	t.Helper()
+	pc, err := strconv.ParseUint(address, 16, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := elf.Open(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer image.Close()
+	data, err := image.DWARF()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit, err := data.Reader().SeekPC(pc - 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := data.LineReader(unit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var row dwarf.LineEntry
+	if err := rows.SeekPC(pc-1, &row); err != nil {
+		t.Fatal(err)
+	}
+	return row.File.Name, row.Line
 }
