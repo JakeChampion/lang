@@ -264,3 +264,34 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 		}
 	}
 }
+
+// A nest of value blocks that each have a branch that leaves. The literal
+// pass walks each block one time, so a deep nest does not take a long time.
+func TestSelfHostLeavingBranchNestChecksInPolynomialTime(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	const depth = 20
+	for _, tc := range []struct{ name, open, end string }{
+		{"let-else", "{ let Some(k) = find(z) else { return 0; }; let q = ", "; q }"},
+		{"if let", "if let Some(k) = find(z) { let q = ", "; q } else { return 0; }"},
+		{"match", "match find(z) { Some(k) => { let q = ", "; q }, None => { return 0; } }"},
+		{"if", "if z > 1 { let q = ", "; q } else { return 0; }"},
+	} {
+		for _, value := range []string{"xs", "[1, 2]", "Some(z)", `"x"`} {
+			t.Run(tc.name+" of "+value, func(t *testing.T) {
+				src := "function find(n: i32): Option[i32] { if n > 0 { Some(n) } else { None } }\n" +
+					"function f(z: i32, xs: i32[]): i32 { let s = " + strings.Repeat(tc.open, depth) + value + strings.Repeat(tc.end, depth) + "; 1 }\n" +
+					"function main(): i32 { f(1, [1]) }\n"
+				path := filepath.Join(t.TempDir(), "nest.fern")
+				if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				if out, err := exec.CommandContext(ctx, cli, "-check", path, stdlib).CombinedOutput(); err != nil {
+					t.Fatalf("check: %v (%v)\n%s", err, ctx.Err(), out)
+				}
+			})
+		}
+	}
+}

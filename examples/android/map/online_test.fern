@@ -4,6 +4,7 @@ import "std/android";
 import "std/android/ui/sim";
 import "std/array";
 import "std/clock";
+import "std/etc2";
 import "std/fetch";
 import "std/filesystem";
 import "std/http";
@@ -203,8 +204,18 @@ function slope(): u8[] {
   webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([])
 }
 
+// A photo with one colour.
+function photo(): u8[] {
+  let pixels: u8[] = [];
+  for _ in 0..cloud.SIDE * cloud.SIDE {
+    pixels = pixels.append(180u8).append(90u8).append(60u8).append(255u8);
+  }
+  webp.encode_lossless(webp.Image { width: cloud.SIDE, height: cloud.SIDE, pixels: pixels }).unwrap_or([])
+}
+
 // The server of the tiles and of the routes. The tile 7/1/1 is empty and the tile
-// 7/2/2 gives an error. The heights have one tile, one with damage and one error.
+// 7/2/2 gives an error. The heights have one tile, one with damage and one error, and the
+// photos have one tile and one with a size that is not correct.
 function serve_all(): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, _h: platform.Host): HttpResponse => match req.path.split("?")[0] {
     "/stop" => {
@@ -216,6 +227,10 @@ function serve_all(): string {
     "/height/7/5/5" => http.bytes(200, slope()),
     "/height/7/6/6" => http.text(404, "no tile"),
     "/height/7/8/8" => http.text(500, "error"),
+    "/photos" => http.text(200, "{\"tiles\":[\"" + HOME + "/photo/{z}/{x}/{y}\"]}"),
+    "/photo/7/5/5" => http.bytes(200, photo()),
+    "/photo/7/6/6" => http.text(404, "no tile"),
+    "/photo/7/7/7" => http.bytes(200, webp.encode_lossless(webp.Image { width: 1, height: 1, pixels: [0u8, 0u8, 0u8, 255u8] }).unwrap_or([])),
     "/day/7/1/1" => http.text(204, ""),
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
@@ -258,7 +273,7 @@ function hills(x: i32): cloud.Item {
   cloud.Item { ...tile(x), kind: cloud.Relief }
 }
 
-const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills" };
+const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills", photos: HOME + "/photos" };
 
 // Lets the workers work until they have nothing to do, or a pause starts.
 function settled(own w: cloud.Crew, c: cloud.Cloud): own cloud.Crew {
@@ -310,7 +325,7 @@ function test_tiles(): test.TestOutcome {
   w = settled(w, c);
   let off = text(c, 4);
   // The next run of the app has the tiles with no request.
-  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "" }, dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "", photos: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{before} {idle}; {got}; {pause > 9000} {held} {again} {text(c, 3)}; {off} {text(next, 5)}", "none -1; 'tile /day/7/5/5' '' 'tile /day/7/6/6' 'tile /day/7/7/7' 'tile /day/7/8/8' 'tile /day/7/9/9'; true none true 'tile /day/7/3/3'; none 'tile /day/7/5/5'")
 }
 
@@ -332,8 +347,22 @@ function test_hills(): test.TestOutcome {
   w = settled(w, c);
   cloud.want(c, [hills(8), tile(6)]);
   w = settled(w, c);
-  let next = cloud.new(cloud.Servers { streets: "", relief: "" }, dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{first}; {state(8)} {text(c, 6)} {w.wait(c) > 9000}; {cloud.has(next, hills(5))} {cloud.void(next, hills(6))}", "true true false, false true, false true, 'tile /day/7/5/5'; false false 'tile /day/7/6/6' true; true true")
+}
+
+// A worker makes the blocks for the GPU from a photo.
+function test_photos(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-photos").unwrap_or("");
+  let c = cloud.new(SERVERS, dir, (): i64 => 1000000000i64);
+  let photos = (x: i32): cloud.Item => cloud.Item { ...tile(x), kind: cloud.Photos };
+  cloud.want(c, [photos(5), photos(6), photos(7)]);
+  let _ = settled(cloud.crew(c), c);
+  let blocks = cloud.read(c, photos(5)).unwrap_or([]);
+  let pixels = etc2.decode(cloud.SIDE, cloud.SIDE, blocks).unwrap_or([0u8, 0u8, 0u8]);
+  let close = (pixels[0] as i32 - 180).abs() < 6 && (pixels[1] as i32 - 90).abs() < 6 && (pixels[2] as i32 - 60).abs() < 6;
+  let state = (x: i32): string => f"{cloud.has(c, photos(x))} {cloud.void(c, photos(x))}";
+  test.assert_eq(f"{blocks.len()} {close}; {state(5)}, {state(6)}, {state(7)}", "131072 true; true false, false true, false true")
 }
 
 // The oldest tiles go away first, and the address of the tiles stays.
@@ -467,10 +496,19 @@ function test_search(): test.TestOutcome {
   let p = online_phone();
   let out: string[] = [];
   let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
-  // A postcode has one place, and the map goes there.
-  let s = typed(p, "sw1a1aa");
-  out = out.append(need("the offer", all(s).contains("Search the internet for “sw1a1aa”") && !p.map_on.get(), s));
+  // The app does not send a text that is not a full postcode.
+  let s = typed(p, "sw1a1a");
+  out = out.append(need("the offer", all(s).contains("Search the internet for “sw1a1a”") && !p.map_on.get(), s));
+  // A full postcode needs no Enter, and its place waits in the list.
+  s = sim.jobs_done(sim.type_in(s, "search", "sw1a1aa"));
+  out = out.append(need("the full postcode", sim.shows(s, "SW1A 1AA") && !p.map_on.get(), s));
+  s = phone.rest(sim.tap(s, "SW1A 1AA"), p);
+  out = out.append(need("its card", sim.shows(s, "Route") && p.map_on.get(), s));
+  // After Enter, the map goes to the only place. The app asks one time.
+  s = typed(p, "sw1a1aa");
+  let asked = s.shell.app.search.turn;
   s = phone.rest(sim.jobs_done(sim.enter(s)), p);
+  out = out.append(need("one question", s.shell.app.search.turn == asked, s));
   out = out.append(need("the postcode", sim.shows(s, "SW1A 1AA") && all(s).contains("This is the middle of the") && sim.shows(s, "Route") && p.map_on.get(), s));
   // An address with its postcode is the exact place.
   s = phone.rest(sim.jobs_done(sim.enter(typed(p, "1 tower road, sw1a1aa"))), p);
@@ -498,7 +536,7 @@ function test_search(): test.TestOutcome {
   s = typed(p, "sw1a1a");
   let turn = s.shell.app.search.turn;
   s = sim.send(sim.type_in(s, "search", "sw1a1ab"), map.Found(turn, lookup.code_in(CODE).map((c: places.Place): places.Place[] => [c])));
-  out = out.append(need("the old answer", all(s).contains("Search the internet for “sw1a1ab”"), s));
+  out = out.append(need("the old answer", !sim.shows(s, "SW1A 1AA"), s));
   // The start of a trip can be an address too.
   s = sim.type_in(sim.tap(card(p), "Change the start"), "search", "sw1a1aa");
   s = phone.rest(sim.jobs_done(sim.jobs_done(sim.enter(s))), p);
@@ -659,6 +697,7 @@ function main(): i32 {
   r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));
   r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
   r = r.it("the hills of a server", (): test.TestOutcome => with_server(test_hills));
+  r = r.it("the photos of a server", (): test.TestOutcome => with_server(test_photos));
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
   r = r.it("a phone that does not use the internet", test_offline);

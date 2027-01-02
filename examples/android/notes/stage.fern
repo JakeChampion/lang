@@ -12,14 +12,16 @@ import "std/i32";
 import "std/i64";
 import "std/option";
 import "./ahead";
+import "./doc";
 import "./hand";
 import "./ink";
 import "./paper";
 
 // What the window shows. `moving` tells that the zoom can change with the
 // next frame. `marks` has the last places of the finger that draws the line
-// `live`.
-pub struct Scene { strokes: ink.Stroke[], live: Option[ink.Stroke], marks: ahead.Mark[], cam: hand.Cam, d: f64, dark: bool, moving: bool }
+// `live`, and `picked` is the box of the selected strokes. `held` has the
+// strokes that the finger holds over the page.
+pub struct Scene { strokes: ink.Stroke[], held: Option[hand.Held], live: Option[ink.Stroke], marks: ahead.Mark[], picked: ink.Box, cam: hand.Cam, d: f64, dark: bool, moving: bool }
 
 // The side of a tile in pixels.
 const SIDE: i32 = 256;
@@ -39,9 +41,13 @@ struct Layer { scale: f64, tiles: Map[i64, Tile] }
 // the line, and `tip` has those with its end and the guess after it.
 struct Live { done: i32, covers: Map[i64, u8[]], shown: i64[], tip: i64[] }
 
+// The strokes that the finger holds, on tiles that have no paper.
+struct Up { layer: Layer, held: hand.Held }
+
 // `last` is the layer of the scale before, which shows until the layer `now`
-// has each tile of the window.
-struct Show { scene: Option[Scene], now: Option[Layer], last: Option[Layer], live: Live, busy: bool }
+// has each tile of the window. `up` shows until then too, so the strokes do not
+// go away for a moment when the finger lets them go.
+struct Show { scene: Option[Scene], now: Option[Layer], last: Option[Layer], up: Option[Up], live: Live, busy: bool }
 
 pub struct Stage { show: Cell[Show], clock: () => i64 }
 
@@ -50,7 +56,7 @@ function no_live(): Live {
 }
 
 function empty(): own Show {
-  Show { scene: None, now: None, last: None, live: no_live(), busy: false }
+  Show { scene: None, now: None, last: None, up: None, live: no_live(), busy: false }
 }
 
 pub function new(clock: () => i64): Stage {
@@ -80,6 +86,10 @@ function free(l: Option[Layer]): () {
   }
 }
 
+function lower(up: Option[Up]): () {
+  free(up.map((u: Up): Layer => u.layer));
+}
+
 function tile_of(px: i32): i32 {
   (px as f64 / (SIDE as f64)).floor() as i32
 }
@@ -102,9 +112,16 @@ pub function show(st: Stage, scene: Scene, news: hand.News[]): () {
   let s = st.show.replace(empty());
   let now = s.now;
   let last = s.last;
+  let up = s.up;
+  if scene.held.is_some() && s.scene.and_then((c: Scene): Option[hand.Held] => c.held).is_none() {
+    lower(up);
+    up = None;
+  }
   for n in news {
     match n {
       hand.All => {
+        lower(up);
+        up = None;
         free(now);
         free(last);
         now = None;
@@ -122,7 +139,7 @@ pub function show(st: Stage, scene: Scene, news: hand.News[]): () {
       }
     }
   }
-  st.show.set(Show { scene: Some(scene), now: now, last: last, live: s.live, busy: true });
+  st.show.set(Show { scene: Some(scene), now: now, last: last, up: up, live: s.live, busy: true });
 }
 
 // The layer after a change in the box `b`. A new stroke goes over the pixels
@@ -201,6 +218,21 @@ function put(canvas: gl.Canvas, l: Layer, c: Scene): () {
   }
 }
 
+// The scene with the camera moved, so that the held strokes `h` are at their
+// place.
+function over(c: Scene, h: hand.Held): Scene {
+  Scene { ...c, cam: hand.Cam { ...c.cam, x: c.cam.x - h.dx, y: c.cam.y - h.dy } }
+}
+
+// A tile with the held strokes and no paper.
+function lifted(k: i64, scale: f64, all: ink.Stroke[], dark: bool): Tile {
+  let (x, y) = place(k);
+  let f = draw.offscreen(SIDE, SIDE);
+  f.store(0, 0, SIDE, SIDE, 0);
+  paper.strokes(f, x * SIDE, y * SIDE, scale, all, dark);
+  Tile { frame: f, tex: gl.texture(f).smooth(), old: false }
+}
+
 // The layers for the scale of the camera. While two fingers zoom, the tiles
 // keep their scale, and the GPU makes them larger or smaller.
 function layered(s: Show, c: Scene): (Layer, Option[Layer]) {
@@ -233,6 +265,25 @@ function near(l: Layer, c: Scene, w: i32, h: i32): Layer {
     }
   }
   Layer { scale: l.scale, tiles: tiles }
+}
+
+// Draws the edge of the box of the selected strokes.
+function framed(canvas: gl.Canvas, c: Scene): () {
+  if c.picked.empty() {
+    return;
+  }
+  let f = draw.offscreen(1, 1);
+  f.fill(0, 0, 1, 1, paper.color(4, ink.Pen, c.dark));
+  let t = gl.texture(f);
+  draw.release(f);
+  let scale = c.cam.zoom * c.d;
+  let (b, line) = (c.picked, (1.5 * c.d).round() as i32);
+  let (x, y) = (((b.x0 - c.cam.x) * scale).round() as i32, ((b.y0 - c.cam.y) * scale).round() as i32);
+  let (w, h) = (((b.x1 - b.x0) * scale).round() as i32, ((b.y1 - b.y0) * scale).round() as i32);
+  for to in [gl.Part { x: x, y: y, w: w, h: line }, gl.Part { x: x, y: y + h - line, w: w, h: line }, gl.Part { x: x, y: y, w: line, h: h }, gl.Part { x: x + w - line, y: y, w: line, h: h }] {
+    canvas.draw_part(t, gl.Part { x: 0, y: 0, w: 1, h: 1 }, to, 1.0, gl.no_fade(), 0, canvas.height());
+  }
+  gl.free(t);
 }
 
 function with_key(ks: i64[], k: i64): i64[] {
@@ -311,7 +362,7 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
     return;
   };
   if fresh {
-    for l in [s.now, s.last] {
+    for l in [s.now, s.last, s.up.map((u: Up): Layer => u.layer)] {
       if let Some(it) = l {
         for e in it.tiles.entries() {
           draw.release(e.1.frame);
@@ -325,6 +376,21 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
   let live = s.live;
   let until = st.clock() + SLICE;
   let left = false;
+  let up = s.up;
+  if let Some(h) = c.held {
+    let tiles = up.map_or(map_new(16), (u: Up): Map[i64, Tile] => u.layer.tiles);
+    let under = below(doc.bounds(h.strokes), l.scale);
+    for k in seen(over(c, h), l.scale, canvas.width(), canvas.height()) {
+      if under.contains(k) && !tiles.contains(k) {
+        if st.clock() > until {
+          left = true;
+        } else {
+          tiles = tiles.insert(k, lifted(k, l.scale, h.strokes, c.dark));
+        }
+      }
+    }
+    up = Some(Up { layer: Layer { scale: l.scale, tiles: tiles }, held: h });
+  }
   let made = 0;
   for k in seen(c, l.scale, canvas.width(), canvas.height()) {
     let was = l.tiles.get(k);
@@ -350,12 +416,20 @@ pub function paint(st: Stage, canvas: gl.Canvas, fresh: bool): () {
   if !left {
     free(last);
     last = None;
+    if c.held.is_none() {
+      lower(up);
+      up = None;
+    }
   }
   if let Some(old) = last {
     put(canvas, old, c);
   }
   put(canvas, l, c);
-  st.show.set(Show { scene: Some(c), now: Some(l), last: last, live: live, busy: left || next.is_some() });
+  if let Some(u) = up {
+    put(canvas, u.layer, over(c, u.held));
+  }
+  framed(canvas, c);
+  st.show.set(Show { scene: Some(c), now: Some(l), last: last, up: up, live: live, busy: left || next.is_some() });
 }
 
 // The page for one frame of the app: the painter, and the drawer of the page.
@@ -373,4 +447,5 @@ pub function close(st: Stage): () {
   let s = st.show.replace(empty());
   free(s.now);
   free(s.last);
+  lower(s.up);
 }
