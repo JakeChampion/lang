@@ -1,0 +1,112 @@
+// The functions of a module that its exports and its table can reach.
+import "core/map";
+import "core/int";
+import "std/option";
+import "std/string";
+import "./util";
+
+// A text that starts at `lo` of a part, up to `hi`. `name` is "" when the item
+// is not a function.
+struct Item { part: i32, lo: i32, hi: i32, name: string }
+
+const newline: i32 = 10;
+
+const dollar: i32 = 36;
+
+// The word at the start of an item of the module, when the line at `at` starts
+// one. A line of a body can have no indentation, so the word is necessary.
+function item_word(s: string, at: i32): Option[string] {
+  let k = if util.str_eq_at(s, at, "  ") { at + 2 } else { at };
+  if k >= s.len() || s[k] != b'(' {
+    return None;
+  }
+  for word in ["(func $", "(data ", "(global ", "(import ", "(export ", "(elem ", "(table ", "(type ", "(memory ", "(module"] {
+    if util.str_eq_at(s, k, word) {
+      return Some(word);
+    }
+  }
+  None
+}
+
+// The name that starts at the dollar sign `at`.
+function name_at(s: string, at: i32): string {
+  for end in at..s.len() {
+    if s[end] == b' ' || s[end] == b')' || s[end] == b'\n' {
+      return slice_unchecked(s, at, end).to_owned();
+    }
+  }
+  slice_unchecked(s, at, s.len()).to_owned()
+}
+
+function items_of(parts: string[]): Item[] {
+  let out: Item[] = [];
+  for p in 0..parts.len() {
+    let s = parts[p];
+    let lo = 0;
+    let name = "";
+    let at = 0;
+    while at >= 0 && at < s.len() {
+      if let Some(word) = item_word(s, at) {
+        if at > lo {
+          out = out.append(Item { part: p, lo: lo, hi: at, name: name });
+        }
+        lo = at;
+        name = if word == "(func $" { name_at(s, __memchr(s, dollar, at)) } else { "" };
+      }
+      let end = __memchr(s, newline, at);
+      at = if end < 0 { end } else { end + 1 };
+    }
+    out = out.append(Item { part: p, lo: lo, hi: s.len(), name: name });
+  }
+  out
+}
+
+// The functions that an item refers to, added to `out`. A function refers to
+// another only in a call, and its other names are locals and globals.
+function add_references(own out: i32[], s: string, it: Item, at_name: Map[string, i32]): i32[] {
+  let at = __memchr(s, dollar, it.lo);
+  while at >= 0 && at < it.hi {
+    if it.name == "" || at >= 5 && util.str_eq_at(s, at - 5, "call ") {
+      if let Some(k) = at_name.get(name_at(s, at)) {
+        out = out.append(k);
+      }
+    }
+    at = __memchr(s, dollar, at + 1);
+  }
+  out
+}
+
+// The parts of a module without the functions that nothing reaches. Each part
+// has full items of the module, and each item starts a line.
+pub function reached(parts: string[]): string[] {
+  let items = items_of(parts);
+  let at_name: Map[string, i32] = map_new(items.len());
+  let work: i32[] = [];
+  for i in 0..items.len() {
+    if items[i].name != "" {
+      at_name = at_name.insert(items[i].name, i);
+    }
+  }
+  for it in items {
+    if it.name == "" {
+      work = add_references(work, parts[it.part], it, at_name);
+    }
+  }
+  let live = items.map((it: Item): bool => it.name == "");
+  while work.len() > 0 {
+    let k = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    if !live[k] {
+      live = live.with(k, true);
+      work = add_references(work, parts[items[k].part], items[k], at_name);
+    }
+  }
+  let out: string[] = [];
+  for i in 0..items.len() {
+    if live[i] {
+      let it = items[i];
+      out = out.append(slice_unchecked(parts[it.part], it.lo, it.hi).to_owned());
+    }
+  }
+  out
+}

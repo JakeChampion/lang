@@ -1394,6 +1394,16 @@ with the Go interpreter. Two benchmarks measure the loops on x86-64:
 | `bench/dot_f32.fern`, a sum of products | 180.7 million instructions | 82.3 million |
 | `bench/max_f32.fern`, compares and a square root | 325.2 million | 211.9 million |
 
+### The functions of a wasm module
+
+The runtime of a wasm module comes in by group, and a group has functions that
+the program does not call. `wasmreach.reached` reads the text of the finished
+module. It starts at the exports, the table and the other items that are not
+functions, and it follows each `call`. It leaves out each function that it does
+not reach. All the imports stay, because the component around the module gives
+each of them. `TestSelfHostWasmModulesHaveNoUnreachedFunction` does the same
+search on the binary.
+
 ### The allocation check
 
 The allocator is a search, and the emitters do not trust its result.
