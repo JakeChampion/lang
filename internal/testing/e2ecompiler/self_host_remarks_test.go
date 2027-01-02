@@ -84,7 +84,7 @@ function below_length(xs: i32[], i: i32): i32 {
 
 @noinline
 function squares(own out: i32[]): i32[] {
-  for i in 0..out.len() {
+  for i in 0..out.len() { // want: vectors/vectorized
     out = out.with(i, i * i); // want: kernels/element-computed reuse/sole-owner
   }
   out
@@ -107,6 +107,51 @@ function marks(own out: i32[], stop: i32): i32[] {
     out = out.with(i, 7); // want: kernels/loop-shape
   }
   out
+}
+
+@noinline
+function smooth(own c: i32[]): i32[] {
+  for i in 1..c.len() { // want: vectors/overlap
+    c = c.with(i, c[i - 1] + c[i]);
+  }
+  c
+}
+
+@noinline
+function norm(a: f64[]): f64 {
+  let t = 0.0;
+  for x in a { // want: vectors/float-order
+    t = t + x * x;
+  }
+  t
+}
+
+@noinline
+function positive(a: i32[]): i32 {
+  let t = 1;
+  for x in a { // want: vectors/branches
+    if x > 0 {
+      t = t + x;
+    }
+  }
+  for x in a { // want: vectors/order
+    t = t * 3 + x;
+  }
+  for i in 0..a.len() { // want: vectors/effect
+    t = t + 100 / (a[i] + 1);
+  }
+  for i in 0..a.len() { // want: vectors/check
+    t = t + a[i / 2 * t];
+  }
+  t
+}
+
+@noinline
+function triples(own c: i64[], a: i64[]): i64[] {
+  for i in 0..c.len() { // want: vectors/operator
+    c = c.with(i, a[i] * 3i64);
+  }
+  c
 }
 
 @noinline
@@ -203,6 +248,7 @@ function main(): i32 {
   s += longer(xs, n) + total(xs) + fused(xs) + crowded(xs, n);
   s += marks(sevens(squares([n, 2, 3])), 1)[0] + size(t) + size(grown(t, 2)) + busy(n, n + 2, n + 3, n + 4, n + 5, n + 6);
   s += apply((v: i32): i32 => v * s, 3) + tail("abc").len() + tail("defg").len(); // want: inline/view
+  s += smooth([n, 4, 5])[2] + norm([n as f64, 2.0]) as i32 + positive([0, 0, 0]) + triples([1i64, n as i64], [3i64, n as i64])[1] as i32;
   s += doubled(ndarray.from_flat([1.0, 2.0], [2])) as i32;
   print(s.to_string());
   0
@@ -253,7 +299,7 @@ func TestSelfHostRemarksSelectPasses(t *testing.T) {
 		t.Errorf("-remarks bounds,registers gave %v", passes)
 	}
 	_, stderr, code = arrayReportCLI(t, remarkSource, nil, "-remarks", "bounds,speed", "-o", out)
-	if want := `-remarks wants names from inline, bounds, reuse, registers, kernels, fusion or all (got "speed")`; code != 2 || !strings.Contains(stderr, want) {
+	if want := `-remarks wants names from inline, bounds, reuse, registers, kernels, fusion, vectors or all (got "speed")`; code != 2 || !strings.Contains(stderr, want) {
 		t.Errorf("exit %d\n%s\nwant exit 2 and %q", code, stderr, want)
 	}
 }

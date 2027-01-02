@@ -746,8 +746,8 @@ pub function rewrite(f: ssasem.Func, contracts: ssasem.Contract[]): Rewritten {
   Rewritten { func: out, changed: changed }
 }
 
-// A remark for each kernel call of f, and for each loop that still writes the
-// elements of an array one at a time.
+// A remark for each kernel call of f, and for each loop that writes the
+// elements of an array with no kernel.
 pub function remarks(f: ssasem.Func): remark.Remark[] {
   let out: remark.Remark[] = [];
   let ix = index(f);
@@ -764,7 +764,7 @@ pub function remarks(f: ssasem.Func): remark.Remark[] {
         let update = if v >= 0 { ix.defs[v] } else { ssa.no_inst() };
         if copy_update(update, ins.result) {
           let why = kept_loop(f, ix, h, update);
-          out = out.append(remark.remark(remark.Kernels, f.graph.name, false, why.reason, "this loop writes one element at a time: " + why.text, [], sourcepos.at(f.source_positions.values, update.result)));
+          out = out.append(remark.remark(remark.Kernels, f.graph.name, false, why.reason, "no copy or fill kernel does this loop: " + why.text, [], sourcepos.at(f.source_positions.values, update.result)));
         }
       }
     }

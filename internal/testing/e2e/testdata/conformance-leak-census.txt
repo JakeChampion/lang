@@ -1275,6 +1275,7 @@ loop_unroll_counted                                  0
 loop_values_survive_cold_calls                       0
 loop_var_reclaim                                     0
 loop_variable_lends_only_while_its_holder_is_used    0
+loop_vectors                                         0
 lossless_equality                                    0
 map_bool_column                                      0
 map_bool_key                                         0
@@ -1429,6 +1430,7 @@ oob_lane_load_past_length                            0
 # The program stops through exit(134), which does not unwind. The copy that `with_u8x16` makes before its bounds check is live.
 oob_lane_store_past_length                           1
 oob_loop_guard_past_length                           0
+oob_loop_vector                                      0
 oob_slice_negative_start                             0
 oob_slice_range                                      0
 oob_slice_wrapped_end                                0

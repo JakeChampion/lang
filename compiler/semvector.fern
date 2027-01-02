@@ -1,0 +1,1136 @@
+import "./ast";
+import "./ssa";
+import "./ssasem";
+import "./remark";
+import "./semtypes";
+import "./semversion";
+import "./sourcepos";
+import "./typeinfo";
+import "./util";
+import "core/cmp";
+
+// A loop that counts up by one and does the same work on each element gets a
+// copy in front of it that does the work of several passes at a time, in
+// lanes of 128 bits. The loop itself does the last passes, fewer than one
+// pass of the copy (#22570).
+//
+// The copy is equal to the loop because of three rules:
+// - No access of the loop has a check, so no pass aborts.
+// - An array that the loop writes is one value with one box. The loop reads
+//   it at the index that it writes, or above that index.
+// - A total changes its order only for operators of integers, which wrap.
+
+pub struct Vectored { f: ssasem.Func, loops: i32 }
+
+// The most instructions of a loop that the copy can have.
+const MAX_BODY: i32 = 64;
+
+// A loop with fewer vector instructions than this takes two groups of lanes
+// in each pass, because its counter and its test cost as much as its work.
+const TWO_GROUPS_BELOW: i32 = 12;
+
+@derive(cmp.Eq)
+enum Role { Counter, Written, Total }
+
+// A phi of the header. `init` is its value before the loop, and `next` is
+// its value after one pass. A counter goes up by `step`. `op` is the operator
+// of a total.
+struct Carried { phi: i32, init: i32, next: i32, role: Role, step: i32, op: ast.Operator }
+
+// The loop, with its one exit test `counter < bound` or `counter <= bound`.
+// `sized` is the array whose length is the bound, or -1. `insts` are the
+// instructions of one pass in their order, `slot` gives the place of a value
+// in them, and `fixed` marks those that give the same value in each pass.
+struct Loop { shape: semversion.Shape, counter: i32, bound: i32, sized: i32, inclusive: bool, carried: Carried[], insts: ssa.SInst[], slot: i32[], fixed: bool[] }
+
+// Why a loop stays as it is.
+struct Why { reason: string, text: string }
+
+// The instructions whose result the copy needs as lanes, and as one number.
+// One pass of the copy does the work of `passes` passes.
+struct Plan { lanes: bool[], numbers: bool[], passes: i32 }
+
+struct Made { f: ssasem.Func, passes: i32 }
+
+pub function vectorize(f: ssasem.Func, log: remark.Log): Vectored {
+  let told = log.wants(remark.Vectors);
+  if !told && !any_unchecked(f.graph) {
+    return Vectored { f: f, loops: 0 };
+  }
+  let rows: remark.Remark[] = [];
+  let out = f;
+  let ix = semversion.index_of(f);
+  let loops = 0;
+  for b in f.graph.blocks {
+    let s = semversion.shape(out, ix, ix.at[b.id]);
+    if !s.ok {
+      continue;
+    }
+    let pos = place(out, ix, s);
+    match vectorized(out, ix, s) {
+      Ok(made) => {
+        if told {
+          rows = rows.append(remark.remark(remark.Vectors, f.graph.name, true, "vectorized", "this loop does " + util.i32_to_string(made.passes) + " of its passes at a time", [remark.number("passes", made.passes)], pos));
+        }
+        out = made.f;
+        ix = semversion.index_of(out);
+        loops += 1;
+      },
+      Err(w) => {
+        if told {
+          rows = rows.append(remark.remark(remark.Vectors, f.graph.name, false, w.reason, "this loop has no vector code: " + w.text, [], pos));
+        }
+      }
+    }
+  }
+  log.add(settled(rows));
+  Vectored { f: out, loops: loops }
+}
+
+// The position of the exit test, or the first one in the loop.
+function place(f: ssasem.Func, ix: semversion.Index, s: semversion.Shape): sourcepos.SourcePos {
+  let values = f.source_positions.values;
+  let pos = sourcepos.at(values, f.graph.blocks[ix.at[s.head]].term.cond);
+  for id in s.blocks {
+    for ins in f.graph.blocks[ix.at[id]].insts {
+      if pos.line == 0 && ins.kind_tag != ssa.PhiIns {
+        pos = sourcepos.at(values, ins.result);
+      }
+    }
+  }
+  pos
+}
+
+// The rows without a refusal at a place where another copy of the loop has
+// vector code. `semversion` makes such copies.
+function settled(rows: remark.Remark[]): remark.Remark[] {
+  let out: remark.Remark[] = [];
+  for r in rows {
+    let other = false;
+    for q in rows {
+      other = other || q.done && q.at.line == r.at.line && q.at.col == r.at.col;
+    }
+    if r.done || !other {
+      out = out.append(r);
+    }
+  }
+  out
+}
+
+// A loop needs an array access with no check, so most functions stop here.
+function any_unchecked(g: ssa.SFunc): bool {
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.ArrayGetSem || ins.kind_tag == ssa.WithSem) && ins.imm == 1 {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+function vectorized(f: ssasem.Func, ix: semversion.Index, s: semversion.Shape): Result[Made, Why] {
+  let l = loop_of(f, ix, s)?;
+  let p = plan_of(f, ix, l)?;
+  Ok(Made { f: built(f, ix, l, p), passes: p.passes })
+}
+
+function why[T](reason: string, text: string): Result[T, Why] {
+  Err(Why { reason: reason, text: text })
+}
+
+// The blocks of the body in their order, or none when the body has a branch.
+function straight(g: ssa.SFunc, ix: semversion.Index, s: semversion.Shape): i32[] {
+  let out: i32[] = [];
+  let id = g.blocks[ix.at[s.head]].term.t;
+  while id != s.head {
+    if out.len() == s.blocks.len() || util.index_of_i32(s.blocks, id) < 0 {
+      return [];
+    }
+    let b = g.blocks[ix.at[id]];
+    if b.term.kind_tag != ssa.BrTerm {
+      return [];
+    }
+    out = out.append(id);
+    id = b.term.target;
+  }
+  if out.len() == s.blocks.len() - 1 { out } else { [] }
+}
+
+function loop_of(f: ssasem.Func, ix: semversion.Index, s: semversion.Shape): Result[Loop, Why] {
+  let g = f.graph;
+  let h = g.blocks[ix.at[s.head]];
+  let body = straight(g, ix, s);
+  if h.term.kind_tag != ssa.BrIfTerm || body.len() == 0 || h.term.f == s.head || util.index_of_i32(s.blocks, h.term.f) >= 0 {
+    return why("branches", "the body of the loop has a branch");
+  }
+  let insts = h.insts;
+  for id in body {
+    insts = util.append_all(insts, g.blocks[ix.at[id]].insts);
+  }
+  if insts.len() > MAX_BODY {
+    return why("large", "the body of the loop is too large");
+  }
+  for ins in insts {
+    if (ins.kind_tag == ssa.ArrayGetSem || ins.kind_tag == ssa.WithSem) && ins.imm != 1 {
+      return why("check", "an access of an array tests its index");
+    }
+    if !harmless(ix, ins) {
+      return why("effect", "the loop has a call or another effect");
+    }
+  }
+  let slot = util.minus_ones(g.nvals);
+  for k in 0..insts.len() {
+    if insts[k].result >= 0 {
+      slot = slot.with(insts[k].result, k);
+    }
+  }
+  let l = Loop { shape: s, counter: -1, bound: -1, sized: -1, inclusive: false, carried: [], insts: insts, slot: slot, fixed: __alloc_bool(insts.len()) };
+  l = Loop { ...l, fixed: fixed_values(f, ix, l) };
+  let back = util.index_of_i32(h.preds, s.latch);
+  for ins in h.insts {
+    if ins.kind_tag == ssa.PhiIns {
+      match carried_of(f, ix, l, ins.result, ins.args[1 - back], ins.args[back]) {
+        Some(c) => {
+          l = Loop { ...l, carried: l.carried.append(c) };
+        },
+        None => {
+          return if ssasem.is_float(f.values[ins.result]) { why("float-order", "lanes change the order of a total of floats, and the order changes the result") } else { why("order", "a pass needs a value of the pass before it") };
+        }
+      }
+    }
+  }
+  bounded(f, ix, l, h.term.cond)
+}
+
+// An instruction with no effect except its result.
+function harmless(ix: semversion.Index, ins: ssa.SInst): bool {
+  let k = ins.kind_tag;
+  if k == ssa.ArrayGetSem || k == ssa.WithSem {
+    return ins.imm == 1;
+  }
+  if k == ssa.BinaryIns {
+    let by = ssa.copy_source(ix.defs, ins.args[1]);
+    return ins.op != ast.DivOp && ins.op != ast.RemOp || by.kind_tag == ssa.ConstFloatIns || by.kind_tag == ssa.ConstIntIns && by.imm > 0;
+  }
+  k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ConstIntIns || k == ssa.ConstBoolIns || k == ssa.ConstFloatIns || k == ssa.UnaryIns || k == ssa.CastSem || k == ssa.LengthSem || k == ssa.ZeroSem
+}
+
+// The instructions of `l` that read no memory and only values from before the
+// loop.
+function fixed_values(f: ssasem.Func, ix: semversion.Index, l: Loop): bool[] {
+  let out = l.fixed;
+  for k in 0..l.insts.len() {
+    let ins = l.insts[k];
+    if ins.result < 0 || !steady(f, ix, l, ins) {
+      continue;
+    }
+    let same = true;
+    for a in ins.args {
+      let at = slot_of(l, a);
+      same = same && (at < 0 || out[at]);
+    }
+    out = out.with(k, same);
+  }
+  out
+}
+
+// An operator with no effect that cannot stop the program.
+function steady(f: ssasem.Func, ix: semversion.Index, l: Loop, ins: ssa.SInst): bool {
+  let k = ins.kind_tag;
+  if k == ssa.LengthSem {
+    return semversion.fixed_length(f, ix, l.shape, ins.args[0]) == ins.args[0];
+  }
+  if k == ssa.BinaryIns {
+    return lanes_of(f.values[ins.result]).is_some() && (ast.is_total(ins.op) || ssasem.is_float(f.values[ins.result]));
+  }
+  k == ssa.ConstIntIns || k == ssa.CopyIns || (k == ssa.UnaryIns || k == ssa.CastSem) && lanes_of(f.values[ins.result]).is_some()
+}
+
+function slot_of(l: Loop, v: i32): i32 {
+  if v >= 0 && v < l.slot.len() { l.slot[v] } else { -1 }
+}
+
+function fixed_in(l: Loop, v: i32): bool {
+  let at = slot_of(l, v);
+  at < 0 || l.fixed[at]
+}
+
+// The lanes that hold numbers of the type `t`.
+function lanes_of(t: typeinfo.Type): Option[typeinfo.TypeLanes] {
+  if let typeinfo.TypeFloat(x) = t {
+    return Some(typeinfo.TypeLanes { width: if x.width == 32 { 32 } else { 64 }, kind: typeinfo.FloatLane });
+  }
+  if let typeinfo.TypeI32(x) = t {
+    if !x.is_char && !x.polymorphic && (x.width >= 16 || x.unsigned) {
+      return Some(typeinfo.TypeLanes { width: x.width, kind: if x.unsigned { typeinfo.UnsignedLane } else { typeinfo.SignedLane } });
+    }
+  }
+  None
+}
+
+function carried_of(f: ssasem.Func, ix: semversion.Index, l: Loop, phi: i32, init: i32, next: i32): Option[Carried] {
+  let c = Carried { phi: phi, init: init, next: next, role: Counter, step: 0, op: ast.NoOp };
+  let t = f.values[phi];
+  if typeinfo.is_array(t) {
+    return if semversion.fixed_length(f, ix, l.shape, phi) == init { Some(Carried { ...c, role: Written }) } else { None };
+  }
+  if ssasem.is_i32(t) {
+    let step = semversion.step_of(ix.defs, phi, next);
+    if step != 0 {
+      return Some(Carried { ...c, step: step });
+    }
+  }
+  let op = total_operator(ix.defs[ssa.copy_root(ix.defs, next)].op);
+  let Some(lanes) = lanes_of(t) else {
+    return None;
+  };
+  if lanes.kind == typeinfo.FloatLane || lanes.width < 32 || op == ast.NoOp || op == ast.MulOp && lanes.width != 32 || !totals(ix.defs, l, next, phi, op) {
+    return None;
+  }
+  Some(Carried { ...c, role: Total, op: op })
+}
+
+// The operator that joins two totals of `op`, or NoOp when the order of the
+// operands matters.
+function total_operator(op: ast.Operator): ast.Operator {
+  if op == ast.SubOp {
+    return ast.AddOp;
+  }
+  if op == ast.AddOp || op == ast.BitAndOp || op == ast.BitOrOp || op == ast.BitXorOp || op == ast.MulOp { op } else { ast.NoOp }
+}
+
+// Reports that `v` is `phi` after some steps of `op`, and that nothing else
+// in the loop reads the total.
+function totals(d: ssa.SInst[], l: Loop, v: i32, phi: i32, op: ast.Operator): bool {
+  let r = ssa.copy_root(d, v);
+  if readers(d, l, r) != 1 {
+    return false;
+  }
+  if r == phi {
+    return true;
+  }
+  let a = d[r];
+  if slot_of(l, r) < 0 || a.kind_tag != ssa.BinaryIns || total_operator(a.op) != op {
+    return false;
+  }
+  totals(d, l, a.args[0], phi, op) || a.op != ast.SubOp && totals(d, l, a.args[1], phi, op)
+}
+
+// The operands in one pass that read `v`.
+function readers(d: ssa.SInst[], l: Loop, v: i32): i32 {
+  let n = 0;
+  for ins in l.insts {
+    if ins.kind_tag != ssa.CopyIns {
+      for a in ins.args {
+        if ssa.copy_root(d, a) == v {
+          n += 1;
+        }
+      }
+    }
+  }
+  n
+}
+
+// The loop with the counter and the bound of its exit test `cond`.
+function bounded(f: ssasem.Func, ix: semversion.Index, l: Loop, cond: i32): Result[Loop, Why] {
+  let cmp = ix.defs[cond];
+  let none = why("test", "the loop does not count up by one to a limit from before the loop");
+  if cmp.kind_tag != ssa.BinaryIns || cmp.args.len() != 2 {
+    return none;
+  }
+  let first = if cmp.op == ast.LtOp || cmp.op == ast.LeOp { 0 } else { 1 };
+  if first == 1 && cmp.op != ast.GtOp && cmp.op != ast.GeOp {
+    return none;
+  }
+  let phi = ssa.copy_root(ix.defs, cmp.args[first]);
+  let bound = ssa.copy_root(ix.defs, cmp.args[1 - first]);
+  let out = Loop { ...l, counter: phi, bound: bound, inclusive: cmp.op == ast.LeOp || cmp.op == ast.GeOp };
+  let steps = false;
+  for c in l.carried {
+    steps = steps || c.phi == phi && c.role == Role.Counter && c.step == 1;
+  }
+  if !steps {
+    return none;
+  }
+  let d = ix.defs[bound];
+  if slot_of(l, bound) < 0 || d.kind_tag == ssa.ConstIntIns {
+    return Ok(out);
+  }
+  if d.kind_tag == ssa.LengthSem {
+    let sized = semversion.fixed_length(f, ix, l.shape, d.args[0]);
+    if sized >= 0 {
+      return Ok(Loop { ...out, sized: sized });
+    }
+  }
+  none
+}
+
+function plan_of(f: ssasem.Func, ix: semversion.Index, l: Loop): Result[Plan, Why] {
+  let n = l.insts.len();
+  let p = Plan { lanes: __alloc_bool(n), numbers: __alloc_bool(n), passes: 0 };
+  let results = 0;
+  for c in l.carried {
+    if c.role != Role.Counter {
+      p = with_lanes(p, l, c.next);
+      results += 1;
+    }
+  }
+  if results == 0 {
+    return why("no-result", "the loop writes no array and makes no total");
+  }
+  let k = n - 1;
+  while k >= 0 {
+    let ins = l.insts[k];
+    if p.numbers[k] && !l.fixed[k] {
+      if !index_work(f, ins) {
+        return why("index", "an index of an array is not a sum of the counter and a value from before the loop");
+      }
+      if ins.kind_tag != ssa.PhiIns {
+        for a in ins.args {
+          p = with_number(p, l, a);
+        }
+      }
+    }
+    if p.lanes[k] && !l.fixed[k] {
+      p = operands(f, ix, l, p, ins)?;
+    }
+    k -= 1;
+  }
+  apart(f, ix, l, p)?;
+  sized(f, ix, l, p)
+}
+
+function with_lanes(own p: Plan, l: Loop, v: i32): Plan {
+  let at = slot_of(l, v);
+  if at < 0 { p } else { Plan { ...p, lanes: p.lanes.with(at, true) } }
+}
+
+function with_number(own p: Plan, l: Loop, v: i32): Plan {
+  let at = slot_of(l, v);
+  if at < 0 { p } else { Plan { ...p, numbers: p.numbers.with(at, true) } }
+}
+
+// An instruction of an index: integer work with a result for all operands.
+function index_work(f: ssasem.Func, ins: ssa.SInst): bool {
+  let k = ins.kind_tag;
+  ssasem.is_i32(f.values[ins.result]) && (k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ConstIntIns || k == ssa.BinaryIns && ast.is_total(ins.op))
+}
+
+// The plan with the operands that the lanes of `ins` need.
+function operands(f: ssasem.Func, ix: semversion.Index, l: Loop, own p: Plan, ins: ssa.SInst): Result[Plan, Why] {
+  let k = ins.kind_tag;
+  if k == ssa.PhiIns {
+    return Ok(p);
+  }
+  if k == ssa.WithSem {
+    if ins.imm != 1 || ins.args.len() != 3 || ins.str != "" || lanes_of(f.values[ins.args[2]]).is_none() {
+      return why("write", "a write has a check or an element with no lanes");
+    }
+    return Ok(with_lanes(with_lanes(with_number(p, l, ins.args[1]), l, ins.args[2]), l, ins.args[0]));
+  }
+  let Some(lanes) = lanes_of(f.values[ins.result]) else {
+    return why("type", "a value of the loop has a type with no lanes");
+  };
+  if k == ssa.ArrayGetSem {
+    if ins.imm != 1 || ins.args.len() != 2 || ins.str != "" || semversion.fixed_length(f, ix, l.shape, ins.args[0]) < 0 {
+      return why("read", "a read has a check, or its array changes in the loop");
+    }
+    return Ok(with_lanes(with_number(p, l, ins.args[1]), l, ins.args[0]));
+  }
+  if k == ssa.CopyIns || k == ssa.UnaryIns && ins.str == "-" {
+    return Ok(with_lanes(p, l, ins.args[0]));
+  }
+  if k == ssa.BinaryIns && lane_operator(ins.op, lanes) {
+    return Ok(with_lanes(with_lanes(p, l, ins.args[0]), l, ins.args[1]));
+  }
+  if k == ssa.BinaryIns && shift_count(ix, ins, lanes) >= 0 {
+    return Ok(with_lanes(p, l, ins.args[0]));
+  }
+  if k == ssa.CastSem && lane_cast(f.values[ins.args[0]], lanes) {
+    return Ok(with_lanes(p, l, ins.args[0]));
+  }
+  why("operator", "the loop has an operator with no form in lanes")
+}
+
+// Reports a cast that `converted` makes.
+function lane_cast(from: typeinfo.Type, to: typeinfo.TypeLanes): bool {
+  let Some(a) = lanes_of(from) else {
+    return false;
+  };
+  if a.kind == typeinfo.FloatLane || to.kind == typeinfo.FloatLane {
+    return a.width == to.width && a.kind == to.kind || singles(a) && to.kind == typeinfo.SignedLane && to.width <= 32 || word(a) && singles(to);
+  }
+  a.width <= to.width || a.width <= 32
+}
+
+function singles(t: typeinfo.TypeLanes): bool {
+  t.kind == typeinfo.FloatLane && t.width == 32
+}
+
+// Integer lanes whose numbers an i32 holds.
+function word(t: typeinfo.TypeLanes): bool {
+  t.kind == typeinfo.SignedLane && t.width <= 32 || t.kind == typeinfo.UnsignedLane && t.width < 32
+}
+
+function lane_operator(op: ast.Operator, lanes: typeinfo.TypeLanes): bool {
+  if op == ast.AddOp || op == ast.SubOp {
+    return true;
+  }
+  if op == ast.MulOp {
+    return lanes.kind == typeinfo.FloatLane || lanes.width == 16 || lanes.width == 32;
+  }
+  if op == ast.DivOp {
+    return lanes.kind == typeinfo.FloatLane;
+  }
+  bit_verb(op) != ""
+}
+
+function bit_verb(op: ast.Operator): string {
+  if op == ast.BitAndOp {
+    return "_and";
+  }
+  if op == ast.BitOrOp {
+    return "_or";
+  }
+  if op == ast.BitXorOp { "_xor" } else { "" }
+}
+
+// The constant count of the shift `ins`, or -1.
+function shift_count(ix: semversion.Index, ins: ssa.SInst, lanes: typeinfo.TypeLanes): i32 {
+  if ins.op != ast.ShlOp && ins.op != ast.ShrOp || lanes.kind == typeinfo.FloatLane {
+    return -1;
+  }
+  let d = ssa.copy_source(ix.defs, ins.args[1]);
+  let n = if d.kind_tag != ssa.ConstIntIns { -1 } else if d.str == "" { d.imm } else { util.digits_to_i32(d.str) };
+  if n >= 0 && n < lanes.width { n } else { -1 }
+}
+
+// Each access is at the counter plus a value from before the loop. For an
+// array that the loop writes, a pass reads at the index that it writes, or a
+// higher one that only a later pass writes.
+function apart(f: ssasem.Func, ix: semversion.Index, l: Loop, p: Plan): Result[bool, Why] {
+  let counters: semversion.Counter[] = [];
+  for c in l.carried {
+    if c.role == Role.Counter && c.step == 1 {
+      counters = counters.append(semversion.Counter { phi: c.phi, init: c.init, step: 1, bound: l.bound, inclusive: l.inclusive, lead: 0, inside: -1, outside: [] });
+    }
+  }
+  let s = semversion.Shape { ...l.shape, counters: counters };
+  let wrote: semversion.Site[] = [];
+  for writes in [true, false] {
+    for k in 0..l.insts.len() {
+      let ins = l.insts[k];
+      if !p.lanes[k] || ins.kind_tag != (if writes { ssa.WithSem } else { ssa.ArrayGetSem }) {
+        continue;
+      }
+      let site = semversion.index_site(f, ix, s, ins.args[1]);
+      if site.counter < 0 || site.scale != 1 {
+        return why("stride", "an index does not go up by one in each pass");
+      }
+      let array = semversion.root(ix.defs, ins.args[0]);
+      if slot_of(l, array) < 0 {
+        continue;
+      }
+      let first = wrote_at(wrote, array);
+      if first < 0 {
+        wrote = wrote.append(semversion.Site { ...site, array: array });
+        continue;
+      }
+      let early = !writes && ssa.copy_root(ix.defs, ins.args[0]) == array;
+      let ahead = site.delta - wrote[first].delta;
+      if !same_line(wrote[first], site) || ahead < 0 || ahead > 0 && !early {
+        return why("overlap", "a pass can read an element that an earlier pass writes");
+      }
+    }
+  }
+  Ok(true)
+}
+
+function wrote_at(wrote: semversion.Site[], array: i32): i32 {
+  for k in 0..wrote.len() {
+    if wrote[k].array == array {
+      return k;
+    }
+  }
+  -1
+}
+
+// Reports two indexes that differ only by a constant.
+function same_line(a: semversion.Site, b: semversion.Site): bool {
+  if a.counter != b.counter || a.terms.len() != b.terms.len() {
+    return false;
+  }
+  for k in 0..a.terms.len() {
+    if a.terms[k] != b.terms[k] || a.factors[k] != b.factors[k] || a.minus[k] != b.minus[k] {
+      return false;
+    }
+  }
+  true
+}
+
+// The plan with the passes that one pass of the copy does.
+function sized(f: ssasem.Func, ix: semversion.Index, l: Loop, own p: Plan): Result[Plan, Why] {
+  let narrow = 64;
+  let bits = 0;
+  for k in 0..l.insts.len() {
+    let ins = l.insts[k];
+    if p.lanes[k] && ins.kind_tag != ssa.PhiIns {
+      let v = if ins.kind_tag == ssa.WithSem { ins.args[2] } else { ins.result };
+      if let Some(lanes) = lanes_of(f.values[v]) {
+        narrow = if lanes.width < narrow { lanes.width } else { narrow };
+        bits += lanes.width;
+      }
+    }
+  }
+  let one = 128 / narrow;
+  let passes = if bits / narrow < TWO_GROUPS_BELOW { 2 * one } else { one };
+  let known = known_passes(ix, l);
+  if known >= 0 && known < 2 * passes {
+    passes = one;
+  }
+  if known >= 0 && known < 2 * passes {
+    return why("short", "the loop has too few passes");
+  }
+  Ok(Plan { ...p, passes: passes })
+}
+
+// The passes of a loop from a constant to a constant, or -1.
+function known_passes(ix: semversion.Index, l: Loop): i32 {
+  for c in l.carried {
+    if c.phi == l.counter {
+      let from = ssa.copy_source(ix.defs, c.init);
+      let to = ix.defs[l.bound];
+      if from.kind_tag == ssa.ConstIntIns && to.kind_tag == ssa.ConstIntIns && from.imm >= 0 && to.imm >= from.imm {
+        return to.imm - from.imm;
+      }
+    }
+  }
+  -1
+}
+
+// The copy as it grows. `pre` are the instructions in front of it, and
+// `insts` those of the block that is next. A slot of the loop has its value
+// from before the loop in `fixed`, its number in the copy in `numbers` and
+// its lanes in `lanes`.
+struct Copy { pre: ssa.SInst[], insts: ssa.SInst[], values: typeinfo.Type[], source: sourcepos.SourceInfo, fixed: i32[], numbers: i32[], lanes: i32[][] }
+
+function last(c: Copy): i32 {
+  c.values.len() - 1
+}
+
+function plain(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, text: string): ssa.SInst {
+  ssa.SInst { ...ssa.semantic_binary(result, args, imm, ast.NoOp), kind_tag: kind, str: text }
+}
+
+function add(own c: Copy, kind: ssa.InstKind, args: i32[], imm: i32, text: string, t: typeinfo.Type): Copy {
+  Copy { ...c, insts: c.insts.append(plain(kind, c.values.len(), args, imm, text)), values: c.values.append(t) }
+}
+
+function add_before(own c: Copy, kind: ssa.InstKind, args: i32[], imm: i32, text: string, t: typeinfo.Type): Copy {
+  Copy { ...c, pre: c.pre.append(plain(kind, c.values.len(), args, imm, text)), values: c.values.append(t) }
+}
+
+// The mark of an access to an array whose elements are the lanes `t`.
+function lane_mark(t: typeinfo.Type): string {
+  if let typeinfo.TypeLanes(l) = t {
+    if l.width == 8 {
+      return "lane_bytes";
+    }
+  }
+  ""
+}
+
+// The constant `n`, where -1 is each bit of a type with no sign.
+function constant_before(own c: Copy, n: i32, t: typeinfo.Type): Copy {
+  if !ssasem.text_constant(t) {
+    return add_before(c, ssa.ConstIntIns, [], n, "", t);
+  }
+  let text = if n >= 0 || !ssasem.is_unsigned_int(t) { util.i32_to_string(n) } else if ssasem.is_wide(t) { "18446744073709551615" } else { "4294967295" };
+  add_before(c, ssa.ConstIntIns, [], 0, text, t)
+}
+
+function add_operator(own c: Copy, op: ast.Operator, args: i32[], t: typeinfo.Type): Copy {
+  Copy { ...c, insts: c.insts.append(ssa.semantic_binary(c.values.len(), args, 0, op)), values: c.values.append(t) }
+}
+
+// `v` as a value in front of the loop.
+function before(own c: Copy, l: Loop, v: i32): (Copy, i32) {
+  let at = slot_of(l, v);
+  if at < 0 {
+    return (c, v);
+  }
+  if c.fixed[at] >= 0 {
+    let known = c.fixed[at];
+    return (c, known);
+  }
+  let ins = l.insts[at];
+  let args: i32[] = [];
+  for a in ins.args {
+    let (next, w) = before(c, l, a);
+    c = next;
+    args = args.append(w);
+  }
+  let made = c.values.len();
+  let t = c.values[v];
+  (Copy { ...c, pre: c.pre.append(ssa.SInst { ...ins, result: made, args: args }), values: c.values.append(t), fixed: c.fixed.with(at, made) }, made)
+}
+
+// `v` as one number in the block that is next.
+function number(own c: Copy, l: Loop, v: i32): (Copy, i32) {
+  if fixed_in(l, v) {
+    return before(c, l, v);
+  }
+  let known = c.numbers[l.slot[v]];
+  (c, known)
+}
+
+function spelled(t: typeinfo.TypeLanes): string {
+  "__" + typeinfo.lanes_spelling(t.width, t.kind)
+}
+
+function lane_type(t: typeinfo.TypeLanes): typeinfo.Type {
+  typeinfo.TypeLanes(t)
+}
+
+// The groups of lanes that hold `v` for each pass of one pass of the copy.
+function groups(own c: Copy, l: Loop, p: Plan, v: i32): (Copy, i32[]) {
+  if !fixed_in(l, v) {
+    let known = c.lanes[l.slot[v]];
+    return (c, known);
+  }
+  let at = slot_of(l, v);
+  if at >= 0 && c.lanes[at].len() > 0 {
+    let known = c.lanes[at];
+    return (c, known);
+  }
+  let (out, one) = before(c, l, v);
+  let Some(lanes) = lanes_of(out.values[v]) else {
+    return (out, []);
+  };
+  let elem = typeinfo.lane_elem(lanes);
+  if !semtypes.equal(elem, out.values[v]) {
+    out = add_before(out, ssa.CastSem, [one], 0, "", elem);
+    one = last(out);
+  }
+  out = add_before(out, ssa.CallSem, [one], 0, spelled(lanes) + "_splat", lane_type(lanes));
+  let same = util.filled(p.passes * lanes.width / 128, last(out));
+  if at >= 0 {
+    out = Copy { ...out, lanes: out.lanes.with(at, same) };
+  }
+  (out, same)
+}
+
+// The lanes of the counter `v`: its number plus 0, 1, 2 and so on.
+function counted(own c: Copy, l: Loop, p: Plan, k: Carried): Copy {
+  let lanes = typeinfo.TypeLanes { width: 32, kind: typeinfo.SignedLane };
+  let at = l.slot[k.phi];
+  let from = c.numbers[at];
+  c = add(c, ssa.CallSem, [from], 0, "__i32x4_splat", lane_type(lanes));
+  let base = last(c);
+  let out: i32[] = [];
+  for g in 0..p.passes / 4 {
+    let parts: i32[] = [];
+    for n in 0..4 {
+      c = add_before(c, ssa.ConstIntIns, [], k.step * (4 * g + n), "", typeinfo.t_i32());
+      parts = parts.append(last(c));
+    }
+    c = add_before(c, ssa.CallSem, parts, 0, "__i32x4_of", lane_type(lanes));
+    let offsets = last(c);
+    c = add_operator(c, ast.AddOp, [base, offsets], lane_type(lanes));
+    out = out.append(last(c));
+  }
+  Copy { ...c, lanes: c.lanes.with(at, out) }
+}
+
+// `v + n` in the block that is next.
+function plus(own c: Copy, v: i32, n: i32): (Copy, i32) {
+  if n == 0 {
+    return (c, v);
+  }
+  c = add_before(c, ssa.ConstIntIns, [], n, "", typeinfo.t_i32());
+  let size = last(c);
+  c = add_operator(c, ast.AddOp, [v, size], typeinfo.t_i32());
+  let sum = last(c);
+  (c, sum)
+}
+
+// Adds the instruction at the place `k` of the loop for each pass.
+function add_lanes(own c: Copy, l: Loop, p: Plan, ix: semversion.Index, k: i32): Copy {
+  let ins = l.insts[k];
+  if ins.kind_tag == ssa.WithSem {
+    let (c1, index) = number(c, l, ins.args[1]);
+    let (c2, parts) = groups(c1, l, p, ins.args[2]);
+    let (c3, array) = number(c2, l, ins.args[0]);
+    c = c3;
+    for g in 0..parts.len() {
+      let (c4, at) = plus(c, index, g * (p.passes / parts.len()));
+      let t = c4.values[ins.result];
+      let mark = lane_mark(c4.values[parts[g]]);
+      c = add(c4, ssa.WithSem, [array, at, parts[g]], ssasem.lane_span_proven(), mark, t);
+      array = last(c);
+    }
+    return Copy { ...c, numbers: c.numbers.with(k, array) };
+  }
+  let Some(lanes) = lanes_of(c.values[ins.result]) else {
+    return c;
+  };
+  let t = lane_type(lanes);
+  let out: i32[] = [];
+  if ins.kind_tag == ssa.ArrayGetSem {
+    let (c1, index) = number(c, l, ins.args[1]);
+    let (c2, array) = number(c1, l, ins.args[0]);
+    c = c2;
+    for g in 0..p.passes * lanes.width / 128 {
+      let (c3, at) = plus(c, index, g * (128 / lanes.width));
+      c = add(c3, ssa.ArrayGetSem, [array, at], ssasem.lane_span_proven(), lane_mark(t), t);
+      out = out.append(last(c));
+    }
+    return Copy { ...c, lanes: c.lanes.with(k, out) };
+  }
+  let (c1, left) = groups(c, l, p, ins.args[0]);
+  c = c1;
+  if ins.kind_tag == ssa.CopyIns {
+    return Copy { ...c, lanes: c.lanes.with(k, left) };
+  }
+  if ins.kind_tag == ssa.UnaryIns {
+    for part in left {
+      c = add(c, ssa.UnaryIns, [part], 0, "-", t);
+      out = out.append(last(c));
+    }
+    return Copy { ...c, lanes: c.lanes.with(k, out) };
+  }
+  if ins.kind_tag == ssa.CastSem {
+    if let Some(from) = lanes_of(c.values[ins.args[0]]) {
+      let (made, parts) = converted(c, left, from, lanes);
+      c = made;
+      out = parts;
+    }
+    return Copy { ...c, lanes: c.lanes.with(k, out) };
+  }
+  let count = shift_count(ix, ins, lanes);
+  if count >= 0 {
+    c = add_before(c, ssa.ConstIntIns, [], count, "", typeinfo.t_i32());
+    let by = last(c);
+    for part in left {
+      c = add(c, ssa.CallSem, [part, by], 0, spelled(lanes) + (if ins.op == ast.ShlOp { "_shl" } else { "_shr" }), t);
+      out = out.append(last(c));
+    }
+    return Copy { ...c, lanes: c.lanes.with(k, out) };
+  }
+  let (c2, right) = groups(c, l, p, ins.args[1]);
+  c = c2;
+  for g in 0..left.len() {
+    c = add_joined(c, ins.op, left[g], right[g], lanes);
+    out = out.append(last(c));
+  }
+  Copy { ...c, lanes: c.lanes.with(k, out) }
+}
+
+// The lanes `parts` of the type `from` as lanes of the type `to`.
+function converted(own c: Copy, own parts: i32[], from: typeinfo.TypeLanes, to: typeinfo.TypeLanes): (Copy, i32[]) {
+  let signed = typeinfo.TypeLanes { width: 32, kind: typeinfo.SignedLane };
+  if singles(to) && !singles(from) {
+    let (c1, words) = converted(c, parts, from, signed);
+    return each(c1, words, "__f32x4_from_i32", to);
+  }
+  if singles(from) && !singles(to) {
+    let (c1, words) = each(c, parts, "__f32x4_to_i32", signed);
+    return converted(c1, words, signed, to);
+  }
+  if from.width < to.width {
+    let wide = typeinfo.TypeLanes { ...from, width: from.width * 2 };
+    let out: i32[] = [];
+    for part in parts {
+      for half in ["_widen_lo", "_widen_hi"] {
+        c = add(c, ssa.CallSem, [part], 0, spelled(from) + half, lane_type(wide));
+        out = out.append(last(c));
+      }
+    }
+    return converted(c, out, wide, to);
+  }
+  if from.width > to.width {
+    let (c1, low) = low_bits(c, parts, from, to.width);
+    return narrowed(c1, low, from, to);
+  }
+  if from.kind == to.kind || from.kind == typeinfo.FloatLane {
+    return (c, parts);
+  }
+  let out: i32[] = [];
+  for part in parts {
+    c = add(c, ssa.CastSem, [part], 0, "", lane_type(to));
+    out = out.append(last(c));
+  }
+  (c, out)
+}
+
+// The result of the lane builtin `name` for each of `parts`.
+function each(own c: Copy, parts: i32[], name: string, to: typeinfo.TypeLanes): (Copy, i32[]) {
+  let out: i32[] = [];
+  for part in parts {
+    c = add(c, ssa.CallSem, [part], 0, name, lane_type(to));
+    out = out.append(last(c));
+  }
+  (c, out)
+}
+
+// Each of `parts` with only the last `bits` bits of each lane.
+function low_bits(own c: Copy, parts: i32[], from: typeinfo.TypeLanes, bits: i32): (Copy, i32[]) {
+  c = constant_before(c, (1 << bits) - 1, typeinfo.lane_elem(from));
+  let ones = last(c);
+  c = add_before(c, ssa.CallSem, [ones], 0, spelled(from) + "_splat", lane_type(from));
+  let mask = last(c);
+  let out: i32[] = [];
+  for part in parts {
+    c = add(c, ssa.CallSem, [part, mask], 0, spelled(from) + "_and", lane_type(from));
+    out = out.append(last(c));
+  }
+  (c, out)
+}
+
+// The lanes of `parts` at half the width or a quarter of it. Each number is
+// in the range of a lane of `to` with no sign, so the limits of a narrow
+// change no number.
+function narrowed(own c: Copy, own parts: i32[], from: typeinfo.TypeLanes, to: typeinfo.TypeLanes): (Copy, i32[]) {
+  let signed = typeinfo.TypeLanes { ...from, kind: typeinfo.SignedLane };
+  let half = typeinfo.TypeLanes { width: from.width / 2, kind: typeinfo.UnsignedLane };
+  let (c1, wide) = converted(c, parts, from, signed);
+  c = c1;
+  let out: i32[] = [];
+  let g = 0;
+  while g < wide.len() {
+    c = add(c, ssa.CallSem, [wide[g], wide[g + 1]], 0, spelled(signed) + "_narrow_u", lane_type(half));
+    out = out.append(last(c));
+    g += 2;
+  }
+  if half.width > to.width { narrowed(c, out, half, to) } else { converted(c, out, half, to) }
+}
+
+function add_joined(own c: Copy, op: ast.Operator, a: i32, b: i32, lanes: typeinfo.TypeLanes): Copy {
+  let verb = bit_verb(op);
+  if verb != "" { add(c, ssa.CallSem, [a, b], 0, spelled(lanes) + verb, lane_type(lanes)) } else { add_operator(c, op, [a, b], lane_type(lanes)) }
+}
+
+// The start of each group of lanes of the total `k`: the value that changes
+// no total.
+function neutral(own c: Copy, k: Carried, lanes: typeinfo.TypeLanes): Copy {
+  if k.op != ast.BitAndOp && k.op != ast.MulOp {
+    return add_before(c, ssa.ZeroSem, [], 0, "", lane_type(lanes));
+  }
+  c = constant_before(c, if k.op == ast.MulOp { 1 } else { -1 }, typeinfo.lane_elem(lanes));
+  let same = last(c);
+  add_before(c, ssa.CallSem, [same], 0, spelled(lanes) + "_splat", lane_type(lanes))
+}
+
+// The total `k` after the copy, from its groups of lanes.
+function total_of(own c: Copy, k: Carried, parts: i32[], lanes: typeinfo.TypeLanes): Copy {
+  let all = parts[0];
+  for g in 1..parts.len() {
+    c = add_joined(c, k.op, all, parts[g], lanes);
+    all = last(c);
+  }
+  let t = typeinfo.lane_elem(lanes);
+  let sum = k.init;
+  for n in 0..128 / lanes.width {
+    c = add(c, ssa.ConstIntIns, [], n, "", typeinfo.t_i32());
+    let place = last(c);
+    c = add(c, ssa.CallSem, [all, place], 0, spelled(lanes) + "_lane", t);
+    let part = last(c);
+    c = add_operator(c, k.op, [sum, part], t);
+    sum = last(c);
+  }
+  c
+}
+
+// The blocks go in front of the header in this order:
+//   test:  branches to `skip` when the loop has too few passes
+//   enter: the values that stay the same in the copy
+//   head:  branches to `leave` when too few passes are left
+//   body:  several passes at a time, then back to `head`
+//   leave: the totals
+//   skip:  an empty block
+//   join:  the start values of the loop, which does the last passes
+function built(f: ssasem.Func, ix: semversion.Index, l: Loop, p: Plan): ssasem.Func {
+  let g = f.graph;
+  let s = l.shape;
+  let test = semversion.top_id(g) + 1;
+  let enter = test + 1;
+  let head = test + 2;
+  let body = test + 3;
+  let leave = test + 4;
+  let skip = test + 5;
+  let join = test + 6;
+  let n = l.insts.len();
+  let none: i32[] = [];
+  let c = Copy { pre: [], insts: [], values: f.values, source: f.source_positions, fixed: util.minus_ones(n), numbers: util.minus_ones(n), lanes: util.filled(n, none) };
+
+  // The test: the copy runs only when it has one pass or more, so the limit
+  // `bound - (passes - 1)` is above 0 and does not wrap.
+  let bound = l.bound;
+  if l.sized >= 0 {
+    c = add(c, ssa.LengthSem, [l.sized], 0, "", typeinfo.t_i32());
+    bound = last(c);
+  } else if slot_of(l, bound) >= 0 {
+    c = add(c, ssa.ConstIntIns, [], ix.defs[bound].imm, "", typeinfo.t_i32());
+    bound = last(c);
+  }
+  c = add(c, ssa.ConstIntIns, [], p.passes - 1, "", typeinfo.t_i32());
+  let less = last(c);
+  c = add_operator(c, ast.SubOp, [bound, less], typeinfo.t_i32());
+  let limit = last(c);
+  c = add_operator(c, ast.GtOp, [bound, less], typeinfo.t_bool());
+  let blocks: ssa.SBlock[] = [ssa.SBlock { id: test, insts: c.insts, term: ssa.t_brif(last(c), enter, skip), preds: [s.entry] }];
+  c = Copy { ...c, insts: [] };
+
+  // The phis of the copy. Each one gets its value after one pass later.
+  let phis: i32[][] = [];
+  let starts: i32[][] = [];
+  for k in l.carried {
+    let t = c.values[k.phi];
+    let count = 1;
+    let start = k.init;
+    if k.role == Role.Total {
+      if let Some(lanes) = lanes_of(t) {
+        c = neutral(c, k, lanes);
+        start = last(c);
+        t = lane_type(lanes);
+        count = p.passes * lanes.width / 128;
+      }
+    }
+    let first = c.values.len();
+    c = Copy { ...c, values: util.append_all(c.values, util.filled(count, t)) };
+    let mine: i32[] = [];
+    for j in 0..count {
+      mine = mine.append(first + j);
+    }
+    phis = phis.append(mine);
+    starts = starts.append(util.filled(count, start));
+    c = if k.role == Role.Total { Copy { ...c, lanes: c.lanes.with(l.slot[k.phi], mine) } } else { Copy { ...c, numbers: c.numbers.with(l.slot[k.phi], first) } };
+  }
+  let counter = c.numbers[l.slot[l.counter]];
+  c = add_operator(c, if l.inclusive { ast.LeOp } else { ast.LtOp }, [counter, limit], typeinfo.t_bool());
+  let more = last(c);
+  let compare = c.insts;
+  c = Copy { ...c, insts: [] };
+
+  for k in l.carried {
+    if k.role == Role.Counter && p.lanes[l.slot[k.phi]] {
+      c = counted(c, l, p, k);
+    }
+  }
+  for k in 0..n {
+    let ins = l.insts[k];
+    if l.fixed[k] || ins.kind_tag == ssa.PhiIns {
+      continue;
+    }
+    if p.numbers[k] {
+      let args: i32[] = [];
+      for a in ins.args {
+        let (next, w) = number(c, l, a);
+        c = next;
+        args = args.append(w);
+      }
+      let made = c.values.len();
+      c = Copy { ...c, insts: c.insts.append(ssa.SInst { ...ins, result: made, args: args }), values: c.values.append(c.values[ins.result]), numbers: c.numbers.with(k, made) };
+    }
+    if p.lanes[k] {
+      c = add_lanes(c, l, p, ix, k);
+    }
+  }
+  let heads: ssa.SInst[] = [];
+  for k in 0..l.carried.len() {
+    let one = l.carried[k];
+    let next: i32[] = [];
+    if one.role == Role.Counter {
+      let (moved, w) = plus(c, phis[k][0], p.passes * one.step);
+      c = moved;
+      next = [w];
+    } else if one.role == Role.Written {
+      let (same, w) = number(c, l, one.next);
+      c = same;
+      next = [w];
+    } else {
+      let (same, w) = groups(c, l, p, one.next);
+      c = same;
+      next = w;
+    }
+    for j in 0..next.len() {
+      heads = heads.append(plain(ssa.PhiIns, phis[k][j], [starts[k][j], next[j]], 0, ""));
+    }
+  }
+  let work = c.insts;
+  c = Copy { ...c, insts: [] };
+
+  let ends: i32[] = [];
+  for k in 0..l.carried.len() {
+    let one = l.carried[k];
+    let end = phis[k][0];
+    if one.role == Role.Total {
+      if let Some(lanes) = lanes_of(c.values[one.phi]) {
+        c = total_of(c, one, phis[k], lanes);
+        end = last(c);
+      }
+    }
+    ends = ends.append(end);
+  }
+  let after = c.insts;
+  let joins: ssa.SInst[] = [];
+  let joined: i32[] = [];
+  for k in 0..l.carried.len() {
+    let one = l.carried[k];
+    joined = joined.append(c.values.len());
+    joins = joins.append(plain(ssa.PhiIns, c.values.len(), [one.init, ends[k]], 0, ""));
+    c = Copy { ...c, values: c.values.append(c.values[one.phi]) };
+  }
+  blocks = blocks.append(ssa.SBlock { id: enter, insts: c.pre, term: ssa.t_br(head), preds: [test] });
+  blocks = blocks.append(ssa.SBlock { id: head, insts: util.append_all(heads, compare), term: ssa.t_brif(more, body, leave), preds: [enter, body] });
+  blocks = blocks.append(ssa.SBlock { id: body, insts: work, term: ssa.t_br(head), preds: [head] });
+  blocks = blocks.append(ssa.SBlock { id: leave, insts: after, term: ssa.t_br(join), preds: [head] });
+  blocks = blocks.append(ssa.SBlock { id: skip, insts: [], term: ssa.t_br(join), preds: [test] });
+  blocks = blocks.append(ssa.SBlock { id: join, insts: joins, term: ssa.t_br(s.head), preds: [skip, leave] });
+  placed(f, l, c, blocks, joined, join)
+}
+
+// `f` with `blocks` in front of the loop, whose phis start from `joined`.
+function placed(f: ssasem.Func, l: Loop, c: Copy, blocks: ssa.SBlock[], joined: i32[], join: i32): ssasem.Func {
+  let g = f.graph;
+  let s = l.shape;
+  let out: ssa.SBlock[] = [];
+  for b in g.blocks {
+    if b.id == s.entry {
+      out = out.append(ssa.SBlock { ...b, term: semversion.retarget(b.term, s.head, blocks[0].id) });
+    } else if b.id == s.head {
+      let entry = util.index_of_i32(b.preds, s.entry);
+      let insts = b.insts;
+      let k = 0;
+      for at in 0..insts.len() {
+        if insts[at].kind_tag == ssa.PhiIns {
+          let ins = insts[at];
+          insts = insts.with(at, ssa.SInst { ...ins, args: ins.args.with(entry, joined[k]) });
+          k += 1;
+        }
+      }
+      out = util.append_all(out, blocks).append(ssa.SBlock { ...b, insts: insts, preds: b.preds.with(entry, join) });
+    } else {
+      out = out.append(b);
+    }
+  }
+  let source = c.source;
+  for b in blocks {
+    source = sourcepos.continued(source, s.head, b.id);
+  }
+  ssasem.Func { ...f, values: c.values, calls: lane_calls(f.calls, blocks), source_positions: sourcepos.pad_values(source, c.values.len()), graph: ssa.SFunc { ...g, nvals: c.values.len(), blocks: out } }
+}
+
+// `calls` with the contract of each lane builtin that `blocks` call.
+function lane_calls(calls: ssasem.Calls, blocks: ssa.SBlock[]): ssasem.Calls {
+  let out = calls;
+  for b in blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.CallSem && out.find(ins.str) < 0 {
+        out = out.added(ssasem.lane_contract(ins.str));
+      }
+    }
+  }
+  out
+}

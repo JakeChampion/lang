@@ -306,6 +306,7 @@ which ones.
 | `FMT-CHECK.md` | [reference] | The check that `fern -fmt` makes on its output: the tokens, comments and syntax tree that must stay, and each difference that it permits (#20661). |
 | `LITERATE.md` | [reference] | Literate programming: `.fern.md` documents, the chunk grammar, tangle and weave, and diagnostic line remapping. |
 | `LOCAL-DEV-LOOP.md` | [reference] | Machine facts for local work: suite timings and sharding, build memory budgets, `FERN_*` switches, exit codes, and which instrument to measure with. |
+| `LOOP-VECTORS.md` | [reference] | The pass that gives plain counted loops vector code: the loops that it takes, why the result is the same, and measurements. |
 | `LSP-INTEGRATION-PLAN.md` | [reference] | `fern -lsp`: what each request answers, how the VS Code extension and the playground run it, and its gates. |
 | `MACOS-APP.md` | [reference] | `fern -app`: the files of a macOS application bundle, and the signature that the compiler writes with no Xcode tool. |
 | `PR-WORKFLOW.md` | [reference] | The detail behind the pull request rules of `CLAUDE.md`: the CI queues, baselines, mergeability, `stale info`, and text that GitHub deletes. |

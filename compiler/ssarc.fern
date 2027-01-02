@@ -5484,7 +5484,7 @@ function cast(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtab
   if ssasem.reference(from) && ssasem.is_usize(to) {
     return r;
   }
-  if semtypes.is_handle(from) {
+  if semtypes.is_handle(from) || typeinfo.is_lanes(from) {
     return r;
   }
   if ssasem.is_float(to) && ssasem.is_usize(from) {

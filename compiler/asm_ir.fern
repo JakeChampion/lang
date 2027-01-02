@@ -10791,6 +10791,7 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
   s = ssa_load(reg_of, ins.args[0], a, s);
   let b = ssa_src(reg_of, ins.args[1], "%rcx");
   s = ssa_load(reg_of, ins.args[1], b, s);
+  let far = 8 + ssa.lane_offset(ins.str);
   if ins.str.ends_with(":bytes") {
     if !ins.str.ends_with(":unchecked:bytes") {
       s = s.need("heap");
@@ -10801,8 +10802,8 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
       s = s.write("    cmpq $16, %rdx\n");
       s = ssa_trap_jump(san_outside(s, IfAe, a), IfB, "__fern_oob_abort");
     }
-    let address = "8(" + a + "," + b + ")";
-    s = san_span(s, if set { "wr" } else { "rd" }, 8, "(" + a + "," + b + ")", 16);
+    let address = util.i32_to_string(far) + "(" + a + "," + b + ")";
+    s = san_span(s, if set { "wr" } else { "rd" }, far, "(" + a + "," + b + ")", 16);
     if set {
       s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
       return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + address + "\n");
@@ -10818,8 +10819,8 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: bool, s: asmcore.EmitSta
     s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, "%rdx", a), IfB, a), IfAe, "__fern_oob_abort");
   }
   let at = "(" + a + "," + b + "," + util.i32_to_string(ins.imm / 8) + ")";
-  let lo = "8" + at;
-  s = san_span(s, if set { "wr" } else { "rd" }, 8, at, 16);
+  let lo = util.i32_to_string(far) + at;
+  s = san_span(s, if set { "wr" } else { "rd" }, far, at, 16);
   if set {
     s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
     return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + lo + "\n");
@@ -14435,6 +14436,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("sum-offsets", ssa.shared_sum_offsets(f));
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, false));
+  f = ck.after("lane-indexes", ssa.shared_lane_indexes(f));
   f = ck.after("hoist-constants", ssa.hoisted_constants(f, true));
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
