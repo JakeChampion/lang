@@ -291,7 +291,8 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[], f
     fr = ast.StmtFor { ...fr, var_name: counter };
   }
   let lo_name = "$lo_" + fr.var_name;
-  let lovar = astbuild.s_var(lo_name, rty, rargs[0]);
+  // The code of the loop itself gets the position of this statement.
+  let lovar = astbuild.s_var_at(lo_name, rty, rargs[0], fr.line, fr.col);
   let hi_name = "$hi_" + fr.var_name;
   let hivar = astbuild.s_var(hi_name, rty, rargs[1]);
   if ast.range_call_name(fr.iter) == ast.RANGE_INCL_CALLEE {
@@ -410,5 +411,5 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
   ];
   let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
   let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
-  astbuild.s_block([astbuild.s_var(it, "", subject), walk])
+  astbuild.s_block([astbuild.s_var_at(it, "", subject, fr.line, fr.col), walk])
 }
