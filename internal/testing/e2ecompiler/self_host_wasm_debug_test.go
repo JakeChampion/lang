@@ -105,7 +105,7 @@ func TestSelfHostWasmTrapNamesTheLines(t *testing.T) {
 		t.Fatal("the program does not trap")
 	}
 	at := regexp.QuoteMeta(src)
-	want := regexp.MustCompile(`(?s)- pick\s+at ` + at + `:4:\d+.*- outer\s+at ` + at + `:9:\d+.*- main\s+at ` + at + `:14:\d+`)
+	want := regexp.MustCompile(`(?s)- pick\s+at ` + at + `:6:\d+.*- outer\s+at ` + at + `:11:\d+.*- main\s+at ` + at + `:16:\d+`)
 	if !want.Match(out) {
 		t.Errorf("the backtrace does not match %s:\n%s", want, out)
 	}
