@@ -905,7 +905,7 @@ pub function fold_constants(f: ssasem.Func): Constants {
   while st.changed && rounds < 8 {
     st = Fold { ...st, changed: false };
     for bi in 0..st.blocks.len() {
-      st = fold_block(f, d, st, bi);
+      st = fold_block(f, d, st, bi, rounds == 0);
     }
     rounds += 1;
   }
@@ -918,7 +918,9 @@ pub function fold_constants(f: ssasem.Func): Constants {
   Constants { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: st.blocks } }, folded: st.folded }
 }
 
-function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
+// One round of fold_constants over a block. Only the first round reads the
+// literals, because a literal that it does not know stays unknown.
+function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32, first: bool): Fold {
   let insts = st.blocks[bi].insts;
   let touched = false;
   for ii in 0..insts.len() {
@@ -939,7 +941,7 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
       st = Fold { ...st, folded: st.folded + 1, changed: true };
       continue;
     }
-    if !may_fold(ins.kind_tag) {
+    if !may_fold(ins.kind_tag) || !first && ins.kind_tag == ssa.ConstIntIns {
       continue;
     }
     let fo = fold(f, ins, st.known, st.konst);

@@ -713,6 +713,25 @@ function test_cmark_031_formats(): test.TestOutcome {
   test.pass()
 }
 
+// A line that is not a thematic break is searched one time, and a
+// definition does not copy the definitions before it.
+function test_long_inputs(): test.TestOutcome {
+  let n = 20000;
+  let outcome = checks([
+    ("- ".repeat(n) + "a -", "<ul>\n<li>\n".repeat(n - 1) + "<ul>\n<li>a -</li>\n</ul>\n" + "</li>\n</ul>\n".repeat(n - 1)),
+    ("- - a\n- - -\n* * a\n- * * *", "<ul>\n<li>\n<ul>\n<li>a</li>\n</ul>\n</li>\n</ul>\n<hr />\n<ul>\n<li>\n<ul>\n<li>a</li>\n</ul>\n</li>\n</ul>\n<ul>\n<li>\n<hr />\n</li>\n</ul>\n"),
+  ]);
+  if let test.Fail(_) = outcome {
+    return outcome;
+  }
+  let md = builder.new(0);
+  for k in 0..2 * n {
+    md.push("[k" + k.to_string() + "]: /" + k.to_string() + "\n\n");
+  }
+  md.push("[k0] [k39999]\n\n[k0]: /late\n");
+  checks([(md.take(), "<p><a href=\"/0\">k0</a> <a href=\"/39999\">k39999</a></p>\n")])
+}
+
 function main(): i32 {
   let r = test.new("markdown");
   r = r.it("paragraphs, escapes and line breaks", test_paragraphs);
@@ -755,5 +774,6 @@ function main(): i32 {
   r = r.it("the source positions of blocks", test_sourcepos);
   r = r.it("invalid UTF-8 as cmark replaces it", test_utf8);
   r = r.it("XML, CommonMark, man and LaTeX", test_formats);
+  r = r.it("long inputs in linear time", test_long_inputs);
   r.finish()
 }

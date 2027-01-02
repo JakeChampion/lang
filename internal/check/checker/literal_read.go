@@ -319,7 +319,7 @@ func (c *checker) intOnlyLitRead(e ast.Expr) bool {
 		return true
 	case *ast.IfExpr, *ast.MatchExpr:
 		return slices.ContainsFunc(valueLeaves(e), c.intOnlyLitRead)
-	case *ast.Index, *ast.FieldAccess:
+	case *ast.Index, *ast.FieldAccess, *ast.TryOp:
 		return slices.ContainsFunc(c.litReadParts(e), c.intOnlyLitRead)
 	}
 	return false
@@ -448,11 +448,12 @@ func (c *checker) litVariantType(call *ast.Call, construction EnumConstruction, 
 // litReadParts gives the literal parts that the read e of a composite literal
 // can yield. An index of an array literal yields each element, so each element
 // must be a number literal, a composite literal or a literal composite local. A
+// `?` yields the value that the constructor call of the success variant holds. A
 // field of a struct literal is a part only when its declared type names a type
 // parameter of the struct. The part of a local is a read of the local.
 func (c *checker) litReadParts(e ast.Expr) []ast.Expr {
 	switch e.(type) {
-	case *ast.Index, *ast.FieldAccess:
+	case *ast.Index, *ast.FieldAccess, *ast.TryOp:
 	default:
 		return nil
 	}
@@ -510,6 +511,22 @@ func (c *checker) scanReadParts(e ast.Expr) []ast.Expr {
 				if v := c.litStructParamField(b, x.Field); v != nil {
 					out = append(out, v)
 				}
+			}
+		}
+		return out
+	case *ast.TryOp:
+		var out []ast.Expr
+		for _, base := range c.litReadPartsOrSelf(x.Inner) {
+			if construction, ok := c.info.EnumConstructions[base]; ok {
+				if call, ok := base.(*ast.Call); ok && construction.VariantIndex == 0 && len(call.Args) == 1 {
+					out = append(out, call.Args[0])
+				}
+				continue
+			}
+			if c.readAsItself(base) && base != x.Inner {
+				step := *x
+				step.Inner = base
+				out = append(out, &step)
 			}
 		}
 		return out
@@ -634,6 +651,8 @@ func (c *checker) litReadRoot(e ast.Expr) bool {
 		return !x.IsString && !x.IsSlice && c.litReadRoot(x.Array)
 	case *ast.FieldAccess:
 		return c.litReadRoot(x.Target)
+	case *ast.TryOp:
+		return c.litReadRoot(x.Inner)
 	}
 	return false
 }

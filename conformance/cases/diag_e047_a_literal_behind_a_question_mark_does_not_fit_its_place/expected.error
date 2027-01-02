@@ -1,0 +1,5 @@
+main.fern:12:23: error[E047]: literal 500 does not fit in u8
+main.fern:13:28: error[E047]: literal 501 does not fit in u8
+main.fern:14:22: error[E047]: literal 502 does not fit in u8
+main.fern:15:20: error[E047]: literal 503 does not fit in u8
+main.fern:17:16: error[E047]: literal 504 does not fit in u8
