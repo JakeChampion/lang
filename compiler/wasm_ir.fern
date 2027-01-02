@@ -23,6 +23,7 @@ import "./wasm_mont";
 import "./wasm_scrypt";
 import "./physicalbody";
 import "./wasmlocals";
+import "./wasmsingle";
 import "./rtbytecopy";
 import "./wasm_abort";
 import "./wasmframing";
@@ -5092,10 +5093,76 @@ function mmio_wat(o: ir.Op): string {
   }
 }
 
+// The instruction of an op that `wasmsingle` writes, or "".
+// Each kind counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function wasm_single_verb(o: ir.Op): string {
+  let t = o.kind_tag;
+  if t == ir.FsAddKind {
+    return "f32.add";
+  }
+  if t == ir.FsSubKind {
+    return "f32.sub";
+  }
+  if t == ir.FsMulKind {
+    return "f32.mul";
+  }
+  if t == ir.FsDivKind {
+    return "f32.div";
+  }
+  if t == ir.FsSqrtKind {
+    return "f32.sqrt";
+  }
+  if t == ir.FsNegKind {
+    return "f32.neg";
+  }
+  if t == ir.FsAbsKind {
+    return "f32.abs";
+  }
+  if t == ir.FsEqKind {
+    return "f32.eq";
+  }
+  if t == ir.FsNeKind {
+    return "f32.ne";
+  }
+  if t == ir.FsLtKind {
+    return "f32.lt";
+  }
+  if t == ir.FsLeKind {
+    return "f32.le";
+  }
+  if t == ir.FsGtKind {
+    return "f32.gt";
+  }
+  if t == ir.FsGeKind {
+    return "f32.ge";
+  }
+  if t == ir.FsNarrowKind {
+    return "f32.demote_f64";
+  }
+  if t == ir.FsWidenKind {
+    return "f64.promote_f32";
+  }
+  if t == ir.FsFromBitsKind {
+    return "f32.reinterpret_i32";
+  }
+  if t == ir.FsBitsKind {
+    return "i32.reinterpret_f32";
+  }
+  if t == ir.FsFromIntKind {
+    return "f32.convert_" + (if o.width == 64 { "i64" } else { "i32" }) + (if o.unsigned { "_u" } else { "_s" });
+  }
+  ""
+}
+
 // fern-lint: allow cyclomatic-complexity
 function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   if ir.is_lane_kind(o.kind_tag) {
     return emit_wasm_lane(o, cx);
+  }
+  let single = wasm_single_verb(o);
+  if single != "" {
+    return "    " + single + "\n";
   }
   let parts: string[] = [];
   let ns = cx.ns;
@@ -5933,7 +6000,8 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   irverifygate.verify_or_refuse(fn_name, r, vgate);
   irverifygate.certify_lowered_or_refuse(fn_name, r, vgate);
   ircore.require_variant_order(fn_name, r.ops, structs);
-  let f = wasmlocals.coalesce(r.ops, r.n_params, r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots);
+  let b = wasmsingle.singles(r.ops, r.n_params, r.n_locals, r.f64_slots, r.f32_params);
+  let f = wasmlocals.coalesce(b.ops, r.n_params, b.n_locals, r.i64_slots, b.f64_slots, r.v128_slots, b.f32_slots);
   let arrtmp = f.n_locals;
   let eltmp = f.n_locals + 1;
   let f64tmp = f.n_locals + 2;
@@ -5973,6 +6041,8 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
       parts = parts.append(" f64");
     } else if l < nbody && slot_in_list(f.v128_slots, r.n_params + l) {
       parts = parts.append(" v128");
+    } else if l < nbody && slot_in_list(f.f32_slots, r.n_params + l) {
+      parts = parts.append(" f32");
     } else {
       parts = parts.append(" i32");
     }

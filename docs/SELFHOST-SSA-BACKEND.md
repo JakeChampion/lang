@@ -1315,8 +1315,15 @@ example, gets one `fs_narrow` after its definition.
 x86-64 emits `addss`, `subss`, `mulss`, `divss`, `sqrtss`, `ucomiss`,
 `cvtsi2ss` and the `ss` forms of `vfmadd`. arm64 emits the `s` forms of
 `fadd`, `fsub`, `fmul`, `fdiv`, `fsqrt`, `fcmp`, `fneg`, `fabs`, `scvtf`,
-`ucvtf` and `fmadd`. The wasm backend does not run on SSA and has no such
-pass. A conversion of an f32 value to an integer still reads an f64.
+`ucvtf` and `fmadd`. A conversion of an f32 value to an integer still reads
+an f64.
+
+The wasm backend does not run on SSA. Its pass is `wasmsingle.singles`, which
+runs on the stack IR before the slots are coalesced. It puts a slot that always
+holds an f32 value in an f32 local when that removes conversions. An operation
+is single in a loop, or when one of its operands is already an f32.
+`ffma32` stays an f64 operation there. `TestSelfHostWasmF32StaysSingle` pins
+the instructions.
 
 `TestSelfHostF32SingleChain` pins the instructions. The conformance cases
 `f32_single_arith` and `f32_single_forms` compare the bits of each result

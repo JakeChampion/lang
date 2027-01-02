@@ -124,7 +124,6 @@ func TestSelfHostF32RoundShape(t *testing.T) {
 			}
 			if target == "wasm32-wasi" {
 				down, up, integer = "f32.demote_f64", "f64.promote_f32", "i32.reinterpret_f32"
-				ups["mad"] = 2
 			}
 			for name, rounds := range map[string]int{"mad": 2, "tenth": 1} {
 				var body string
