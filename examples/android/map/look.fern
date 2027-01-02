@@ -13,12 +13,17 @@ pub struct Me { x: f64, y: f64, metres: f64, heading: Option[f64] }
 @derive(cmp.Eq)
 pub struct Marks { me: Option[Me], pin: Option[(f64, f64)], gaps: ((f64, f64), (f64, f64))[] }
 
-// What the map shows under the streets: one colour for each kind of ground, or the
-// light and the contour lines of the hills too.
+// What the map shows under the streets: one colour for each kind of ground, the light
+// and the contour lines of the hills too, or photos of the earth.
 @derive(cmp.Eq)
-pub enum Ground { Plain, Hills }
+pub enum Ground { Plain, Hills, Photos }
 
 // `density` is the pixels of one dp, and `tag` is the language for the names,
 // such as "de".
 @derive(cmp.Eq)
 pub struct Look { cam: camera.Camera, view: camera.View, dark: bool, ground: Ground, density: f64, tag: string, marks: Marks }
+
+// Whether the names are light, for a dark map or for photos.
+pub function (l: Look) night(): bool {
+  l.dark || l.ground == Photos
+}

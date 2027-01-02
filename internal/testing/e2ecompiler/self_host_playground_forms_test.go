@@ -43,12 +43,13 @@ func TestSelfHostPlaygroundEmitsWhatTheCLIEmits(t *testing.T) {
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	cli := e2eharness.SelfHostCLI(t)
 	drv := buildPlaygroundDriver(t)
-	srcPath := filepath.Join(t.TempDir(), "prog.fern")
+	// The driver names its input stdin, and a backtrace has that name.
+	srcPath := filepath.Join(t.TempDir(), "stdin")
 	if err := os.WriteFile(srcPath, []byte(playgroundFormsProgram), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	freePath := filepath.Join(t.TempDir(), "free.fern")
+	freePath := filepath.Join(t.TempDir(), "stdin")
 	if err := os.WriteFile(freePath, []byte(playgroundFreestandingProgram), 0o644); err != nil {
 		t.Fatal(err)
 	}

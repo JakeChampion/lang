@@ -2294,10 +2294,9 @@ The compiler dump variables `FERN_DEBUG_SEM_DUMP`, `FERN_DEBUG_RC_CERTIFY_DUMP`,
   inlined calls, but no variables, so its code does not change.
   `TestSelfHostWasmDebugPreservesCode`, `TestSelfHostWasmDWARF` and
   `TestSelfHostWasmTrapNamesTheLines` check it.
-  `-g` is also what resolves the abort backtrace the
-  natives print under a fatal abort (#5538); `-backtrace=false` /
-  `FERN_BACKTRACE=0` suppresses that walk at compile time, so leave it alone
-  while debugging.
+  The backtrace under a fatal abort has names and lines without `-g`.
+  `-backtrace=false` / `FERN_BACKTRACE=0` suppresses that walk at compile
+  time, so leave it alone while debugging.
 
 A worked example of the whole loop — counter to trap to backtrace to root
 cause — is #6021.

@@ -1,0 +1,22 @@
+// Makes the layers of a vector tile for the tests.
+import "std/array";
+import "std/protobuf";
+
+// A layer of a tile. Each feature has its shape, its keys with their values, and
+// its commands.
+pub function layer(name: string, features: (i32, (string, string)[], i32[])[]): u8[] {
+  let (keys, values, out) = ([] as u8[], [] as u8[], [] as u8[]);
+  let n = 0;
+  let packed = (ns: i32[]): u8[] => ns.flat_map((v: i32): u8[] => protobuf.encode_varint(v as i64));
+  for (shape, pairs, commands) in features {
+    let tags: i32[] = [];
+    for (k, v) in pairs {
+      keys = keys.concat(protobuf.string_field(3, k));
+      values = values.concat(protobuf.bytes_field(4, protobuf.string_field(1, v)));
+      tags = tags.append(n).append(n);
+      n += 1;
+    }
+    out = out.concat(protobuf.bytes_field(2, protobuf.bytes_field(2, packed(tags)).concat(protobuf.varint_field(3, shape as i64)).concat(protobuf.bytes_field(4, packed(commands)))));
+  }
+  protobuf.bytes_field(3, protobuf.varint_field(15, 2i64).concat(protobuf.string_field(1, name)).concat(out).concat(keys).concat(values).concat(protobuf.varint_field(5, 4096i64)))
+}

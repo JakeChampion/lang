@@ -127,6 +127,53 @@ function test_lost(): test.TestOutcome {
   test.assert_eq([told(line), line.news.len().to_string(), none, told(back), told(play(back, [[]])), back.doc.can_redo().to_string()].join("|"), "2:2|0|0:0 busy|2:2|2:2|false")
 }
 
+function picks(e: hand.Editor): hand.Editor {
+  e.with_brush(hand.Brush { ...brush(), tool: hand.Pick })
+}
+
+// The line y of each stroke, and the indexes of the selected ones. A stroke that
+// the finger holds has its y and how far it is down.
+function rows(e: hand.Editor): string {
+  let (all, held) = e.split();
+  let ys = all.map((s: ink.Stroke): string => s.dots[0].y.round().to_string());
+  if let Some(h) = held {
+    ys = ys.append(f"{h.strokes[0].dots[0].y}+{h.dy}");
+  }
+  ys.join(",") + "/" + e.chosen.map((k: i32): string => k.to_string()).join(",")
+}
+
+// A line around one stroke selects it, and so does a tap on it. A tap on no
+// stroke, and another tool, select nothing.
+function test_select(): test.TestOutcome {
+  let ring = [[skin(1, 0, 10.0, 120.0)], [skin(1, 8, 190.0, 120.0)], [skin(1, 16, 190.0, 170.0)], [skin(1, 24, 10.0, 170.0)], []];
+  let one = play(picks(drawn()), ring);
+  let tap = play(picks(drawn()), [[skin(1, 0, 100.0, 40.0)], []]);
+  let none = play(one, [[skin(1, 0, 100.0, 70.0)], []]);
+  test.assert_eq([rows(one), rows(tap), rows(none), rows(one.with_brush(brush()))].join("|"), "20,70/1|20,70/0|20,70/|20,70/")
+}
+
+// The selected stroke goes with the finger. A tap does not move it, a lost
+// touch puts it back, and a pinch keeps the selection.
+function test_drag(): test.TestOutcome {
+  let e = play(picks(drawn()), [[skin(1, 0, 100.0, 40.0)], []]);
+  let moves = [[skin(1, 0, 100.0, 40.0)], [skin(1, 8, 100.0, 80.0)]];
+  let moved = play(e, moves);
+  let tap = play(e, [[skin(1, 0, 100.0, 40.0)], [skin(1, 8, 102.0, 44.0)], []]);
+  let inside = play(e, [[skin(1, 0, 100.0, 40.0)], [skin(1, 8, 100.0, 40.0), skin(2, 8, 100.0, 140.0)]]);
+  let outside = play(e, [[skin(1, 0, 100.0, 90.0)], [skin(1, 8, 100.0, 90.0), skin(2, 8, 100.0, 180.0)], []]);
+  let steps = [rows(moved), rows(play(moved, [[]])), rows(play(moved, [[]]).undo()), rows(moved.lost()), rows(tap), tap.news.len().to_string(), rows(inside) + inside.moving().to_string(), rows(outside)];
+  test.assert_eq(steps.join("|"), "70,20+20/0|40,70/0|20,70/|20,70/0|20,70/0|0|20,70/0true|20,70/0")
+}
+
+// The copy is a new stroke, and it is then the selection. The eraser ends a
+// selection, because the strokes get other indexes.
+function test_copy(): test.TestOutcome {
+  let e = play(picks(drawn()), [[skin(1, 0, 100.0, 40.0)], []]);
+  let two = e.copied();
+  let wiped = play(two, [[at(1, ui.Rubber, 0, 100.0, 30.0)], [at(1, ui.Rubber, 8, 100.0, 32.0)], []]);
+  test.assert_eq([rows(two), rows(two.cleared()), rows(e.cleared()), rows(wiped)].join("|"), "20,70,40/2|20,70/|70/|70,40/")
+}
+
 function test_around(): test.TestOutcome {
   // 352 by 52 dp, in a view of 100 dp: the zoom is a quarter.
   let c = hand.around(ink.Box { x0: 0.0, y0: 0.0, x1: 352.0, y1: 52.0 }, view());
@@ -143,6 +190,9 @@ function main(): i32 {
   r = r.it("the palm draws nothing", test_palm);
   r = r.it("the eraser takes strokes away", test_rubber);
   r = r.it("a lost touch does not count", test_lost);
+  r = r.it("a finger selects strokes", test_select);
+  r = r.it("a finger moves the selected strokes", test_drag);
+  r = r.it("copy and delete", test_copy);
   r = r.it("the camera shows the whole note", test_around);
   r.finish()
 }

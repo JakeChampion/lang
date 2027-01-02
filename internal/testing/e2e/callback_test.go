@@ -325,8 +325,8 @@ func TestCallbackAbortBacktrace(t *testing.T) {
 			if code := run.ProcessState.ExitCode(); code != 134 {
 				t.Fatalf("exit %d, want 134\n%s", code, out)
 			}
-			if !strings.HasPrefix(string(out), "fern: array index out of range\nbacktrace:\n") || !strings.Contains(string(out), " fetch\n") {
-				t.Fatalf("the report does not name fetch:\n%s", out)
+			if !strings.HasPrefix(string(out), "fern: array index out of range\nbacktrace:\n") || !strings.Contains(string(out), " fetch at m.fern:") {
+				t.Fatalf("the report does not name fetch and its line:\n%s", out)
 			}
 		})
 	}
