@@ -12,7 +12,7 @@ import (
 // constants only, a division by 0 or by a value that is not a constant, a
 // load, and a loop with a second way in stay where they are. Two equal
 // computations from different blocks of the loop become one value in front
-// of it. When an outer loop moves a value that an inner loop moved, each
+// of it. So does one that the block in front of the loop has already. When an outer loop moves a value that an inner loop moved, each
 // operand of the value is defined in front of it, also a constant copy that
 // merged. A length that the loop head loads moves with a division that reads
 // it through a cast. It stays when no binary computation reads it, and when
@@ -53,9 +53,9 @@ function graph(side_entry: bool): ssa.SFunc {
   return ssa.SFunc { name: "invariant", nparams: 2, nvals: 14, blocks: blocks, entry: 0, takes_env: false };
 }
 
-function twin(): ssa.SFunc {
+function twin(before: ssa.SInst[]): ssa.SFunc {
   let blocks = [
-    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")], term: ssa.t_br(1) },
+    ssa.SBlock { id: 0, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0, ""), inst(ssa.ParamIns, 1, [], 1, "")].concat(before), term: ssa.t_br(1) },
     ssa.SBlock { id: 1, preds: [0, 3], insts: [inst(ssa.PhiIns, 2, [1, 9], 0, "")], term: ssa.t_brif(2, 2, 4) },
     ssa.SBlock { id: 2, preds: [1], insts: [inst(ssa.ConstIntIns, 3, [], -8, ""), inst(ssa.BinaryIns, 4, [0, 3], 64, "add"), inst(ssa.StAtIns, -1, [4, 2], 0, "")], term: ssa.t_br(3) },
     ssa.SBlock { id: 3, preds: [2], insts: [inst(ssa.BinaryIns, 6, [0, 3], 64, "add"), inst(ssa.StAtIns, -1, [6, 2], 0, ""), inst(ssa.BinaryIns, 9, [2, 6], 64, "sub")], term: ssa.t_br(1) },
@@ -176,13 +176,22 @@ function main(): i32 {
   if (side.blocks[0].insts.len() != 2 || side.blocks[2].insts.len() != 11) {
     return 4;
   }
-  let t = ssa.hoisted_invariants(twin());
+  let t = ssa.hoisted_invariants(twin([]));
   if (!same(results(t.f.blocks[0].insts), [0, 1, 10, 4])) {
     return 5;
   }
   let st = t.f.blocks[3].insts[0];
   if (st.args[0] != 4 || t.f.blocks[3].insts[1].args[1] != 4 || t.repl.len() != 11 || t.repl[6] != 4) {
     return 6;
+  }
+  let w = ssa.hoisted_invariants(twin([inst(ssa.ConstIntIns, 5, [], -8, ""), inst(ssa.BinaryIns, 7, [0, 5], 64, "add")]));
+  if (!same(results(w.f.blocks[0].insts), [0, 1, 5, 7]) || w.f.blocks[2].insts[1].args[0] != 7 || w.f.blocks[3].insts[0].args[0] != 7) {
+    return 16;
+  }
+  // A load in front of the loop gives no value to a moved instruction.
+  let d = ssa.hoisted_invariants(twin([inst(ssa.LdAtIns, 7, [0], 0, "")]));
+  if (!same(results(d.f.blocks[0].insts), [0, 1, 7, 10, 4])) {
+    return 17;
   }
   let n = ssa.hoisted_invariants(nested()).f;
   if (!ordered(n.blocks[0]) || n.blocks[0].insts.len() < 5) {
