@@ -52848,7 +52848,7 @@ function value_block_tail_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope):
     if int_literal_tree(r.value) {
       return unsettled_marked(t, r.value, bs.lit_locals, true);
     }
-    if !open_call(t) && !names_whole_type(t, bs) && !unsettled_array(t) {
+    if !open_call(t) && type_contains_unknown(t) && !unsettled_array(t) {
       return t_unknown("value block tail");
     }
     return t;
