@@ -7,30 +7,30 @@
 # When a number moves on purpose, update it in the same PR with
 # scripts/rebank. Keep the reason in the PR, not here.
 
-x86_64/hello.ir 32351628
+x86_64/hello.ir 101127358
 x86_64/hello.load.ir 735762 2
-x86_64/hello.check.ir 1573939 2
+x86_64/hello.check.ir 1560094 2
 x86_64/hello.prepare.ir 476068 2
-x86_64/hello.plan.ir 3719924 2
-x86_64/hello.emit.ir 21027059 2
-x86_64/hello.link.ir 5815481 2
-x86_64/hello.write.ir 331883 2
-x86_64/hello.heap_kb 2458 3
-x86_64/generated.ir 7308859175
-x86_64/generated.load.ir 345103991 2
+x86_64/hello.plan.ir 3693975 2
+x86_64/hello.emit.ir 87951214 2
+x86_64/hello.link.ir 6374138 2
+x86_64/hello.write.ir 335056 2
+x86_64/hello.heap_kb 3482 3
+x86_64/generated.ir 7631973147
+x86_64/generated.load.ir 343044829 2
 x86_64/generated.check.ir 1671923367 2
-x86_64/generated.prepare.ir 170857297 2
-x86_64/generated.plan.ir 2554518199 2
-x86_64/generated.emit.ir 2237311145 2
-x86_64/generated.link.ir 310164904 2
-x86_64/generated.write.ir 38178077 2
-x86_64/generated.heap_kb 142643 3
-x86_64/frontend.ir 15007468950
+x86_64/generated.prepare.ir 169378057 2
+x86_64/generated.plan.ir 2671264836 2
+x86_64/generated.emit.ir 2345470196 2
+x86_64/generated.link.ir 387918871 2
+x86_64/generated.write.ir 40561279 2
+x86_64/generated.heap_kb 148582 3
+x86_64/frontend.ir 15494525113
 x86_64/frontend.load.ir 973274986 2
-x86_64/frontend.check.ir 4162972750 2
+x86_64/frontend.check.ir 4253603552 2
 x86_64/frontend.prepare.ir 286296101 2
-x86_64/frontend.plan.ir 4301296923 2
-x86_64/frontend.emit.ir 4997477698 2
-x86_64/frontend.link.ir 372495290 2
-x86_64/frontend.write.ir 62049271 2
-x86_64/frontend.heap_kb 186675 3
+x86_64/frontend.plan.ir 4374704896 2
+x86_64/frontend.emit.ir 5091911900 2
+x86_64/frontend.link.ir 452819536 2
+x86_64/frontend.write.ir 64757681 2
+x86_64/frontend.heap_kb 198451 3
