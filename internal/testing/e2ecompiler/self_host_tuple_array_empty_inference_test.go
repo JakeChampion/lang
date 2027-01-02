@@ -97,6 +97,16 @@ func TestSelfHostTupleArrayEmptyRejectsMixedElements(t *testing.T) {
 		{"view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[borrowed,[]]`},
 		{"nested-view-before-empty", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[[borrowed],[[]]]`},
 		{"view-tuple-before-empty-tuples", "", `let owned=[1]; let borrowed:[i32]=owned[:];`, `[(borrowed,1),([],2),([],3)]`},
+		{"scalar-tuple-before-empty", "", "", `[(1,1),([],2),(1,3)]`},
+		{"string-tuple-before-empty", "", "", `[("a",1),([],2)]`},
+		{"scalar-payload-before-empty", "", "", `[Some(1),Some([])]`},
+		{"tuple-arity-after-scalar", "", "", `[(1,1),([],2,3)]`},
+		{"scalar-before-empty-tuple", "", "", `[1,([],2)]`},
+		{"scalar-before-empty-payload", "", "", `[1,Some([])]`},
+		{"record-before-empty-array", "struct A { n:i32 }", "", `[A {n:1},[[]]]`},
+		{"enum-before-empty-array", "enum E { A(i32) }", "", `[A(1),[]]`},
+		{"array-before-deeper-empty", "", "", `[[1],[[]]]`},
+		{"open-tuple-before-empty", "", "", `[(1,None),([],Some(2))]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "main.fern")

@@ -9379,15 +9379,6 @@ function call_literal_binding_types(sig: FuncSig, c: ast.ExprCall, s: Scope, bn:
   bt
 }
 
-// array_of_elemless is true for the type of an empty array literal, or of
-// an array of them.
-function array_of_elemless(t: typeinfo.Type): bool {
-  if let typeinfo.TypeArray(a) = t {
-    return is_unknown(a.elem) || array_of_elemless(a.elem);
-  }
-  false
-}
-
 // An array whose element is the marker of a literal local has an element.
 function elemless_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
@@ -11199,8 +11190,6 @@ function vaguer_than(a: typeinfo.Type, b: typeinfo.Type): bool {
   false
 }
 
-const ARRAY_ELEMENTS_UNRESOLVED: string = "array elements leave a part without a type";
-
 const EMPTY_ARRAY_ELEMENT: string = "empty array literal";
 
 // The element of an empty array literal in an array whose elements did not join.
@@ -11323,7 +11312,9 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
     if typeinfo.is_tuple(first) && typeinfo.is_tuple(et) && (type_contains_unknown(first) || type_contains_unknown(et)) {
       let joined = vb_join(VbStore { t: first, e: first_expr }, VbStore { t: et, e: a.elements[i] });
       if is_unknown(joined.t) || !array_mix_settles(first_expr, first, joined.t, s) || !array_mix_settles(a.elements[i], et, joined.t, s) {
-        return if holds_empty_array(first) { unjoined_array(first) } else { t_unknown(ARRAY_ELEMENTS_UNRESOLVED) };
+        // An open local in the first element can still get a type.
+        let open = type_contains_unknown(first) && !holds_empty_array(first);
+        return if open { t_unknown("an element with an open type does not join") } else { unjoined_array(first) };
       }
       first = joined.t;
       first_lit = NoLiteral;
@@ -23952,10 +23943,6 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       out = out.append(dg_at("E043", s.unknown_method_advice("", mfa.field, recv), mfa.line, mfa.col));
     },
     _ => {
-      // A rejected initializer does not retain an array receiver for later calls.
-      if unknown_with_reason(recv, ARRAY_ELEMENTS_UNRESOLVED) {
-        out = out.append(dg_at("E043", "no method \"" + mfa.field + "\" on unresolved array", mfa.line, mfa.col));
-      }
       out = util.append_diags(out, type_param_method_diags(c, mfa, recv, s));
     }
   }
@@ -24880,18 +24867,11 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: type
     }
     for k in 1..a.elements.len() {
       let ty = check_expr(a.elements[k], s);
-      if holds_empty_array(ty) && !holds_fault_or_open_part(ty) && empty_array_at_view(a.elements[k], anchor, s) {
+      if holds_empty_array(ty) && !holds_fault_or_open_part(ty) && empty_array_misfits(a.elements[k], anchor, s) {
         out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(ty), expr_line(a.elements[k]), expr_col(a.elements[k])));
       }
     }
     let scalar = is_primitive_type(anchor) || is_func_type(anchor) || typeinfo.is_tuple(anchor);
-    if scalar || struct_name_of(anchor).len() > 0 && !typeinfo.is_owned_array(anchor) && !typeinfo.is_array_view(anchor) {
-      for k in 1..a.elements.len() {
-        if empty_array_literal(a.elements[k]) {
-          out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got []", expr_line(a.elements[k]), expr_col(a.elements[k])));
-        }
-      }
-    }
     if is_unknown(settle) && holds_struct(anchor) && a.elements.any((el: ast.Expr): bool => holds_unbound_argument(check_expr(el, s))) {
       out = open_struct_mix(a, s, out);
     } else if scalar {
@@ -24908,27 +24888,31 @@ function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: type
   out
 }
 
-// empty_array_at_view is true when an empty array literal in e stands where
-// want has a view. An owned empty array does not take a view in a join.
-function empty_array_at_view(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+// empty_array_misfits is true when an empty array literal in e stands where
+// want has a view or no array. An owned empty array does not take a view in
+// a join.
+function empty_array_misfits(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if type_contains_unknown(want) {
+    return false;
+  }
   if let ast.ExprArray(a) = e {
     let typeinfo.TypeArray(w) = want else {
-      return false;
+      return holds_empty_array(check_expr(e, s));
     };
     if a.elements.len() == 0 {
       return w.view;
     }
-    return a.elements.any((el: ast.Expr): bool => empty_array_at_view(el, w.elem, s));
+    return a.elements.any((el: ast.Expr): bool => empty_array_misfits(el, w.elem, s));
   }
   if let ast.ExprTuple(t) = e {
     let typeinfo.TypeTuple(w) = want else {
-      return false;
+      return holds_empty_array(check_expr(e, s));
     };
     if t.elements.len() != w.elements.len() {
-      return false;
+      return holds_empty_array(check_expr(e, s));
     }
     for i in 0..t.elements.len() {
-      if empty_array_at_view(t.elements[i], w.elements[i], s) {
+      if empty_array_misfits(t.elements[i], w.elements[i], s) {
         return true;
       }
     }
@@ -24937,18 +24921,21 @@ function empty_array_at_view(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if !union_type(want) || c.args.len() == 0 || !constructor_destination(c, want, s) {
+  if !union_type(want) {
+    return lit_variant_ctor(c, s) && holds_empty_array(check_expr(e, s));
+  }
+  if c.args.len() == 0 || !constructor_destination(c, want, s) {
     return false;
   }
   let vname = ctor_variant_name(c);
   let at = builtin_payload_index(vname, want);
   if at >= 0 {
     let wa = nominal_args(want);
-    return c.args.len() == 1 && at < wa.len() && empty_array_at_view(c.args[0], wa[at], s);
+    return c.args.len() == 1 && at < wa.len() && empty_array_misfits(c.args[0], wa[at], s);
   }
   let whole = bare_at_never(want, s);
   for i in 0..c.args.len() {
-    if empty_array_at_view(c.args[i], generic_variant_payload_type(s, vname, whole, i), s) {
+    if empty_array_misfits(c.args[i], generic_variant_payload_type(s, vname, whole, i), s) {
       return true;
     }
   }
@@ -25054,9 +25041,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
     }
     let lit = array_literal_kind(a, a.elements[k], gives, s);
     let stays = value_keeps_integer(a.elements[k], s);
-    if array_of_elemless(etk) && !type_contains_unknown(anchor) && !typeinfo.is_array(anchor) {
-      out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
-    } else if !type_contains_unknown(etk) && !literal_gives_way(lit, stays, anchor) {
+    if !type_contains_unknown(etk) && !literal_gives_way(lit, stays, anchor) {
       if type_eq(etk, anchor) && (!typeinfo.is_tuple(anchor) || type_assignable(etk, anchor, s.unions.unions)) || literal_gives_way(anchor_lit, anchor_stays, etk) {
         anchor = etk;
         anchor_lit = lit;

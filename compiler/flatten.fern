@@ -257,7 +257,7 @@ function cycle_from(k: i32, w: CycleWalk, state: i32[]): (i32, i32, i32[]) {
   let e = w.g.starts[k];
   while e < w.g.starts[k + 1] {
     let t = w.g.edges[e];
-    if t >= 0 && (st[t] == 1 || w.ids[t] == w.entry) && !under_root(w.ids[t], w.root) {
+    if t >= 0 && (st[t] == 1 || w.ids[t] == w.entry) && !library_module(w.ids[t], w.root) {
       return (k, e, st);
     }
     if t >= 0 && st[t] == 0 {
@@ -272,8 +272,21 @@ function cycle_from(k: i32, w: CycleWalk, state: i32[]): (i32, i32, i32[]) {
   (-1, -1, st.with(k, 2))
 }
 
-function under_root(ident: string, root: string): bool {
-  root.len() > 0 && ident.len() > root.len() && ident.starts_with(root) && ident[root.len()] == b'/'
+// library_module is true when ident names a module of the standard library.
+// root is the directory of the library, or "" when the disk has none.
+pub function library_module(ident: string, root: string): bool {
+  if ident.starts_with("stdlib://") {
+    return true;
+  }
+  if root.len() == 0 {
+    return false;
+  }
+  let dir = util.clean_path(root) + "/";
+  // A cleaned path does not start with the working directory.
+  if dir == "./" {
+    dir = "";
+  }
+  ident.starts_with(dir + "std/") || ident.starts_with(dir + "core/")
 }
 
 function variant_scope(mod: ast.Module, g: ImportGraph, ids: string[], pfxs: string[]): string[] {

@@ -2,10 +2,8 @@ package e2ecompiler
 
 import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -16,17 +14,17 @@ func TestSelfHostShareResultContract(t *testing.T) {
 	}
 	cli := e2eharness.SelfHostCLI(t)
 	project := t.TempDir()
-	copySelfHostDriver(t, project, "drivers/checker_codes_run.fern")
+	copySelfHostDriver(t, project, "drivers/checker_modload_run.fern")
 	for _, target := range []string{host, e2eharness.TargetWasm32Wasi} {
 		t.Run(target, func(t *testing.T) {
 			bin := filepath.Join(t.TempDir(), "checker")
 			runner := []string{}
 			args := []string{"-target", target}
 			if target == e2eharness.TargetWasm32Wasi {
-				runner = []string{e2eharness.Wasmtime(t), "run"}
+				runner = []string{e2eharness.Wasmtime(t), "run", "--dir=."}
 				args = append(args, "-emit", "core-module")
 			}
-			args = append(args, "-o", bin, filepath.Join(project, "drivers/checker_codes_run.fern"), e2eharness.SelfHostStdlibRoot(t))
+			args = append(args, "-o", bin, filepath.Join(project, "drivers/checker_modload_run.fern"), e2eharness.SelfHostStdlibRoot(t))
 			compile := exec.Command(cli, args...)
 			compile.Env = childEnv("FERN_IR_VERIFY=1", "FERN_STRICT_IR=1")
 			if out, err := compile.CombinedOutput(); err != nil {
@@ -41,33 +39,21 @@ func TestSelfHostShareResultContract(t *testing.T) {
 				{"diag_e051_generic_result_identity", "E051"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					source, err := os.ReadFile(e2eharness.RepoPath("conformance", "cases", tc.name, "main.fern"))
-					if err != nil {
-						t.Fatal(err)
+					ds := driverDiags(checkFileModload(t, runner, bin, e2eharness.RepoPath("conformance", "cases", tc.name, "main.fern")))
+					if tc.code == "" {
+						if len(ds) != 0 {
+							t.Fatalf("want no diagnostics, got %v", ds)
+						}
+						return
 					}
-					check := func(label string, ds []driverDiag) {
-						t.Helper()
-						if tc.code == "" {
-							if len(ds) != 0 {
-								t.Fatalf("%s: want no diagnostics, got %v", label, ds)
-							}
-							return
-						}
-						if len(ds) == 0 {
-							t.Fatalf("%s: want %s, got no diagnostics", label, tc.code)
-						}
-						for _, d := range ds {
-							if d.code != tc.code {
-								t.Fatalf("%s: want only %s, got %v", label, tc.code, ds)
-							}
+					if len(ds) == 0 {
+						t.Fatalf("want %s, got no diagnostics", tc.code)
+					}
+					for _, d := range ds {
+						if d.code != tc.code {
+							t.Fatalf("want only %s, got %v", tc.code, ds)
 						}
 					}
-					run := exec.Command(bin)
-					if len(runner) > 0 {
-						run = exec.Command(runner[0], append(runner[1:], bin)...)
-					}
-					run.Stdin = strings.NewReader(string(source))
-					check("self-host", driverDiags(runCheckerDriver(t, run, tc.name)))
 				})
 			}
 		})
