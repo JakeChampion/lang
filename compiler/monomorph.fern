@@ -834,7 +834,7 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
       return RExpr { rexpr: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: o.rexpr }), rins: o.rins };
     },
     ast.ExprStructLit(s) => {
-      return mono_struct_lit(s, literal_written(s, env, funcs), env, funcs, ins);
+      return mono_struct_lit(s, s.written, env, funcs, ins);
     },
     ast.ExprLambda(lm) => {
       return mono_lambda(lm, written_result(lm.ret_type), env, funcs, ins);
@@ -884,82 +884,6 @@ function mono_struct_lit(s: ast.ExprStructLit, written: string, env: typeinfer.M
   RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: base, written: written }), rins: cur }
 }
 
-// literal_field_type spells the type of a field value. A call that returns a
-// function spells the whole function type, which mono_infer gives as `fn`.
-function literal_field_type(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let t = typeinfer.mono_infer(e, env, funcs);
-  if t.len() > 0 && t != "fn" {
-    return t;
-  }
-  let named = fn_name_spelling(e, env, funcs);
-  if named.len() > 0 {
-    return named;
-  }
-  let ast.ExprCall(c) = e else {
-    return t;
-  };
-  let ast.ExprIdent(id) = c.callee else {
-    return t;
-  };
-  let k = funcs.pix.find(id.name);
-  if k < 0 {
-    return t;
-  }
-  let fd = funcs.decls[funcs.pat[k]];
-  if fd.ret_sig.is_none() || fd.type_params.len() > 0 {
-    return t;
-  }
-  typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
-}
-
-// fn_name_spelling spells the function type of a value that names a function
-// with no type parameters.
-function fn_name_spelling(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let ast.ExprIdent(id) = e else {
-    return "";
-  };
-  let k = funcs.pix.find(id.name);
-  if k < 0 || env.elook(id.name).len() > 0 {
-    return "";
-  }
-  let fd = funcs.decls[funcs.pat[k]];
-  if fd.type_params.len() > 0 || fd.receiver_type.len() > 0 {
-    return "";
-  }
-  let ps = "";
-  for i in 0..fd.params.len() {
-    if i > 0 {
-      ps += ", ";
-    }
-    ps += typeinfer.param_spelling(fd.params[i]);
-  }
-  "(" + ps + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig)
-}
-
-// literal_written is the type of a generic struct literal with its type
-// arguments. A literal that does not write them takes them from its fields.
-function literal_written(s: ast.ExprStructLit, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if s.written.len() > 0 || s.base.is_some() {
-    return s.written;
-  }
-  let tparams = mono_struct_tparams(funcs, typeinfer.strip_struct_base(s.type_name));
-  if tparams.len() == 0 {
-    return s.written;
-  }
-  let key = typeinfer.binds_to_key(tparams, literal_binds(s, tparams, env, funcs));
-  if key.len() == 0 {
-    return s.written;
-  }
-  let args = "";
-  for a in util.split_char(key, b';') {
-    if args.len() > 0 {
-      args += ", ";
-    }
-    args += a;
-  }
-  s.type_name + "[" + args + "]"
-}
-
 function mono_struct_tparams(funcs: monofns.MFns, base: string): string[] {
   let i = funcs.snames.chain(base);
   while i >= 0 {
@@ -969,50 +893,6 @@ function mono_struct_tparams(funcs: monofns.MFns, base: string): string[] {
     i = funcs.snames.next[i];
   }
   []
-}
-
-function literal_binds(s: ast.ExprStructLit, tparams: string[], env: typeinfer.MEnv, funcs: monofns.MFns): typeinfer.MEnv {
-  let lb = LitBinds { binds: typeinfer.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for pass in 0..2 {
-    for k in 0..s.field_values.len() {
-      let actual = literal_field_type(s.field_values[k], env, funcs);
-      if actual.len() > 0 && binds_first(s.field_values[k], actual) == (pass == 0) {
-        lb = lit_field_binds(lb, typeinfer.me_field_spelling_of(funcs, s.type_name, s.field_names[k]), actual, tparams, funcs);
-      }
-    }
-  }
-  lb.binds
-}
-
-// binds_first is true for a field value that binds its type parameters before
-// the other fields do, as in the checker: a number that is not an integer
-// literal. A float field then gives T to an integer literal field before it.
-function binds_first(v: ast.Expr, actual: string): bool {
-  !ast.int_literal_tree(v) && actual != "bool" && actual != "char" && typeinfo.is_scalar_type_name(actual)
-}
-
-// LitBinds holds the type parameters that the fields of a struct literal
-// bind. blocked holds each one that a field other than a bare T of an owned
-// string settled.
-struct LitBinds { binds: typeinfer.MEnv, blocked: string[] }
-
-// lit_field_binds binds the type parameters of the field spelled spelling
-// from its value of type actual. A str joins an unblocked string to str, as
-// in the checker, which also reads the fields in the order of binds_first.
-function lit_field_binds(lb: LitBinds, spelling: string, actual: string, tparams: string[], funcs: monofns.MFns): LitBinds {
-  let fresh = typeinfer.bind_unify(spelling, actual, tparams, typeinfer.MEnv { mnames: [], mtypes: [] }, funcs);
-  let binds = typeinfer.bind_unify(spelling, actual, tparams, lb.binds, funcs);
-  let blocked = lb.blocked;
-  for k in 0..fresh.mnames.len() {
-    let name = fresh.mnames[k];
-    if !util.has_str(blocked, name) && binds.elook(name) == "string" && fresh.mtypes[k] == "str" {
-      binds = binds.erebind(name, "str");
-    }
-    if spelling != name || actual != "string" {
-      blocked = blocked.append(name);
-    }
-  }
-  LitBinds { binds: binds, blocked: blocked }
 }
 
 // AssocOwner is the template of an associated function, and the type arguments
@@ -2598,38 +2478,6 @@ function to_concrete_struct_sig(sig: Option[typeref.FnSig], base: string, mang: 
   mg_sig(typeref.map_sig(sig, (t: string): string => replace_ident(t, base, mang, true)), gstructs, ins)
 }
 
-function infer_lit_key(gd: ast.StructDecl, fnames: string[], fvals: ast.Expr[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  let lb = LitBinds { binds: typeinfer.MEnv { mnames: [], mtypes: [] }, blocked: [] };
-  for pass in 0..2 {
-    for vi in 0..fnames.len() {
-      for fi in 0..gd.fields.len() {
-        if fnames[vi] == gd.fields[fi].name {
-          let ct = literal_field_type(fvals[vi], env, funcs);
-          if ct.len() == 0 {
-            ct = typeinfer.open_variant_type(fvals[vi], env, funcs);
-          }
-          if ct.len() > 0 && binds_first(fvals[vi], ct) == (pass == 0) {
-            lb = lit_field_binds(lb, typeinfer.field_spelling(gd.fields[fi]), ct, gd.type_params, funcs);
-          }
-        }
-      }
-    }
-  }
-  let binds = lb.binds;
-  let key = "";
-  for k in 0..gd.type_params.len() {
-    let b = binds.elook(gd.type_params[k]);
-    if b.len() == 0 {
-      return "";
-    }
-    if k > 0 {
-      key += ";";
-    }
-    key += b;
-  }
-  key
-}
-
 function on_call_request(fa: ast.ExprFieldAccess, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): typeinfer.Insts {
   if funcs.on_call.len() == 0 {
     return ins;
@@ -2797,21 +2645,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
     lit_dest = wm.ty;
   }
   let gi = typeinfer.gstruct_index(gstructs, s.type_name);
-  if gi >= 0 && lit_dest.len() == 0 {
-    if let Some(base) = s.base {
-      let bm = typeinfer.mg_ty(typeinfer.mono_infer(base, env, funcs), gstructs, cur);
-      cur = bm.mins;
-      lit_dest = bm.ty;
-    }
-  }
-  if gi >= 0 && lit_dest.len() == 0 {
-    // The fields give the instance, and the instance gives each field its type.
-    let key = infer_lit_key(gstructs[gi], s.field_names, s.field_values, env, funcs);
-    if key.len() > 0 {
-      lit_dest = instkey.instance_name(s.type_name, key);
-      cur = cur.iadd(s.type_name, key);
-    }
-  }
   let vals: ast.Expr[] = [];
   for i in 0..s.field_values.len() {
     let fdest = "";
@@ -2837,12 +2670,6 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: typeinfer.MEnv, 
   let tn = s.type_name;
   if gi >= 0 && typeinfer.is_clone_of(lit_dest, s.type_name) {
     tn = lit_dest;
-  } else if gi >= 0 {
-    let key = infer_lit_key(gstructs[gi], s.field_names, vals, env, funcs);
-    if key.len() > 0 {
-      tn = instkey.instance_name(s.type_name, key);
-      cur = cur.iadd(s.type_name, key);
-    }
   }
   let written = s.written;
   if tn != s.type_name {
