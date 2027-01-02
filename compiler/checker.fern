@@ -48987,8 +48987,10 @@ function body_depth_diags(fd: ast.FuncDecl, tparams: string[], cts: string[]): u
       written = astwalk.fold_stmt_nodes(stmt, written, annot_of_stmt, annot_of_expr, astwalk.descend_all);
     }
   }
-  for stmt in fd.body {
-    written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
+  if tparams.len() > 0 {
+    for stmt in fd.body {
+      written = astwalk.fold_stmt_nodes(stmt, written, annot_keep_acc, type_args_of_call, astwalk.descend_all);
+    }
   }
   for an in written {
     let spelled = an.type_name;
@@ -49120,7 +49122,7 @@ function annot_of_expr(e: ast.Expr, own acc: Annot[]): Annot[] {
     }
     return acc;
   }
-  annot_of_lambda(e, acc)
+  annot_of_lambda(e, type_args_of_call(e, acc))
 }
 
 function annot_of_lambda(e: ast.Expr, own acc: Annot[]): Annot[] {

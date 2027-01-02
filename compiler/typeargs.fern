@@ -195,6 +195,9 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
   if let ast.ExprIndex(ix) = e {
     let head = rta_type_spelling(ix.array, types, shadow);
     let arg = rta_type_spelling(ix.index, types, shadow);
+    if let ast.ExprNumber(_) = ix.index {
+      arg = const_bracket_spelling(ix.index);
+    }
     if head.len() > 0 && arg.len() > 0 {
       return head + "[" + arg + "]";
     }

@@ -53,6 +53,7 @@ a_call_on_literals_in_a_lambda_takes_its_place 0
 a_call_passes_the_type_of_an_argument_to_its_literals 0
 a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
 a_call_with_a_lambda_in_an_array_or_arithmetic_takes_the_number_type 0
+a_call_writes_a_const_inside_a_type_argument         0
 a_called_lambda_makes_an_enum_value                  0
 a_cast_follows_its_float_literal_local               0
 a_cell_has_the_methods_of_its_impls 0

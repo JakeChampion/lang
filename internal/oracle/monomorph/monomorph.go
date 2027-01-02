@@ -67,6 +67,11 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					x.Callee = &ast.Ident{P: x.P, Name: name}
 					x.TypeArgs = margs
 					x.Method = nil
+				} else if x.Method != nil && x.Method.Assoc {
+					// The call can be the only place that names this instance.
+					if st, ok := x.Method.Receiver.(ast.StructType); ok && len(st.Args) > 0 && info.GenericStructs[st.Name] != nil && !hasParamType(st.Args) {
+						structInsts[instKey{name: st.Name, mang: ast.MangleInst(st.Name, st.Args)}] = st.Args
+					}
 				}
 				id, ok := x.Callee.(*ast.Ident)
 				if !ok {
