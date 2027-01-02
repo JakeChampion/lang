@@ -209,12 +209,17 @@ calls, or a drop in either can write one. A read that passes both proofs owns
 no count. Other reads own a
 unit. An owned read of an array can have one use, an update (`with`,
 `append`, `truncate`, `arr_swap` or `arr_concat`) that the block stores back
-in the same cell. If no cell op and no call come between the read and the
-store, `semcell.take_cells` stores an empty array in the cell after the read.
-The read is then the one holder, so the update changes the array in place.
-If an operand of the update has a branch, the read is in an earlier block.
-`lowered_reads` first moves the read to the update, when no cell op and no
-call are on a path between them.
+in the same cell.
+If nothing between the read and the store can reach a cell,
+`semcell.take_cells` stores an empty array in the cell after the read. The read
+is then the one holder, so the update changes the array in place. If an operand
+of the update has a branch, the read is in an earlier block. `lowered_reads`
+first moves the read to the update, when nothing on a path between them can
+reach a cell. A call that owns the value is an update too. The cell then holds
+a zero value, or an empty array, during the call. A cell op can reach a cell. A
+call can when the type of an argument can hold a cell, such as a function value
+or a `dyn` value. The pass runs before the inliner, which splits a record
+argument into its fields, and again after it.
 
 A write copies its array while a later instruction reads that array.
 `semhoist.hoist` moves such a read above the write. The read and the write
