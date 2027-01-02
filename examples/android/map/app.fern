@@ -266,7 +266,7 @@ function system(ctx: android.App, g: Guide, e: android.Event): Option[map.Msg] {
 }
 
 // The servers of the app. The README has their rules.
-const TILES: cloud.Servers = cloud.Servers { streets: "https://tiles.openfreemap.org/planet", relief: "https://tiles.mapterhorn.com/tilejson.json", photos: "https://tiles.mapterhorn.com/imagery/tilejson.json" };
+const TILES: cloud.Servers = cloud.Servers { streets: "https://tiles.openfreemap.org/planet", relief: "https://tiles.mapterhorn.com/tilejson.json", photos: "https://tiles.mapterhorn.com/imagery/tilejson.json", sharp: "https://fern-fun.netlify.app/map/photos.json" };
 
 const SERVERS: journey.Servers = journey.Servers { roads: "https://valhalla1.openstreetmap.de/route", transit: "https://api.transitous.org/api/v5/plan", limits: "https://valhalla1.openstreetmap.de/trace_attributes" };
 

@@ -233,7 +233,7 @@ function test_app(): test.TestOutcome {
   let left = filesystem.entries(p.dir).unwrap_or([]).len();
   let _ = fetch.send(fetch.get(f"http://127.0.0.1:{PORT}/stop"));
   let _ = w.join();
-  test.assert_eq(f"{there} {refused} {size} {m.regions.len()} {m.page == map.Maps} {p.shown.get()} {left} {map.credits(m)}", "true true true 1 true 1 1 Fern Town, Natural Earth")
+  test.assert_eq(f"{there} {refused} {size} {m.regions.len()} {m.page == map.Maps} {p.shown.get()} {left} {map.credits(m, phone.device(p))}", "true true true 1 true 1 1 Fern Town, Natural Earth")
 }
 
 // A download that the app did not end is there at the next start, and the person

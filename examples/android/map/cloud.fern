@@ -11,6 +11,7 @@ import "std/filesystem";
 import "std/http";
 import "std/i32";
 import "std/i64";
+import "std/jpeg";
 import "std/json";
 import "std/option";
 import "std/result";
@@ -25,13 +26,26 @@ import "./relief";
 // The deepest level of a kind. The heights have more levels in some countries, but the
 // level 14 has a height for each 3 m to 5 m.
 pub function deepest(kind: Kind): i32 {
-  if kind == Photos { 17 } else { 14 }
+  match kind {
+    Streets | Relief => 14,
+    Photos => 17,
+    Sharp => 20,
+  }
 }
 
 // The deepest level that the server has at most places. The map asks for a deeper tile
 // only when the tile above it is there.
 pub function usual(kind: Kind): i32 {
-  if kind == Photos { 13 } else { 14 }
+  match kind {
+    Streets | Relief => 14,
+    Photos => 13,
+    Sharp => 18,
+  }
+}
+
+// The first level of a kind. The other photos have the same detail above this level.
+pub function least(kind: Kind): i32 {
+  if kind == Sharp { 14 } else { 0 }
 }
 
 // The most bytes of one tile, and of all the tiles on the phone.
@@ -47,6 +61,9 @@ const TIDY: string = "tidy";
 // The time in ns with no request after one that failed.
 const PAUSE: i64 = 10000000000i64;
 
+// The time in ns with no request to a server that has no tiles for the app now.
+const CLOSED: i64 = 3600000000000i64;
+
 // The seconds after which the address of the tiles is old.
 const FRESH: i64 = 86400i64;
 
@@ -56,11 +73,19 @@ pub const CREDIT: string = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
 pub const EARTH_CREDIT: string = "© Mapterhorn";
 
 // Streets is a map tile. Relief is the light and the contour lines of the hills. Photos
-// is a picture of the earth from a satellite or from an aircraft.
+// is a picture of the earth from a satellite or from an aircraft. Sharp is a photo with
+// more detail. Its maker permits no copy on the phone, so it is only in the memory.
 @derive(cmp.Eq)
-pub enum Kind { Streets, Relief, Photos }
+pub enum Kind { Streets, Relief, Photos, Sharp }
 
-const KINDS: Kind[] = [Streets, Relief, Photos];
+const KINDS: Kind[] = [Streets, Relief, Photos, Sharp];
+
+// The kinds with a file for each tile.
+const FILED: i32 = 3;
+
+// The most sharp photos in the memory of the app. The GPU has its own copy of those that
+// the window shows.
+pub const LIVE: i32 = 64;
 
 // The pixels of a side of a photo.
 pub const SIDE: i32 = 512;
@@ -74,6 +99,7 @@ function number(kind: Kind): i32 {
     Streets => 0,
     Relief => 1,
     Photos => 2,
+    Sharp => 3,
   }
 }
 
@@ -89,20 +115,23 @@ pub function (i: Item) key(): i64 {
 enum Held { Nothing, Void, Whole }
 
 // The addresses of the TileJSON of each kind.
-pub struct Servers { streets: string, relief: string, photos: string }
+pub struct Servers { streets: string, relief: string, photos: string, sharp: string }
+
+// The blocks of a sharp photo.
+struct Live { key: i64, blocks: u8[] }
 
 // `here` has what the phone has for the key of an item. `wanted` has the tiles
 // that the last frame needs, the most important first. `until` has the end of the
 // pause of each kind, or 0. `tidy` is true until a worker has the work to free old
-// tiles.
-struct State { here: Map[i64, Held], wanted: Item[], until: i64[], tidy: bool, on: bool }
+// tiles. `live` has the last sharp photos, and `makers` the names of their makers.
+struct State { here: Map[i64, Held], wanted: Item[], until: i64[], tidy: bool, on: bool, live: Live[], makers: string }
 
 // The tiles on the phone and those that the map needs. `dir` has the files of the
 // tiles.
 pub struct Cloud { state: Cell[State], servers: Servers, dir: string, now: () => i64 }
 
 function empty(): State {
-  State { here: map_new(8), wanted: [], until: KINDS.map((_k: Kind): i64 => 0i64), tidy: false, on: false }
+  State { here: map_new(8), wanted: [], until: KINDS.map((_k: Kind): i64 => 0i64), tidy: false, on: false, live: [], makers: "" }
 }
 
 pub function new(servers: Servers, dir: string, now: () => i64): Cloud {
@@ -120,6 +149,7 @@ function suffix(kind: Kind): string {
     Streets => ".mvt",
     Relief => ".relief",
     Photos => ".photo",
+    Sharp => ".sharp",
   }
 }
 
@@ -134,11 +164,14 @@ function held(kind: Kind, size: i64): Held {
 }
 
 function look(c: Cloud, i: Item): Held {
-  if i.tile.z > deepest(i.kind) {
+  if i.tile.z > deepest(i.kind) || i.tile.z < least(i.kind) {
     return Nothing;
   }
   if let Some(known) = c.state.get().here.get(i.key()) {
     return known;
+  }
+  if i.kind == Sharp {
+    return if c.live(i).is_some() { Whole } else { Nothing };
   }
   let there = filesystem.metadata(c.dir + "/" + i.name()).map((m: FileStat): Held => held(i.kind, m.size)).unwrap_or(Nothing);
   c.note(i, there);
@@ -148,6 +181,17 @@ function look(c: Cloud, i: Item): Held {
 function (c: Cloud) note(i: Item, h: Held): () {
   let s = c.state.replace(empty());
   c.state.set(State { ...s, here: s.here.insert(i.key(), h) });
+}
+
+// The blocks of a sharp photo that is in the memory.
+function (c: Cloud) live(i: Item): Option[u8[]] {
+  let key = i.key();
+  c.state.get().live.find((l: Live): bool => l.key == key).map((l: Live): u8[] => l.blocks)
+}
+
+// The names of the makers of the sharp photos, or "" before the first one.
+pub function makers(c: Cloud): string {
+  c.state.get().makers
 }
 
 // Whether the phone has the tile.
@@ -163,6 +207,9 @@ pub function void(c: Cloud, i: Item): bool {
 // The bytes of a tile that the phone has. When the system removed the file, the
 // next frame asks for it again.
 pub function read(c: Cloud, i: Item): Option[u8[]] {
+  if i.kind == Sharp {
+    return c.live(i);
+  }
   let data = filesystem.read_bytes(c.dir + "/" + i.name()).ok();
   if data.is_none() {
     c.note(i, Nothing);
@@ -231,22 +278,23 @@ function next(c: Cloud, busy: i64[]): Option[(string, Option[Item])] {
     c.state.set(s);
     return None;
   }
-  let State { here, wanted, until, tidy, on } = s;
+  let State { here, wanted, until, tidy, on, live, makers } = s;
   let out: Option[(string, Option[Item])] = None;
   let k = 0;
   while out.is_none() && k < wanted.len() {
     let i = wanted[k];
-    if until[number(i.kind)] == 0i64 && !busy.contains(i.key()) && here.get(i.key()).unwrap_or(Nothing) == Nothing {
+    let key = i.key();
+    if until[number(i.kind)] == 0i64 && !busy.contains(key) && here.get(key).unwrap_or(Nothing) == Nothing && !live.any((l: Live): bool => l.key == key) {
       out = Some((i.name(), Some(i)));
     }
     k += 1;
   }
   // The old tiles go away when the network gives new ones.
-  if out.is_none() && tidy && here.len() > 0 && until.all((t: i64): bool => t == 0i64) {
+  if out.is_none() && tidy && here.len() > 0 && until.take(FILED).all((t: i64): bool => t == 0i64) {
     out = Some((TIDY, None));
     tidy = false;
   }
-  c.state.set(State { here: here, wanted: wanted.drop(k), until: until, tidy: tidy, on: on });
+  c.state.set(State { here: here, wanted: wanted.drop(k), until: until, tidy: tidy, on: on, live: live, makers: makers });
   out
 }
 
@@ -261,39 +309,59 @@ function (own l: Line) fed(c: Cloud, busy: i64[]): own (Line, i64[]) {
   }
 }
 
+// Keeps a sharp photo in the memory, in place of the oldest one when there are many.
+pub function keep(c: Cloud, i: Item, blocks: u8[]): () {
+  let s = c.state.replace(empty());
+  let makers = if s.makers == "" { makers_in(filesystem.read(c.dir + "/" + SHARP).unwrap_or("")) } else { s.makers };
+  let live = s.live.drop((s.live.len() + 1 - LIVE).max(0)).append(Live { key: i.key(), blocks: blocks });
+  c.state.set(State { ...s, live: live, makers: makers });
+}
+
 // Notes what came for a tile. With nothing, a pause starts for its kind.
-function came(c: Cloud, item: Option[Item], h: Held): () {
+function came(c: Cloud, item: Option[Item], a: Answer): () {
   let Some(i) = item else {
     return;
   };
-  if h != Nothing {
-    c.note(i, h);
-    return;
-  }
+  let pause = match a {
+    Known(Nothing()) => PAUSE,
+    Shut => CLOSED,
+    Known(h) => {
+      c.note(i, h);
+      return;
+    },
+    Photo(blocks) => {
+      keep(c, i, blocks);
+      return;
+    },
+  };
   let s = c.state.replace(empty());
-  c.state.set(State { ...s, until: s.until.with(number(i.kind), c.now() + PAUSE) });
+  c.state.set(State { ...s, until: s.until.with(number(i.kind), c.now() + pause) });
 }
 
 // The line after its events, and whether a tile came.
 function (own l: Line) polled(c: Cloud): own (Line, bool) {
   let Line { service, item } = l;
-  let h = Nothing;
+  let a = Known(Nothing);
   while service.busy() {
     let (after, e) = service.poll();
     service = after;
     match e {
       worker.Part(p) => {
-        h = if p.len() != 1 { Nothing } else { held_in(p[0]) };
+        a = answer_in(p);
       },
       worker.Nothing => {
         return (Line { service: service, item: item }, false);
       },
       worker.End => {
-        came(c, item, h);
-        return (Line { service: service, item: None }, h != Nothing);
+        came(c, item, a);
+        return (Line { service: service, item: None }, match a {
+          Known(h) => h != Nothing,
+          Shut => false,
+          Photo(_) => true,
+        });
       },
       worker.Gone(_) => {
-        came(c, item, Nothing);
+        came(c, item, Known(Nothing));
         return (line(c), false);
       }
     }
@@ -301,20 +369,30 @@ function (own l: Line) polled(c: Cloud): own (Line, bool) {
   (Line { service: service, item: None }, false)
 }
 
-// The answer of a worker is one byte.
-function held_in(b: u8): Held {
-  match b as i32 {
-    1 => Whole,
-    2 => Void,
-    _ => Nothing,
+// The answer of a worker: what the phone has of the tile now, or a sharp photo. Shut is
+// for a server that has no tiles for the app now.
+enum Answer { Known(Held), Shut, Photo(u8[]) }
+
+// A photo has more than one byte. Each other answer is one byte.
+function answer_in(part: u8[]): Answer {
+  if part.len() > 1 {
+    return Photo(part);
+  }
+  match part.get(0).unwrap_or(0u8) as i32 {
+    1 => Known(Whole),
+    2 => Known(Void),
+    3 => Shut,
+    _ => Known(Nothing),
   }
 }
 
-function byte_of(h: Held): u8 {
-  match h {
-    Nothing => 0u8,
-    Whole => 1u8,
-    Void => 2u8,
+function (a: Answer) bytes(): u8[] {
+  match a {
+    Known(Nothing()) => [0u8],
+    Known(Whole()) => [1u8],
+    Known(Void()) => [2u8],
+    Shut => [3u8],
+    Photo(blocks) => blocks,
   }
 }
 
@@ -343,23 +421,31 @@ pub function (w: Crew) wait(c: Cloud): i32 {
 
 // The rest of this module is the work of a worker.
 
-// `templates` has the address of a tile of each kind, or "" before the first
-// request.
-struct Net { servers: Servers, dir: string, sockets: fetch.Sockets, templates: string[] }
+// What a worker knows of the tiles of a kind: nothing yet, that the server has none for
+// the app, or the address of a tile.
+enum Source { Unknown, Absent, At(string) }
+
+// `sources` has the tiles of each kind.
+struct Net { servers: Servers, dir: string, sockets: fetch.Sockets, sources: Source[] }
 
 function net(servers: Servers, dir: string): own Net {
-  Net { servers: servers, dir: dir, sockets: fetch.sockets(), templates: KINDS.map((_k: Kind): string => "") }
+  Net { servers: servers, dir: dir, sockets: fetch.sockets(), sources: KINDS.map((_k: Kind): Source => Unknown) }
 }
 
-function (n: Net) get(url: string): Option[u8[]] {
+// The status and the bytes of an answer, or None when no answer came.
+function (n: Net) ask(url: string): Option[(i32, u8[])] {
   let seconds = (s: i64): time.Duration => time.duration_seconds(s);
   let policy = fetch.Policy { ...fetch.public_policy(), public_only: false };
   let req = fetch.get(url).with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_timeouts(fetch.Timeouts { connect: seconds(10i64), inactivity: seconds(15i64), total: seconds(40i64) });
   let r = fetch.send_on(n.sockets, req, policy).ok()?;
-  match r.status {
-    200 => Some(r.body.bytes()),
-    // The server has nothing at this place.
-    204 | 404 => Some([]),
+  Some((r.status, r.body.bytes()))
+}
+
+// The bytes at an address, or no bytes when the server has nothing there.
+function (n: Net) get(url: string): Option[u8[]] {
+  match n.ask(url)? {
+    (200, data) => Some(data),
+    (204, _) | (404, _) => Some([]),
     _ => None,
   }
 }
@@ -370,33 +456,55 @@ function template_in(text: string): Option[string] {
   d.as_string(d.at(d.get(d.root(), "tiles")?, 0)?)
 }
 
+// The names of the makers from a TileJSON.
+function makers_in(text: string): string {
+  let words = (): Option[string] => {
+    let d = json.parse_document(text).ok()?;
+    d.as_string(d.get(d.root(), "attribution")?)
+  };
+  words().unwrap_or("")
+}
+
+// The file with the TileJSON of the sharp photos.
+const SHARP: string = "sharp.json";
+
 // The worker with the address of the tiles of a kind. The address can have the day
 // of the data in it, so the app asks for it each day, and it uses the old one when
 // no answer comes.
 function (own n: Net) ready(kind: Kind): Net {
   let k = number(kind);
-  if n.templates[k] != "" {
+  if let At(_) = n.sources[k] {
     return n;
   }
   let (url, name) = match kind {
     Streets => (n.servers.streets, "source.json"),
     Relief => (n.servers.relief, "relief.json"),
     Photos => (n.servers.photos, "photos.json"),
+    Sharp => (n.servers.sharp, SHARP),
   };
   let file = n.dir + "/" + name;
   let age = filesystem.metadata(file).map((m: FileStat): i64 => clock.unix_millis() / 1000i64 - m.mtime).unwrap_or(FRESH);
-  let old = filesystem.read(file).unwrap_or("");
-  if age >= 0i64 && age < FRESH {
-    if let Some(t) = template_in(old) {
-      return Net { ...n, templates: n.templates.with(k, t) };
-    }
+  let old = template_in(filesystem.read(file).unwrap_or(""));
+  if old.is_some() && age >= 0i64 && age < FRESH {
+    return n.with_source(k, old, Unknown);
   }
-  let text = utf8.from_bytes_lossy(n.get(url).unwrap_or([]));
-  let Some(t) = template_in(text) else {
-    return Net { ...n, templates: n.templates.with(k, template_in(old).unwrap_or("")) };
-  };
-  let _ = put(n.dir, name, text.bytes());
-  Net { ...n, templates: n.templates.with(k, t) }
+  let answer = n.get(url);
+  let text = utf8.from_bytes_lossy(answer.unwrap_or([]));
+  let new = template_in(text);
+  if new.is_some() {
+    let _ = put(n.dir, name, text.bytes());
+  }
+  n.with_source(k, new.or(old), if answer.is_some() { Absent } else { Unknown })
+}
+
+function (own n: Net) with_source(k: i32, template: Option[string], other: Source): Net {
+  Net { ...n, sources: n.sources.with(k, template.map((t: string): Source => At(t)).unwrap_or(other)) }
+}
+
+// The worker asks for the address of the tiles again before the next one.
+function (own n: Net) forgotten(kind: Kind): Net {
+  let _ = filesystem.remove(n.dir + "/" + SHARP);
+  n.with_source(number(kind), None, Unknown)
 }
 
 // Writes a file as a whole or not at all. Two workers can write the same file.
@@ -416,12 +524,16 @@ function (own n: Net) served(request: string, out: worker.Outbox): own Net {
     return n;
   }
   let Some(i) = item_of(request) else {
-    let _ = out.emit([byte_of(Nothing)]);
+    let _ = out.emit(Known(Nothing).bytes());
     return n;
   };
   let next = n.ready(i.kind);
-  let _ = out.emit([byte_of(next.kept(i))]);
-  next
+  let a = if i.kind == Sharp { next.sharp(i) } else { Known(next.kept(i)) };
+  let _ = out.emit(a.bytes());
+  match a {
+    Shut => next.forgotten(i.kind),
+    Known(_) | Photo(_) => next,
+  }
 }
 
 // The tile with the name of a file.
@@ -438,6 +550,64 @@ function item_of(name: string): Option[Item] {
   None
 }
 
+// The address of a tile.
+function address(template: string, z: i32, x: i32, y: i32): string {
+  template.replace("{z}", f"{z}").replace("{x}", f"{x}").replace("{y}", f"{y}")
+}
+
+// The pixels of a picture of the server of the sharp photos, or the answer in its place.
+function (n: Net) picture(url: string): Result[u8[], Answer] {
+  match n.ask(url) {
+    // The server gives the status 200 to an error too, such as a key that is not correct.
+    Some((200, data)) => match jpeg.decode_image(data) {
+      Ok(p) => if p.width == PART && p.height == PART { Ok(p.pixels) } else { Err(Shut) },
+      Err(_) => Err(Shut),
+    },
+    Some((204, _)) | Some((404, _)) => Err(Known(Void)),
+    Some((401, _)) | Some((402, _)) | Some((403, _)) | Some((429, _)) => Err(Shut),
+    _ => Err(Known(Nothing)),
+  }
+}
+
+// Gets a sharp photo from four pictures, which are one level deeper. A place where the
+// server does not have all of them has the photo of the level above it.
+function (n: Net) photo(template: string, t: camera.Tile): Result[u8[], Answer] {
+  let four: u8[][] = [];
+  for k in 0..4 {
+    four = four.append(n.picture(address(template, t.z + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1)))?);
+  }
+  etc2.encode(SIDE, SIDE, joined(four)).map_err((_e: etc2.EtcError): Answer => Known(Nothing))
+}
+
+function (n: Net) sharp(i: Item): Answer {
+  match n.sources[number(i.kind)] {
+    At(template) => match n.photo(template, i.tile) {
+      Ok(blocks) => Photo(blocks),
+      Err(a) => a,
+    },
+    Absent => Shut,
+    Unknown => Known(Nothing),
+  }
+}
+
+// The pixels of a side of a picture of the server of the sharp photos.
+const PART: i32 = SIDE / 2;
+
+// The pixels of a photo from its four parts, those of the top first.
+function joined(four: u8[][]): u8[] {
+  let out: u8[] = [];
+  for y in 0..SIDE {
+    let at = y % PART * PART * 4;
+    for side in 0..2 {
+      let part = four[y / PART * 2 + side];
+      for k in at..at + PART * 4 {
+        out = out.append(part[k]);
+      }
+    }
+  }
+  out
+}
+
 // The blocks of a photo, which the GPU draws with no more work.
 function blocks_of(picture: u8[]): Option[u8[]] {
   let p = webp.decode(picture).ok()?;
@@ -446,18 +616,18 @@ function blocks_of(picture: u8[]): Option[u8[]] {
 
 // Gets a tile into its file.
 function (n: Net) kept(i: Item): Held {
-  let (template, t) = (n.templates[number(i.kind)], i.tile);
-  if template == "" {
+  let t = i.tile;
+  let At(template) = n.sources[number(i.kind)] else {
     return Nothing;
-  }
-  let Some(data) = n.get(template.replace("{z}", f"{t.z}").replace("{x}", f"{t.x}").replace("{y}", f"{t.y}")) else {
+  };
+  let Some(data) = n.get(address(template, t.z, t.x, t.y)) else {
     return Nothing;
   };
   let out = match i.kind {
     Streets => data,
     // A picture with damage counts as no tile.
     Relief => relief.file_of(data, t).unwrap_or([]),
-    Photos => blocks_of(data).unwrap_or([]),
+    Photos | Sharp => blocks_of(data).unwrap_or([]),
   };
   if put(n.dir, i.name(), out) { held(i.kind, out.len() as i64) } else { Nothing }
 }

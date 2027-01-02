@@ -1,5 +1,6 @@
 // The map and the routes from the internet, with a server on this machine: the
 // tiles on demand, the answers of the route servers, and the whole way in the app.
+import "core/iter";
 import "std/android";
 import "std/android/ui/sim";
 import "std/array";
@@ -18,6 +19,7 @@ import "std/signal";
 import "std/string";
 import "std/test";
 import "std/utf8";
+import "std/jpeg";
 import "std/webp";
 import "std/worker";
 import "./camera";
@@ -213,6 +215,23 @@ function photo(): u8[] {
   webp.encode_lossless(webp.Image { width: cloud.SIDE, height: cloud.SIDE, pixels: pixels }).unwrap_or([])
 }
 
+// A sharp photo has four of these pictures, and each has its own colour. A server with
+// a key that is not correct gives an error with the status 200.
+function part(path: string): HttpResponse {
+  if !path.ends_with("?token=good") {
+    return http.text(200, "{\"error\":{\"code\":498,\"message\":\"Token Invalid.\"}}");
+  }
+  let colors: (string, u8[])[] = [("18/10", [200u8, 40u8, 40u8]), ("18/11", [40u8, 160u8, 40u8]), ("19/10", [40u8, 40u8, 200u8]), ("19/11", [120u8, 120u8, 120u8]), ("18/12", [0u8, 0u8, 0u8])];
+  match colors.find((e: (string, u8[])): bool => path == "/part/16/" + e.0 + "?token=good") {
+    Some(e) => http.bytes(200, jpeg.encode_rgb8(256, 256, iter.range(0, 196608).map((k: i32): u8 => e.1[k % 3]).collect(), jpeg.options()).unwrap_or([])),
+    None => http.text(404, ""),
+  }
+}
+
+function sharp_source(token: string): HttpResponse {
+  http.text(200, "{\"tiles\":[\"" + HOME + "/part/{z}/{y}/{x}?token=" + token + "\"],\"attribution\":\"Photos by Fern\"}")
+}
+
 // The server of the tiles and of the routes. The tile 7/1/1 is empty and the tile
 // 7/2/2 gives an error. The heights have one tile, one with damage and one error, and the
 // photos have one tile and one with a size that is not correct.
@@ -227,6 +246,9 @@ function serve_all(): string {
     "/height/7/5/5" => http.bytes(200, slope()),
     "/height/7/6/6" => http.text(404, "no tile"),
     "/height/7/8/8" => http.text(500, "error"),
+    "/sharp" => sharp_source("good"),
+    "/sharp-old" => sharp_source("old"),
+    "/sharp-none" => http.text(404, ""),
     "/photos" => http.text(200, "{\"tiles\":[\"" + HOME + "/photo/{z}/{x}/{y}\"]}"),
     "/photo/7/5/5" => http.bytes(200, photo()),
     "/photo/7/6/6" => http.text(404, "no tile"),
@@ -239,7 +261,7 @@ function serve_all(): string {
     "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=19") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
-    _ => http.text(200, "tile " + req.path),
+    _ => if req.path.starts_with("/part/") { part(req.path) } else { http.text(200, "tile " + req.path) },
   };
   match serve.run(PORT, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler) {
     Ok(_) => "",
@@ -273,7 +295,7 @@ function hills(x: i32): cloud.Item {
   cloud.Item { ...tile(x), kind: cloud.Relief }
 }
 
-const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills", photos: HOME + "/photos" };
+const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills", photos: HOME + "/photos", sharp: HOME + "/sharp" };
 
 // Lets the workers work until they have nothing to do, or a pause starts.
 function settled(own w: cloud.Crew, c: cloud.Cloud): own cloud.Crew {
@@ -325,7 +347,7 @@ function test_tiles(): test.TestOutcome {
   w = settled(w, c);
   let off = text(c, 4);
   // The next run of the app has the tiles with no request.
-  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "", photos: "" }, dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "", photos: "", sharp: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{before} {idle}; {got}; {pause > 9000} {held} {again} {text(c, 3)}; {off} {text(next, 5)}", "none -1; 'tile /day/7/5/5' '' 'tile /day/7/6/6' 'tile /day/7/7/7' 'tile /day/7/8/8' 'tile /day/7/9/9'; true none true 'tile /day/7/3/3'; none 'tile /day/7/5/5'")
 }
 
@@ -347,7 +369,7 @@ function test_hills(): test.TestOutcome {
   w = settled(w, c);
   cloud.want(c, [hills(8), tile(6)]);
   w = settled(w, c);
-  let next = cloud.new(cloud.Servers { streets: "", relief: "", photos: "" }, dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "", relief: "", photos: "", sharp: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{first}; {state(8)} {text(c, 6)} {w.wait(c) > 9000}; {cloud.has(next, hills(5))} {cloud.void(next, hills(6))}", "true true false, false true, false true, 'tile /day/7/5/5'; false false 'tile /day/7/6/6' true; true true")
 }
 
@@ -363,6 +385,49 @@ function test_photos(): test.TestOutcome {
   let close = (pixels[0] as i32 - 180).abs() < 6 && (pixels[1] as i32 - 90).abs() < 6 && (pixels[2] as i32 - 60).abs() < 6;
   let state = (x: i32): string => f"{cloud.has(c, photos(x))} {cloud.void(c, photos(x))}";
   test.assert_eq(f"{blocks.len()} {close}; {state(5)}, {state(6)}, {state(7)}", "131072 true; true false, false true, false true")
+}
+
+function sharp(x: i32, y: i32): cloud.Item {
+  cloud.Item { kind: cloud.Sharp, tile: camera.Tile { z: 15, x: x, y: y, copy: 0 } }
+}
+
+// A sharp photo has four pictures in their places, and no file. A place with only some of
+// the pictures has no photo of this level.
+function test_sharp(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-sharp").unwrap_or("");
+  let c = cloud.new(SERVERS, dir, (): i64 => 1000000000i64);
+  let before = cloud.makers(c);
+  cloud.want(c, [sharp(5, 9), sharp(6, 9)]);
+  let _ = settled(cloud.crew(c), c);
+  let pixels = etc2.decode(cloud.SIDE, cloud.SIDE, cloud.read(c, sharp(5, 9)).unwrap_or([])).unwrap_or([]);
+  let color = (x: i32, y: i32): string => {
+    let at = (y * cloud.SIDE + x) * (pixels.len() / (cloud.SIDE * cloud.SIDE));
+    [0, 1, 2].map((k: i32): string => f"{(pixels.get(at + k).unwrap_or(0u8) as i32 + 10) / 20}").join(".")
+  };
+  let state = (i: cloud.Item): string => f"{cloud.has(c, i)} {cloud.void(c, i)}";
+  let files = filesystem.entries(dir).unwrap_or([]).join(" ");
+  let first = f"'{before}' '{cloud.makers(c)}' {color(100, 100)} {color(400, 100)} {color(100, 400)} {color(400, 400)}; {state(sharp(5, 9))}, {state(sharp(6, 9))}; {files}";
+  // The memory has only the last photos.
+  for x in 0..cloud.LIVE {
+    cloud.keep(c, sharp(100 + x, 9), [1u8, 2u8]);
+  }
+  test.assert_eq(f"{first}; {state(sharp(5, 9))}, {state(sharp(100, 9))}", "'' 'Photos by Fern' 10.2.2 2.8.2 2.2.10 6.6.6; true false, false true; sharp.json; false false, true false")
+}
+
+// A server with no photos for the app, or one that refuses the key, gets no request for
+// an hour. The app then asks for the key again.
+function test_shut(): test.TestOutcome {
+  let look = (name: string): string => {
+    let dir = filesystem.make_temporary_directory("fern-shut").unwrap_or("");
+    let c = cloud.new(cloud.Servers { ...SERVERS, sharp: HOME + name }, dir, (): i64 => 1000000000i64);
+    cloud.want(c, [sharp(5, 9)]);
+    let w = settled(cloud.crew(c), c);
+    // The streets come as before.
+    cloud.want(c, [sharp(5, 9), tile(5)]);
+    w = settled(w, c);
+    f"{w.wait(c)} {cloud.has(c, sharp(5, 9))} {cloud.void(c, sharp(5, 9))} {text(c, 5)} {filesystem.entries(dir).unwrap_or([]).contains("sharp.json")}"
+  };
+  test.assert_eq(look("/sharp-none") + "; " + look("/sharp-old"), "3600000 false false 'tile /day/7/5/5' false; 3600000 false false 'tile /day/7/5/5' false")
 }
 
 // The oldest tiles go away first, and the address of the tiles stays.
@@ -697,6 +762,8 @@ function main(): i32 {
   r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));
   r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
   r = r.it("the hills of a server", (): test.TestOutcome => with_server(test_hills));
+  r = r.it("the sharp photos of a server", (): test.TestOutcome => with_server(test_sharp));
+  r = r.it("a server with no sharp photos", (): test.TestOutcome => with_server(test_shut));
   r = r.it("the photos of a server", (): test.TestOutcome => with_server(test_photos));
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
