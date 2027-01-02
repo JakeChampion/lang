@@ -21,14 +21,11 @@ name: Perf
 # change is signal. The one exception — the string-keyed map's per-process hash
 # seed — is documented and given its own tolerance in the baseline.
 #
-# TWO GATES FAIL, TWO ADVISE. `bench` is strict (FERN_CI_PERF_GATE_STRICT=1):
-# a row outside its tolerance in either direction fails the job, so a
-# regression cannot merge and a win has to be banked in the PR that made it
-# (#9647). The self-host allocation step carries FERN_CI_PERF_GATE_MAX_DRIFT, a
+# `bench` and the emitted-size step are strict (FERN_CI_PERF_GATE_STRICT=1): a
+# row outside its tolerance in either direction fails the job, so a regression
+# cannot merge and a win has to be banked in the PR that made it (#9647). The self-host allocation step carries FERN_CI_PERF_GATE_MAX_DRIFT, a
 # CEILING rather than a strict tolerance, for the reasons written above that
-# step (#9963). The cliff and emitted-size checks warn and annotate only — the
-# route the size gate took (#6826) is to flip STRICT on one once its numbers
-# have been stable for a while.
+# step (#9963). The cliff check warns and annotates only.
 #
 # HISTORY. On main, every job also appends its report to the commit's note
 # under refs/notes/perf (scripts/perf-history). The baseline files are the
@@ -185,7 +182,8 @@ jobs:
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/cliff-baseline.txt
         run: scripts/ci-check-perf .github/cliff-baseline.txt "${{ runner.temp }}/cliff-report.txt"
 
-      # What the compiler EMITS, for all three targets from one build.
+      # What the compiler EMITS, for all three targets from one build, and the
+      # size of four real programs (docs/SIZE-REPORT.md).
       # `Benchmark` above runs the programs, so it sees the host target only.
       - name: Measure the self-host compiler's emitted size
         if: ${{ !cancelled() && matrix.host == 'x86_64' }}
@@ -195,6 +193,7 @@ jobs:
         if: ${{ !cancelled() && matrix.host == 'x86_64' }}
         env:
           FERN_PERF_GATE_LABEL: self-host emitted size
+          FERN_CI_PERF_GATE_STRICT: "1"
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/perf-baseline-selfhost.txt
         run: scripts/ci-check-perf .github/perf-baseline-selfhost.txt "${{ runner.temp }}/selfhost-size-report.txt"
 

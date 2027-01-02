@@ -23,6 +23,8 @@ function buffer(last: i32): u8[] { return [0u8, 1u8, 2u8, last as u8]; }
 
 function main(): i32 {
   let buf: u8[] = buffer(1);
+  // A second number keeps the array of buffer on the heap.
+  let other: u8[] = buffer(0);
   let before: i64 = __heap_alloc_count();
   let i: i32 = 0;
   let narrow: i32 = 0;
@@ -35,7 +37,7 @@ function main(): i32 {
     i = i + 1;
   }
   let reads: i64 = __heap_alloc_count() - before;
-  if (narrow != 75 || wide != 53687091675 || scans != 200) {
+  if (narrow != 75 || wide != 53687091675 || scans != 200 || other[3] != 0u8) {
     eprint("wrong value read from a constant");
     return 1;
   }

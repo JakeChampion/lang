@@ -112,9 +112,9 @@ func TestSelfHostServeAllocsPerRequestTLS(t *testing.T) {
 	e2eharness.CheckServeAllocsTLS(t, addr, ServeAllocsTLSCeiling, e2eharness.ServeAllocsRounds, pool)
 }
 
-// 47 since 2026-11-25, at 46.53: h3 keeps the pseudo-header fields it saw
-// as bits, not as an array.
-const ServeAllocsH3Ceiling = 47
+// 46 since 2027-01-02, at 45.69: net.Batch.send gives the result of sendmmsg
+// with no box.
+const ServeAllocsH3Ceiling = 46
 
 const ServeAllocsH3MuxCeiling = 27
 

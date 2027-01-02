@@ -1,0 +1,22 @@
+// A literal behind `?` takes the type of the place, and must fit that type.
+
+function wrap[T](a: T): Result[T, string] {
+  Ok(a)
+}
+
+function take(n: u8): i32 {
+  n as i32
+}
+
+function f(): Result[i32, string] {
+  let call: u8 = wrap(500)?;
+  let constructor: u8 = Ok(501)?;
+  let sum: u8 = wrap(502)? + 1;
+  let local = wrap(503)?;
+  let later: u8 = local;
+  Ok(take(wrap(504)?))
+}
+
+function main(): i32 {
+  0
+}

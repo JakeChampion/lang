@@ -1,6 +1,7 @@
 import "./arm64_native";
 import "./platforms";
 import "./elf";
+import "./gas";
 import "./util";
 import "./x86_native";
 import "std/string";
@@ -8,7 +9,41 @@ import "std/string";
 // The last step of a native compile: link the in-process assembler's output
 // at the image's addresses and write the ELF executable.
 
-pub function arm64_refusals(target: platforms.Target, stage: string, unknown: string[]): u8[] {
+// The labels of an assembled program. `offs` has the offset of each label in
+// its section, and `secs` the sections. Empty `secs` means that each label is
+// in .text. `text`, `rodata` and `data` are the addresses of the sections.
+pub struct Labels { names: string[], offs: i32[], secs: gas.Section[], text: i64, rodata: i64, data: i64 }
+
+// The bytes of an image, and its labels. `code_end` is the address after the
+// last instruction. `gap` is the address of the fill between the constants and
+// the data, or 0.
+pub struct Image { bytes: u8[], labels: Labels[], code_end: i64, gap: i64 }
+
+// An image with no labels. One with no bytes is a refusal.
+pub function plain_image(own bytes: u8[]): Image {
+  Image { bytes: bytes, labels: [], code_end: 0i64, gap: 0i64 }
+}
+
+// The image `bytes` of `p`, which has its text at `tv` and its data at `dv`.
+// `fill` is the length of the fill after the constants.
+pub function arm64_image(own bytes: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: i64, fill: i32): Image {
+  let rodata = tv + p.ro_base as i64;
+  let text = Labels { names: p.asm.lab_names, offs: p.asm.lab_offs, secs: [], text: tv, rodata: rodata, data: dv };
+  let data = Labels { ...text, names: p.dlab_names, offs: p.dlab_offs, secs: p.dlab_sec };
+  Image { bytes: bytes, labels: [text, data], code_end: tv + arm64_native.arm64_code_len(p) as i64, gap: gap_at(dv, p.relro_pad, fill) }
+}
+
+// The x86-64 form of arm64_image.
+pub function x86_image(own bytes: u8[], a: x86_native.X86Asm, tv: i64, dv: i64, fill: i32): Image {
+  let all = Labels { names: a.lab_names, offs: a.lab_offs, secs: a.lab_secs, text: tv, rodata: tv + a.ro_base as i64, data: dv };
+  Image { bytes: bytes, labels: [all], code_end: tv + x86_native.x86_code_len(a) as i64, gap: gap_at(dv, a.relro_pad, fill) }
+}
+
+function gap_at(dv: i64, relro: i32, fill: i32): i64 {
+  if fill == 0 || relro == 0 { 0i64 } else { dv + (relro - fill) as i64 }
+}
+
+pub function arm64_refusals(target: platforms.Target, stage: string, unknown: string[]): Image {
   let msg: string = "fern: -target " + platforms.name(target) + ": in-process " + stage
     + " refused " + util.i32_to_string(unknown.len()) + ": ";
   for i in 0..unknown.len() {
@@ -18,10 +53,10 @@ pub function arm64_refusals(target: platforms.Target, stage: string, unknown: st
     msg += unknown[i];
   }
   eprint(msg);
-  []
+  plain_image([])
 }
 
-pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): u8[] {
+pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool, pie: bool): Image {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
     return arm64_refusals(platforms.Arm64LinuxTarget, "assembler", p.unknown);
@@ -67,7 +102,7 @@ pub function arm64_elf_binary(asm: string, words: u8[], emit_syms: bool, section
   } else {
     bin = elf.elf_image_wx_unwind(pa2.text, hdr, eh, p.data, elf.elf_em_aarch64(), eoff, p.bss_size, harden, p.relro_pad);
   }
-  arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, sections, cu_name, dir)
+  arm64_image(arm64_with_debug(bin, p, tv, dv, elf.elf_wx_text_off(harden), emit_syms, sections, cu_name, dir), p, tv, dv, gap)
 }
 
 // The image with its symbol table and DWARF when emit_syms is set, or with
@@ -95,7 +130,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
   util.to_u8(wide)
 }
 
-pub function arm64_android_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): u8[] {
+pub function arm64_android_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, harden: bool): Image {
   let p = arm64_native.arm64_gas_program_words(asm, words, -1);
   if p.unknown.len() > 0 {
     return arm64_refusals(platforms.Arm64AndroidTarget, "assembler", p.unknown);
@@ -122,7 +157,7 @@ pub function arm64_android_binary(asm: string, words: u8[], emit_syms: bool, sec
     return arm64_refusals(platforms.Arm64AndroidTarget, "linker", ["no code at _start"]);
   }
   let bin = elf.elf_image_arm64_android(pa2.text, p.data, eoff, p.bss_size, p.relro_pad, harden);
-  elf.elf_with_loader_sections(arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir))
+  arm64_image(elf.elf_with_loader_sections(arm64_with_debug(bin, p, tv, dv, tv as i32, emit_syms, sections, cu_name, dir)), p, tv, dv, gap)
 }
 
 // The startup reads the address and the page-rounded length of the read-only
@@ -167,7 +202,7 @@ function x86_relro_slots(own a: x86_native.X86Asm, tv: i32, dv: i32, runtime: bo
 }
 
 // An `android` image is a `pie` one.
-pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, android: bool): u8[] {
+pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections: bool, cu_name: string, dir: string, pie: bool, android: bool): Image {
   util.arr_push_cliff_report("x86:emitted", 0);
   let a = x86_native.x86_gas_assemble_words_unlinked(asm, words);
   util.arr_push_cliff_report("x86:assembled", 0);
@@ -203,16 +238,16 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   util.arr_push_cliff_report("x86:resolved", 0);
   if a.unknown.len() > 0 {
     eprint("fern: -target x86-64-linux: in-process assembler could not encode: " + a.unknown[0]);
-    return [];
+    return plain_image([]);
   }
   let eoff = x86_native.x86_label_off(a, "_start");
   if eoff < 0 {
     eprint("fern: -target x86-64-linux: no _start symbol in the emitted program");
-    return [];
+    return plain_image([]);
   }
   if eoff >= a.text.len() {
     eprint("fern: -target x86-64-linux: no code at _start");
-    return [];
+    return plain_image([]);
   }
   util.arr_push_cliff_report("x86:unwind", 0);
   let bin: u8[] = [];
@@ -223,7 +258,15 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   }
   util.arr_push_cliff_report("x86:image", 0);
   bin = x86_with_debug(bin, a, tv, elf.elf_x86_pie_text_vaddr(android), emit_syms, sections, cu_name, dir);
-  if android { elf.elf_with_loader_sections(bin) } else { bin }
+  if android {
+    bin = elf.elf_with_loader_sections(bin);
+  }
+  let built = x86_image(bin, a, tv, dv as i64, gap);
+  if !pie {
+    return built;
+  }
+  let list = Labels { ...built.labels[0], names: ["relocation list"], offs: [reloc_at], secs: [gas.DataSection] };
+  Image { ...built, labels: built.labels.append(list) }
 }
 
 // The x86-64 form of arm64_with_debug.

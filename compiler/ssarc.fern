@@ -10785,6 +10785,46 @@ function place_views(own r: irtables.LowerState): irtables.LowerState {
   irtables.LowerState { ...r, ops: ops, n_locals: next }
 }
 
+struct Possible { graph: ssa.SFunc, changed: bool }
+
+// Whether no path reaches `b`: a block that only says so, with no call of
+// `exit` before.
+function is_impossible(b: ssa.SBlock): bool {
+  b.insts.len() == 0 && b.term.kind_tag == ssa.UnreachableTerm
+}
+
+// `g` with a jump in place of each branch that has an impossible side. The
+// plan reads the variant of a value off such a branch, so the branch stays
+// until the plan is made.
+function without_impossible(g: ssa.SFunc): Possible {
+  if !g.blocks.any(is_impossible) {
+    return Possible { graph: g, changed: false };
+  }
+  let at = ssa.block_positions(g);
+  let blocks = g.blocks;
+  let changed = false;
+  for i in 0..blocks.len() {
+    let t = blocks[i].term;
+    if t.kind_tag == ssa.BrIfTerm && t.t != t.f {
+      if is_impossible(g.blocks[at[t.t]]) {
+        blocks = with_jump(blocks, i, t.f, at[t.t]);
+        changed = true;
+      } else if is_impossible(g.blocks[at[t.f]]) {
+        blocks = with_jump(blocks, i, t.t, at[t.f]);
+        changed = true;
+      }
+    }
+  }
+  Possible { graph: if changed { ssa.SFunc { ...g, blocks: blocks } } else { g }, changed: changed }
+}
+
+// `blocks` after block `i` jumps to `to` and leaves the block at `gone`.
+function with_jump(own blocks: ssa.SBlock[], i: i32, to: i32, gone: i32): ssa.SBlock[] {
+  let b = blocks[i];
+  let left = blocks[gone].preds.filter((p: i32): bool => p != b.id);
+  blocks.with(i, ssa.SBlock { ...b, term: ssa.t_br(to) }).with(gone, ssa.SBlock { ...blocks[gone], preds: left })
+}
+
 function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
   f = with_env_drops(f);
   let steps = ssaunits.step_index(p);
@@ -10801,6 +10841,11 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   p = ssaunits.without_constant_drops(p);
   if susp.on && susp.rows.has(f.graph.name) {
     p = ssaunits.without_frame_boxes(ssaunits.without_frame_views(p));
+  }
+  let run = without_impossible(f.graph);
+  if run.changed {
+    f = ssasem.Func { ...f, graph: run.graph };
+    dom = ssadeps.dominates(f.graph);
   }
   let layout = ssalayout.compute(f.graph, dom);
   if !layout.ok {

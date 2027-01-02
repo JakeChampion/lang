@@ -171,8 +171,9 @@ const LIT_FLOAT: i32 = 8;
 // Integers with any suffix below a negation, a cast, `+`, `-` and `*`.
 const LIT_OPERAND: i32 = 16;
 
-// Numbers with no suffix and reads of a field or an element, below `-`, `+`
-// and the integer operators. A read of a composite literal can then settle.
+// Numbers with no suffix and reads of a field, an element or a payload (`?`),
+// below `-`, `+` and the integer operators. A read of a composite literal can
+// then settle.
 const LIT_READ: i32 = 32;
 
 // Integers that have the float type of a destination, below `-`, `+`, `*`
@@ -513,6 +514,9 @@ function unary_class(op: UnaryOperator, operand: Expr): i32 {
   }
   if op == CastOp {
     return inner & LIT_OPERAND;
+  }
+  if op == TryOp {
+    return read_class(operand);
   }
   0
 }
