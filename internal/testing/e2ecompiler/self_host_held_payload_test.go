@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os/exec"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -258,6 +259,16 @@ function main(): i32 {
 }
 `
 
+// heldArmReadProg reads the record again in each arm.
+var heldArmReadProg = strings.Replace(heldArmUpdateProg, `    to = -1;
+  } else {
+    swap = swap.with(i, to);
+`, `    to = -1;
+    swap = c.e.a;
+  } else {
+    swap = c.e.a.with(i, to);
+`, 1)
+
 func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
@@ -274,6 +285,9 @@ func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 		{"arm-update", heldArmUpdateProg, "x86-64-linux"},
 		{"arm-update", heldArmUpdateProg, "arm64-linux"},
 		{"arm-update", heldArmUpdateProg, "wasm32-wasi"},
+		{"arm-read", heldArmReadProg, "x86-64-linux"},
+		{"arm-read", heldArmReadProg, "arm64-linux"},
+		{"arm-read", heldArmReadProg, "wasm32-wasi"},
 		{"field-after-call", heldFieldAfterCallProg, "x86-64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "arm64-linux"},
 		{"field-after-call", heldFieldAfterCallProg, "wasm32-wasi"},
