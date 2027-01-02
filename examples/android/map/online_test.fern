@@ -17,6 +17,7 @@ import "std/signal";
 import "std/string";
 import "std/test";
 import "std/utf8";
+import "std/webp";
 import "std/worker";
 import "./camera";
 import "./cloud";
@@ -29,6 +30,7 @@ import "./modes";
 import "./online";
 import "./phone";
 import "./places";
+import "./relief";
 import "./server";
 import "./transit";
 import "./units";
@@ -190,8 +192,19 @@ function test_postcodes(): test.TestOutcome {
   test.assert_eq(all.map((s: string): string => lookup.postcode(s).unwrap_or("-")).join(","), "SW1A 1AA,M1 1AE,B33 8TH,CR2 6XH,DN55 1PT,W1A 0AX,-,-,-,-,-,-")
 }
 
+// The picture of a plane that rises to the south.
+function slope(): u8[] {
+  let pixels: u8[] = [];
+  for y in 0..relief.SIDE {
+    for _x in 0..relief.SIDE {
+      pixels = pixels.append(128u8).append((y / 2) as u8).append(0u8).append(255u8);
+    }
+  }
+  webp.encode_lossless(webp.Image { width: relief.SIDE, height: relief.SIDE, pixels: pixels }).unwrap_or([])
+}
+
 // The server of the tiles and of the routes. The tile 7/1/1 is empty and the tile
-// 7/2/2 gives an error.
+// 7/2/2 gives an error. The heights have one tile, one with damage and one error.
 function serve_all(): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, _h: platform.Host): HttpResponse => match req.path.split("?")[0] {
     "/stop" => {
@@ -199,6 +212,10 @@ function serve_all(): string {
       http.text(200, "")
     },
     "/source" => http.text(200, "{\"tiles\":[\"" + HOME + "/day/{z}/{x}/{y}\"]}"),
+    "/hills" => http.text(200, "{\"tiles\":[\"" + HOME + "/height/{z}/{x}/{y}\"]}"),
+    "/height/7/5/5" => http.bytes(200, slope()),
+    "/height/7/6/6" => http.text(404, "no tile"),
+    "/height/7/8/8" => http.text(500, "error"),
     "/day/7/1/1" => http.text(204, ""),
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
@@ -233,9 +250,15 @@ function with_server(run: () => test.TestOutcome): test.TestOutcome {
   out
 }
 
-function tile(x: i32): camera.Tile {
-  camera.Tile { z: 7, x: x, y: x, copy: 0 }
+function tile(x: i32): cloud.Item {
+  cloud.Item { kind: cloud.Streets, tile: camera.Tile { z: 7, x: x, y: x, copy: 0 } }
 }
+
+function hills(x: i32): cloud.Item {
+  cloud.Item { ...tile(x), kind: cloud.Relief }
+}
+
+const SERVERS: cloud.Servers = cloud.Servers { streets: HOME + "/source", relief: HOME + "/hills" };
 
 // Lets the workers work until they have nothing to do, or a pause starts.
 function settled(own w: cloud.Crew, c: cloud.Cloud): own cloud.Crew {
@@ -263,7 +286,7 @@ function text(c: cloud.Cloud, x: i32): string {
 function test_tiles(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
   let time = cell_new(1000000000i64);
-  let c = cloud.new(HOME + "/source", dir, (): i64 => time.get());
+  let c = cloud.new(SERVERS, dir, (): i64 => time.get());
   let w = cloud.crew(c);
   let before = text(c, 5);
   let idle = w.wait(c);
@@ -287,14 +310,36 @@ function test_tiles(): test.TestOutcome {
   w = settled(w, c);
   let off = text(c, 4);
   // The next run of the app has the tiles with no request.
-  let next = cloud.new("http://127.0.0.1:1/", dir, (): i64 => 0i64);
+  let next = cloud.new(cloud.Servers { streets: "http://127.0.0.1:1/", relief: "" }, dir, (): i64 => 0i64);
   test.assert_eq(f"{before} {idle}; {got}; {pause > 9000} {held} {again} {text(c, 3)}; {off} {text(next, 5)}", "none -1; 'tile /day/7/5/5' '' 'tile /day/7/6/6' 'tile /day/7/7/7' 'tile /day/7/8/8' 'tile /day/7/9/9'; true none true 'tile /day/7/3/3'; none 'tile /day/7/5/5'")
+}
+
+// A worker makes the light and the lines from the heights. A tile that the server does
+// not have is not a tile with no hill, and an error for the hills does not stop the
+// streets.
+function test_hills(): test.TestOutcome {
+  let dir = filesystem.make_temporary_directory("fern-hills").unwrap_or("");
+  let time = cell_new(1000000000i64);
+  let c = cloud.new(SERVERS, dir, (): i64 => time.get());
+  let w = cloud.crew(c);
+  cloud.want(c, [hills(5), hills(6), hills(7), tile(5)]);
+  w = settled(w, c);
+  let file = cloud.read(c, hills(5)).unwrap_or([]);
+  let light = if relief.hilly(file) { file[relief.SIDE * 100 + 100] as i32 } else { 0 };
+  let state = (x: i32): string => f"{cloud.has(c, hills(x))} {cloud.void(c, hills(x))}";
+  let first = f"{light > relief.FLAT} {state(5)}, {state(6)}, {state(7)}, {text(c, 5)}";
+  cloud.want(c, [hills(8)]);
+  w = settled(w, c);
+  cloud.want(c, [hills(8), tile(6)]);
+  w = settled(w, c);
+  let next = cloud.new(cloud.Servers { streets: "", relief: "" }, dir, (): i64 => 0i64);
+  test.assert_eq(f"{first}; {state(8)} {text(c, 6)} {w.wait(c) > 9000}; {cloud.has(next, hills(5))} {cloud.void(next, hills(6))}", "true true false, false true, false true, 'tile /day/7/5/5'; false false 'tile /day/7/6/6' true; true true")
 }
 
 // The oldest tiles go away first, and the address of the tiles stays.
 function test_tidy(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tidy").unwrap_or("");
-  for name in ["1-0-0.mvt", "1-0-1.mvt", "source.json"] {
+  for name in ["1-0-0.mvt", "1-0-1.relief", "source.json"] {
     let _ = filesystem.write(dir + "/" + name, "0".repeat(1000));
   }
   clock.sleep_millis(1100i64);
@@ -578,7 +623,7 @@ function test_offline(): test.TestOutcome {
 function test_app_tiles(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-tiles").unwrap_or("");
   let p = phone.phone();
-  let c = cloud.new(HOME + "/source", dir, (): i64 => p.time.get());
+  let c = cloud.new(SERVERS, dir, (): i64 => p.time.get());
   let s = phone.app(phone.Phone { ...p, cloud: Some(c) });
   let credit = all(s).contains("OpenFreeMap © OpenMapTiles Data from OpenStreetMap");
   cloud.want(c, [tile(5)]);
@@ -613,6 +658,7 @@ function main(): i32 {
   r = r.it("the address service of the phone in the app", (): test.TestOutcome => with_server(test_phone_search));
   r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));
   r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
+  r = r.it("the hills of a server", (): test.TestOutcome => with_server(test_hills));
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
   r = r.it("a phone that does not use the internet", test_offline);
