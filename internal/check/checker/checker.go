@@ -4140,8 +4140,12 @@ func (c *checker) objectSafe(traitName string, pinned map[string]bool) (bool, st
 		}
 	}
 	for _, m := range td.Methods {
-		for i := 1; i < len(m.Params); i++ {
-			if mentionsSelf(m.Params[i].Type) {
+		params := m.Params
+		if !m.Assoc {
+			params = params[1:]
+		}
+		for _, p := range params {
+			if mentionsSelf(p.Type) {
 				return false, fmt.Sprintf("method %q takes Self as a non-receiver parameter", m.Name)
 			}
 		}
