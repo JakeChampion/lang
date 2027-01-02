@@ -572,7 +572,7 @@ function reuse(f: ssasem.Func, inferred: bool, facts: ssadeps.Facts): Reused {
   let reads = counted_reads(g, f.values);
   let slots = semcse.read_slots(reads, semcse.identity(f.values.len()));
   let same = semcse.identity(f.values.len());
-  let spends = if inferred { SpentMerge { changed: changed_values(f), branches: branches_above(g, rd.dom, rd.pos) } } else { SpentMerge { changed: [], branches: [] } };
+  let spends = if inferred { SpentMerge { changed: changed_values(f), branches: branches_above(g, rd.dom, rd.pos), grown: cell_new(__alloc_i32(f.values.len())) } } else { SpentMerge { changed: [], branches: [], grown: cell_new([]) } };
   let n = 0;
   for r in reads {
     let bi = rd.at[r.result];
@@ -606,7 +606,7 @@ function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa
     let u = reads[i];
     let ub = rd.at[u.result];
     if u.result != r.result && ub != bi && ssadeps.dom_holds(rd.dom, bi, ub) && semcse.same_slot(u, r, same, values)
-      && (spends.changed.len() > 0 && u.kind_tag != ssa.ArrayGetSem && child_grown_on_arm(rd, ub, bi, u.result)
+      && (spends.changed.len() > 0 && u.kind_tag != ssa.ArrayGetSem && (spends.part_of_one(r.args[0], same) || grown_between(rd, reads, slots, i, same, spends))
       || spends.merges(rd, r, bi, u.result, ub) || child_live_out(rd, bi, u.result, 0) && !field_kept_apart(rd, r, bi)) {
       return semcse.stand_in(same, u.result);
     }
@@ -615,14 +615,61 @@ function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa
   -1
 }
 
-// Whether a block on a path from `from` to bi updates an array that is read
-// out of v. That block can be one arm of a branch above bi. A second read of v
-// in bi makes the array shared there, and the update then copies it. An element
-// of an array does not count: the plan takes it out only in the block that
-// stores it back, and it needs the second read there.
-function child_grown_on_arm(rd: Reads, from: i32, bi: i32, v: i32): bool {
-  let at = grown_children(rd, v, [], 0);
-  at.len() > 0 && reached_from(rd, from, bi, at)
+// Whether a block that the read reads[i] dominates updates an array that is
+// read out of its slot, and a path goes from that block to a later read of the
+// slot. That block can be one arm of a branch. Two reads make the array shared
+// there, and the update then copies it. So each read of the slot below reads[i]
+// uses reads[i], also in an arm with no update. An element of an array does not
+// count: the plan takes it out only in the block that stores it back, and it
+// needs the second read there.
+function grown_between(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, i: i32, same: i32[], spends: SpentMerge): bool {
+  let of = reads[i].result;
+  let known = spends.grown.get()[of];
+  if known != 0 {
+    return known > 0;
+  }
+  let from = rd.at[of];
+  let grown = grown_children(rd, of, [], 0);
+  let later: i32[] = [];
+  let k = slots.next[i];
+  while k >= 0 {
+    let w = reads[k];
+    let at = rd.at[w.result];
+    if at != from && ssadeps.dom_holds(rd.dom, at, from) && semcse.same_slot(reads[i], w, same, rd.types) {
+      grown = grown_children(rd, w.result, grown, 0);
+      later = later.append(at);
+    }
+    k = slots.next[k];
+  }
+  let one = false;
+  if grown.len() > 0 {
+    let before = blocks_before(rd, from, later);
+    one = grown.any((s: i32): bool => before[s]);
+  }
+  spends.grown.set(spends.grown.get().with(of, if one { 1 } else { -1 }));
+  one
+}
+
+// The blocks from which a path comes to a block of `ends` in the part of the
+// graph that `from` dominates.
+function blocks_before(rd: Reads, from: i32, ends: i32[]): bool[] {
+  let blocks = rd.src.graph.blocks;
+  let seen = __alloc_bool(blocks.len());
+  let work = ends;
+  while work.len() > 0 {
+    let b = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for p in blocks[b].preds {
+      let at = rd.pos[p];
+      if at >= 0 && !seen[at] {
+        seen = seen.with(at, true);
+        if at != from {
+          work = work.append(at);
+        }
+      }
+    }
+  }
+  seen
 }
 
 function grown_children(rd: Reads, v: i32, own out: i32[], depth: i32): i32[] {
@@ -641,37 +688,17 @@ function grown_children(rd: Reads, v: i32, own out: i32[], depth: i32): i32[] {
   out
 }
 
-// Whether a path from a block of `starts` comes to bi in the part of the graph
-// that `from` dominates.
-function reached_from(rd: Reads, from: i32, bi: i32, starts: i32[]): bool {
-  let blocks = rd.src.graph.blocks;
-  let start = __alloc_bool(blocks.len());
-  for s in starts {
-    start = start.with(s, true);
-  }
-  let seen = __alloc_bool(blocks.len()).with(from, true);
-  let work = [bi];
-  while work.len() > 0 {
-    let b = work[work.len() - 1];
-    work = work.truncate(work.len() - 1);
-    for p in blocks[b].preds {
-      let at = rd.pos[p];
-      if at >= 0 && at != bi && start[at] {
-        return true;
-      }
-      if at >= 0 && !seen[at] {
-        seen = seen.with(at, true);
-        work = work.append(at);
-      }
-    }
-  }
-  false
-}
-
 // The facts for a merge into a read with a spent child. `changed` is empty
 // before the call modes are inferred. `branches` is, for each block, the
-// number of branch arms that it is in.
-struct SpentMerge { changed: bool[], branches: i32[] }
+// number of branch arms that it is in. `grown` has the answer of grown_between
+// for each read: 1, -1, or 0 before it is asked.
+struct SpentMerge { changed: bool[], branches: i32[], grown: Cell[i32[]] }
+
+// Whether the read v now uses a first read for the reason of grown_between. A
+// second read of a part of v is then a second holder of that part.
+function (m: SpentMerge) part_of_one(v: i32, same: i32[]): bool {
+  same[v] != v && m.grown.get()[same[v]] > 0
+}
 
 // A merge lets the plan take the spent child out of `first`, because the
 // change of `r` stores it back. When `r` is in an arm of a branch below

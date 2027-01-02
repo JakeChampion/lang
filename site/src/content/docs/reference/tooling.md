@@ -55,7 +55,7 @@ to compile with E066 instead of failing at run time.
 | `-run` | off | Build to a temporary binary and run it, passing on its exit code. Runs directly when the target's ISA is the host's, under `wasmtime run` for `wasm32-wasi` (a component reports only 0 or 1; `-emit command-module` keeps the full code), otherwise under `-qemu`. |
 | `-qemu` | `qemu-aarch64` | User-mode emulator for `-run` on a foreign ISA. For `-target x86-64-linux` the default becomes `qemu-x86_64`. |
 | `-O` | off | Release build: drop every `assert()` after type-checking, without evaluating its condition. `-check` and `-interp` always keep asserts. |
-| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. The DWARF also names each function that the compiler put in its caller, so `addr2line -i`, GDB and `perf` show its frame. A WebAssembly module gets the name of each function and the source lines, but no variables. `WASMTIME_BACKTRACE_DETAILS=1` makes wasmtime print the lines of a trap. |
+| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. The DWARF also names each function that the compiler put in its caller, so `addr2line -i`, GDB and `perf` show its frame, and a backtrace has a line for it. A WebAssembly module gets the name of each function and the source lines, but no variables. `WASMTIME_BACKTRACE_DETAILS=1` makes wasmtime print the lines of a trap. |
 | `-remap-path-prefix FROM=TO` | none | With `-g`: write `TO` for the `FROM` prefix of the compile directory and each source path, so the image does not depend on where it was built. `FROM` matches whole path components. Repeat the flag for more prefixes; the last match wins. |
 | `-sections` | off | `-target` for Linux and Android executables: add a section header table that gives the range of the code as `.text`, so that `objdump -d` reads the image. The code and the data do not change. A `-g` image has the table without this flag. |
 | `-size` | off | Build for size over speed, and leave the backtrace walk out unless `-backtrace` asks for it. `FERN_SIZE=1` makes it the default. |
@@ -387,6 +387,9 @@ backtrace:
 A path starts at the directory of the file that you compile.
 `-remap-path-prefix` sets a different start. `-size` leaves the names and the
 lines out.
+
+A program built with `-g` also has a line for each call that the compiler put in
+its caller, with `(inlined)` at the end.
 
 GDB and LLDB stop a `-g` program at a source line and show its variables. Load
 [`fern_debugger.py`](https://github.com/jakechampion/lang/blob/main/scripts/fern_debugger.py)

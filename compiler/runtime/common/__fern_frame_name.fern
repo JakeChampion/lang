@@ -2,125 +2,40 @@
 // the length. Without a line it writes " name\n", and an address outside the
 // table gives "\n". ircore.with_frame_names builds the two tables. `lines` is 0
 // for a program with no table of lines.
+//
+// With debug information, a line comes first for each inlined call that `pc` is
+// in, with the innermost call at the start. Such a line starts with the 20 bytes
+// before `out`, which are the address. After 7 calls, the calls up to the
+// function have no line.
 function __fern_frame_name(pc: usize, table: usize, base: usize, out: usize, lines: usize): usize {
-  let count = __load_i32(table) as usize;
-  let at: usize = 0;
-  while at < count && base + __load_i32(table + 4 + at * 4) as usize <= pc {
-    at += 1;
-  }
-  let p = table + 4 + count * 4;
-  let len: usize = 0;
-  let k: usize = 0;
-  while k < at {
-    let kept = __load_u8(p) as usize;
-    let fresh = __load_u8(p + 1) as usize;
-    p += 2;
-    let i: usize = 0;
-    while i < fresh {
-      __raw_store8(out, (1 + kept + i) as i32, __load_u8(p + i) as i32);
-      i += 1;
-    }
-    p += fresh;
-    len = kept + fresh;
-    k += 1;
-  }
-  if len == 0 {
-    __raw_store8(out, 0, 10);
-    return 1;
-  }
-  __raw_store8(out, 0, 32);
-  __raw_store8(out, (1 + len) as i32, 10);
-  if lines == 0 {
-    return len + 2;
-  }
-  len + 2 + __fern_frame_line(pc, lines, base, out + 1 + len)
-}
-
-// Writes " at file:line\n" at `out` and returns its length less the newline.
-// When the table has no line for `pc`, it writes nothing and returns 0.
-function __fern_frame_line(pc: usize, table: usize, base: usize, out: usize): usize {
-  let p = table + 1;
-  let files = __load_u8(table) as i32;
-  while files > 0 {
-    p += 1 + __load_u8(p) as usize;
-    files -= 1;
-  }
-  let blocks = __fern_frame_word(p);
-  p += 4;
-  let file = 0;
-  let line = 0;
-  let found_file = 0;
-  let found = 0;
-  while blocks > 0 && base + __fern_frame_word(p) as usize <= pc {
-    let start = base + __fern_frame_word(p) as usize;
-    let rows = __load_u8(p + 4) as i32;
-    p += 5;
-    found = 0;
-    while rows > 0 {
-      let at = start + __load_u8(p) as usize + __load_u8(p + 1) as usize * 256;
-      let change = __load_u8(p + 2) as i32;
-      p += 3;
-      if change == 0 {
-        file = __load_u8(p) as i32;
-        line = __fern_frame_word(p + 1);
-        p += 5;
-      } else if change == 255 {
-        line += (__load_u8(p) as i32 + __load_u8(p + 1) as i32 * 256 ^ 32768) - 32768;
-        p += 2;
-      } else {
-        line += change - 127;
+  let end = out;
+  let row = 0i64;
+  if lines != 0 {
+    row = __fern_frame_row(pc, lines, base);
+    let sites = __fern_frame_sites(lines);
+    let room = 7;
+    while row >> 40 > 0i64 {
+      let site = sites + 11 + ((row >> 40) as usize - 1) * 13;
+      if room > 0 {
+        end += __fern_frame_text(sites + __fern_frame_word(site + 4) as usize, end);
+        end += __fern_frame_place(lines, row, end);
+        end += __fern_frame_text(sites, end);
+        let i: usize = 0;
+        while i < 20 {
+          __raw_store8(end, i as i32, __load_u8(out - 20 + i) as i32);
+          i += 1;
+        }
+        end += 20;
       }
-      if at <= pc {
-        found = line;
-        found_file = file;
-      }
-      rows -= 1;
+      room -= 1;
+      row = __fern_frame_word(site + 8) as i64 | __load_u8(site + 12) as i64 << 32 | __fern_frame_word(site) as i64 << 40;
     }
-    blocks -= 1;
   }
-  if found == 0 {
-    return 0;
+  let name = __fern_frame_function(pc, table, base, end);
+  end += name;
+  if name > 0 && lines != 0 {
+    end += __fern_frame_place(lines, row, end);
   }
-  __fern_frame_place(table + 1, found_file, found, out)
-}
-
-// A word of the table of lines. Its address has no alignment, and a process
-// that traps such a load can be the one that reports.
-function __fern_frame_word(p: usize): i32 {
-  __load_u8(p) as i32 | __load_u8(p + 1) as i32 << 8 | __load_u8(p + 2) as i32 << 16 | __load_u8(p + 3) as i32 << 24
-}
-
-// Writes " at file:line\n" for the file with the number `file`.
-function __fern_frame_place(files: usize, file: i32, line: i32, out: usize): usize {
-  let p = files;
-  while file > 0 {
-    p += 1 + __load_u8(p) as usize;
-    file -= 1;
-  }
-  __raw_store8(out, 0, 32);
-  __raw_store8(out, 1, 97);
-  __raw_store8(out, 2, 116);
-  __raw_store8(out, 3, 32);
-  let len = __load_u8(p) as i32;
-  let i = 0;
-  while i < len {
-    __raw_store8(out, 4 + i, __load_u8(p + 1 + i as usize) as i32);
-    i += 1;
-  }
-  __raw_store8(out, 4 + len, 58);
-  let digits = 1;
-  let rest = line / 10;
-  while rest > 0 {
-    digits += 1;
-    rest /= 10;
-  }
-  let end = 5 + len + digits;
-  __raw_store8(out, end, 10);
-  let at = end;
-  while at > 5 + len {
-    at -= 1;
-    __raw_store8(out, at, 48 + line % 10);
-    line /= 10;
-  }
-  end as usize
+  __raw_store8(end, 0, 10);
+  end + 1 - out
 }

@@ -70,7 +70,7 @@ function main(): i32 { let xs: u8[] = [10, 20, 30]; return at(xs, ` + index + `)
 
 // A line of a backtrace is an address, a name when a function of the program
 // holds the address, and a source line when the table has one.
-var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+)(?: at (\S+:\d+))?)?$`)
+var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+)(?: at (\S+:\d+))?( \(inlined\))?)?$`)
 
 var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.c:`)
 

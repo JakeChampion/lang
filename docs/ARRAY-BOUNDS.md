@@ -233,6 +233,19 @@ the compiler generates, such as the release of a record, has a name and no
 line. A call in a body that the compiler inlined has the line of the outer
 call, in the function that has the name.
 
+With `-g`, each inlined call has a line of its own before the line of the
+function, at the same address:
+
+```
+  0x00000000004001e4 pick at main.fern:3 (inlined)
+  0x00000000004001e4 outer at main.fern:6 (inlined)
+  0x00000000004001e4 work at main.fern:10
+```
+
+A frame has at most 7 such lines. Their table needs `-g`, because it adds about
+3.3% to a large program. The calls of the trap do not need it: `-g` adds no
+instruction.
+
 Two tables in the read-only data give the names and the lines. The names add
 about 0.7% to a large program. The lines add about 1.3%, and about 1.2 KB to a
 small one. The table of
@@ -251,7 +264,8 @@ chain alone.
 
 A failed check jumps to a call of the trap at the end of its function. The
 return address of that call names the function that failed. Each line with a
-check has its own call, so the address also gives the line. An arm64 function
+check has its own call, and so does each inlined call with a check. The address
+thus gives the line in the inlined body too. An arm64 function
 with no frame first makes a frame record there. A function that ended in a
 tail call has no frame, so it is not in the list.
 

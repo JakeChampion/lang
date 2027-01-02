@@ -61,9 +61,9 @@ function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
       __store_i32(data + (n * 8) as usize, f32_bits(v));
       __store_i32(data + (n * 8 + 4) as usize, f32_bits(0.0f32 - v));
     }
-    __atomic_store_release(user + NEXT_AT, at + frames as i64);
+    __atomic_store("64.release", user + NEXT_AT, at + frames as i64);
     let calls = __load_i64(user + CALLS_AT) + 1i64;
-    __atomic_store_release(user + CALLS_AT, calls);
+    __atomic_store("64.release", user + CALLS_AT, calls);
     return if calls >= __load_i64(user + LAST_CALL_AT) { audio.STOP } else { audio.CONTINUE };
   }
 }
@@ -96,7 +96,7 @@ function new_state(last_call: i64): usize {
 
 function word(state: usize, at: usize): i64 {
   unsafe {
-    return __atomic_load_acquire(state + at);
+    return __atomic_load("64.acquire", state + at);
   }
 }
 

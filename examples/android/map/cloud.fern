@@ -117,6 +117,9 @@ enum Held { Nothing, Void, Whole }
 // The addresses of the TileJSON of each kind.
 pub struct Servers { streets: string, relief: string, photos: string, sharp: string }
 
+// The servers of an app that gets no tiles.
+pub const NONE: Servers = Servers { streets: "", relief: "", photos: "", sharp: "" };
+
 // The blocks of a sharp photo.
 struct Live { key: i64, blocks: u8[] }
 
@@ -553,6 +556,31 @@ function item_of(name: string): Option[Item] {
 // The address of a tile.
 function address(template: string, z: i32, x: i32, y: i32): string {
   template.replace("{z}", f"{z}").replace("{x}", f"{x}").replace("{y}", f"{y}")
+}
+
+// Reads tiles of the map for the work of another module.
+pub struct Shelf { net: Net, online: bool }
+
+// `dir` has the files of the tiles. With `online`, the reader gets a tile with no file.
+pub function reader(servers: Servers, dir: string, online: bool): own Shelf {
+  Shelf { net: net(servers, dir), online: online && servers.streets != "" }
+}
+
+// The bytes of a tile with streets and places, or None when the phone cannot get it. The
+// reader asks for no more tiles after an answer that did not come.
+pub function (own r: Shelf) tile(t: camera.Tile): own (Shelf, Option[u8[]]) {
+  let i = Item { kind: Streets, tile: t };
+  let file = r.net.dir + "/" + i.name();
+  let Shelf { net, online } = r;
+  if let Ok(data) = filesystem.read_bytes(file) {
+    return (Shelf { net: net, online: online }, Some(data));
+  }
+  if !online {
+    return (Shelf { net: net, online: false }, None);
+  }
+  let next = net.ready(Streets);
+  let data = if next.kept(i) == Whole { filesystem.read_bytes(file).ok() } else { None };
+  (Shelf { net: next, online: data.is_some() }, data)
 }
 
 // The pixels of a picture of the server of the sharp photos, or the answer in its place.

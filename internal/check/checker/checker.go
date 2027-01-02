@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/stdlib"
 	"github.com/jakechampion/lang/internal/syntax/ast"
+	"github.com/jakechampion/lang/internal/syntax/atomics"
 	"github.com/jakechampion/lang/internal/syntax/diag"
 )
 
@@ -2570,10 +2572,13 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 	c.info.FuncSigs["__irq_pending"] = &ast.FuncType{Params: []ast.Type{}, Result: usizeT}
 	c.info.FuncSigs["__user_run"] = &ast.FuncType{Params: []ast.Type{usizeT}, Result: i64T}
-	c.info.FuncSigs["__atomic_load_acquire"] = &ast.FuncType{Params: []ast.Type{usizeT}, Result: i64T}
-	c.info.FuncSigs["__atomic_store_release"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T}, Result: ast.VoidType{}}
-	c.info.FuncSigs["__atomic_fetch_add"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T}, Result: i64T}
-	c.info.FuncSigs["__atomic_cas"] = &ast.FuncType{Params: []ast.Type{usizeT, i64T, i64T}, Result: i64T}
+	for _, name := range []string{"__atomic_swap", "__atomic_add", "__atomic_and", "__atomic_or"} {
+		c.info.FuncSigs[name] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T}, Result: i64T}
+	}
+	c.info.FuncSigs["__atomic_load"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT}, Result: i64T}
+	c.info.FuncSigs["__atomic_store"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T}, Result: ast.VoidType{}}
+	c.info.FuncSigs["__atomic_cas"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}, usizeT, i64T, i64T}, Result: i64T}
+	c.info.FuncSigs["__atomic_fence"] = &ast.FuncType{Params: []ast.Type{ast.StringType{}}, Result: ast.VoidType{}}
 	for _, name := range []string{"__hvc", "__smc"} {
 		c.info.FuncSigs[name] = &ast.FuncType{Params: []ast.Type{i64T, i64T, i64T, i64T}, Result: i64T}
 	}
@@ -6542,6 +6547,8 @@ type checker struct {
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
+	// noRCWordStructs holds the name of each struct that is one integer.
+	noRCWordStructs map[string]bool
 	// litTypes holds the type each struct literal checked to.
 	litTypes map[*ast.StructLit]ast.Type
 	// ownLitTypes holds the type of each generic struct literal with no destination.
@@ -9848,7 +9855,7 @@ func (c *checker) assignableWith(dst, src ast.Type, dynBox bool) bool {
 		}
 		return c.assignableWith(d.Result, s.Result, false)
 	}
-	if dynBox && losslessNumericWiden(src, dst) {
+	if dynBox && ast.LosslessWiden(src, dst) {
 		return true
 	}
 	if _, ok := src.(ast.NeverType); ok {
@@ -10785,7 +10792,7 @@ func (c *checker) errUnknownMember(pos, namePos ast.Position, structName, noun, 
 		c.errfCode(pos, "E043", "%s", c.unknownMethodMessage(structName, field, ast.StructType{Name: structName}))
 		return
 	}
-	msg := fmt.Sprintf("struct %s has no %s %q", demangle(structName), noun, field)
+	msg := fmt.Sprintf("struct %s has no %s %q", structName, noun, field)
 	if module, ok := c.privateMethodModule(structName, field); ok {
 		msg += fmt.Sprintf(" — %q is declared without `pub` in module %q, so only that module can call it", field, moduleBaseName(module))
 	}
@@ -11036,7 +11043,7 @@ var UnsafeIntrinsics = map[string]bool{
 	"__mem_store8": true, "__mem_store16": true, "__mem_store32": true, "__mem_store64": true,
 	"__hvc": true, "__smc": true, "__sysreg_read": true, "__sysreg_write": true,
 	"__cache_clean": true, "__cache_flush": true, "__cache_sync_code": true, "__user_run": true,
-	"__atomic_load_acquire": true, "__atomic_store_release": true, "__atomic_fetch_add": true, "__atomic_cas": true,
+	"__atomic_add": true, "__atomic_and": true, "__atomic_cas": true, "__atomic_load": true, "__atomic_or": true, "__atomic_store": true, "__atomic_swap": true,
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__memcpy": true, "__memset": true, "__str_bytes": true, "__bytes_data": true, "__account_entry": true,
 	"string_from_bytes_unchecked": true, "string_from_bytes_range_unchecked": true, "share_unchecked": true, "map_file_unchecked": true,
@@ -11856,7 +11863,7 @@ func (c *checker) typeRangeBounds(b *ast.Block, s *scope) {
 	}
 	t := typed[0]
 	if len(typed) == 2 {
-		joined, ok := commonIntegerWidth(typed[0], typed[1])
+		joined, ok := ast.CommonInteger(typed[0], typed[1])
 		if !ok {
 			op := ".."
 			if fe.RangeIncl {
@@ -13742,7 +13749,7 @@ func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 		return true
 	}
 	if fn == nil {
-		return expected == nil
+		return false
 	}
 	params := map[string]bool{}
 	for _, tp := range fn.TypeParams {
@@ -16289,6 +16296,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.markAddressArgs(n, s)
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
+		c.atomicFormArg(n)
 		delete(c.info.IntrinsicCalls, n)
 		callExpected := c.expectedType
 		if callExpected == nil {
@@ -16689,7 +16697,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if !ok || destArgs == nil {
 							continue
 						}
-						if losslessNumericWiden(pinned, destArgs[i]) {
+						if ast.LosslessWiden(pinned, destArgs[i]) {
 							numericConflict = true
 							destArgs = nil
 						}
@@ -17681,11 +17689,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 		}
 		if c.readsFloatLitLocal(n.Left, lt) && c.intLiteralOperand(n.Right, rt) {
-			c.floatLiteralOperand(n.Right, lt.(ast.FloatType))
+			c.promoteIntLiterals(n.Right, lt)
 			rt = lt
 		}
 		if c.readsFloatLitLocal(n.Right, rt) && c.intLiteralOperand(n.Left, lt) {
-			c.floatLiteralOperand(n.Left, rt.(ast.FloatType))
+			c.promoteIntLiterals(n.Left, rt)
 			lt = rt
 		}
 		if isOpenProj(lt) || isOpenProj(rt) {
@@ -17731,7 +17739,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17763,7 +17771,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return ast.NumberType{}
 				}
 			}
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17796,7 +17804,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return ast.EnumType{Name: "Option", Args: []ast.Type{nt}}
 				}
 			}
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17827,7 +17835,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17910,7 +17918,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.requireInteger(n.P, lt, n.Op)
 			c.requireInteger(n.P, rt, n.Op)
-			common, ok := commonIntegerWidth(lt, rt)
+			common, ok := ast.CommonInteger(lt, rt)
 			if !ok {
 				if isInteger(lt) && isInteger(rt) {
 					c.errfCode(n.P, "E009", "operator %q requires both operands to share an integer type; got %s and %s — use `as` for explicit conversion", n.Op, lt, rt)
@@ -17942,7 +17950,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.lanesCompare(n, lt, rt)
 				return ast.BoolType{}
 			}
-			if common, common_ok := commonIntegerWidth(lt, rt); common_ok {
+			if common, common_ok := ast.CommonInteger(lt, rt); common_ok {
 				if common.Polymorphic {
 					common = c.polymorphicIntDefault(n.Left, n.Right)
 					if common.Width != 64 {
@@ -18015,7 +18023,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.promoteIntLiterals(n.Right, common)
 				}
 			}
-			if common, ok := commonIntegerWidth(lt, rt); ok && !common.Polymorphic {
+			if common, ok := ast.CommonInteger(lt, rt); ok && !common.Polymorphic {
 				n.IntWidth = common.NormalWidth()
 			}
 			return ast.BoolType{}
@@ -18141,6 +18149,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if rn, ok := rt.(ast.NumberType); ok && !rn.Polymorphic {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
 				lt = c.litIdents[id].width
+			} else if ok {
+				c.linkLitOperands(id, n.Value, n.P)
 			}
 			if c.wideCallPart(n.Value) {
 				// The wide part is an i64, and the local takes its width later.
@@ -19234,6 +19244,25 @@ func betterRefinement(existing, candidate ast.Type) bool {
 			return false
 		}
 		return len(e.Args) < len(c.Args)
+	case ast.ArrayType, ast.TupleType:
+		if reflect.TypeOf(existing) != reflect.TypeOf(candidate) {
+			return false
+		}
+		have, give := typeChildren(existing), typeChildren(candidate)
+		if len(have) != len(give) {
+			return false
+		}
+		better := false
+		for i, h := range have {
+			if h != nil && give[i] != nil && ast.Equal(h, give[i]) {
+				continue
+			}
+			if !betterRefinement(h, give[i]) {
+				return false
+			}
+			better = true
+		}
+		return better
 	}
 	return false
 }
@@ -19279,7 +19308,8 @@ func (c *checker) readsIntLitLocal(e ast.Expr) bool {
 		return x.Tail != nil && c.readsIntLitLocal(x.Tail)
 	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
 		locals, open := c.litTreeLocals(e, nil)
-		return open && len(locals) > 0 && c.readsLiteralPart(e)
+		_, call := readRoot(e).(*ast.Call)
+		return open && len(locals) > 0 && (call && firstLocal(locals) != nil || c.readsLiteralPart(e))
 	case *ast.Call:
 		locals, open := c.litTreeLocals(e, nil)
 		return open && firstLocal(locals) != nil
@@ -20057,7 +20087,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if isPolymorphicNumeric(from) {
 		from = c.postSettleType(e, from)
 	}
-	if losslessNumericWiden(from, hint) {
+	if ast.LosslessWiden(from, hint) {
 		if c.numericCasts == nil {
 			c.numericCasts = make(map[ast.Expr]*ast.CastExpr)
 		}
@@ -20119,7 +20149,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if id, ok := e.(*ast.Ident); ok {
 		c.settleLitCompositeLocal(id, hint)
 	}
-	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
+	if ix, ok := e.(*ast.Index); ok && elementSource(ix) != nil {
 		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		if isCompositeType(hint) || isFloat(hint) {
@@ -20423,7 +20453,7 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		c.settleGenericCallByHint(x, hn)
 		c.settleWholeElement(x, hn)
 	case *ast.Index:
-		if !x.IsString && !x.IsSlice {
+		if elementSource(x) != nil {
 			c.settleLitRead(x, hn)
 			c.settleLitPlace(x, hn)
 			if call, _, _ := c.genericCallProjection(x); call != nil {
@@ -20474,7 +20504,7 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 func readTarget(e ast.Expr) ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
-		return x.Array
+		return elementSource(x)
 	case *ast.FieldAccess:
 		return x.Target
 	case *ast.TryOp:
@@ -20788,7 +20818,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleGenericCallByHint(x, hf)
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
-		if !x.IsString && !x.IsSlice {
+		if elementSource(x) != nil {
 			// The read takes hf only while the elements of the array are open.
 			c.settleLitRead(x, hf)
 			c.settleReadArray(x, hf)
@@ -22279,9 +22309,9 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		// An integer literal local does not become a float, so the type
 		// argument that it binds stays an integer. The check of the instance
-		// reports a read of a literal beside a float.
+		// reports a read of a literal beside a float, and a local after one.
 		beside := isFloat(call.TypeArgs[i])
-		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && c.readsLiteralPart(a)) }) {
+		if isFloat(want) && slices.ContainsFunc(bound, func(a ast.Expr) bool { return c.keptInts[a] && !(beside && (a != bound[0] || c.readsLiteralPart(a))) }) {
 			call.TypeArgs[i] = c.polymorphicIntDefault(bound...)
 			continue
 		}
@@ -22894,8 +22924,12 @@ func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, a
 			return call, fn, ft
 		}
 	case *ast.Index:
-		call, fn, t := c.genericCallProjection(x.Array)
-		if call == nil || x.IsSlice {
+		source := elementSource(x)
+		if source == nil {
+			return nil, nil, nil
+		}
+		call, fn, t := c.genericCallProjection(source)
+		if call == nil {
 			return nil, nil, nil
 		}
 		if at, ok := t.(ast.ArrayType); ok {
@@ -23355,51 +23389,6 @@ func (c *checker) widenIntOperand(slot *ast.Expr, srcT, targetT ast.NumberType) 
 	}
 }
 
-// commonIntegerWidth selects the smallest integer type that holds both
-// operand ranges. Literals take the concrete operand's type first.
-// usize joins only with a type that it holds on each target: usize, or an
-// unsigned type of 32 bits or less.
-func commonIntegerWidth(lt, rt ast.Type) (ast.NumberType, bool) {
-	ln, lOk := lt.(ast.NumberType)
-	rn, rOk := rt.(ast.NumberType)
-	if !lOk || !rOk {
-		return ast.NumberType{}, false
-	}
-	if ln.Polymorphic && !rn.Polymorphic {
-		return rn, true
-	}
-	if rn.Polymorphic && !ln.Polymorphic {
-		return ln, true
-	}
-	if ln.IsPointerWidth() || rn.IsPointerWidth() {
-		other := rn
-		pointer := ln
-		if !ln.IsPointerWidth() {
-			other, pointer = ln, rn
-		}
-		if other.IsPointerWidth() || !other.IsSigned() && other.NormalWidth() <= 32 {
-			return pointer, true
-		}
-		return ast.NumberType{}, false
-	}
-	if ln.IsSigned() != rn.IsSigned() {
-		for _, candidate := range []ast.NumberType{{Width: 16, Signed: true}, {Width: 32, Signed: true}, {Width: 64, Signed: true}} {
-			if (ast.Equal(ln, candidate) || losslessNumericWiden(ln, candidate)) && (ast.Equal(rn, candidate) || losslessNumericWiden(rn, candidate)) {
-				return candidate, true
-			}
-		}
-		return ast.NumberType{}, false
-	}
-	if ln.NormalWidth() == rn.NormalWidth() {
-		ln.Integral = ln.Integral || rn.Integral
-		return ln, true
-	}
-	if ln.NormalWidth() > rn.NormalWidth() {
-		return ln, true
-	}
-	return rn, true
-}
-
 // readsFloatLitLocal reports whether e, of type t, is an open float tree that
 // reads a float literal local. An integer literal beside it takes its type.
 func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
@@ -23415,16 +23404,6 @@ func (c *checker) readsFloatLitLocal(e ast.Expr, t ast.Type) bool {
 func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 	n, ok := t.(ast.NumberType)
 	return ok && n.Polymorphic && (c.intLiteralTree(e) || c.intLiteralCallPart(e))
-}
-
-// floatLiteralOperand makes the integer literal operand e a float beside a
-// float literal local. A part of a call keeps its width open, as the local does.
-func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
-	if c.intLiteralTree(e) && readRoot(signedOperand(e)) == signedOperand(e) {
-		c.settleFloat(e, t)
-	} else {
-		c.promoteIntLiterals(e, t)
-	}
 }
 
 // intLiteralCallPart reports whether e reads a part of a generic call whose
@@ -23619,6 +23598,21 @@ func (c *checker) sysregNameArg(n *ast.Call) {
 		return
 	}
 	c.errfCode(n.Args[0].Pos(), "E038", "argument 1 to %q: the register is a string literal that names a system register that permits the access", id.Name)
+}
+
+// atomicFormArg requires the form of an atomic intrinsic to be a string
+// literal that the intrinsic permits.
+func (c *checker) atomicFormArg(n *ast.Call) {
+	id, ok := n.Callee.(*ast.Ident)
+	if !ok || len(n.Args) == 0 || !atomics.Intrinsic(id.Name) {
+		return
+	}
+	if lit, ok := n.Args[0].(*ast.StringLit); ok {
+		if _, ok := atomics.Permitted(id.Name, lit.Value); ok {
+			return
+		}
+	}
+	c.errfCode(n.Args[0].Pos(), "E038", "argument 1 to %q: %s", id.Name, atomics.Wanted(id.Name))
 }
 
 func (c *checker) laneIndexArg(n *ast.Call) {
@@ -24123,7 +24117,7 @@ func (c *checker) castOperandInt(inner ast.Type, e ast.Expr) ast.NumberType {
 func isBareNumericLiteral(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return true
+		return !x.Computed
 	case *ast.Unary:
 		return x.Op == "-" && isBareNumericLiteral(x.Operand)
 	}

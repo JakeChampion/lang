@@ -342,9 +342,10 @@ class Bench:
         return [self.compiler, "-target", target, "-jobs", "1", "-o", f"{source}.out", source]
 
     def instructions(self, name, n, target):
-        """The instructions of one compile. The certificate memo is off: with
-        it, the second compile of a program costs less than the first."""
-        env = dict(os.environ, FERN_RC_CERTIFY_MEMO="0", FERN_DEBUG_RC_CERTIFY_MEMO="0")
+        """The instructions of one compile. The certificate memo and the cache
+        of runtime units are off: with them, the cost depends on the compiles
+        that ran before."""
+        env = dict(os.environ, FERN_RC_CERTIFY_MEMO="0", FERN_DEBUG_RC_CERTIFY_MEMO="0", FERN_DEBUG_SSA_DENY="0")
         valgrind = ["valgrind", "--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null"]
         try:
             run = subprocess.run(valgrind + self.command(name, n, target), env=env, capture_output=True, text=True, timeout=SECONDS * 20)

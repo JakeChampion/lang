@@ -551,6 +551,10 @@ builtin or a function with no body here takes, a struct in the signature of an
 exported function, and a struct that is `@secret` or has a finalizer.
 `FERN_DEBUG_NEWTYPES=1` prints each one with the reason.
 
+A `@norc` function can use such a struct as a scalar, so there the missing box
+is a rule and not an optimization. The pass runs for these structs also with
+`-quick`, and E102 refuses a `@norc` function that uses a struct with a box.
+
 A slot of a closure environment holds 32 bits on wasm. A captured struct of 64
 bits keeps its box in the environment, and the body of the closure reads the
 number. The environment of a `once` closure keeps the box for each width.

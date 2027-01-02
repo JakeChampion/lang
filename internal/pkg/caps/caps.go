@@ -143,7 +143,7 @@ var BuiltinCaps = map[string]string{
 	"__wfi": "privileged", "__hvc": "privileged", "__smc": "privileged",
 	"__boot_info": "privileged", "__sysreg_read": "privileged", "__sysreg_write": "privileged",
 	"__cache_clean": "privileged", "__cache_flush": "privileged", "__cache_sync_code": "privileged",
-	"__atomic_load_acquire": "privileged", "__atomic_store_release": "privileged", "__atomic_fetch_add": "privileged", "__atomic_cas": "privileged", "__secondary_entry": "privileged", "__tlb_flush": "privileged", "__tlb_flush_all": "privileged",
+	"__secondary_entry": "privileged", "__tlb_flush": "privileged", "__tlb_flush_all": "privileged",
 	"__breakpoint": "privileged",
 	"__irq_mask":   "privileged", "__irq_unmask": "privileged", "__irq_wait": "privileged", "__irq_pending": "privileged", "__user_run": "privileged",
 	"__port_in8": "privileged", "__port_in16": "privileged", "__port_in32": "privileged",
@@ -275,6 +275,7 @@ var Ungated = map[string]bool{
 	"__send_release":              true,
 	"string_from_bytes_unchecked": true,
 	"slice_unchecked":             true,
+	"__atomic_fence":              true,
 	"int_to_string":               true,
 
 	"__chacha20_poly1305_seal_into": true,
@@ -291,6 +292,7 @@ var Ungated = map[string]bool{
 // compiler/caps.fern's direct_privileged holds the same set.
 var DirectPrivileged = map[string]bool{
 	"__alloc": true, "__alloc_reuse": true, "__alloc_u8_uninit": true, "__arr_set_len": true,
+	"__atomic_add": true, "__atomic_and": true, "__atomic_cas": true, "__atomic_load": true, "__atomic_or": true, "__atomic_store": true, "__atomic_swap": true,
 	"__bytes_data": true, "__c_call0": true, "__c_call0_f32": true, "__c_call0_f64": true,
 	"__c_call1": true, "__c_call1_f32": true, "__c_call1_f64": true, "__c_call2": true,
 	"__c_call2_f32": true, "__c_call2_f64": true, "__c_call3": true, "__c_call3_f32": true,

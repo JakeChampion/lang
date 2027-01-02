@@ -481,13 +481,17 @@ pub enum OpKind {
   // line of an address.
   CacheSyncCodeKind,
   VloadF32Kind,
-  // The atomic accesses of one 64-bit word at an address: a load with acquire
-  // order, a store with release order, and a fetch-and-add and a
-  // compare-and-swap that are sequentially consistent.
-  AtomicLoadAcquireKind,
-  AtomicStoreReleaseKind,
-  AtomicFetchAddKind,
+  // The atomic accesses of one word at an address, and the fence of memory
+  // that threads share. The string of an op is its form: the width of the word
+  // and the order (atomics.fern).
+  AtomicLoadKind,
+  AtomicStoreKind,
+  AtomicSwapKind,
+  AtomicAddKind,
+  AtomicAndKind,
+  AtomicOrKind,
   AtomicCasKind,
+  AtomicFenceKind,
   // The address of the entry where PSCI CPU_ON starts another core. It records
   // the active translation for that core.
   SecondaryEntryKind,
@@ -2190,14 +2194,22 @@ pub function op_privileged(kind: OpKind): Op {
   Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
-// The privileged kinds are 415 to 417, 499 to 510, 518, 519, and 521 to 525.
 // Each kind of a set counts as one branch.
 // fern-lint: allow cyclomatic-complexity
 pub function is_privileged_kind(id: OpKind): bool {
-  if let WfiKind | HvcKind | SmcKind | BootInfoKind | SysregReadKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | UserRunKind | CacheSyncCodeKind | AtomicLoadAcquireKind | AtomicStoreReleaseKind | AtomicFetchAddKind | AtomicCasKind | SecondaryEntryKind = id {
+  if let WfiKind | HvcKind | SmcKind | BootInfoKind | SysregReadKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | UserRunKind | CacheSyncCodeKind | SecondaryEntryKind = id {
     return true;
   }
   false
+}
+
+pub function is_atomic_kind(id: OpKind): bool {
+  if let AtomicLoadKind | AtomicStoreKind | AtomicSwapKind | AtomicAddKind | AtomicAndKind | AtomicOrKind | AtomicCasKind | AtomicFenceKind = id { true } else { false }
+}
+
+// An atomic access or fence of the kind `kind`, in the form `form`.
+pub function op_atomic(kind: OpKind, form: string): Op {
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: form }
 }
 
 // A read or a write of the system register `name`. The name is part of the op,
@@ -2217,7 +2229,7 @@ pub function op_port_out(width: i32): Op {
 }
 
 pub function is_device_kind(id: OpKind): bool {
-  id == MmioLoadKind || id == MmioStoreKind || id == FenceKind || id == PortInKind || id == PortOutKind || is_privileged_kind(id)
+  id == MmioLoadKind || id == MmioStoreKind || id == FenceKind || id == PortInKind || id == PortOutKind || is_privileged_kind(id) || is_atomic_kind(id)
 }
 
 pub function op_arr_push_shared_count(): Op {
@@ -3874,10 +3886,14 @@ pub function kind_name(kind: OpKind): string {
     UserRunKind => "user_run",
     CacheSyncCodeKind => "cache_sync_code",
     VloadF32Kind => "vload_f32",
-    AtomicLoadAcquireKind => "atomic_load_acquire",
-    AtomicStoreReleaseKind => "atomic_store_release",
-    AtomicFetchAddKind => "atomic_fetch_add",
+    AtomicLoadKind => "atomic_load",
+    AtomicStoreKind => "atomic_store",
+    AtomicSwapKind => "atomic_swap",
+    AtomicAddKind => "atomic_add",
+    AtomicAndKind => "atomic_and",
+    AtomicOrKind => "atomic_or",
     AtomicCasKind => "atomic_cas",
+    AtomicFenceKind => "atomic_fence",
     SecondaryEntryKind => "secondary_entry",
     ViaddKind => "viadd",
     VisubKind => "visub",
@@ -4026,10 +4042,14 @@ pub function all_kinds(): OpKind[] {
     ArrSetKind,
     ArrSliceKind,
     AsciiRunKind,
+    AtomicAddKind,
+    AtomicAndKind,
     AtomicCasKind,
-    AtomicFetchAddKind,
-    AtomicLoadAcquireKind,
-    AtomicStoreReleaseKind,
+    AtomicFenceKind,
+    AtomicLoadKind,
+    AtomicOrKind,
+    AtomicStoreKind,
+    AtomicSwapKind,
     AttendDotsKind,
     AttendSumsKind,
     Bf16RowsKind,
@@ -4626,9 +4646,9 @@ pub function buf_arity(t: OpKind): i32 {
 // fern-lint: allow cyclomatic-complexity
 pub function op_pops(o: Op): i32 {
   match o.kind_tag {
-    ConstI32Kind | ConstI32TextKind | ConstI64Kind | ConstF64Kind | ConstStrKind | ConstFuncKind | LoadLocalKind | PtrWidthKind | HeapBumpBytesKind | DynDispatchKind | BlockKind | LoopKind | ElseKind | EndKind | BrKind | ArgsKind | MonotonicNsKind | NowNsKind | NowUnixMsKind | RandomI32Kind | RawEnvironKind | ProcForkKind | ArrPushSharedCountKind | ArrPushSharedBytesKind | ConstStructKind | MapHashSeedKind | HeapMarkKind | GeteuidKind | GetegidKind | HostnameKind | GetuidKind | GetgidKind | GetgroupsKind | EnvironKind | GetcwdKind | CpuCountKind | RlimitNofileKind | PriorityKind | RawCoverKind | LineKind | SyncKind | HeapAllocCountKind | RawSplicePipeKind | ReactorNewKind | RawTaskStateKind | CallWordKind | ClockResolutionKind | DisableCoreDumpsKind | MountsKind | PipeKind | Sha256HwKind | FenceKind | WfiKind | Sha1HwKind | RawVdsoKind | BootInfoKind | SysregReadKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | SecondaryEntryKind | Sha1x8HwKind | ProcWaitAnyKind | Sha256x8HwKind | AreaKind | StackLeftKind | DropStateKind | ProcWaitAnyNohangKind | PtyOpenKind => 0,
-    IntExtendKind | IntWrapKind | IntCastKind | U32WrapKind | I32ToF64Kind | F64ToI32Kind | F64ToI64Kind | F32BitsKind | F32FromBitsKind | F64BitsKind | F64FromBitsKind | StoreLocalKind | TeeLocalKind | NotKind | FnegKind | FabsKind | FsqrtKind | FceilKind | FfloorKind | FtruncKind | FroundKind | LoadKind | LoadI32Kind | LoadI64Kind | LoadPtrKind | AllocKind | AllocU8Kind | RawAllocKind | ArrLenKind | ArrRcKind | StrLenKind | StrFromBytesKind | StrBytesKind | StrToUpperKind | StrToLowerKind | StrTrimKind | TcpPollableKind | StrLinesKind | TcpCloseKind | OptMakeKind | OptTagKind | OptPayloadKind | StructGetKind | StructSetShapeKind | TupleGetKind | VariantIsKind | DynBoxKind | WasmTimerPollableKind | IfKind | BrifKind | DropKind | ReturnKind | WasmPollableDropKind | WasmBlockKind | PrintStrKind | EprintStrKind | PutcharKind | ExitKind | WasmPollKind | ReadFileKind | ReadDirKind | RemoveDirAllKind | RemoveFileKind | TempDirKind | StatKind | EnvKind | ReaderCloseKind | SleepMsKind | RandomBytesKind | TimerFdKind | TcpAcceptKind | OpenFileKind | RawScratchKind | ClzKind | CtzKind | PopcountKind | RawArrBoxKind | HeapReleaseToKind | CreateDirAllKind | IsattyKind | ReadFileBytesKind | LstatKind | FdStatKind | SignalIgnoreKind | SignalDefaultKind | UnameFieldKind | SumBytesKind | RemoveDirKind | ReadLinkKind | UmaskKind | SleepNsKind | StatfsKind | ProcessAliveKind | WindowSizeKind | ChdirKind | SignalDispositionKind | SetPriorityKind | ProcWaitpidNohangKind | BufNewKind | BufLenKind | BufTakeKind | BufFreeKind | FdFsyncKind | FdFdatasyncKind | FdSyncfsKind | FdFlagsKind | ReadDirAllKind | TermiosGetKind | ChrootKind | SetuidKind | SetgidKind | SetgroupsKind | TcpLocalPortKind | UnixConnectKind | StrDataKind | BufTakeBytesKind | SumBytesArrayKind | ArrReserveKind | RetWordKind | BufClearKind | ReadDirInoKind | SignalCatchKind | SignalTakenKind | SignalCatchInterruptingKind | SignalRaiseKind | ProcWaitpidStatusKind | CtMarkKind | VgRequestKind | SysctlKind | ListxattrKind | LlistxattrKind | AesExpandKeyKind | BswapKind | MmioLoadKind | PortInKind | OpenDirKind | DirEntriesKind | ReadDirInoAllKind | RingNewKind | VsplatKind | VextractKind | VsqrtKind | VabsKind | VnegKind | VfloorKind | VceilKind | VtruncKind | VroundKind | VloadKind | VbitmaskKind | PrctlQueryKind | WorkerRegionKind | WorkerReapKind | SendAdoptKind | SendRootKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | VextractBitsKind | AllocUninitKind | UserRunKind | CacheSyncCodeKind | VloadF32Kind | AtomicLoadAcquireKind | VinegKind | ViabsKind | VisplatKind | ViextractsKind | ViextractuKind | VibitmaskKind | ViwidenlosKind | ViwidenlouKind | ViwidenhisKind | ViwidenhiuKind | MapFileKind | ReaderFromFdKind | StorageBytesKind | SecretMapKind | F32RoundKind | RotrKind | BitfieldKind | AreaGetKind | VariantBelowKind | BrTableKind | VariantIndexKind | IntToF32Kind | ProcNewSessionKind | FsNarrowKind | FsWidenKind | FsFromBitsKind | FsBitsKind | FsNegKind | FsAbsKind | FsSqrtKind | FsFromIntKind | HalfOfKind | VfromintKind | VtointKind => 1,
-    AddKind | SubKind | MulKind | DivSKind | DivUKind | RemSKind | RemUKind | AndKind | OrKind | XorKind | ShlKind | ShrSKind | ShrUKind | EqKind | NeKind | LtSKind | LeSKind | GtSKind | GeSKind | LtUKind | LeUKind | GtUKind | GeUKind | FaddKind | FsubKind | FmulKind | FdivKind | FeqKind | FneKind | FltKind | FleKind | FgtKind | FgeKind | StoreI32Kind | StorePtrKind | FreeKind | RawLoad8Kind | RawLoadPtrKind | RawStringKind | ArrGetKind | ArrPushKind | ArrPushOwnedKind | ArrPushI64Kind | ArrPushF64Kind | StrConcatKind | StrEqKind | StrCmpKind | StrIndexKind | StrSplitKind | StrRepeatKind | OptSetPayloadKind | StructSetKind | TupleSetKind | WriteFileKind | ReadChunkKind | PollKind | StoreI64Kind | WriterWriteKind | RawAddrKind | WriteFileExecKind | AsciiRunKind | CountByteKind | AccessKind | CreateDirKind | CreateLinkKind | CreateSymlinkKind | RenameKind | ChmodKind | TruncateKind | SignalMaskKind | WriterTruncateKind | SetProcessGroupKind | SignalSendKind | BufPushKind | BufPushByteKind | ArrPushOwnedI64Kind | ArrPushOwnedF64Kind | OpenReaderWithKind | OpenWriterWithKind | BufPushU64Kind | WriteSomeKind | Crc32CksumKind | FdDupOntoKind | ScaleF64Kind | BsdSumKind | UdpBindKind | UnixListenKind | TcpRecvIntoKind | ReadChunkBytesKind | WriteBytesKind | WriteSomeBytesKind | WriteFileBytesKind | TcpSendBytesKind | RenameNoreplaceKind | RenameExchangeKind | CountByteBytesKind | GetxattrKind | LgetxattrKind | BsdSumBytesKind | Crc32CksumArrayKind | GetxattrBytesKind | LgetxattrBytesKind | OuterMulF64Kind | ClockSetKind | StrHashKind | CloneFileKind | SetExtprocKind | Sha256HwBlocksKind | MmioStoreKind | PortOutKind | DirOpenKind | DirStatKind | DirUnlinkKind | MulhiUKind | WriterSpliceForeverKind | Sha1HwBlocksKind | VreplaceKind | VaddKind | VsubKind | VmulKind | VdivKind | VminKind | VmaxKind | VeqKind | VneKind | VltKind | VleKind | VgtKind | VgeKind | VandKind | VorKind | VxorKind | VandnotKind | VstoreKind | VgetKind | Crc32IeeeKind | Crc32IeeeArrayKind | CountBelowU64Kind | MulhiSKind | BufPushDecimalKind | WriterNonblockingKind | HeapAdoptKind | WorkerExitKind | TcpAcceptWithKind | VpackKind | VpermuteKind | AtomicStoreReleaseKind | AtomicFetchAddKind | ViaddKind | VisubKind | ViaddsKind | ViadduKind | VisubsKind | VisubuKind | ViminsKind | ViminuKind | VimaxsKind | VimaxuKind | ViavgKind | VieqKind | VineKind | ViltsKind | ViltuKind | VireplaceKind | VimulKind | VishlKind | VishrsKind | VishruKind | Sha1x8HwBlocksKind | VinarrowsKind | VinarrowuKind | ViswizzleKind | VsockConnectKind | AesDecBlocksKind | WasmNameLookupKind | Sha256x8HwBlocksKind | Sha256HwDigestBlockKind | SecretLockKind | SecretUnmapKind | AndNotKind | AreaSetKind | UdpBindSharedKind | FsAddKind | FsSubKind | FsMulKind | FsDivKind | FsEqKind | FsNeKind | FsLtKind | FsLeKind | FsGtKind | FsGeKind | LowBitsKind | FgtPickKind | FltPickKind | FsGtPickKind | FsLtPickKind => 2,
+    ConstI32Kind | ConstI32TextKind | ConstI64Kind | ConstF64Kind | ConstStrKind | ConstFuncKind | LoadLocalKind | PtrWidthKind | HeapBumpBytesKind | DynDispatchKind | BlockKind | LoopKind | ElseKind | EndKind | BrKind | ArgsKind | MonotonicNsKind | NowNsKind | NowUnixMsKind | RandomI32Kind | RawEnvironKind | ProcForkKind | ArrPushSharedCountKind | ArrPushSharedBytesKind | ConstStructKind | MapHashSeedKind | HeapMarkKind | GeteuidKind | GetegidKind | HostnameKind | GetuidKind | GetgidKind | GetgroupsKind | EnvironKind | GetcwdKind | CpuCountKind | RlimitNofileKind | PriorityKind | RawCoverKind | LineKind | SyncKind | HeapAllocCountKind | RawSplicePipeKind | ReactorNewKind | RawTaskStateKind | CallWordKind | ClockResolutionKind | DisableCoreDumpsKind | MountsKind | PipeKind | Sha256HwKind | FenceKind | WfiKind | Sha1HwKind | RawVdsoKind | BootInfoKind | SysregReadKind | TlbFlushAllKind | BreakpointKind | IrqMaskKind | IrqUnmaskKind | IrqWaitKind | IrqPendingKind | SecondaryEntryKind | Sha1x8HwKind | ProcWaitAnyKind | Sha256x8HwKind | AreaKind | StackLeftKind | DropStateKind | ProcWaitAnyNohangKind | PtyOpenKind | AtomicFenceKind => 0,
+    IntExtendKind | IntWrapKind | IntCastKind | U32WrapKind | I32ToF64Kind | F64ToI32Kind | F64ToI64Kind | F32BitsKind | F32FromBitsKind | F64BitsKind | F64FromBitsKind | StoreLocalKind | TeeLocalKind | NotKind | FnegKind | FabsKind | FsqrtKind | FceilKind | FfloorKind | FtruncKind | FroundKind | LoadKind | LoadI32Kind | LoadI64Kind | LoadPtrKind | AllocKind | AllocU8Kind | RawAllocKind | ArrLenKind | ArrRcKind | StrLenKind | StrFromBytesKind | StrBytesKind | StrToUpperKind | StrToLowerKind | StrTrimKind | TcpPollableKind | StrLinesKind | TcpCloseKind | OptMakeKind | OptTagKind | OptPayloadKind | StructGetKind | StructSetShapeKind | TupleGetKind | VariantIsKind | DynBoxKind | WasmTimerPollableKind | IfKind | BrifKind | DropKind | ReturnKind | WasmPollableDropKind | WasmBlockKind | PrintStrKind | EprintStrKind | PutcharKind | ExitKind | WasmPollKind | ReadFileKind | ReadDirKind | RemoveDirAllKind | RemoveFileKind | TempDirKind | StatKind | EnvKind | ReaderCloseKind | SleepMsKind | RandomBytesKind | TimerFdKind | TcpAcceptKind | OpenFileKind | RawScratchKind | ClzKind | CtzKind | PopcountKind | RawArrBoxKind | HeapReleaseToKind | CreateDirAllKind | IsattyKind | ReadFileBytesKind | LstatKind | FdStatKind | SignalIgnoreKind | SignalDefaultKind | UnameFieldKind | SumBytesKind | RemoveDirKind | ReadLinkKind | UmaskKind | SleepNsKind | StatfsKind | ProcessAliveKind | WindowSizeKind | ChdirKind | SignalDispositionKind | SetPriorityKind | ProcWaitpidNohangKind | BufNewKind | BufLenKind | BufTakeKind | BufFreeKind | FdFsyncKind | FdFdatasyncKind | FdSyncfsKind | FdFlagsKind | ReadDirAllKind | TermiosGetKind | ChrootKind | SetuidKind | SetgidKind | SetgroupsKind | TcpLocalPortKind | UnixConnectKind | StrDataKind | BufTakeBytesKind | SumBytesArrayKind | ArrReserveKind | RetWordKind | BufClearKind | ReadDirInoKind | SignalCatchKind | SignalTakenKind | SignalCatchInterruptingKind | SignalRaiseKind | ProcWaitpidStatusKind | CtMarkKind | VgRequestKind | SysctlKind | AesExpandKeyKind | BswapKind | MmioLoadKind | PortInKind | OpenDirKind | DirEntriesKind | ReadDirInoAllKind | RingNewKind | VsplatKind | VextractKind | VsqrtKind | VabsKind | VnegKind | VfloorKind | VceilKind | VtruncKind | VroundKind | VloadKind | VbitmaskKind | PrctlQueryKind | WorkerRegionKind | WorkerReapKind | SendAdoptKind | SendRootKind | SysregWriteKind | CacheCleanKind | CacheFlushKind | TlbFlushKind | VextractBitsKind | AllocUninitKind | UserRunKind | CacheSyncCodeKind | VloadF32Kind | AtomicLoadKind | VinegKind | ViabsKind | VisplatKind | ViextractsKind | ViextractuKind | VibitmaskKind | ViwidenlosKind | ViwidenlouKind | ViwidenhisKind | ViwidenhiuKind | MapFileKind | ReaderFromFdKind | StorageBytesKind | SecretMapKind | F32RoundKind | RotrKind | BitfieldKind | AreaGetKind | VariantBelowKind | BrTableKind | VariantIndexKind | IntToF32Kind | ProcNewSessionKind | FsNarrowKind | FsWidenKind | FsFromBitsKind | FsBitsKind | FsNegKind | FsAbsKind | FsSqrtKind | FsFromIntKind | HalfOfKind | VfromintKind | VtointKind | ListxattrKind | LlistxattrKind => 1,
+    AddKind | SubKind | MulKind | DivSKind | DivUKind | RemSKind | RemUKind | AndKind | OrKind | XorKind | ShlKind | ShrSKind | ShrUKind | EqKind | NeKind | LtSKind | LeSKind | GtSKind | GeSKind | LtUKind | LeUKind | GtUKind | GeUKind | FaddKind | FsubKind | FmulKind | FdivKind | FeqKind | FneKind | FltKind | FleKind | FgtKind | FgeKind | StoreI32Kind | StorePtrKind | FreeKind | RawLoad8Kind | RawLoadPtrKind | RawStringKind | ArrGetKind | ArrPushKind | ArrPushOwnedKind | ArrPushI64Kind | ArrPushF64Kind | StrConcatKind | StrEqKind | StrCmpKind | StrIndexKind | StrSplitKind | StrRepeatKind | OptSetPayloadKind | StructSetKind | TupleSetKind | WriteFileKind | ReadChunkKind | PollKind | StoreI64Kind | WriterWriteKind | RawAddrKind | WriteFileExecKind | AsciiRunKind | CountByteKind | AccessKind | CreateDirKind | CreateLinkKind | CreateSymlinkKind | RenameKind | ChmodKind | TruncateKind | SignalMaskKind | WriterTruncateKind | SetProcessGroupKind | SignalSendKind | BufPushKind | BufPushByteKind | ArrPushOwnedI64Kind | ArrPushOwnedF64Kind | OpenReaderWithKind | OpenWriterWithKind | BufPushU64Kind | WriteSomeKind | Crc32CksumKind | FdDupOntoKind | ScaleF64Kind | BsdSumKind | UdpBindKind | UnixListenKind | TcpRecvIntoKind | ReadChunkBytesKind | WriteBytesKind | WriteSomeBytesKind | WriteFileBytesKind | TcpSendBytesKind | RenameNoreplaceKind | RenameExchangeKind | CountByteBytesKind | GetxattrKind | LgetxattrKind | BsdSumBytesKind | Crc32CksumArrayKind | GetxattrBytesKind | LgetxattrBytesKind | OuterMulF64Kind | ClockSetKind | StrHashKind | CloneFileKind | SetExtprocKind | Sha256HwBlocksKind | MmioStoreKind | PortOutKind | DirOpenKind | DirStatKind | DirUnlinkKind | MulhiUKind | WriterSpliceForeverKind | Sha1HwBlocksKind | VreplaceKind | VaddKind | VsubKind | VmulKind | VdivKind | VminKind | VmaxKind | VeqKind | VneKind | VltKind | VleKind | VgtKind | VgeKind | VandKind | VorKind | VxorKind | VandnotKind | VstoreKind | VgetKind | Crc32IeeeKind | Crc32IeeeArrayKind | CountBelowU64Kind | MulhiSKind | BufPushDecimalKind | WriterNonblockingKind | HeapAdoptKind | WorkerExitKind | TcpAcceptWithKind | VpackKind | VpermuteKind | AtomicStoreKind | AtomicSwapKind | AtomicAddKind | AtomicAndKind | AtomicOrKind | ViaddKind | VisubKind | ViaddsKind | ViadduKind | VisubsKind | VisubuKind | ViminsKind | ViminuKind | VimaxsKind | VimaxuKind | ViavgKind | VieqKind | VineKind | ViltsKind | ViltuKind | VireplaceKind | VimulKind | VishlKind | VishrsKind | VishruKind | Sha1x8HwBlocksKind | VinarrowsKind | VinarrowuKind | ViswizzleKind | VsockConnectKind | AesDecBlocksKind | WasmNameLookupKind | Sha256x8HwBlocksKind | Sha256HwDigestBlockKind | SecretLockKind | SecretUnmapKind | AndNotKind | AreaSetKind | UdpBindSharedKind | FsAddKind | FsSubKind | FsMulKind | FsDivKind | FsEqKind | FsNeKind | FsLtKind | FsLeKind | FsGtKind | FsGeKind | LowBitsKind | FgtPickKind | FltPickKind | FsGtPickKind | FsLtPickKind => 2,
     MemcpyKind | MemsetKind | RawStore8Kind | RawStorePtrKind | ArrSetKind | ArrSliceKind | StrSliceKind | StrReplaceKind | SubprocessKind | MemchrKind | RmemchrKind | ReaderSeekKind | ProcExecAsKind | TermiosSetKind | SetWindowSizeKind | ChmodAtKind | ScanSetKind | BufPushMappedKind | BufPushFilteredKind | CountRunsKind | BufPushExpandedKind | ReaderSpliceKind | TcpSocketCtlKind | UdpConnectKind | UdpRecvfromKind | TcpConnectWithKind | ReactorWaitKind | TcpSendfileKind | MemchrBytesKind | RmemchrBytesKind | ScanSetBytesKind | SetxattrKind | LsetxattrKind | FdDropCacheKind | BufPushBytesMappedKind | BufPushBytesFilteredKind | BufPushBytesExpandedKind | SetxattrBytesKind | LsetxattrBytesKind | CountRunsBytesKind | StrFromBytesRangeKind | TcpSendBufKind | AesCtr32Kind | GhashKind | ReaderCopyRangeKind | DirAccessKind | DirOpenFileKind | Utf8BlocksKind | RingWaitKind | RingRecvKind | UdpBindWithKind | VfmaKind | VselectKind | VsetKind | TcpAddrIntoKind | WorkerUnmapKind | AtomicCasKind | MontMulKind | ScanMasksKind | ScanMasksBytesKind | FfmaKind | Ffma32Kind | FsFmaKind => 3,
     Syscall3Kind | MknodKind | ChownAtKind | BufPushRangeKind | TcpListenWithKind | UdpSendtoKind | ReactorCtlKind | BufPushBytesRangeKind | UdpSendtoBytesKind | HvcKind | SmcKind | DirChmodKind | RingCtlKind | TcpKtlsKind | RingSendZcKind | UdpSendmmsgKind | UdpRecvmmsgKind | Poly1305BlocksKind | UdpMulticastKind | HalfRowsKind | BlockRowsKind | NibbleRowsKind | Bf16RowsKind => 4,
     Syscall4Kind | MismatchKind | MismatchBytesKind | DirChownKind | MismatchBytesStrKind | BufPushBase64Kind | BufPushBase32Kind | BufDecodeBase32Kind | Chacha20XorIntoKind | ScryptBlockMixKind | AttendDotsKind | AttendSumsKind => 5,

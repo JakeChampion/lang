@@ -201,9 +201,10 @@ func canFault(d *SSAInst) bool {
 	return false
 }
 
-// semanticFaults has the wrong operation in place of each one of a semantic graph.
+// semanticFaults has the wrong operation in place of each one on strings and
+// booleans. An operation on numbers is one of the machine SSA.
 var semanticFaults = map[string]string{
-	"+": "-", "-": "+", "*": "+", "&": "|", "|": "&", "^": "|",
+	"+":  "-",
 	"==": "!=", "!=": "==", "<": "<=", "<=": "<", ">": ">=", ">=": ">",
 }
 

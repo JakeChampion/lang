@@ -1,0 +1,126 @@
+// The order of the stops of a trip with the shortest time.
+import "std/array";
+import "std/f64";
+import "std/i32";
+
+// The time between two places with no way between them.
+pub const NEVER: f64 = 1.0e9;
+
+// The most stops for which the app compares all the orders.
+const ALL: i32 = 11;
+
+// The order of `n` places with the smallest sum of times. The place 0 stays the first
+// one and the place n - 1 the last one. `times` has the time from each place to each
+// place, one row of `n` after the other.
+pub function best(times: f64[], n: i32): i32[] {
+  if n <= 3 {
+    let out: i32[] = [];
+    for i in 0..n {
+      out = out.append(i);
+    }
+    return out;
+  }
+  if n - 2 <= ALL { exact(times, n) } else { better(times, near(times, n), n) }
+}
+
+// The time of an order.
+pub function sum(times: f64[], order: i32[], n: i32): f64 {
+  let out = 0.0;
+  for i in 1..order.len() {
+    out += times[order[i - 1] * n + order[i]];
+  }
+  out
+}
+
+// The best order from the best orders of fewer places (Bellman, Held and Karp). A set
+// of places is a number with a bit for each one. `least` has the smallest time from the
+// place 0 through a set to its place `k`, and `before` the place before that one.
+function exact(times: f64[], n: i32): i32[] {
+  let m = n - 2;
+  let all = (1 << m) - 1;
+  let least: f64[] = [];
+  let before: i32[] = [];
+  for _ in 0..(all + 1) * m {
+    least = least.append(1.0e18);
+    before = before.append(-1);
+  }
+  for k in 0..m {
+    least = least.with((1 << k) * m + k, times[k + 1]);
+  }
+  for set in 1..all + 1 {
+    for k in 0..m {
+      let here = least[set * m + k];
+      for next in 0..m {
+        let (bit, to) = (1 << next, (set | 1 << next) * m + next);
+        let sum = here + times[(k + 1) * n + next + 1];
+        if (set >> k & 1) == 1 && (set & bit) == 0 && sum < least[to] {
+          least = least.with(to, sum);
+          before = before.with(to, k);
+        }
+      }
+    }
+  }
+  let end = 0;
+  for k in 1..m {
+    if least[all * m + k] + times[(k + 1) * n + n - 1] < least[all * m + end] + times[(end + 1) * n + n - 1] {
+      end = k;
+    }
+  }
+  let out = [n - 1];
+  let set = all;
+  while end >= 0 {
+    out = out.append(end + 1);
+    let old = before[set * m + end];
+    set &= ~(1 << end);
+    end = old;
+  }
+  out.append(0).reverse()
+}
+
+// An order that always goes to the nearest place that is left.
+function near(times: f64[], n: i32): i32[] {
+  let out = [0];
+  while out.len() < n - 1 {
+    let (at, next) = (out[out.len() - 1], -1);
+    for i in 1..n - 1 {
+      if !out.contains(i) && (next < 0 || times[at * n + i] < times[at * n + next]) {
+        next = i;
+      }
+    }
+    out = out.append(next);
+  }
+  out.append(n - 1)
+}
+
+// The order after moves that each make it shorter, until no move does. A move takes
+// some places in a row and puts them at a different place, in the same direction or in
+// the other one.
+function better(times: f64[], start: i32[], n: i32): i32[] {
+  let (out, least) = (start, sum(times, start, n));
+  loop {
+    let Some((next, less)) = move(times, out, least, n) else {
+      return out;
+    };
+    out = next;
+    least = less;
+  }
+}
+
+function move(times: f64[], order: i32[], least: f64, n: i32): Option[(i32[], f64)] {
+  for i in 1..n - 1 {
+    for j in i + 1..n {
+      let run = order.slice(i, j);
+      let rest = order.take(i).concat(order.drop(j));
+      for part in [run, run.reverse()] {
+        for k in 1..rest.len() {
+          let next = rest.take(k).concat(part).concat(rest.drop(k));
+          let less = sum(times, next, n);
+          if less < least - 1.0e-6 {
+            return Some((next, less));
+          }
+        }
+      }
+    }
+  }
+  None
+}

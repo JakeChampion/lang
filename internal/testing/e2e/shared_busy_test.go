@@ -45,7 +45,7 @@ function build(n: i32): i32 {
 @norc
 function tally(p: usize, n: i64): i64 {
   unsafe {
-    return __atomic_fetch_add(p, n);
+    return __atomic_add("64.seqcst", p, n);
   }
 }
 

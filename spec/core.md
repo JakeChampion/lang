@@ -108,10 +108,14 @@ is the number of slots it leaves.
 | `arr_set` | 3 | 0 |
 | `arr_slice` | 3 | 1 |
 | `ascii_run` | 2 | 1 |
+| `atomic_add` | 2 | 1 |
+| `atomic_and` | 2 | 1 |
 | `atomic_cas` | 3 | 1 |
-| `atomic_fetch_add` | 2 | 1 |
-| `atomic_load_acquire` | 1 | 1 |
-| `atomic_store_release` | 2 | 1 |
+| `atomic_fence` | 0 | 1 |
+| `atomic_load` | 1 | 1 |
+| `atomic_or` | 2 | 1 |
+| `atomic_store` | 2 | 1 |
+| `atomic_swap` | 2 | 1 |
 | `attend_dots` | 5 | 1 |
 | `attend_sums` | 5 | 1 |
 | `bf16_rows` | 4 | 1 |

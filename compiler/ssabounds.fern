@@ -3470,12 +3470,12 @@ function record_names(t: typeinfo.Type, acc: string[], steps: i32): string[] {
 // Each round uses the facts of the round before, so each fact holds for
 // each call. The rounds stop when no fact changes.
 pub function caller_facts(funcs: ssasem.Func[], direct: bool[], known: Known): ParamFacts[] {
-  let ix = known.ix;
   let facts = funcs.map((f: ssasem.Func): ParamFacts => ParamFacts { ...no_facts(), known: known });
   let prior = facts;
   let graphs = funcs.map((f: ssasem.Func): Option[Graph] => None);
+  let sites = funcs.map((f: ssasem.Func): CallSite[] => direct_calls(f, known.ix, direct));
   for round in 0..3 {
-    let next = round_facts(funcs, ix, direct, facts, prior, graphs, known);
+    let next = round_facts(funcs, sites, facts, prior, graphs, known);
     if same_facts(next.facts, facts) {
       return next.facts;
     }
@@ -3489,10 +3489,37 @@ pub function caller_facts(funcs: ssasem.Func[], direct: bool[], known: Known): P
 // The facts of a round, and the graph that the round built for each function.
 struct FactRound { facts: ParamFacts[], graphs: Option[Graph][] }
 
+// A call of the function at index `callee`, in the block at position `block`.
+struct CallSite { block: i32, callee: i32, ins: ssa.SInst }
+
+// The calls in `f` of the functions that only direct calls reach.
+function direct_calls(f: ssasem.Func, ix: util.NameIndex, direct: bool[]): CallSite[] {
+  let out: CallSite[] = [];
+  for b in 0..f.graph.blocks.len() {
+    for ins in f.graph.blocks[b].insts {
+      if ins.kind_tag == ssa.CallSem {
+        let j = ix.find(ins.str);
+        if j >= 0 && direct[j] && !util.has_str(f.shadows, ins.str) {
+          out = out.append(CallSite { block: b, callee: j, ins: ins });
+        }
+      }
+    }
+  }
+  out
+}
+
 // graphs[c], where it is set, is the graph of function c with the facts prior[c].
-function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: bool[], facts: ParamFacts[], prior: ParamFacts[], graphs: Option[Graph][], known: Known): FactRound {
+// A function that no caller with new facts calls keeps its facts.
+function round_facts(funcs: ssasem.Func[], sites: CallSite[][], facts: ParamFacts[], prior: ParamFacts[], graphs: Option[Graph][], known: Known): FactRound {
   let built = graphs;
-  let seen = __alloc_bool(funcs.len());
+  let moved = __alloc_bool(funcs.len());
+  for c in 0..funcs.len() {
+    if sites[c].len() > 0 && (graphs[c].is_none() || !same_fact(prior[c], facts[c])) {
+      for site in sites[c] {
+        moved = moved.with(site.callee, true);
+      }
+    }
+  }
   let nonneg_at: bool[][] = [];
   let max_at: i64[][] = [];
   let below_at: i32[][] = [];
@@ -3506,22 +3533,20 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: bool[], f
     elems_at = elems_at.append(f.params.map((t: typeinfo.Type): i64 => if typeinfo.is_array(t) { UNSEEN as i64 } else { -1i64 }));
   }
   for c in 0..funcs.len() {
-    let f = funcs[c];
-    if !calls_direct(f, ix, direct) {
+    if !sites[c].any((site: CallSite): bool => moved[site.callee]) {
       continue;
     }
+    let f = funcs[c];
     let g = match graphs[c] {
       Some(h) => if same_fact(prior[c], facts[c]) { h } else { graph_on(f, facts[c], ssa.block_positions(f.graph), h.dom) },
       None => graph_with(f, facts[c]),
     };
     built = built.with(c, Some(g));
-    for b in 0..f.graph.blocks.len() {
-      for ins in f.graph.blocks[b].insts {
-        let j = if ins.kind_tag == ssa.CallSem && !util.has_str(f.shadows, ins.str) { ix.find(ins.str) } else { -1 };
-        if j < 0 || !direct[j] {
-          continue;
-        }
-        seen = seen.with(j, true);
+    for site in sites[c] {
+      let j = site.callee;
+      let b = site.block;
+      let ins = site.ins;
+      if moved[j] {
         let row = nonneg_at[j];
         let top = max_at[j];
         for k in 0..row.len() {
@@ -3540,10 +3565,10 @@ function round_facts(funcs: ssasem.Func[], ix: util.NameIndex, direct: bool[], f
   }
   let out: ParamFacts[] = [];
   for j in 0..funcs.len() {
-    if seen[j] {
+    if moved[j] {
       out = out.append(ParamFacts { nonneg: nonneg_at[j], max: max_at[j], below: below_at[j].map((m: i32): i32 => if m == UNSEEN { -1 } else { m }), lens: lens_at[j].map((m: i32): i32 => if m == UNSEEN { -1 } else { m }), elems: elems_at[j].map((m: i64): i64 => if m == UNSEEN as i64 { -1i64 } else { m }), known: known });
     } else {
-      out = out.append(ParamFacts { ...no_facts(), known: known });
+      out = out.append(facts[j]);
     }
   }
   FactRound { facts: out, graphs: built }
@@ -3612,20 +3637,6 @@ function first_below(g: Graph, b: i32, ins: ssa.SInst, k: i32): i32 {
     }
   }
   -1
-}
-
-function calls_direct(f: ssasem.Func, ix: util.NameIndex, direct: bool[]): bool {
-  for blk in f.graph.blocks {
-    for ins in blk.insts {
-      if ins.kind_tag == ssa.CallSem {
-        let j = ix.find(ins.str);
-        if j >= 0 && direct[j] {
-          return true;
-        }
-      }
-    }
-  }
-  false
 }
 
 function same_facts(a: ParamFacts[], b: ParamFacts[]): bool {

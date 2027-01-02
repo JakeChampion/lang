@@ -1,0 +1,13 @@
+AArch64 SB-fence
+{
+int64_t x=0;
+int64_t y=0;
+0:X0=x; 0:X1=y; int64_t 0:X3;
+1:X0=x; 1:X1=y; int64_t 1:X3;
+}
+ P0          | P1          ;
+ MOV X2,#1   | MOV X2,#1   ;
+ STR X2,[X0] | STR X2,[X1] ;
+ DMB ISH     | DMB ISH     ;
+ LDR X3,[X1] | LDR X3,[X0] ;
+exists (0:X3=0 /\ 1:X3=0)

@@ -82,7 +82,7 @@ pub struct Request { key: string, name: string, binding: ssasem.Binding }
 // `records` and `enums` have the fields that sempair laid out as their parts.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins, hands: Hands }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins, hands: Hands, norc_boxed: util.Diag[] }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -2858,6 +2858,8 @@ function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   let want = typeinfo.unchecked();
   if ascribes {
     want = ty;
+  } else if ast.exceeds_i64(u.operand) {
+    want = typeinfo.t_u64();
   }
   let operand = expr(u.operand, s, want);
   s = operand.s;
@@ -9329,16 +9331,6 @@ function handers(mod: ast.Module, given: util.NameIndex, known: Hands): Handers 
       }
     }
   }
-  // A full round finds what the names of the calls do not show.
-  let changed = true;
-  while changed {
-    changed = false;
-    for i in open {
-      let r = handed(found, bodies[i]);
-      found = r.found;
-      changed = changed || r.changed;
-    }
-  }
   found
 }
 
@@ -9355,17 +9347,16 @@ function handed(own found: Handers, body: FlowBody): HandRound {
   HandRound { found: handers_with(found, body.key, k), changed: true }
 }
 
-// The calls between bodies, as far as the names of the calls show them.
-// `order` holds each callee before its callers. `first[i]` is the first body
-// with the short name of body i, and `callers[first[i]]` holds the bodies that
-// call that name.
+// The calls between bodies, by the short name of the callee. A body reads the
+// masks of a function only for a call of its short name. `order` holds each
+// callee before its callers. `first[i]` is the first body with the short name
+// of body i, and `callers[first[i]]` holds the bodies that call that name.
 struct CallGraph { order: i32[], callers: i32[][], first: i32[] }
 
 function call_graph(bodies: FlowBody[]): CallGraph {
   let shorts: string[] = [];
   for b in bodies {
-    let m = method_name_of(b.key);
-    shorts = shorts.append(if m.len() > 0 { m } else { b.key });
+    shorts = shorts.append(short_name(b.key));
   }
   let ix = util.name_index(shorts);
   let first: i32[] = [];
@@ -9392,12 +9383,19 @@ function call_graph(bodies: FlowBody[]): CallGraph {
 
 function callee_name(call: ast.ExprCall): string {
   if let ast.ExprIdent(id) = call.callee {
-    return id.name;
+    return short_name(id.name);
   }
   if let ast.ExprFieldAccess(fa) = call.callee {
     return fa.field;
   }
   ""
+}
+
+// The name of the method or of the function of a type that `key` names, or
+// `key`.
+function short_name(key: string): string {
+  let m = method_name_of(key);
+  if m.len() > 0 { m } else { key }
 }
 
 function contracts(mod: ast.Module, scopes: checker.Scope[], builtins: Builtins): ssasem.Contracts {
@@ -10075,10 +10073,14 @@ function load_store_contracts(): ssasem.Contract[] {
     ssasem.Contract { name: "__sysreg_write", params: [typeinfo.t_string(), typeinfo.t_i64()], modes: [b, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__cache_clean", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__cache_sync_code", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__atomic_load_acquire", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: "__atomic_store_release", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
-    ssasem.Contract { name: "__atomic_fetch_add", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_i64() },
-    ssasem.Contract { name: "__atomic_cas", params: [typeinfo.t_usize(), typeinfo.t_i64(), typeinfo.t_i64()], modes: [v, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_load", params: [typeinfo.t_string(), typeinfo.t_usize()], modes: [b, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_store", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_void() },
+    ssasem.Contract { name: "__atomic_swap", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_add", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_and", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_or", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64()], modes: [b, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_cas", params: [typeinfo.t_string(), typeinfo.t_usize(), typeinfo.t_i64(), typeinfo.t_i64()], modes: [b, v, v, v], result: typeinfo.t_i64() },
+    ssasem.Contract { name: "__atomic_fence", params: [typeinfo.t_string()], modes: [b], result: typeinfo.t_void() },
     ssasem.Contract { name: "__secondary_entry", params: [], modes: [], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__cache_flush", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__tlb_flush", params: [typeinfo.t_usize()], modes: [v], result: typeinfo.t_void() },
@@ -10356,25 +10358,40 @@ function close_module(all: Produced[], names: util.NameIndex): Produced[] {
   all
 }
 
-struct Unwrapped { all: Produced[], plan: semnewtype.Plan }
+// `boxed` reports each newtype that a `@norc` body names and that keeps its box.
+struct Unwrapped { all: Produced[], plan: semnewtype.Plan, boxed: util.Diag[] }
 
 // The functions with the integer of each newtype in the place of its box
-// (semnewtype).
-function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug: DebugRows): Unwrapped {
+// (semnewtype). With `every` false only the newtypes that a `@norc` body names
+// lose their box. With `verify` false the result has only the report.
+function without_newtypes(all: Produced[], names: string[], mod: ast.Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], debug: DebugRows, every: bool, verify: bool): Unwrapped {
+  let none = Unwrapped { all: all, plan: semnewtype.no_plan(), boxed: [] };
+  let marked = norc.read(mod);
+  if !every && !marked.contains(true) {
+    return none;
+  }
   let bodies: semnewtype.Member[] = [];
   for i in 0..all.len() {
     let p = all[i];
     let outside = i < mod.funcs.len() && entry_decl(mod.funcs[i], mod);
-    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside });
+    bodies = bodies.append(semnewtype.Member { name: names[i], f: p.func, live: p.ok && !p.template && !p.bodyless, bodyless: p.bodyless, outside: outside, norc: i < marked.len() && marked[i], absent: p.template });
   }
-  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug == VariableRows);
+  let needed = semnewtype.needed(bodies, memo.records, finalizers);
+  if !every && needed.types.len() == 0 {
+    return none;
+  }
+  let plan = semnewtype.plan(bodies, memo.records, memo.enums, finalizers, debug == VariableRows, if every { None } else { Some(needed) });
   if util.debug_flag("FERN_DEBUG_NEWTYPES", "FERN_NEWTYPES") {
     for r in plan.refused {
-      eprint("newtypes: boxed " + r);
+      eprint("newtypes: boxed " + typeinfo.spelling(r.ty) + ": " + r.why);
     }
   }
+  let boxed = boxed_in_norc(plan, needed, bodies, mod);
+  if !verify {
+    return Unwrapped { ...none, boxed: boxed };
+  }
   if semnewtype.is_empty(plan) {
-    return Unwrapped { all: all, plan: plan };
+    return Unwrapped { ...none, boxed: boxed };
   }
   let starts = semnewtype.no_starts();
   for i in 0..all.len() {
@@ -10387,7 +10404,26 @@ function without_newtypes(all: Produced[], names: string[], mod: ast.Module, mem
       all = all.with(i, Produced { ...all[i], func: r.f, modes: semnewtype.retype_modes(all[i].modes, r.f.params), analysis: None });
     }
   }
-  Unwrapped { all: all, plan: plan }
+  Unwrapped { all: all, plan: plan, boxed: boxed }
+}
+
+// E102 at the first `@norc` function that names each newtype of `needed` that
+// keeps its box.
+function boxed_in_norc(plan: semnewtype.Plan, needed: semtypes.TypeIndex, bodies: semnewtype.Member[], mod: ast.Module): util.Diag[] {
+  let out: util.Diag[] = [];
+  for r in plan.refused {
+    if needed.find(r.ty) < 0 {
+      continue;
+    }
+    for i in 0..mod.funcs.len() {
+      if bodies[i].norc && bodies[i].f.values.any((t: typeinfo.Type): bool => semtypes.equal(t, r.ty)) {
+        let fd = mod.funcs[i];
+        out = out.append(util.violation_diag("E102", "`@norc` function \"" + util.mangled_name(fd.name) + "\" uses " + util.demangle(typeinfo.spelling(r.ty)) + ", which has a heap box in this program: it is " + r.why, util.mangled_module(fd.name), fd.line, fd.col));
+        break;
+      }
+    }
+  }
+  out
 }
 
 function without_newtype_contracts(plan: semnewtype.Plan, table: ssasem.Contracts): ssasem.Contracts {
@@ -10995,15 +11031,19 @@ function infer_rows(all: Produced[], names: string[], pinned: string[], builtins
     i += 1;
   }
   let dependents = row_dependents(all, own_row, rows, ix);
+  let bodies: ownership.Body[] = [];
+  for k in 0..own_row.len() {
+    bodies = bodies.append(if all[k].ok { ownership.body_of(all[k].func, names[k], analyses[k], defs[k], rows, ix, modes_change[k]) } else { ownership.no_body() });
+  }
   // The first pass demotes from all consumed. The second pass starts from the
   // rows it settles on and only adds counts, so each pass stops.
   for pass in 0..2 {
-    rows = rows_pass(rows, ix, all, names, analyses, defs, own_row, row_owner, dependents, modes_change, kernel, pass == 1);
+    rows = rows_pass(rows, ix, all, names, bodies, analyses, defs, own_row, row_owner, dependents, modes_change, kernel, pass == 1);
   }
   rows
 }
 
-function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[], analyses: ssasem.Analysis[], defs: ssa.SInst[][], own_row: i32[], row_owner: i32[], dependents: i32[][], modes_change: bool[], kernel: bool[], settled: bool): ownership.Escapes[] {
+function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[], bodies: ownership.Body[], analyses: ssasem.Analysis[], defs: ssa.SInst[][], own_row: i32[], row_owner: i32[], dependents: i32[][], modes_change: bool[], kernel: bool[], settled: bool): ownership.Escapes[] {
   let work: i32[] = [];
   let queued = __alloc_bool(own_row.len());
   let i = 0;
@@ -11021,13 +11061,13 @@ function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Prod
     let at = own_row[i];
     let cleared: i32[] = [];
     if !settled {
-      let lazy = without_kept_alive(rows, ix, all[i], names[i], analyses[i], defs[i]);
+      let lazy = without_kept_alive(rows, ix, all[i], bodies[i], analyses[i], defs[i]);
       rows = lazy.rows;
       cleared = lazy.again;
     }
     let again = cleared;
     if all[i].ok && !all[i].template && at >= 0 && !closure_body_produced(all[i]) {
-      let transfers = ownership.transfers(all[i].func, names[i], analyses[i], defs[i], rows, ix, modes_change[i], settled);
+      let transfers = ownership.transfers(all[i].func, names[i], bodies[i], analyses[i], defs[i], rows, modes_change[i], settled);
       let next = row_bits(all[i], transfers.escapes, kernel[i]);
       let lends = rows[at].lends || transfers.lends;
       if !same_bits(rows[at].bits, next) || lends != rows[at].lends {
@@ -11066,12 +11106,12 @@ struct Lazy { rows: ownership.Escapes[], again: i32[] }
 
 // Clears each eager slot that a call of `p` gives a value that lives on.
 // `again` has the rows that changed.
-function without_kept_alive(own rows: ownership.Escapes[], ix: ownership.Index, p: Produced, name: string, a: ssasem.Analysis, defs: ssa.SInst[]): Lazy {
+function without_kept_alive(own rows: ownership.Escapes[], ix: ownership.Index, p: Produced, bd: ownership.Body, a: ssasem.Analysis, defs: ssa.SInst[]): Lazy {
   let again: i32[] = [];
   if !p.ok {
     return Lazy { rows: rows, again: again };
   }
-  for slot in ownership.kept_alive(p.func, name, a, defs, rows, ix) {
+  for slot in ownership.kept_alive(p.func, bd, a, defs, rows, ix) {
     if ownership.eager_slot(rows, slot.row, slot.at) {
       rows = rows.with(slot.row, ownership.Escapes { ...rows[slot.row], eager: rows[slot.row].eager.with(slot.at, false) });
       again = again.append(slot.row);
@@ -11287,14 +11327,12 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     return produce_with(mod, verify, opts, impls, util.append_all(dyn_held, layout.dyn_met.get()), util.append_all(boxed, layout.boxes.met.get()));
   }
   let closed = close_module(util.append_all(decls, instances), util.name_index(names));
-  if verify && opts.passes.newtypes {
-    let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug);
-    if !semnewtype.is_empty(plain.plan) {
-      closed = plain.all;
-      memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };
-      table = without_newtype_contracts(plain.plan, table);
-      instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
-    }
+  let plain = without_newtypes(closed, names, mod, memo, finalizers, opts.debug, verify && opts.passes.newtypes, verify);
+  if !semnewtype.is_empty(plain.plan) {
+    closed = plain.all;
+    memo = SchemaMemo { ...memo, records: semnewtype.retype_records(plain.plan, memo.records), enums: semnewtype.retype_enums(plain.plan, memo.enums), named_r: [], named_e: [] };
+    table = without_newtype_contracts(plain.plan, table);
+    instance_contracts = instance_contracts.map((c: ssasem.Contract): ssasem.Contract => semnewtype.retype_contract(plain.plan, c));
   }
   finalizers = cell_writing_finalizers(closed, names, finalizers);
   let anchored = anchor_module(with_finalizers(closed, finalizers), names, verify);
@@ -11333,23 +11371,14 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     table = split_contracts(table, all, names);
     laid = inlined.laid;
     all = checked_rows(ck, "unnamed", without_unnamed(all, names, inlined.spliced, mod));
-    all = checked_rows(ck, "fold-concats", folded_concats(all));
-    all = checked_rows(ck, "unroll-bounded", unroll_bounded_loops(all, opts.passes.range_proofs));
-    all = checked_rows(ck, "byte-copy", byte_copy_loops(all));
-    all = checked_rows(ck, "unique-loops", unique_loops(all));
+    all = loop_passes(ck, all, opts.passes.range_proofs);
     all = checked_rows(ck, "ndarray", scale_ndarray_maps(all, names, mod, opts.remarks, opts.passes));
     all = checked_rows(ck, "reach-again", reach_module(all, names, mod, opts, true));
     if opts.whole {
       all = checked_rows(ck, "settle-function", settled_functions(all, names, mod, builtins.names));
     }
-    all = prune_dead_constructions(all, names, opts.stack_phi_joins);
-    all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
-    all = checked_rows(ck, "vector-loops", vector_loops(all, opts.size, opts.remarks));
+    all = function_passes(ck, all, names, opts);
     table = split_contracts(table, all, names);
-    if opts.passes.range_proofs {
-      all = checked_rows(ck, "sign-tests", sign_tested_reads(all));
-    }
-    all = checked_rows(ck, "forward-reads", forwarded_reads(all));
     let flat = flat_arrays(all, names, table, opts.passes);
     all = checked_rows(ck, "flat-arrays", flat.all);
     table = flat.table;
@@ -11386,7 +11415,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     i += 1;
   }
   let shapes = sempair.laid_shapes(memo.records, memo.enums, laid, [], []);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins, hands: hands_of(handed_back) }
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: shapes.records, enums: shapes.enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins, hands: hands_of(handed_back), norc_boxed: plain.boxed }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
@@ -11420,7 +11449,7 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       stored = stored.with(at, p.view_store);
     }
   }
-  let out: util.Diag[] = [];
+  let out = built.norc_boxed;
   for i in 0..kinds.len() {
     if kinds[i] == ssasem.SliceEscape || kinds[i] == ssasem.TextEscape {
       let code = if kinds[i] == ssasem.TextEscape { "E065" } else { "E063" };
@@ -11684,60 +11713,34 @@ function same_types(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
   true
 }
 
-function unique_loops(all: Produced[]): Produced[] {
-  let sw = optbisect.switches();
-  let out: Produced[] = [];
-  for old in all {
-    let p = old;
-    if p.ok && !p.template {
-      let h = semunique.hoisted(p.func, p.modes);
-      if h.changed && optbisect.allowed_by(sw, "unique-loops", p.func.graph.name) {
-        p = Produced { ...p, func: h.func, analysis: None };
-      }
+function unique_loops(sw: optbisect.Switches, p: Produced): Produced {
+  if p.ok && !p.template {
+    let h = semunique.hoisted(p.func, p.modes);
+    if h.changed && optbisect.allowed_by(sw, "unique-loops", p.func.graph.name) {
+      return Produced { ...p, func: h.func, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
-// A build for size keeps one version of each loop.
-function version_loops(all: Produced[], one: bool): Produced[] {
-  if one {
-    return all;
-  }
-  let sw = optbisect.switches();
-  let out: Produced[] = [];
-  for old in all {
-    let p = old;
-    if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "version", p.func.graph.name) {
-      let v = semversion.version(p.func);
-      if v.loops > 0 {
-        p = Produced { ...p, func: v.f, analysis: None };
-      }
+function version_loops(sw: optbisect.Switches, p: Produced): Produced {
+  if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "version", p.func.graph.name) {
+    let v = semversion.version(p.func);
+    if v.loops > 0 {
+      return Produced { ...p, func: v.f, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
-// A build for size keeps only the loop.
-function vector_loops(all: Produced[], one: bool, log: remark.Log): Produced[] {
-  if one {
-    return all;
-  }
-  let sw = optbisect.switches();
-  let out: Produced[] = [];
-  for old in all {
-    let p = old;
-    if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "vector", p.func.graph.name) {
-      let v = semvector.vectorize(p.func, log);
-      if v.changed {
-        p = Produced { ...p, func: v.f, analysis: None };
-      }
+function vector_loops(sw: optbisect.Switches, p: Produced, log: remark.Log): Produced {
+  if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "vector", p.func.graph.name) {
+    let v = semvector.vectorize(p.func, log);
+    if v.changed {
+      return Produced { ...p, func: v.f, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
 // A private function that only direct calls reach knows what every caller
@@ -11775,67 +11778,58 @@ function caller_ranges(all: Produced[], names: string[], mod: ast.Module): Produ
   out
 }
 
-function sign_tested_reads(all: Produced[]): Produced[] {
-  let out: Produced[] = [];
-  let sw = optbisect.switches();
-  for old in all {
-    let p = old;
-    if p.ok && !p.template {
-      let r = ssabounds.sign_tested_reads(p.func);
-      if r.changed && optbisect.allowed_by(sw, "sign-test", p.func.graph.name) {
-        p = Produced { ...p, func: r.func, analysis: None };
-      }
+function sign_tested_reads(sw: optbisect.Switches, p: Produced): Produced {
+  if p.ok && !p.template {
+    let r = ssabounds.sign_tested_reads(p.func);
+    if r.changed && optbisect.allowed_by(sw, "sign-test", p.func.graph.name) {
+      return Produced { ...p, func: r.func, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
-function forwarded_reads(all: Produced[]): Produced[] {
-  let out: Produced[] = [];
-  let sw = optbisect.switches();
-  for old in all {
-    let p = old;
-    if p.ok && !p.template && !p.bodyless {
-      let r = semhoist.forward(p.func);
-      if r.moved > 0 && optbisect.allowed_by(sw, "forward", p.func.graph.name) {
-        p = Produced { ...p, func: r.f, analysis: None };
-      }
+function forwarded_reads(sw: optbisect.Switches, p: Produced): Produced {
+  if p.ok && !p.template && !p.bodyless {
+    let r = semhoist.forward(p.func);
+    if r.moved > 0 && optbisect.allowed_by(sw, "forward", p.func.graph.name) {
+      return Produced { ...p, func: r.f, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
-function folded_concats(all: Produced[]): Produced[] {
-  let out: Produced[] = [];
-  let sw = optbisect.switches();
-  for old in all {
-    let p = old;
-    if p.ok && !p.template {
-      let r = ssasem.folded_concats(p.func);
-      if r.changed && optbisect.allowed_by(sw, "concat-fold", p.func.graph.name) {
-        p = Produced { ...p, func: r.f, analysis: None };
-      }
+function folded_concats(sw: optbisect.Switches, p: Produced): Produced {
+  if p.ok && !p.template {
+    let r = ssasem.folded_concats(p.func);
+    if r.changed && optbisect.allowed_by(sw, "concat-fold", p.func.graph.name) {
+      return Produced { ...p, func: r.f, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
-function byte_copy_loops(all: Produced[]): Produced[] {
-  let out: Produced[] = [];
+function byte_copy_loops(sw: optbisect.Switches, contracts: ssasem.Contract[], p: Produced): Produced {
+  if p.ok && !p.template {
+    let r = sembytecopy.rewrite(p.func, contracts);
+    if r.changed && optbisect.allowed_by(sw, "byte-copy", p.func.graph.name) {
+      return Produced { ...p, func: r.func, analysis: None };
+    }
+  }
+  p
+}
+
+// The passes over loops and constants that read one function at a time. All of
+// them read one function before the next, while its instructions are in the
+// cache.
+function loop_passes(ck: passcheck.Passes, rows: Produced[], range_proofs: bool): Produced[] {
+  let sw = optbisect.switches();
   let contracts = byte_copy_contracts();
-  let sw = optbisect.switches();
-  for old in all {
-    let p = old;
-    if p.ok && !p.template {
-      let r = sembytecopy.rewrite(p.func, contracts);
-      if r.changed && optbisect.allowed_by(sw, "byte-copy", p.func.graph.name) {
-        p = Produced { ...p, func: r.func, analysis: None };
-      }
-    }
-    out = out.append(p);
+  let out: Produced[] = [];
+  for old in rows {
+    let p = checked_row(ck, "fold-concats", folded_concats(sw, old));
+    p = checked_row(ck, "unroll-bounded", unroll_bounded_loops(sw, p, range_proofs));
+    p = checked_row(ck, "byte-copy", byte_copy_loops(sw, contracts, p));
+    out = out.append(checked_row(ck, "unique-loops", unique_loops(sw, p)));
   }
   out
 }
@@ -12388,20 +12382,14 @@ function unroll_loops(all: Produced[], names: string[], range_proofs: bool): Pro
   out
 }
 
-function unroll_bounded_loops(all: Produced[], range_proofs: bool): Produced[] {
-  let sw = optbisect.switches();
-  let out: Produced[] = [];
-  for old in all {
-    let p = old;
-    if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "unroll", p.func.graph.name) {
-      let u = semunroll.unroll_bounded(p.func);
-      if u.loops > 0 {
-        p = Produced { ...p, func: if range_proofs { range_rewrites(u.f) } else { u.f }, analysis: None };
-      }
+function unroll_bounded_loops(sw: optbisect.Switches, p: Produced, range_proofs: bool): Produced {
+  if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "unroll", p.func.graph.name) {
+    let u = semunroll.unroll_bounded(p.func);
+    if u.loops > 0 {
+      return Produced { ...p, func: if range_proofs { range_rewrites(u.f) } else { u.f }, analysis: None };
     }
-    out = out.append(p);
   }
-  out
+  p
 }
 
 function array_writers(all: Produced[], names: string[]): semwrites.Writers {
@@ -12434,10 +12422,7 @@ function checked_rows(ck: passcheck.Passes, pass: string, rows: Produced[]): Pro
     return rows;
   }
   for i in 0..rows.len() {
-    let p = rows[i];
-    if p.ok && !p.template && !p.bodyless && p.analysis.is_none() {
-      rows = rows.with(i, rewritten(ck, pass, p, p.func));
-    }
+    rows = rows.with(i, checked_row(ck, pass, rows[i]));
   }
   rows
 }
@@ -12460,10 +12445,19 @@ function cell_values_taken(ck: passcheck.Passes, sw: optbisect.Switches, p: Prod
   rewritten(ck, "cell-take", p, ct.f)
 }
 
-function prune_dead_constructions(all: Produced[], names: string[], stack_phi_joins: bool): Produced[] {
+function checked_row(ck: passcheck.Passes, pass: string, p: Produced): Produced {
+  if ck.on && p.ok && !p.template && !p.bodyless && p.analysis.is_none() {
+    return rewritten(ck, pass, p, p.func);
+  }
+  p
+}
+
+// The passes that read one function at a time and the writers of the module.
+// All of them read one function before the next, while its instructions are in
+// the cache. A build for size keeps one version of each loop, without vectors.
+function function_passes(ck: passcheck.Passes, all: Produced[], names: string[], opts: BuildOpts): Produced[] {
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
-  let ck = passcheck.passes();
   if ck.semantic {
     for i in 0..all.len() {
       semdump.calls(names[i], all[i].func, all[i].ok && !all[i].template && !all[i].bodyless || all[i].dropped);
@@ -12471,64 +12465,78 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
   }
   let out: Produced[] = [];
   for old in all {
-    let p = old;
-    if p.ok && !p.template && !p.bodyless {
-      let name = p.func.graph.name;
-      if optbisect.allowed_by(sw, "option-split", name) {
-        let split = semoption.split(p.func);
-        if split.graph.nvals != p.func.graph.nvals {
-          p = rewritten(ck, "option-split", p, split);
-        }
-      }
-      let fc = semunroll.fold_constants(p.func);
-      if fc.folded > 0 && optbisect.allowed_by(sw, "fold-constants", name) {
-        p = rewritten(ck, "fold-constants", p, fc.f);
-      }
-      p = Produced { ...p, func: ssasem.with_constant_rows(p.func) };
-      let th = semthread.thread(p.func, stack_phi_joins);
-      if th.changed > 0 && optbisect.allowed_by(sw, "thread", name) {
-        p = rewritten(ck, "thread", p, th.f);
-        // A threaded branch can leave a part read off its construction, not off a phi.
-        if optbisect.allowed_by(sw, "split-threaded", name) {
-          if let Some(split) = seminline.split_reads(p.func, p.modes) {
-            p = rewritten(ck, "split-threaded", p, split);
-          }
-        }
-      }
-      let ho = semhoist.hoist(p.func);
-      if ho.moved > 0 && optbisect.allowed_by(sw, "hoist", name) {
-        p = rewritten(ck, "hoist", p, ho.f);
-      }
-      let sk = semsink.sink(p.func);
-      if sk.reread > 0 && optbisect.allowed_by(sw, "sink", name) {
-        p = rewritten(ck, "sink", p, sk.f);
-      }
-      let cs = semcse.merge(p.func, writers);
-      if cs.merged > 0 && optbisect.allowed_by(sw, "cse", name) {
-        p = rewritten(ck, "cse", p, cs.f);
-        // A merged read can be the value that an earlier write consumed.
-        let again = semhoist.hoist(p.func);
-        if again.moved > 0 && optbisect.allowed_by(sw, "hoist-merged", name) {
-          p = rewritten(ck, "hoist-merged", p, again.f);
-        }
-      }
-      let su = semsink.sink_to_uses(p.func);
-      if su.reread > 0 && optbisect.allowed_by(sw, "sink-to-uses", name) {
-        p = rewritten(ck, "sink-to-uses", p, su.f);
-      }
-      let pr = semdead.prune(p.func);
-      if pr.removed > 0 && optbisect.allowed_by(sw, "prune", name) {
-        p = rewritten(ck, "prune", p, pr.f);
-      }
-      p = cell_values_taken(ck, sw, p);
-      let owned = own_phi_views(p.func);
-      if owned.graph.nvals != p.func.graph.nvals {
-        p = rewritten(ck, "own-views", p, owned);
-      }
+    let p = without_dead_constructions(ck, sw, writers, old, opts.stack_phi_joins);
+    if opts.passes.range_proofs && !opts.size {
+      p = checked_row(ck, "version-loops", version_loops(sw, p));
     }
-    out = out.append(p);
+    if !opts.size {
+      p = checked_row(ck, "vector-loops", vector_loops(sw, p, opts.remarks));
+    }
+    if opts.passes.range_proofs {
+      p = checked_row(ck, "sign-tests", sign_tested_reads(sw, p));
+    }
+    out = out.append(checked_row(ck, "forward-reads", forwarded_reads(sw, p)));
   }
   out
+}
+
+function without_dead_constructions(ck: passcheck.Passes, sw: optbisect.Switches, writers: semwrites.Writers, p: Produced, stack_phi_joins: bool): Produced {
+  if !p.ok || p.template || p.bodyless {
+    return p;
+  }
+  let name = p.func.graph.name;
+  if optbisect.allowed_by(sw, "option-split", name) {
+    let split = semoption.split(p.func);
+    if split.graph.nvals != p.func.graph.nvals {
+      p = rewritten(ck, "option-split", p, split);
+    }
+  }
+  let fc = semunroll.fold_constants(p.func);
+  if fc.folded > 0 && optbisect.allowed_by(sw, "fold-constants", name) {
+    p = rewritten(ck, "fold-constants", p, fc.f);
+  }
+  p = Produced { ...p, func: ssasem.with_constant_rows(p.func) };
+  let th = semthread.thread(p.func, stack_phi_joins);
+  if th.changed > 0 && optbisect.allowed_by(sw, "thread", name) {
+    p = rewritten(ck, "thread", p, th.f);
+    // A threaded branch can leave a part read off its construction, not off a phi.
+    if optbisect.allowed_by(sw, "split-threaded", name) {
+      if let Some(split) = seminline.split_reads(p.func, p.modes) {
+        p = rewritten(ck, "split-threaded", p, split);
+      }
+    }
+  }
+  let ho = semhoist.hoist(p.func);
+  if ho.moved > 0 && optbisect.allowed_by(sw, "hoist", name) {
+    p = rewritten(ck, "hoist", p, ho.f);
+  }
+  let sk = semsink.sink(p.func);
+  if sk.reread > 0 && optbisect.allowed_by(sw, "sink", name) {
+    p = rewritten(ck, "sink", p, sk.f);
+  }
+  let cs = semcse.merge(p.func, writers);
+  if cs.merged > 0 && optbisect.allowed_by(sw, "cse", name) {
+    p = rewritten(ck, "cse", p, cs.f);
+    // A merged read can be the value that an earlier write consumed.
+    let again = semhoist.hoist(p.func);
+    if again.moved > 0 && optbisect.allowed_by(sw, "hoist-merged", name) {
+      p = rewritten(ck, "hoist-merged", p, again.f);
+    }
+  }
+  let su = semsink.sink_to_uses(p.func);
+  if su.reread > 0 && optbisect.allowed_by(sw, "sink-to-uses", name) {
+    p = rewritten(ck, "sink-to-uses", p, su.f);
+  }
+  let pr = semdead.prune(p.func);
+  if pr.removed > 0 && optbisect.allowed_by(sw, "prune", name) {
+    p = rewritten(ck, "prune", p, pr.f);
+  }
+  p = cell_values_taken(ck, sw, p);
+  let owned = own_phi_views(p.func);
+  if owned.graph.nvals != p.func.graph.nvals {
+    p = rewritten(ck, "own-views", p, owned);
+  }
+  p
 }
 
 function ndarray_kernels_needed(names: string[], enabled: bool, products: bool, report: bool): bool {

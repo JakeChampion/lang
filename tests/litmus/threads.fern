@@ -6,14 +6,14 @@
 function store_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
-    __atomic_store_release(y, 1i64);
+    __atomic_store("64.release", y, 1i64);
   }
 }
 
 @noinline
 function acquire_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_load_acquire(y));
+    __store_i64(out, __atomic_load("64.acquire", y));
     __store_i64(out + 8 as usize, __load_i64(x));
   }
 }
@@ -37,23 +37,23 @@ function load_then_load(x: usize, y: usize, out: usize): () {
 @noinline
 function release_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
-    __atomic_store_release(x, 1i64);
-    __store_i64(out, __atomic_load_acquire(y));
+    __atomic_store("64.release", x, 1i64);
+    __store_i64(out, __atomic_load("64.acquire", y));
   }
 }
 
 @noinline
 function cas_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out + 8 as usize, __atomic_cas(x, 0i64, 1i64));
-    __store_i64(out, __atomic_load_acquire(y));
+    __store_i64(out + 8 as usize, __atomic_cas("64.seqcst", x, 0i64, 1i64));
+    __store_i64(out, __atomic_load("64.acquire", y));
   }
 }
 
 @noinline
 function cas_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out + 8 as usize, __atomic_cas(x, 0i64, 1i64));
+    __store_i64(out + 8 as usize, __atomic_cas("64.seqcst", x, 0i64, 1i64));
     __store_i64(out, __load_i64(y));
   }
 }
@@ -61,16 +61,16 @@ function cas_then_load(x: usize, y: usize, out: usize): () {
 @noinline
 function add_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out + 8 as usize, __atomic_fetch_add(x, 1i64));
-    __store_i64(out, __atomic_load_acquire(y));
+    __store_i64(out + 8 as usize, __atomic_add("64.seqcst", x, 1i64));
+    __store_i64(out, __atomic_load("64.acquire", y));
   }
 }
 
 @noinline
 function release_then_cas(x: usize, y: usize, out: usize): () {
   unsafe {
-    __atomic_store_release(x, 1i64);
-    __store_i64(out, __atomic_cas(y, 1i64, 0i64));
+    __atomic_store("64.release", x, 1i64);
+    __store_i64(out, __atomic_cas("64.seqcst", y, 1i64, 0i64));
   }
 }
 
@@ -78,14 +78,14 @@ function release_then_cas(x: usize, y: usize, out: usize): () {
 function load_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(out, __load_i64(x));
-    __atomic_store_release(y, 1i64);
+    __atomic_store("64.release", y, 1i64);
   }
 }
 
 @noinline
 function acquire_then_store(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_load_acquire(y));
+    __store_i64(out, __atomic_load("64.acquire", y));
     __store_i64(x, 1i64);
   }
 }
@@ -100,23 +100,23 @@ function store_one(x: usize, y: usize, out: usize): () {
 @noinline
 function release_one(x: usize, y: usize, out: usize): () {
   unsafe {
-    __atomic_store_release(x, 1i64);
+    __atomic_store("64.release", x, 1i64);
   }
 }
 
 @noinline
 function load_acquire_then_release(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_load_acquire(x));
-    __atomic_store_release(y, 1i64);
+    __store_i64(out, __atomic_load("64.acquire", x));
+    __atomic_store("64.release", y, 1i64);
   }
 }
 
 @noinline
 function acquire_then_acquire(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_load_acquire(x));
-    __store_i64(out + 8 as usize, __atomic_load_acquire(y));
+    __store_i64(out, __atomic_load("64.acquire", x));
+    __store_i64(out + 8 as usize, __atomic_load("64.acquire", y));
   }
 }
 
@@ -124,14 +124,14 @@ function acquire_then_acquire(x: usize, y: usize, out: usize): () {
 function store_then_add(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
-    __store_i64(out, __atomic_fetch_add(y, 1i64));
+    __store_i64(out, __atomic_add("64.seqcst", y, 1i64));
   }
 }
 
 @noinline
 function add_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_fetch_add(y, 1i64));
+    __store_i64(out, __atomic_add("64.seqcst", y, 1i64));
     __store_i64(out + 8 as usize, __load_i64(x));
   }
 }
@@ -140,15 +140,382 @@ function add_then_load(x: usize, y: usize, out: usize): () {
 function store_then_unlock(x: usize, y: usize, out: usize): () {
   unsafe {
     __store_i64(x, 1i64);
-    __atomic_store_release(y, 0i64);
+    __atomic_store("64.release", y, 0i64);
   }
 }
 
 @noinline
 function lock_then_load(x: usize, y: usize, out: usize): () {
   unsafe {
-    __store_i64(out, __atomic_cas(y, 0i64, 1i64));
+    __store_i64(out, __atomic_cas("64.seqcst", y, 0i64, 1i64));
     __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __atomic_store("64.relaxed", y, 1i64);
+  }
+}
+
+@noinline
+function relaxed_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_load("64.relaxed", y));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __atomic_store("64.seqcst", x, 1i64);
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function store_then_fence(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __atomic_fence("release");
+    __atomic_store("64.relaxed", y, 1i64);
+  }
+}
+
+@noinline
+function fence_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_load("64.relaxed", y));
+    __atomic_fence("acquire");
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function relaxed_then_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __atomic_store("64.relaxed", x, 1i64);
+    __store_i64(out, __atomic_load("64.relaxed", y));
+  }
+}
+
+@noinline
+function full_fence(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __atomic_store("64.relaxed", x, 1i64);
+    __atomic_fence("seqcst");
+    __store_i64(out, __atomic_load("64.relaxed", y));
+  }
+}
+
+@noinline
+function swap_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_swap("64.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function swap_acquire_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_swap("64.acquire", y, 1i64));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_swap_release(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __store_i64(out, __atomic_swap("64.release", y, 1i64));
+  }
+}
+
+@noinline
+function swap_seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out + 8 as usize, __atomic_swap("64.seqcst", x, 1i64));
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function add_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_add("64.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function add_acquire_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_add("64.acquire", y, 1i64));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_add_release(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __store_i64(out, __atomic_add("64.release", y, 1i64));
+  }
+}
+
+@noinline
+function add_seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out + 8 as usize, __atomic_add("64.seqcst", x, 1i64));
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function and_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_and("64.relaxed", x, 0i64));
+  }
+}
+
+@noinline
+function and_acquire_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_and("64.acquire", y, 0i64));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_and_release(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __store_i64(out, __atomic_and("64.release", y, 0i64));
+  }
+}
+
+@noinline
+function and_seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out + 8 as usize, __atomic_and("64.seqcst", x, 0i64));
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function or_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_or("64.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function or_acquire_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_or("64.acquire", y, 1i64));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_or_release(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __store_i64(out, __atomic_or("64.release", y, 1i64));
+  }
+}
+
+@noinline
+function or_seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out + 8 as usize, __atomic_or("64.seqcst", x, 1i64));
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function cas_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_cas("64.relaxed", x, 0i64, 1i64));
+  }
+}
+
+@noinline
+function cas_acquire_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_cas("64.acquire", y, 0i64, 1i64));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function store_then_cas_release(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __store_i64(out, __atomic_cas("64.release", y, 0i64, 1i64));
+  }
+}
+
+@noinline
+function cas_seqcst_then_seqcst(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out + 8 as usize, __atomic_cas("64.seqcst", x, 0i64, 1i64));
+    __store_i64(out, __atomic_load("64.seqcst", y));
+  }
+}
+
+@noinline
+function store_then_release8(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __atomic_store("8.release", y, 1i64);
+  }
+}
+
+@noinline
+function acquire8_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_load("8.acquire", y));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function swap8_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_swap("8.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function add8_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_add("8.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function and8_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_and("8.relaxed", x, 0i64));
+  }
+}
+
+@noinline
+function or8_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_or("8.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function cas8_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_cas("8.relaxed", x, 0i64, 1i64));
+  }
+}
+
+@noinline
+function store_then_release16(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __atomic_store("16.release", y, 1i64);
+  }
+}
+
+@noinline
+function acquire16_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_load("16.acquire", y));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function swap16_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_swap("16.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function add16_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_add("16.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function and16_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_and("16.relaxed", x, 0i64));
+  }
+}
+
+@noinline
+function or16_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_or("16.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function cas16_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_cas("16.relaxed", x, 0i64, 1i64));
+  }
+}
+
+@noinline
+function store_then_release32(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(x, 1i64);
+    __atomic_store("32.release", y, 1i64);
+  }
+}
+
+@noinline
+function acquire32_then_load(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_load("32.acquire", y));
+    __store_i64(out + 8 as usize, __load_i64(x));
+  }
+}
+
+@noinline
+function swap32_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_swap("32.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function add32_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_add("32.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function and32_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_and("32.relaxed", x, 0i64));
+  }
+}
+
+@noinline
+function or32_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_or("32.relaxed", x, 1i64));
+  }
+}
+
+@noinline
+function cas32_relaxed(x: usize, y: usize, out: usize): () {
+  unsafe {
+    __store_i64(out, __atomic_cas("32.relaxed", x, 0i64, 1i64));
   }
 }
 
@@ -176,6 +543,54 @@ function main(): i32 {
     add_then_load(x, y, out);
     store_then_unlock(x, y, out);
     lock_then_load(x, y, out);
+    store_then_relaxed(x, y, out);
+    relaxed_then_load(x, y, out);
+    seqcst_then_seqcst(x, y, out);
+    store_then_fence(x, y, out);
+    fence_then_load(x, y, out);
+    relaxed_then_relaxed(x, y, out);
+    full_fence(x, y, out);
+    swap_relaxed(x, y, out);
+    swap_acquire_then_load(x, y, out);
+    store_then_swap_release(x, y, out);
+    swap_seqcst_then_seqcst(x, y, out);
+    add_relaxed(x, y, out);
+    add_acquire_then_load(x, y, out);
+    store_then_add_release(x, y, out);
+    add_seqcst_then_seqcst(x, y, out);
+    and_relaxed(x, y, out);
+    and_acquire_then_load(x, y, out);
+    store_then_and_release(x, y, out);
+    and_seqcst_then_seqcst(x, y, out);
+    or_relaxed(x, y, out);
+    or_acquire_then_load(x, y, out);
+    store_then_or_release(x, y, out);
+    or_seqcst_then_seqcst(x, y, out);
+    cas_relaxed(x, y, out);
+    cas_acquire_then_load(x, y, out);
+    store_then_cas_release(x, y, out);
+    cas_seqcst_then_seqcst(x, y, out);
+    store_then_release8(x, y, out);
+    acquire8_then_load(x, y, out);
+    swap8_relaxed(x, y, out);
+    add8_relaxed(x, y, out);
+    and8_relaxed(x, y, out);
+    or8_relaxed(x, y, out);
+    cas8_relaxed(x, y, out);
+    store_then_release16(x, y, out);
+    acquire16_then_load(x, y, out);
+    swap16_relaxed(x, y, out);
+    add16_relaxed(x, y, out);
+    and16_relaxed(x, y, out);
+    or16_relaxed(x, y, out);
+    cas16_relaxed(x, y, out);
+    store_then_release32(x, y, out);
+    acquire32_then_load(x, y, out);
+    swap32_relaxed(x, y, out);
+    add32_relaxed(x, y, out);
+    and32_relaxed(x, y, out);
+    or32_relaxed(x, y, out);
+    cas32_relaxed(x, y, out);
     return __load_i64(out) as i32;
   }
 }

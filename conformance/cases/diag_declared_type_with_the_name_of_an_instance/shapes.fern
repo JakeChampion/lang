@@ -1,0 +1,9 @@
+pub enum E[T] {
+  A(T),
+  B,
+}
+
+pub enum E__i64 {
+  C,
+  D,
+}

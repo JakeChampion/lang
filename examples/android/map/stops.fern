@@ -1,0 +1,96 @@
+// The page with the stops of a trip: their order, and the time at each one.
+import "core/cmp";
+import "std/android/ui";
+import "std/array";
+import "std/i32";
+import "./drive";
+import "./guide";
+
+// The stops while the person changes them, and the index of the one with its buttons
+// on the screen, or -1. The last stop is the end of the trip.
+@derive(cmp.Eq)
+pub struct List { all: guide.Stop[], at: i32 }
+
+// A change. Each one except `Pick` is for the stop with the buttons.
+pub enum Edit { Pick(i32), Earlier, Later, Shorter, Longer, Remove }
+
+// The minutes that the person can choose for a stop.
+const STAYS: i32[] = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 480];
+
+// The most stops of a trip.
+pub const MOST: i32 = 25;
+
+pub function list(all: guide.Stop[]): List {
+  List { all: all, at: -1 }
+}
+
+// The list with one more stop: the next one of a drive, or else the last one before
+// the end.
+pub function (l: List) with_stop(s: guide.Stop, next: bool): List {
+  let i = if next { 0 } else { (l.all.len() - 1).max(0) };
+  List { all: l.all.take(i).append(s).concat(l.all.drop(i)), at: i }
+}
+
+pub function (l: List) edited(e: Edit): List {
+  let (i, n) = (l.at, l.all.len());
+  if let Pick(k) = e {
+    return List { ...l, at: if k == i { -1 } else { k } };
+  }
+  if i < 0 || i >= n {
+    return l;
+  }
+  match e {
+    Earlier => l.swapped(i - 1),
+    Later => l.swapped(i + 1),
+    Shorter => l.staying(STAYS.filter((m: i32): bool => m < l.all[i].stay).last()),
+    Longer => l.staying(STAYS.find((m: i32): bool => m > l.all[i].stay)),
+    Remove => if n > 1 { List { all: l.all.take(i).concat(l.all.drop(i + 1)), at: -1 } } else { l },
+    Pick(_) => l,
+  }
+}
+
+// The stop with the buttons changes its place with the stop `k`.
+function (l: List) swapped(k: i32): List {
+  if k < 0 || k >= l.all.len() { l } else { List { all: l.all.with(l.at, l.all[k]).with(k, l.all[l.at]), at: k } }
+}
+
+function (l: List) staying(minutes: Option[i32]): List {
+  match minutes {
+    Some(m) => List { ...l, all: l.all.with(l.at, guide.Stop { ...l.all[l.at], stay: m }) },
+    None => l,
+  }
+}
+
+// The messages of the page. `go` asks for the way, in the best order for true.
+pub struct Acts[M] { add: M, go: (bool) => M, edit: (Edit) => M }
+
+function stay_words(s: guide.Stop, last: bool): string {
+  if last { "The end of the trip" } else if s.stay == 0 { "No time at this stop" } else { drive.time(60 * s.stay) + " at this stop" }
+}
+
+function row[M](l: List, i: i32, a: Acts[M]): ui.El[M] {
+  let (s, last, on) = (l.all[i], i == l.all.len() - 1, i == l.at);
+  let number = ui.column([ui.text[M](f"{i + 1}").sized(14.0).weighted(500).colored(ui.OnPrimary)]).centered().width(28.0).height(28.0).background(ui.Primary).rounded(14.0);
+  let words = ui.column([ui.text[M](s.name).clamped(1), ui.text[M](stay_words(s, last)).sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
+  let top = ui.row([number, words]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 10.0).wide().on_tap(a.edit(Pick(i))).described(f"Stop {i + 1}, {s.name}");
+  if !on {
+    return top;
+  }
+  let button = (show: bool, label: string, e: Edit): ui.El[M][] => if show { [ui.text_button(label, a.edit(e))] } else { [] };
+  let move = button(i > 0, "Earlier", Earlier).concat(button(!last, "Later", Later)).concat(button(l.all.len() > 1, "Remove", Remove));
+  let sign = (label: string, words: string, e: Edit): ui.El[M] => ui.column([ui.text[M](label).sized(26.0).colored(ui.Primary)]).centered().width(48.0).height(48.0).on_tap(a.edit(e)).described(words);
+  let stay = [ui.text[M]("Time at this stop").colored(ui.Muted).wide(), sign("−", "Less time", Shorter), sign("+", "More time", Longer)];
+  ui.column([top, ui.row(move).padding_xy(48.0, 0.0), ui.row(stay).aligned(ui.Center).padding_xy(60.0, 0.0).wide()].take(if last { 2 } else { 3 })).wide()
+}
+
+pub function page[M](l: List, a: Acts[M]): ui.El[M] {
+  let rows: ui.El[M][] = [];
+  for i in 0..l.all.len() {
+    rows = rows.append(row(l, i, a));
+  }
+  let add = if l.all.len() < MOST { [ui.text_button("Add a stop", a.add)] } else { [] };
+  let low = ui.row([ui.space[M]().grow(1.0), ui.button("Route", a.go(false))]).aligned(ui.Center).spaced(8.0).padding_xy(20.0, 12.0).wide();
+  // The start and the end stay, so there is a choice from two stops before the end.
+  let best = if l.all.len() > 2 { [ui.row([ui.text[M]("The app can find the order with the shortest time. The last stop stays the last one.").sized(13.0).wrapped().colored(ui.Muted).grow(1.0), ui.text_button("Best order", a.go(true))]).aligned(ui.Center).spaced(8.0).padding_xy(20.0, 0.0).wide()] } else { [] };
+  ui.column([ui.app_bar("Stops", Some(a.go(false)), add), ui.column(rows).wide().scroll("stops").grow(1.0)].concat(best).append(low)).background(ui.Background).wide().tall()
+}

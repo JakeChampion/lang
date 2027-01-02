@@ -570,10 +570,10 @@ func (c *checker) settleReadStep(e ast.Expr, want ast.Type) {
 	case *ast.FieldAccess:
 		c.settleReadStep(x.Target, c.typeWithField(c.stepPart(x.Target), x.Field, want))
 	case *ast.Index:
-		if c.stepPart(x.Array) != nil {
-			c.settleReadStep(x.Array, ast.ArrayType{Elem: want})
-		} else if !readsLocal(litStepRoot(x.Array)) {
-			c.settleLitArrayStepCall(x.Array, ast.ArrayType{Elem: want})
+		if source := elementSource(x); c.stepPart(source) != nil {
+			c.settleReadStep(source, ast.ArrayType{Elem: want})
+		} else if !readsLocal(litStepRoot(source)) {
+			c.settleLitArrayStepCall(source, ast.ArrayType{Elem: want})
 		}
 	}
 }
@@ -602,10 +602,11 @@ func (c *checker) stepPart(e ast.Expr) ast.Type {
 			}
 		}
 	case *ast.Index:
-		if call, ok := x.Array.(*ast.Call); ok && litStepRoot(call) != x.Array && len(call.TypeArgs) == 1 {
+		source := elementSource(x)
+		if call, ok := source.(*ast.Call); ok && litStepRoot(call) != source && len(call.TypeArgs) == 1 {
 			return call.TypeArgs[0]
 		}
-		t, _ := c.stepPart(x.Array).(ast.ArrayType)
+		t, _ := c.stepPart(source).(ast.ArrayType)
 		return t.Elem
 	}
 	return nil
@@ -4883,8 +4884,16 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		if leader < 0 {
 			continue
 		}
-		if isFloat(sub[tp]) && !open[leader].float && c.readsLiteralPart(n.Args[leader]) {
-			// The check of the instance reports the integer that the read gives.
+		if isFloat(sub[tp]) && !open[leader].float && (leader != idx[0] && fnArgs[leader] == nil || c.readsLiteralPart(n.Args[leader])) {
+			// The check of the instance reports the integer beside the float. A
+			// float literal before a call has no type for that check.
+			if call, _, _ := c.genericCallProjection(n.Args[leader]); call != nil && isPolymorphicNumeric(sub[tp]) {
+				i := leader
+				want := substituteType(paramAt(ft, i), map[string]ast.Type{tp: ast.FloatType{Width: 64}})
+				open[i].onFix = append(open[i].onFix, func(w ast.NumberType) {
+					c.errArgMismatch(n, i, recvIsArg0, want, c.postSettleType(n.Args[i], w))
+				})
+			}
 			continue
 		}
 		if first := idx[0]; first < leader && isFloat(argTypes[first]) && fnArgs[leader] != nil && !open[leader].float && c.readsIntLocal(fnArgs[leader]) {
@@ -4945,7 +4954,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 				}
 				return
 			}
-			if !ast.Equal(want, got) && !losslessNumericWiden(got, want) && !c.argAssignable(want, got, false) {
+			if !ast.Equal(want, got) && !ast.LosslessWiden(got, want) && !c.argAssignable(want, got, false) {
 				c.errArgMismatch(n, j, recvIsArg0, want, got)
 			}
 		}

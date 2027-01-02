@@ -619,6 +619,7 @@ func TestWasmSanitizeReportsReadAfterFree(t *testing.T) {
 		"i64":      "__load_i64(p + 40)",
 		"word-0":   "__load_i64(p) - __load_i64(p) + (__load_u8(p + 40) as i64)",
 		"index":    "__load_u8(p + ((p & 1) + 40)) as i64",
+		"atomic":   "__atomic_load(\"16.acquire\", p + 40)",
 	}
 	for name, read := range reads {
 		src := strings.Replace(sanWasmPayloadReadSrc, "READ", read, 1)
@@ -770,6 +771,9 @@ func TestWasmSanitizeReportsStoreAfterFree(t *testing.T) {
 		"ptr":    "__store_ptr(p + 40, p)",
 		"word-0": "__store_i64(p, 7)",
 		"index":  "__store_u8(p + ((p & 1) + 40), 7)",
+		"atomic": "__atomic_store(\"16.release\", p + 40, 7)",
+		"add":    "__atomic_add(\"64.seqcst\", p + 40, 7)",
+		"cas":    "__atomic_cas(\"32.seqcst\", p + 40, 7, 8)",
 	}
 	for name, store := range stores {
 		src := strings.Replace(sanWasmPayloadStoreSrc, "STORE", store, 1)

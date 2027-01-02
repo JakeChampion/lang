@@ -54,7 +54,7 @@ function main(): i32 {
 		switch {
 		case construction.Type.Name == "Option":
 			options = append(options, construction.Type.String())
-		case strings.HasPrefix(construction.Type.Name, "Wrapped__"):
+		case strings.HasPrefix(construction.Type.Name, "Wrapped$$"):
 			wrapped++
 		default:
 			t.Fatalf("unexpected construction: %+v", construction)
@@ -92,7 +92,7 @@ function main(): i32 {
 	clones := 0
 	for _, construction := range info.EnumConstructions {
 		decl := info.Enums[construction.Type.Name]
-		if decl != nil && construction.VariantIndex == 0 && strings.HasPrefix(construction.Type.Name, "Tree__") {
+		if decl != nil && construction.VariantIndex == 0 && strings.HasPrefix(construction.Type.Name, "Tree$$") {
 			clones++
 		}
 	}

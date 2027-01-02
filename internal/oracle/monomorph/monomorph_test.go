@@ -132,7 +132,7 @@ function main(): i32 {
 				if fn.Name == "id" {
 					sawGeneric = true
 				}
-				if strings.HasPrefix(fn.Name, "id__") {
+				if strings.HasPrefix(fn.Name, "id$$") {
 					sawClone = true
 				}
 			}
@@ -140,7 +140,7 @@ function main(): i32 {
 				t.Errorf("generic `id` survived in prog.Funcs after monomorph")
 			}
 			if !sawClone {
-				t.Errorf("no `id__*` clone found after monomorph")
+				t.Errorf("no `id$$*` clone found after monomorph")
 			}
 		})
 	}
@@ -505,12 +505,12 @@ function main(): i32 {
 				if fn.Name == "id" {
 					t.Errorf("%s: generic `id` survived in prog.Funcs", c.node)
 				}
-				if strings.HasPrefix(fn.Name, "id__") {
+				if strings.HasPrefix(fn.Name, "id$$") {
 					sawClone = true
 				}
 			}
 			if !sawClone {
-				t.Errorf("%s: no `id__*` clone found — walker missed the call site", c.node)
+				t.Errorf("%s: no `id$$*` clone found — walker missed the call site", c.node)
 			}
 		})
 	}
@@ -637,11 +637,11 @@ function main(): i32 { let b: Box[i32] = Full(Pk { items: [1, 2] }); return size
 		t.Fatalf("monomorph: %v", err)
 	}
 	for _, fn := range prog.Funcs {
-		if fn.Name == "__method_Box__i32_size" {
+		if fn.Name == "__method_Box$$i32_size" {
 			return
 		}
 	}
-	t.Errorf("no instance __method_Box__i32_size of the enum impl method")
+	t.Errorf("no instance __method_Box$$i32_size of the enum impl method")
 }
 
 // A parametric impl applies only to the instances whose type arguments satisfy
@@ -665,7 +665,7 @@ function main(): i32 { let b: Box[Plain] = Box { x: Plain { n: 1 } }; return 0; 
 		t.Fatalf("monomorph: %v", err)
 	}
 	for _, fn := range prog.Funcs {
-		if fn.Name == "__method_Box__Plain_show" {
+		if fn.Name == "__method_Box$$Plain_show" {
 			t.Errorf("instance %s exists, but Plain does not implement Show", fn.Name)
 		}
 	}
@@ -943,7 +943,7 @@ function main(): i32 {
 	}
 }
 
-func TestMonomorphTupleArgProducesAssemblerSafeName(t *testing.T) {
+func TestMonomorphTupleArgProducesANameWithNoPunctuation(t *testing.T) {
 	src := `function id[T](x: T): T { return x; }
 function main(): i32 {
     let t = id((3, 4));
@@ -962,21 +962,21 @@ function main(): i32 {
 	}
 	sawClone := false
 	for _, fn := range prog.Funcs {
-		if !strings.HasPrefix(fn.Name, "id__") {
+		if !strings.HasPrefix(fn.Name, "id$$") {
 			continue
 		}
 		sawClone = true
 		for i := 0; i < len(fn.Name); i++ {
 			c := fn.Name[i]
 			ok := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
-				(c >= '0' && c <= '9') || c == '_'
+				(c >= '0' && c <= '9') || c == '_' || c == '$'
 			if !ok {
-				t.Errorf("clone name %q contains assembler-unsafe byte %q", fn.Name, string(c))
+				t.Errorf("clone name %q contains the punctuation byte %q", fn.Name, string(c))
 			}
 		}
 	}
 	if !sawClone {
-		t.Fatalf("no `id__*` clone produced for id((3,4))")
+		t.Fatalf("no `id$$*` clone produced for id((3,4))")
 	}
 }
 
@@ -1063,9 +1063,9 @@ function main(): i32 { return wrap(5); }`
 		switch {
 		case fn.Name == "id" || fn.Name == "wrap":
 			generics++
-		case strings.HasPrefix(fn.Name, "id__"):
+		case strings.HasPrefix(fn.Name, "id$$"):
 			ids++
-		case strings.HasPrefix(fn.Name, "wrap__"):
+		case strings.HasPrefix(fn.Name, "wrap$$"):
 			wraps++
 		}
 	}
@@ -1073,10 +1073,10 @@ function main(): i32 { return wrap(5); }`
 		t.Errorf("a generic decl survived monomorph (%d)", generics)
 	}
 	if ids == 0 {
-		t.Errorf("no id__* clone — transitive instantiation didn't run")
+		t.Errorf("no id$$* clone — transitive instantiation didn't run")
 	}
 	if wraps == 0 {
-		t.Errorf("no wrap__* clone")
+		t.Errorf("no wrap$$* clone")
 	}
 }
 
@@ -1409,8 +1409,8 @@ function main(): i32 { return wrapped(Byte { n: 7 }).v as i32; }`
 	}
 	for _, fn := range prog.Funcs {
 		if strings.HasPrefix(fn.Name, "wrapped") {
-			if got := fn.ReturnType.String(); got != "Wrap__u8" {
-				t.Errorf("instance %s returns %s, want Wrap__u8", fn.Name, got)
+			if got := fn.ReturnType.String(); got != "Wrap$$u8" {
+				t.Errorf("instance %s returns %s, want Wrap$$u8", fn.Name, got)
 			}
 			return
 		}

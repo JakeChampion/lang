@@ -1,0 +1,13 @@
+X86_64 ATOM-cas32
+{
+int32_t x=0;
+int64_t y=0;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+}
+ P0                        | P1                        ;
+ movq $0,%rax              | movq $0,%rax              ;
+ movq $1,%rbx              | movq $1,%rbx              ;
+ lock cmpxchgl (%rsi),%ebx | lock cmpxchgl (%rsi),%ebx ;
+ movq %rax,%rcx            | movq %rax,%rcx            ;
+exists (0:rcx=0 /\ 1:rcx=0)

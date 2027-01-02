@@ -1222,6 +1222,9 @@ type NumberLit struct {
 	FloatWidth int
 	ExceedsI64 bool
 	ExceedsU64 bool
+	// Computed marks the result of an operator in a const. A cast converts it
+	// and does not give it the type of the target, as it does for a literal.
+	Computed bool
 }
 
 type CastExpr struct {
