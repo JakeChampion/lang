@@ -132,6 +132,14 @@ function region(o: online.Item, asked: string[]): string {
   joined([if named == "" { town } else { named }, country])
 }
 
+// The start of the note of a street that does not have the house of the person.
+const MISSING: string = "OpenStreetMap does not have number ";
+
+// True for the note of such a street.
+pub function missing(note: string): bool {
+  note.starts_with(MISSING)
+}
+
 // A place of an answer, and its points: two for each word of the person that it has,
 // and one for the house number. The right street is thus before the right number.
 struct Hit { place: places.Place, points: i32 }
@@ -150,7 +158,7 @@ function hit(o: online.Item, asked: string[]): Option[Hit] {
   let house = number_in(asked);
   let there = house != "" && words(name).contains(house);
   let n = 2 * asked.filter((w: string): bool => w != house && has.contains(w)).len() + (if there { 1 } else { 0 });
-  let note = if house == "" || there || o.text("type") != "ADDRESS" { "" } else { f"The map has no number {house} here. Hold a finger on the house to put a pin there. " };
+  let note = if house == "" || there || o.text("type") != "ADDRESS" { "" } else { MISSING + house + " yet. Hold a finger on the house to pin it. " };
   Some(Hit { place: place(name, note + joined([stop, region(o, asked)]), latitude, longitude), points: n })
 }
 

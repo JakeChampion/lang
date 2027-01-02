@@ -140,6 +140,46 @@ function pair(s: string): Option[Place] {
   Some(Place { name: written(latitude, longitude), country: "", latitude: latitude, longitude: longitude, zoom: NEAR, keys: "" })
 }
 
+// The note of a place that the person saved.
+pub const SAVED: string = "Saved place";
+
+// The zoom for a saved place.
+const HOUSE: f64 = 17.0;
+
+// A place that the person saves with a name. The search finds it as it finds a town.
+pub function saved(name: string, latitude: f64, longitude: f64): Place {
+  let text = name.replace("\t", " ").replace("\n", " ").trim().to_owned();
+  Place { name: text, country: SAVED, latitude: latitude, longitude: longitude, zoom: HOUSE, keys: ";" + folded(text) + ";" }
+}
+
+// The saved places as text, one in each line.
+pub function kept(all: [Place]): string {
+  let out: string[] = [];
+  for p in all {
+    out = out.append(p.name + "\t" + p.latitude.to_string_prec(7) + "\t" + p.longitude.to_string_prec(7));
+  }
+  out.join("\n")
+}
+
+// The saved places of such a text. A line that is not a place is not in the list.
+pub function read_kept(text: string): Place[] {
+  let out: Place[] = [];
+  for line in text.split("\n") {
+    if let Some(p) = kept_place(line) {
+      out = out.append(p);
+    }
+  }
+  out
+}
+
+function kept_place(line: string): Option[Place] {
+  let f = line.split("\t");
+  if f.len() != 3 || f[0] == "" {
+    return None;
+  }
+  Some(saved(f[0], number(f[1])?, number(f[2])?))
+}
+
 // A latitude and a longitude with five digits after the point, which is about
 // one metre.
 pub function written(latitude: f64, longitude: f64): string {

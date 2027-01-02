@@ -145,7 +145,7 @@ function test_places(): test.TestOutcome {
 function test_best(): test.TestOutcome {
   let all = "[" + [entry("ADDRESS", "Long Road", "1.0", "1.0"), entry("STOP", "Long Lane", "2.0", "2.0"), entry("ADDRESS", "7 Short Road", "3.0", "3.0"), entry("PLACE", "Caffè Nero's", "4.0", "4.0")].join(",") + "]";
   let ask = (text: string): string => lookup.places_in(all, text, None).map((p: places.Place): string => p.name + ": " + p.country).join("; ");
-  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "Long Road: The map has no number 7 here. Hold a finger on the house to put a pin there. Harbour, Netherlands | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
+  test.assert_eq([ask("7 long road, harbour"), ask("7 short road"), ask("caffe neros"), ask("long")].join(" | "), "Long Road: OpenStreetMap does not have number 7 yet. Hold a finger on the house to pin it. Harbour, Netherlands | 7 Short Road: Harbour, Netherlands | Caffè Nero's: Harbour, Netherlands | Long Road: Harbour, Netherlands; Long Lane: Stop, Harbour, Netherlands")
 }
 
 function test_postcodes(): test.TestOutcome {
@@ -171,7 +171,7 @@ function serve_all(): string {
     "/day/7/2/2" => http.text(500, "error"),
     "/route" => if req.headers.get("User-Agent").unwrap_or("") == "" { http.text(403, "") } else if req.path.contains("pedestrian") { http.text(400, "{}") } else { http.text(200, road_answer(if req.path.contains("bicycle") { "Bike Way" } else { "Long Road" })) },
     "/plan" => http.text(200, transit_answer()),
-    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=9") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("long") { search_answer() } else { "[]" }) },
+    "/geocode" => if req.path.contains("tower") { http.text(200, if req.path.contains("text=9") { "[]" } else { "[" + entry("ADDRESS", "1 Tower Road", "40.0", "-0.1414") + "," + entry("ADDRESS", "1 Tower Road", "51.5015", "-0.1414") + "]" }) } else if req.path.contains("error") { http.text(500, "") } else { http.text(200, if req.path.contains("lone") { "[" + entry("ADDRESS", "Lone Road", "1.0", "1.0") + "]" } else if req.path.contains("long") { search_answer() } else { "[]" }) },
     "/codes/SW1A1AA" => http.text(200, CODE),
     "/codes/SW1A1AB" => http.text(404, "{\"status\":404}"),
     _ => http.text(200, "tile " + req.path),
@@ -331,6 +331,43 @@ function test_search(): test.TestOutcome {
   if bad == "" { test.pass() } else { test.fail(bad) }
 }
 
+// A house that the server does not have gets its address from the search, and the
+// phone finds it without the internet after that.
+function test_saved(): test.TestOutcome {
+  let p = online_phone();
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
+  let s = phone.rest(sim.jobs_done(sim.enter(typed(p, "9 lone road harbour"))), p);
+  out = out.append(need("the street", sim.shows(s, "Lone Road") && all(s).contains("OpenStreetMap does not have number 9 yet."), s));
+  s = sim.finger_down(s, 1, 400, 800);
+  for _i in 0..40 {
+    s = phone.tick(s, p);
+  }
+  s = phone.rest(sim.finger_up(s, 1), p);
+  let pin = s.shell.app.chosen;
+  out = out.append(need("the pin", sim.shows(s, "9 Lone Road Harbour") && !all(s).contains("OpenStreetMap does not"), s));
+  s = sim.tap(s, "Save");
+  out = out.append(need("the page", sim.shows(s, "Save the place") && !p.map_on.get(), s));
+  s = sim.tap(s, "Save");
+  out = out.append(need("the card", sim.shows(s, "9 Lone Road Harbour") && sim.shows(s, "Saved place") && sim.shows(s, "Remove"), s));
+  s = sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p)));
+  s = sim.tap(s, "Search");
+  out = out.append(need("the list", sim.shows(s, "9 Lone Road Harbour"), s));
+  s = phone.rest(sim.enter(sim.type_in(s, "search", "9 lone road harbour")), p);
+  let same = match (pin, s.shell.app.chosen) {
+    (Some(a), Some(b)) => (a.x - b.x).abs() < 1.0e-8 && (a.y - b.y).abs() < 1.0e-8,
+    _ => false,
+  };
+  out = out.append(need("the same place", same && s.shell.app.search.stage == lookup.Still && sim.shows(s, "Remove"), s));
+  s = sim.tap(s, "Remove");
+  out = out.append(need("no saved place", s.shell.app.saved.len() == 0 && sim.shows(s, "Save"), s));
+  // A pin with no address gets the name that the person types.
+  s = sim.enter(sim.type_in(sim.tap(phone.rest(sim.enter(typed(p, "0.006, 0.006")), p), "Save"), "name", "Home"));
+  out = out.append(need("home", sim.shows(s, "Home") && s.shell.app.saved.len() == 1, s));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
+}
+
 function all(s: sim.Sim[map.Model, map.Msg]): string {
   sim.texts(s).join(" | ")
 }
@@ -418,6 +455,7 @@ function main(): i32 {
   r = r.it("the best places of an answer", test_best);
   r = r.it("the postcodes of the United Kingdom", test_postcodes);
   r = r.it("the search on the internet in the app", (): test.TestOutcome => with_server(test_search));
+  r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));
   r = r.it("the tiles of a server", (): test.TestOutcome => with_server(test_tiles));
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));

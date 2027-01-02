@@ -132,7 +132,11 @@ phone. When the answer has one place, the map goes there.
 A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
 `10 Downing Street SW1A 2AA`, gives the exact place. The data does not have each house.
 For such a house, the search shows the street or the postcode, and it says so. A long
-press then puts a pin on the house.
+press on the house puts a pin there, and the pin gets the address of the search.
+
+`Save` on the card of a place keeps the place on the phone with a name. The search then
+finds it without the internet. An empty search field shows all the saved places.
+`Remove` deletes the place from the list.
 
 The search shows only the places that have the most words of the text.
 

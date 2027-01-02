@@ -49,10 +49,10 @@ function note[M](words: string): ui.El[M] {
   ui.text[M](words).wrapped().colored(ui.Muted).grow(1.0)
 }
 
-// The low part of the card of a place.
-pub function trip_part[M](j: journey.Journey, a: Acts[M]): ui.El[M] {
+// The low part of the card of a place. `keep` is the button that saves the place.
+pub function trip_part[M](j: journey.Journey, a: Acts[M], keep: ui.El[M]): ui.El[M] {
   if let journey.Still | journey.Driving(_) = j.stage {
-    return ui.row([ui.space[M]().grow(1.0), ui.button("Route", a.go)]).wide();
+    return ui.row([ui.space[M]().grow(1.0), keep, ui.button("Route", a.go)]).aligned(ui.Center).spaced(8.0).wide();
   }
   let at = modes.ALL.position((m: modes.Mode): bool => m == j.mode).unwrap_or(0);
   let from = match j.from {
