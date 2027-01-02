@@ -652,6 +652,12 @@ emitted, in the order it was admitted:
   no search read are the last tests. A literal of more than 16 bytes has one
   call for a full compare in their place. A switch on one byte in place of
   the word did not make a match of 32 keywords faster.
+- **A literal at the start or the end of a string**: `starts_with`,
+  `ends_with` and each `__mismatch(s, k, "lit", 0, n) == n` become a
+  `LitEqIns` when the literal has at most 16 bytes (`ssa.literal_eqs`). It
+  is a test of the length and inline compares, in place of the kernel of
+  `__mismatch`. `ssa.literal_lengths` makes the length of the literal a
+  constant first.
 - **f64** (#9567): a float is its 8-byte IEEE pattern in an integer
   register throughout, as on the stack machine, so the literal is its bits,
   the arithmetic and NaN-aware compares a `binary` carrying the op name, the

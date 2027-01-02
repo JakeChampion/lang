@@ -1,0 +1,79 @@
+// The compiler tests a short literal at the start or the end of a string with
+// inline compares. Each test here agrees with a loop over the bytes.
+import "std/string";
+import "std/u8";
+
+function holds(s: string, at: i32, t: string): bool {
+  if at < 0 || at + t.len() > s.len() {
+    return false;
+  }
+  for i in 0..t.len() {
+    if s[at + i] != t[i] {
+      return false;
+    }
+  }
+  true
+}
+
+function with_byte(s: string, k: i32, b: string): string {
+  let out = "";
+  for i in 0..s.len() {
+    out = out + (if i == k { b } else { s[i].to_ascii_string() });
+  }
+  out
+}
+
+struct Count {
+  tests: i32,
+  hits: i32,
+  wrong: i32,
+}
+
+// value is the result of a test, and branch is its result in a condition.
+function (c: Count) test(value: bool, branch: i32, want: bool): Count {
+  let wrong = value != want || branch == 1 != want;
+  Count { tests: c.tests + 1, hits: c.hits + (if want { 1 } else { 0 }), wrong: c.wrong + (if wrong { 1 } else { 0 }) }
+}
+
+function tests(s: string, c: Count): Count {
+  c = c.test(s.starts_with("a"), if s.starts_with("a") { 1 } else { 0 }, holds(s, 0, "a"));
+  c = c.test(s.ends_with("a"), if s.ends_with("a") { 1 } else { 0 }, holds(s, s.len() - 1, "a"));
+  c = c.test(s.starts_with("ab"), if s.starts_with("ab") { 1 } else { 0 }, holds(s, 0, "ab"));
+  c = c.test(s.ends_with("ab"), if s.ends_with("ab") { 1 } else { 0 }, holds(s, s.len() - 2, "ab"));
+  c = c.test(s.starts_with("abc"), if s.starts_with("abc") { 1 } else { 0 }, holds(s, 0, "abc"));
+  c = c.test(s.ends_with("abc"), if s.ends_with("abc") { 1 } else { 0 }, holds(s, s.len() - 3, "abc"));
+  c = c.test(s.starts_with("abcd"), if s.starts_with("abcd") { 1 } else { 0 }, holds(s, 0, "abcd"));
+  c = c.test(s.ends_with("abcd"), if s.ends_with("abcd") { 1 } else { 0 }, holds(s, s.len() - 4, "abcd"));
+  c = c.test(s.starts_with("abcde"), if s.starts_with("abcde") { 1 } else { 0 }, holds(s, 0, "abcde"));
+  c = c.test(s.ends_with("abcde"), if s.ends_with("abcde") { 1 } else { 0 }, holds(s, s.len() - 5, "abcde"));
+  c = c.test(s.starts_with("abcdefg"), if s.starts_with("abcdefg") { 1 } else { 0 }, holds(s, 0, "abcdefg"));
+  c = c.test(s.ends_with("abcdefg"), if s.ends_with("abcdefg") { 1 } else { 0 }, holds(s, s.len() - 7, "abcdefg"));
+  c = c.test(s.starts_with("abcdefgh"), if s.starts_with("abcdefgh") { 1 } else { 0 }, holds(s, 0, "abcdefgh"));
+  c = c.test(s.ends_with("abcdefgh"), if s.ends_with("abcdefgh") { 1 } else { 0 }, holds(s, s.len() - 8, "abcdefgh"));
+  c = c.test(s.starts_with("abcdefghi"), if s.starts_with("abcdefghi") { 1 } else { 0 }, holds(s, 0, "abcdefghi"));
+  c = c.test(s.ends_with("abcdefghi"), if s.ends_with("abcdefghi") { 1 } else { 0 }, holds(s, s.len() - 9, "abcdefghi"));
+  c = c.test(s.starts_with("abcdefghijkl"), if s.starts_with("abcdefghijkl") { 1 } else { 0 }, holds(s, 0, "abcdefghijkl"));
+  c = c.test(s.ends_with("abcdefghijkl"), if s.ends_with("abcdefghijkl") { 1 } else { 0 }, holds(s, s.len() - 12, "abcdefghijkl"));
+  c = c.test(s.starts_with("abcdefghijklmno"), if s.starts_with("abcdefghijklmno") { 1 } else { 0 }, holds(s, 0, "abcdefghijklmno"));
+  c = c.test(s.ends_with("abcdefghijklmno"), if s.ends_with("abcdefghijklmno") { 1 } else { 0 }, holds(s, s.len() - 15, "abcdefghijklmno"));
+  c = c.test(s.starts_with("abcdefghijklmnop"), if s.starts_with("abcdefghijklmnop") { 1 } else { 0 }, holds(s, 0, "abcdefghijklmnop"));
+  c = c.test(s.ends_with("abcdefghijklmnop"), if s.ends_with("abcdefghijklmnop") { 1 } else { 0 }, holds(s, s.len() - 16, "abcdefghijklmnop"));
+  c = c.test(s.starts_with("abcdefghijklmnopq"), if s.starts_with("abcdefghijklmnopq") { 1 } else { 0 }, holds(s, 0, "abcdefghijklmnopq"));
+  c = c.test(s.ends_with("abcdefghijklmnopq"), if s.ends_with("abcdefghijklmnopq") { 1 } else { 0 }, holds(s, s.len() - 17, "abcdefghijklmnopq"));
+  c
+}
+
+function main(): i32 {
+  let c = Count { tests: 0, hits: 0, wrong: 0 };
+  c = tests("", c);
+  for t in ["a", "ab", "abc", "abcd", "abcde", "abcdefg", "abcdefgh", "abcdefghi", "abcdefghijkl", "abcdefghijklmno", "abcdefghijklmnop", "abcdefghijklmnopq"] {
+    for s in [t, t + "!", "!" + t, t + t] {
+      c = tests(s, c);
+      for k in 0..s.len() {
+        c = tests(with_byte(s, k, "#"), c);
+      }
+    }
+  }
+  print(f"{c.tests} tests, {c.hits} hits, {c.wrong} wrong");
+  0
+}
