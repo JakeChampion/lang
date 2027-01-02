@@ -78,7 +78,7 @@ QEMU establishes emulated behaviour only.
 
 | Attack | Test or case | Outcome | Hosts |
 |---|---|---|---|
-| Hostile source text | `FuzzParse`, `FuzzCheck`, `FuzzSelfHostFrontEnd` | a diagnostic, never a signal or a hang | host, x86 |
+| Hostile source text | `FuzzParse`, `FuzzCheck`, `FuzzSelfHostCompiler` | a diagnostic, never a signal, a trap or a hang | host, x86 |
 | A hostile op stream | `FuzzSelfHostIRVerify` | a problem list from every verifier | x86 |
 | Hostile assembly text | `FuzzSelfHostX86Assembler`, `FuzzSelfHostArm64Assembler` | a summary or an abort with a cause | x86 |
 | A hostile `fern.toml`, `fern.lock` or registry index | `FuzzSelfHostToml`, `FuzzSelfHostLock`, `FuzzSelfHostIndex` | a summary or a refusal, never a signal or a hang | x86 |

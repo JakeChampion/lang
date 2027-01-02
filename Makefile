@@ -174,6 +174,7 @@ ci-selftest:
 	python3 -m unittest discover -s scripts -p test_rebank.py
 	python3 -m unittest discover -s scripts -p test_rebank_main.py
 	python3 -B -m unittest discover -s scripts -p test_compare_bench.py
+	python3 -B -m unittest discover -s scripts -p test_scale_bench.py
 
 # Report the live state of the native-convergence freeze preconditions,
 # derived from the tree. Fails only on a
