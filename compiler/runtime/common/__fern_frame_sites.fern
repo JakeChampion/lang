@@ -1,0 +1,13 @@
+// The address of the table of inlined calls, which comes after the files. The
+// word before it is the length of the table, which is 0 when no row
+// is in an inlined call. The text "(inlined)\n" is at its start.
+@noinline
+function __fern_frame_sites(lines: usize): usize {
+  let p = lines + 1;
+  let files = __load_u8(lines) as i32;
+  while files > 0 {
+    p += 1 + __load_u8(p) as usize;
+    files -= 1;
+  }
+  p + 4
+}

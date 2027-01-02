@@ -1,0 +1,44 @@
+// The row of the table of lines for the code address `pc`, or 0. The low 32 bits
+// are the line, the next 8 are the file, and the rest is the inlined call.
+function __fern_frame_row(pc: usize, lines: usize, base: usize): i64 {
+  let p = __fern_frame_sites(lines);
+  p += __fern_frame_word(p - 4) as usize;
+  let blocks = __fern_frame_word(p);
+  p += 4;
+  let file = 0;
+  let line = 0;
+  let site = 0;
+  let found = 0i64;
+  while blocks > 0 && base + __fern_frame_word(p) as usize <= pc {
+    let start = base + __fern_frame_word(p) as usize;
+    let rows = __load_u8(p + 4) as i32;
+    p += 5;
+    found = 0i64;
+    while rows > 0 {
+      let at = start + __load_u8(p) as usize + __load_u8(p + 1) as usize * 256;
+      let change = __load_u8(p + 2) as i32;
+      p += 3;
+      if change == 254 {
+        site = __fern_frame_word(p);
+        change = __load_u8(p + 4) as i32;
+        p += 5;
+      }
+      if change == 0 {
+        file = __load_u8(p) as i32;
+        line = __fern_frame_word(p + 1);
+        p += 5;
+      } else if change == 255 {
+        line += (__load_u8(p) as i32 + __load_u8(p + 1) as i32 * 256 ^ 32768) - 32768;
+        p += 2;
+      } else {
+        line += change - 127;
+      }
+      if at <= pc {
+        found = line as i64 | file as i64 << 32 | site as i64 << 40;
+      }
+      rows -= 1;
+    }
+    blocks -= 1;
+  }
+  found
+}

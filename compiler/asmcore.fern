@@ -2041,20 +2041,32 @@ pub function open_frame_names(s: EmitState): EmitState {
   if frame_names_on(s) { s.write(".Lframe_first:\n") } else { s }
 }
 
+// An inlined call of `name` at the source line `line`. `up` is the inlined call
+// that it is in: n is row n - 1 of LineTab.sites, and 0 is the function.
+pub struct CallSite { name: string, line: i32, up: i32 }
+
 // The rows of the table of lines for a backtrace. Row i starts at the label
-// labels[i], on the source line lines[i], or it starts a function when that is
-// -1. ats[i] counts the instructions from the start of the function. The rest
-// is for the function in progress: `now` is the source line of the next
-// instruction and `last` is the line of the last row, with 0 for no line. The
-// cold rows are those of the slow paths, which come after the body.
-pub struct LineTab { labels: string[], lines: i32[], ats: i32[], inlined: sourcepos.Inlined[], prefix: string, count: i32, now: i32, last: i32, cold_labels: string[], cold_lines: i32[] }
+// labels[i], on the source line lines[i] of the inlined call in_sites[i], or it
+// starts a function when the line is -1. ats[i] counts the instructions from the
+// start of the function. The rest is for the function in progress: site_of has
+// the row of `sites` of each inlined call, or 0 when no row has it yet. `now` is
+// the place of the next instruction and `last` is the place of the last row
+// (`line_place`), with 0 for no line. The cold rows are those of the slow paths,
+// which come after the body.
+pub struct LineTab { labels: string[], lines: i32[], in_sites: i32[], ats: i32[], sites: CallSite[], inlined: sourcepos.Inlined[], site_of: i32[], prefix: string, count: i32, now: i64, last: i64, cold_labels: string[], cold_lines: i64[] }
 
 function no_line_rows(): LineTab {
-  LineTab { labels: [], lines: [], ats: [], inlined: [], prefix: "", count: 0, now: 0, last: 0, cold_labels: [], cold_lines: [] }
+  LineTab { labels: [], lines: [], in_sites: [], ats: [], sites: [], inlined: [], site_of: [], prefix: "", count: 0, now: 0i64, last: 0i64, cold_labels: [], cold_lines: [] }
 }
 
 function joined_lines(a: LineTab, b: LineTab): LineTab {
-  LineTab { ...a, labels: util.append_all(a.labels, b.labels), lines: util.append_all(a.lines, b.lines), ats: util.append_all(a.ats, b.ats) }
+  let before = a.sites.len();
+  let moved = (n: i32): i32 => if n == 0 { 0 } else { n + before };
+  let sites = a.sites;
+  for c in b.sites {
+    sites = sites.append(CallSite { ...c, up: moved(c.up) });
+  }
+  LineTab { ...a, labels: util.append_all(a.labels, b.labels), lines: util.append_all(a.lines, b.lines), in_sites: util.append_all(a.in_sites, b.in_sites.map(moved)), ats: util.append_all(a.ats, b.ats), sites: sites }
 }
 
 // Tells if the program keeps a line for each call. The runtime helpers come
@@ -2068,8 +2080,8 @@ pub function open_lines(s: EmitState, fn_label: string, prefix: string, source: 
   if !lines_on(s) {
     return s;
   }
-  let t = line_row(s.lines, fn_label, -1, 0);
-  EmitState { ...s, lines: LineTab { ...t, inlined: source.inlined, prefix: prefix, count: 0, now: 0, last: 0 } }
+  let t = line_row(s.lines, fn_label, -1, 0, 0);
+  EmitState { ...s, lines: LineTab { ...t, inlined: source.inlined, site_of: util.filled(source.inlined.len(), 0), prefix: prefix, count: 0, now: 0i64, last: 0i64 } }
 }
 
 // Ends the rows of a function.
@@ -2077,49 +2089,93 @@ pub function close_lines(s: EmitState): EmitState {
   if s.lines.prefix == "" {
     return s;
   }
-  EmitState { ...s, lines: LineTab { ...s.lines, inlined: [], prefix: "", now: 0, last: 0 } }
+  EmitState { ...s, lines: LineTab { ...s.lines, inlined: [], site_of: [], prefix: "", now: 0i64, last: 0i64 } }
 }
 
-function line_row(t: LineTab, label: string, line: i32, at: i32): LineTab {
-  LineTab { ...t, labels: t.labels.append(label), lines: t.lines.append(line), ats: t.ats.append(at) }
+function line_row(t: LineTab, label: string, line: i32, site: i32, at: i32): LineTab {
+  LineTab { ...t, labels: t.labels.append(label), lines: t.lines.append(line), in_sites: t.in_sites.append(site), ats: t.ats.append(at) }
 }
 
-// The line of an inlined body is the line of its call in the function.
+// The place that the table gives for `place`. Without `-g`, the line of an
+// inlined body is the line of its call in the function.
+function row_place(s: EmitState, place: i64): i64 {
+  let scope = sourcepos.scope_of(place);
+  if scope == 0 || s.switches.line_rows {
+    return place;
+  }
+  while scope > 0 {
+    let call = s.lines.inlined[scope - 1].call;
+    place = sourcepos.pack(sourcepos.SourcePos { ...call, col: "0" });
+    scope = call.scope;
+  }
+  place
+}
+
+// A row at `place`.
+function place_row(t: LineTab, label: string, place: i64, at: i32): LineTab {
+  let scope = sourcepos.scope_of(place);
+  t = with_site(t, scope);
+  line_row(t, label, (place >> 32) as i32, if scope == 0 { 0 } else { t.site_of[scope - 1] }, at)
+}
+
+// Gives the inlined call `scope` of the function, and those it is in, a row of
+// `sites`.
+function with_site(t: LineTab, scope: i32): LineTab {
+  if scope == 0 || t.site_of[scope - 1] > 0 {
+    return t;
+  }
+  let call = t.inlined[scope - 1].call;
+  t = with_site(t, call.scope);
+  let site = CallSite { name: t.inlined[scope - 1].name, line: call.line, up: if call.scope == 0 { 0 } else { t.site_of[call.scope - 1] } };
+  LineTab { ...t, sites: t.sites.append(site), site_of: t.site_of.with(scope - 1, t.sites.len() + 1) }
+}
+
+// The line and the inlined call of `pos` in one word, or 0 for no line.
+function line_place(s: EmitState, pos: sourcepos.SourcePos): i64 {
+  if pos.line <= 0 || pos.scope > s.lines.inlined.len() {
+    return 0i64;
+  }
+  sourcepos.pack(sourcepos.SourcePos { ...pos, col: "0" })
+}
+
 function at_line(s: EmitState, pos: sourcepos.SourcePos): EmitState {
   if s.lines.prefix == "" {
     return s;
   }
-  while pos.scope > 0 && pos.scope <= s.lines.inlined.len() {
-    pos = s.lines.inlined[pos.scope - 1].call;
-  }
-  if pos.line == s.lines.now { s } else { EmitState { ...s, lines: LineTab { ...s.lines, now: pos.line } } }
+  let place = line_place(s, pos);
+  if place == s.lines.now { s } else { EmitState { ...s, lines: LineTab { ...s.lines, now: place } } }
 }
 
 // Starts a row before a call, when its line is not the line of the last row.
 pub function call_line(s: EmitState, ins: ssa.SInst, at: i32): EmitState {
-  if s.lines.now == s.lines.last || !ssa.inst_is_call(ins) { s } else { line_here(s, s.lines.now, at) }
+  if ssa.inst_is_call(ins) { line_here(s, s.lines.now, at) } else { s }
 }
 
-function line_here(s: EmitState, line: i32, at: i32): EmitState {
+function line_here(s: EmitState, place: i64, at: i32): EmitState {
+  place = row_place(s, place);
+  if place == s.lines.last {
+    return s;
+  }
   let t = s.lines;
   let label = t.prefix + "r" + util.i32_to_string(t.count);
-  EmitState { ...s, lines: LineTab { ...line_row(t, label, line, at), count: t.count + 1, last: line } }.write(label + ":\n")
+  EmitState { ...s, lines: LineTab { ...place_row(t, label, place, at), count: t.count + 1, last: place } }.write(label + ":\n")
 }
 
 // Starts the row of a slow path, when its line is not the line of the last one.
 function cold_line(s: EmitState): EmitState {
   let t = s.lines;
   let n = t.cold_lines.len();
-  if t.now == 0 || n > 0 && t.cold_lines[n - 1] == t.now {
+  let place = row_place(s, t.now);
+  if place == 0i64 || n > 0 && t.cold_lines[n - 1] == place {
     return s;
   }
   let label = t.prefix + "c" + util.i32_to_string(n);
-  EmitState { ...s, lines: LineTab { ...t, cold_labels: t.cold_labels.append(label), cold_lines: t.cold_lines.append(t.now) } }.write(label + ":\n")
+  EmitState { ...s, lines: LineTab { ...t, cold_labels: t.cold_labels.append(label), cold_lines: t.cold_lines.append(place) } }.write(label + ":\n")
 }
 
 function with_cold_lines(t: LineTab): LineTab {
   for i in 0..t.cold_lines.len() {
-    t = LineTab { ...line_row(t, t.cold_labels[i], t.cold_lines[i], COLD_AT + i * 8), last: t.cold_lines[i] };
+    t = LineTab { ...place_row(t, t.cold_labels[i], t.cold_lines[i], COLD_AT + i * 8), last: t.cold_lines[i] };
   }
   LineTab { ...t, cold_labels: [], cold_lines: [] }
 }
@@ -2129,7 +2185,7 @@ const COLD_AT: i32 = 268435456;
 // The name of the call that a failed check jumps to. Each line with a check
 // has a call of its own, so that the return address gives the line.
 pub function trap_key(s: EmitState, trap: string): string {
-  if s.lines.now == 0 { trap } else { trap + "." + util.i32_to_string(s.lines.now) }
+  if s.lines.now == 0i64 { trap } else { trap + "." + util.i64_to_string(s.lines.now) }
 }
 
 pub function trap_name(key: string): string {
@@ -2143,17 +2199,22 @@ pub function trap_line(s: EmitState, key: string, at: i32): EmitState {
   if dot < 0 || s.lines.prefix == "" {
     return s;
   }
-  let line = util.digits_to_i32(slice_unchecked(key, dot + 1, key.len()).to_owned());
+  let place = util.digits_to_i64(slice_unchecked(key, dot + 1, key.len()).to_owned());
   if s.switches.line_rows {
-    let pos = sourcepos.SourcePos { line: line, col: "0", scope: 0 };
+    let pos = sourcepos.unpack(place);
     s = EmitState { ...s, dw_pos: sourcepos.pack(pos) }.write(loc_row(s, pos) + "\n");
   }
-  if line == s.lines.last { s } else { line_here(s, line, at) }
+  line_here(s, place, at)
 }
 
-// The stack room for one line of a backtrace.
+// The stack room for the text of one frame of a backtrace: 7 lines for its
+// inlined calls and one line for the function.
 pub function frame_line_bytes(s: EmitState): i32 {
-  if s.frame_names == "" { 32 } else { 336 }
+  if s.frame_names == "" {
+    32
+  } else {
+    2640
+  }
 }
 
 pub function process_entry(s: EmitState): bool {
