@@ -1,3 +1,4 @@
+import "./debugtypes";
 import "./internalerror";
 import "./viewerase";
 import "./asmcore";
@@ -736,6 +737,20 @@ function instance_bodies(built: semsource.Built, r: Rows, helpers: ssarc.Helpers
   InstanceBodies { helpers: helpers, bodies: instances, origins: instance_origins, unspliced: unspliced }
 }
 
+// The rows of the types of the variables of each function.
+function debug_types(built: semsource.Built, debug: semsource.DebugRows): string[] {
+  let d = debugtypes.no_defs(true);
+  if debug != semsource.VariableRows {
+    return d.rows();
+  }
+  for p in util.append_all(built.decls, built.instances) {
+    if !p.dropped {
+      debugtypes.of_func(d, p.func);
+    }
+  }
+  d.rows()
+}
+
 pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: semsource.BuildOpts): ircore.Sub {
   let inf = produced_rows(mod, structs, opts, true);
   let built = inf.built;
@@ -784,7 +799,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
     }
   }
   let origins = physicalbody.Origins { producers: selected.producers, declarations: physicalbody.named_origins(declarations, 0), extra: physicalbody.select_origins(kept_origins, reached.indices) };
-  ircore.Sub { ...ircore.no_sub(), remarks: opts.remarks, bodies: live, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_lent: selected.producers[0].lent, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) }
+  ircore.Sub { ...ircore.no_sub(), remarks: opts.remarks, debug_types: debug_types(built, opts.debug), bodies: live, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_lent: selected.producers[0].lent, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) }
 }
 
 // An instance of a generic function has no row in the table, which holds the

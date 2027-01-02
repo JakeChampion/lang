@@ -239,10 +239,10 @@ program headers. When a linker gives the image no `.eh_frame_hdr`, the walk
 uses the `rbp` chain alone. `-size`, a shared object and a split build also use the
 chain alone.
 
-On x86-64 a failed check jumps to a `call` of the trap at the end of its
-function. That call is 5 bytes for each kind of trap in the function. The
-return address of that call names the function that failed. A function that
-ended in a tail call has no frame, so it is not in the list.
+A failed check jumps to a call of the trap at the end of its function. The
+return address of that call names the function that failed. An arm64 function
+with no frame first makes a frame record there. A function that ended in a
+tail call has no frame, so it is not in the list.
 
 `-backtrace=false` (or `FERN_BACKTRACE=0` on the compiler) drops the
 walk. It is a **compile-time** switch: with it off the walk, the hex

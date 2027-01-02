@@ -85,7 +85,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<27 pub enum BodyFraming>>
 
-<<28 function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming, i32]>>
+<<28 function __http_body_framing(h: HeaderMap, fields: __Fields): Result[BodyFraming, i32]>>
 
 <<29 function __chunk_size_line(buf: u8[], at: i32, budget: i32, room: i32): (__Scan, i32, i32)>>
 
@@ -101,7 +101,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<35 pub struct HttpFramed>>
 
-<<36 function __expectation(h: HeaderMap, at: i32): __Expectation>>
+<<36 function __expectation(h: HeaderMap, slot: __Slot): __Expectation>>
 
 <<37 pub function parse_request_framed(buf: u8[]): HttpFraming>>
 
@@ -169,7 +169,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<69 pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits: HttpLimits): HttpR...>>
 
-<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): Option[i32]>>
+<<70 function __response_head_refused(buf: u8[], from: i32, shape: __Shape): Option[i32]>>
 
 <<71 pub function hop_by_hop(name: string): bool>>
 
@@ -695,15 +695,15 @@ function __find_byte(buf: u8[], from: i32, end: i32, b: u8): Option[i32] {
   None
 }
 
-function __line_end(buf: u8[], from: i32, end: i32): i32 {
+function __line_end(buf: u8[], from: i32, end: i32): Option[i32] {
   let cr = __memchr_bytes(buf, 13, from);
   if cr < 0 || cr >= end {
-    return end;
+    return Some(end);
   }
   if cr + 1 >= end || buf[cr + 1] != 10 as u8 {
-    return -1;
+    return None;
   }
-  cr
+  Some(cr)
 }
 
 function __bytes_string(buf: u8[], from: i32, end: i32): string {
@@ -923,10 +923,9 @@ function __field_line(buf: u8[], at: i32, end: i32): (i32, i32) {
   if col == at || col >= end || buf[col] != 58 as u8 {
     return (-1, end);
   }
-  let e = __line_end(buf, col + 1, end);
-  if e < 0 {
+  let Some(e) = __line_end(buf, col + 1, end) else {
     return (-1, end);
-  }
+  };
   (col, e)
 }
 
@@ -963,7 +962,24 @@ function __crlf_terminated(buf: u8[], from: i32, end: i32): bool {
   }
 }
 
-function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, bool) {
+// Where a CRLF of a head is: at an offset, not in the bytes that are here, or
+// past the limit.
+@derive(cmp.Eq)
+struct __Mark { at: i32 }
+
+const NOT_SEEN: __Mark = __Mark { at: -1 };
+
+const PAST_LIMIT: __Mark = __Mark { at: -2 };
+
+function (m: __Mark) offset(): Option[i32] {
+  if m.at < 0 { None } else { Some(m.at) }
+}
+
+// `line` is the CRLF that ends the first line, and `head` is the CRLF before
+// the empty line. `bare` tells of a CR or an LF that is not part of a CRLF.
+struct __Shape { line: __Mark, head: __Mark, bare: bool }
+
+function __head_shape(buf: u8[], from: i32, limits: HttpLimits): __Shape {
   let n = buf.len();
   let line_limit = from + limits.request_line + 2;
   let block_limit = from + limits.header_bytes + 4;
@@ -971,8 +987,8 @@ function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, bool
   if block_limit < end {
     end = block_limit;
   }
-  let first_crlf = -1;
-  let headers_end = -1;
+  let first_crlf = NOT_SEEN;
+  let headers_end = NOT_SEEN;
   let bare = false;
   let line = from;
   let after_crlf = false;
@@ -986,7 +1002,7 @@ function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, bool
       i = p + 1;
       line = i;
     } else {
-      if first_crlf == -1 {
+      if first_crlf == NOT_SEEN {
         first_crlf = __within(p, p + 1, line_limit);
       }
       if p == line && after_crlf {
@@ -1000,13 +1016,13 @@ function __head_shape(buf: u8[], from: i32, limits: HttpLimits): (i32, i32, bool
     p = __scan_set_bytes(buf, i, CR_LF);
     kind = __line_break(buf, p, end);
   }
-  if first_crlf == -1 {
+  if first_crlf == NOT_SEEN {
     first_crlf = __line_end_past(buf, i, end, line_limit);
   }
-  if headers_end == -1 && n >= block_limit {
-    headers_end = -2;
+  if headers_end == NOT_SEEN && n >= block_limit {
+    headers_end = PAST_LIMIT;
   }
-  (first_crlf, headers_end, bare)
+  __Shape { line: first_crlf, head: headers_end, bare: bare }
 }
 
 // What the CR or the LF at an offset is.
@@ -1026,14 +1042,14 @@ function __line_break(buf: u8[], p: i32, end: i32): __LineBreak {
   LineEnd
 }
 
-function __within(at: i32, last: i32, limit: i32): i32 {
+function __within(at: i32, last: i32, limit: i32): __Mark {
   if last >= limit {
-    return -2;
+    return PAST_LIMIT;
   }
-  at
+  __Mark { at: at }
 }
 
-function __line_end_past(buf: u8[], i: i32, end: i32, line_limit: i32): i32 {
+function __line_end_past(buf: u8[], i: i32, end: i32, line_limit: i32): __Mark {
   let n = buf.len();
   if line_limit > end && end < n {
     let to = n;
@@ -1041,13 +1057,13 @@ function __line_end_past(buf: u8[], i: i32, end: i32, line_limit: i32): i32 {
       to = line_limit;
     }
     if let Some(at) = __find_crlf(buf, i, to) {
-      return at;
+      return __Mark { at: at };
     }
   }
   if n >= line_limit {
-    return -2;
+    return PAST_LIMIT;
   }
-  -1
+  NOT_SEEN
 }
 ```
 
@@ -1080,23 +1096,40 @@ function __find_crlf_crlf(buf: u8[], from: i32, end: i32): Option[i32] {
   None
 }
 
-function __field_at(h: HeaderMap, key: string, from: i32): i32 {
+function __field_at(h: HeaderMap, key: string, from: i32): Option[i32] {
   let i = from;
   while i < h.names.len() {
     if h.names[i].len() == key.len() && h.names[i].eq_ignore_ascii_case(key) {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
-function __fields_of(h: HeaderMap): (i32, i32, i32, i32, i32) {
-  let cl = -1;
-  let te = -1;
-  let host = -1;
-  let expect = -1;
-  let conn = -1;
+// Where a field is in a header map: at an index, absent, or more than once.
+@derive(cmp.Eq)
+struct __Slot { at: i32 }
+
+const ABSENT: __Slot = __Slot { at: -1 };
+
+const REPEATED: __Slot = __Slot { at: -2 };
+
+// The index of a field that is there one time.
+function (s: __Slot) index(): Option[i32] {
+  if s.at < 0 { None } else { Some(s.at) }
+}
+
+// The fields that decide how a message is read. `expect` and `connection` can
+// be there more than once, and hold the first index.
+struct __Fields { length: __Slot, coding: __Slot, host: __Slot, expect: __Slot, connection: __Slot }
+
+function __fields_of(h: HeaderMap): __Fields {
+  let cl = ABSENT;
+  let te = ABSENT;
+  let host = ABSENT;
+  let expect = ABSENT;
+  let conn = ABSENT;
   let i = 0;
   while i < h.names.len() {
     match __field_kind(h.names[i]) {
@@ -1110,30 +1143,26 @@ function __fields_of(h: HeaderMap): (i32, i32, i32, i32, i32) {
         host = __once(host, i);
       },
       ExpectField => {
-        if expect < 0 {
-          expect = i;
+        if expect == ABSENT {
+          expect = __Slot { at: i };
         }
       },
       ConnectionField => {
-        if conn < 0 {
-          conn = i;
+        if conn == ABSENT {
+          conn = __Slot { at: i };
         }
       },
       OtherField => {}
     }
     i += 1;
   }
-  (cl, te, host, expect, conn)
+  __Fields { length: cl, coding: te, host: host, expect: expect, connection: conn }
 }
 
-function __once(at: i32, i: i32): i32 {
-  if at == -1 {
-    return i;
-  }
-  -2
+function __once(slot: __Slot, i: i32): __Slot {
+  if slot == ABSENT { __Slot { at: i } } else { REPEATED }
 }
 
-// The fields that decide how a message is read.
 @derive(cmp.Eq)
 enum __FieldKind { OtherField, HostField, ExpectField, ConnectionField, LengthField, CodingField }
 
@@ -1164,13 +1193,13 @@ function __kind_if(name: string, want: string, kind: __FieldKind): __FieldKind {
   OtherField
 }
 
-function __http_content_length(h: HeaderMap, at: i32): Option[i32] {
-  if at == -1 {
+function __http_content_length(h: HeaderMap, slot: __Slot): Option[i32] {
+  if slot == ABSENT {
     return Some(0);
   }
-  if at == -2 {
+  let Some(at) = slot.index() else {
     return None;
-  }
+  };
   let value = h.values[at];
   if value.len() == 0 {
     return None;
@@ -1201,13 +1230,13 @@ function __http_content_length(h: HeaderMap, at: i32): Option[i32] {
 pub enum BodyFraming { Length(i32), Chunked }
 ```
 
-### `28 function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming, i32]`
+### `28 function __http_body_framing(h: HeaderMap, fields: __Fields): Result[BodyFraming, i32]`
 
 ```fern
-<<28 function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming, i32]>>=
-function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming, i32] {
-  if te == -1 {
-    match __http_content_length(h, cl) {
+<<28 function __http_body_framing(h: HeaderMap, fields: __Fields): Result[BodyFraming, i32]>>=
+function __http_body_framing(h: HeaderMap, fields: __Fields): Result[BodyFraming, i32] {
+  if fields.coding == ABSENT {
+    match __http_content_length(h, fields.length) {
       Some(n) => {
         return Ok(Length(n));
       },
@@ -1216,9 +1245,12 @@ function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming
       }
     }
   }
-  if cl != -1 || te == -2 {
+  if fields.length != ABSENT {
     return Err(400);
   }
+  let Some(te) = fields.coding.index() else {
+    return Err(400);
+  };
   let codings = h.values[te].split(",");
   if !__token_is(codings[codings.len() - 1], "chunked") {
     return Err(400);
@@ -1236,13 +1268,13 @@ function __http_body_framing(h: HeaderMap, cl: i32, te: i32): Result[BodyFraming
   Ok(Chunked)
 }
 
-function __host_ok(h: HeaderMap, at: i32, version: string): bool {
-  if at == -1 {
+function __host_ok(h: HeaderMap, slot: __Slot, version: string): bool {
+  if slot == ABSENT {
     return version != "HTTP/1.1";
   }
-  if at == -2 {
+  let Some(at) = slot.index() else {
     return false;
-  }
+  };
   let host = h.values[at];
   let i = 0;
   while i < host.len() {
@@ -1700,28 +1732,32 @@ pub struct HttpFramed { request: HttpRequest, len: i32, keep_alive: bool, versio
 pub enum HttpFraming { Complete(HttpFramed), Incomplete, Continue, Malformed(i32) }
 ```
 
-### `36 function __expectation(h: HeaderMap, at: i32): __Expectation`
+### `36 function __expectation(h: HeaderMap, slot: __Slot): __Expectation`
 
 ```fern
-<<36 function __expectation(h: HeaderMap, at: i32): __Expectation>>=
+<<36 function __expectation(h: HeaderMap, slot: __Slot): __Expectation>>=
 // What the Expect fields of a request ask for (RFC 9110 section 10.1.1).
 @derive(cmp.Eq)
 enum __Expectation { NothingExpected, ContinueExpected, UnknownExpected }
 
-function __expectation(h: HeaderMap, at: i32): __Expectation {
-  if at < 0 {
+function __expectation(h: HeaderMap, slot: __Slot): __Expectation {
+  let next = slot.index();
+  if next.is_none() {
     return NothingExpected;
   }
-  while at >= 0 {
+  while true {
+    let Some(at) = next else {
+      break;
+    };
     if !__token_is(h.values[at], "100-continue") {
       return UnknownExpected;
     }
-    at = __field_at(h, "expect", at + 1);
+    next = __field_at(h, "expect", at + 1);
   }
   ContinueExpected
 }
 
-function __header_rules(h: HeaderMap, host: i32, expectation: __Expectation, version: string): Option[i32] {
+function __header_rules(h: HeaderMap, host: __Slot, expectation: __Expectation, version: string): Option[i32] {
   if !__host_ok(h, host, version) {
     return Some(400);
   }
@@ -1948,23 +1984,21 @@ function __request_head(buf: u8[], from: i32, limits: HttpLimits, prev: HttpRequ
   if let Some(status) = span.2 {
     return Err(HeadRefused(status));
   }
-  let first_crlf = span.0;
-  let headers_end = span.1;
   if !span.3 {
     fields = "";
   }
-  if first_crlf < 0 {
+  let Some(first_crlf) = span.0.offset() else {
     return Err(HeadShort);
-  }
+  };
   let line = match __request_line(buf, from, first_crlf, prev.path) {
     Ok(l) => l,
     Err(status) => {
       return Err(HeadRefused(status));
     },
   };
-  if headers_end < 0 {
+  let Some(headers_end) = span.1.offset() else {
     return Err(HeadShort);
-  }
+  };
   let headers_len = headers_end + 4 - from;
   let hdr_start = first_crlf + 2;
   if hdr_start > headers_end {
@@ -1980,13 +2014,13 @@ function __request_head(buf: u8[], from: i32, limits: HttpLimits, prev: HttpRequ
     }
   }
   let version = __version_of(buf, line.sp2 + 1);
-  let kinds: (i32, i32, i32, i32, i32) = __fields_of(req_headers);
-  let expectation = __expectation(req_headers, kinds.3);
-  if let Some(status) = __header_rules(req_headers, kinds.2, expectation, version) {
+  let kinds = __fields_of(req_headers);
+  let expectation = __expectation(req_headers, kinds.expect);
+  if let Some(status) = __header_rules(req_headers, kinds.host, expectation, version) {
     return Err(HeadRefused(status));
   }
   let framing = Length(0);
-  match __http_body_framing(req_headers, kinds.0, kinds.1) {
+  match __http_body_framing(req_headers, kinds) {
     Ok(f) => {
       framing = f;
     },
@@ -1994,37 +2028,36 @@ function __request_head(buf: u8[], from: i32, limits: HttpLimits, prev: HttpRequ
       return Err(HeadRefused(status));
     }
   }
-  Ok(__Head { method: __shared_string(buf, from, line.sp1, prev.method), path: line.path, headers: req_headers, version: version, len: from + headers_len - start, keep_alive: __persists(version, req_headers, kinds.4), framing: framing, expectation: expectation, fields: fields, fields_len: headers_end + 2 - first_crlf })
+  Ok(__Head { method: __shared_string(buf, from, line.sp1, prev.method), path: line.path, headers: req_headers, version: version, len: from + headers_len - start, keep_alive: __persists(version, req_headers, kinds.connection), framing: framing, expectation: expectation, fields: fields, fields_len: headers_end + 2 - first_crlf })
 }
 
 // The offset of the CRLF that ends the request line, when the bytes after it
-// are the header section `fields` that `prev` came from. Otherwise -1.
-function __repeated_fields(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): i32 {
+// are the header section `fields` that `prev` came from.
+function __repeated_fields(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): Option[i32] {
   let n = fields.len();
   if n == 0 || prev.names.len() > limits.header_fields {
-    return -1;
+    return None;
   }
   let p = __scan_set_bytes(buf, from, CR_LF);
   let last = p + 1 + n;
   if last >= buf.len() || last >= from + limits.header_bytes + 4 || p + 1 >= from + limits.request_line + 2 {
-    return -1;
+    return None;
   }
   if buf[p] != 13 as u8 || buf[p + 1] != 10 as u8 || !__bytes_are(buf, p + 2, fields) {
-    return -1;
+    return None;
   }
-  p
+  Some(p)
 }
 
 // The offsets of the CRLF that ends the request line and of the CRLF before
 // the empty line, then the status for a head to refuse, then
 // whether the header section is `fields` again.
-function __head_span(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): (i32, i32, Option[i32], bool) {
-  let first_crlf = __repeated_fields(buf, from, limits, prev, fields);
-  if first_crlf >= 0 {
-    return (first_crlf, first_crlf + fields.len() - 2, None, true);
+function __head_span(buf: u8[], from: i32, limits: HttpLimits, prev: HeaderMap, fields: string): (__Mark, __Mark, Option[i32], bool) {
+  if let Some(at) = __repeated_fields(buf, from, limits, prev, fields) {
+    return (__Mark { at: at }, __Mark { at: at + fields.len() - 2 }, None, true);
   }
-  let shape: (i32, i32, bool) = __head_shape(buf, from, limits);
-  (shape.0, shape.1, __head_bounded(shape.0, shape.1, shape.2), false)
+  let shape = __head_shape(buf, from, limits);
+  (shape.line, shape.head, __head_bounded(shape), false)
 }
 
 function __head_fields(buf: u8[], from: i32, end: i32, limits: HttpLimits, prev: HeaderMap, repeated: bool): Result[HeaderMap, i32] {
@@ -2034,14 +2067,14 @@ function __head_fields(buf: u8[], from: i32, end: i32, limits: HttpLimits, prev:
   __parse_header_bytes(buf, from, end, limits.header_fields, prev)
 }
 
-function __head_bounded(first_crlf: i32, headers_end: i32, bare: bool): Option[i32] {
-  if first_crlf == -2 {
+function __head_bounded(shape: __Shape): Option[i32] {
+  if shape.line == PAST_LIMIT {
     return Some(414);
   }
-  if headers_end == -2 {
+  if shape.head == PAST_LIMIT {
     return Some(431);
   }
-  if bare {
+  if shape.bare {
     return Some(400);
   }
   None
@@ -2434,17 +2467,21 @@ function __bytes_are(buf: u8[], from: i32, want: string): bool {
   __mismatch_bytes_str(buf, from, want, 0, want.len()) == want.len()
 }
 
-function __persists(version: string, h: HeaderMap, at: i32): bool {
+function __persists(version: string, h: HeaderMap, slot: __Slot): bool {
   let close = false;
   let keep = false;
-  while at >= 0 {
+  let next = slot.index();
+  while true {
+    let Some(at) = next else {
+      break;
+    };
     if __lists_token(h.values[at], "close") {
       close = true;
     }
     if __lists_token(h.values[at], "keep-alive") {
       keep = true;
     }
-    at = __field_at(h, "connection", at + 1);
+    next = __field_at(h, "connection", at + 1);
   }
   if close {
     return false;
@@ -3247,14 +3284,15 @@ pub function parse_response_framed(buf: u8[], method: string, eof: bool, limits:
 // A field of prev that a response repeats is shared, not copied.
 pub function parse_response_framed_from(buf: u8[], from: i32, method: string, eof: bool, limits: HttpLimits, prev: HeaderMap): HttpResponseFraming {
   let shape = __head_shape(buf, from, limits);
-  let first_crlf = shape.0;
-  let headers_end = shape.1;
-  if let Some(status) = __response_head_refused(buf, from, first_crlf, headers_end, shape.2) {
+  if let Some(status) = __response_head_refused(buf, from, shape) {
     return Malformed(status);
   }
-  if first_crlf < 0 || headers_end < 0 {
+  let Some(first_crlf) = shape.line.offset() else {
     return Incomplete;
-  }
+  };
+  let Some(headers_end) = shape.head.offset() else {
+    return Incomplete;
+  };
   __response_body(buf, from, first_crlf, headers_end, __status_code(buf, from), method, eof, limits, prev)
 }
 
@@ -3271,14 +3309,15 @@ pub enum HttpResponseHeading { HeadComplete(HttpResponseHead), HeadIncomplete, H
 // body in pieces. A field of prev that the response repeats is shared.
 pub function parse_response_head_from(buf: u8[], from: i32, method: string, limits: HttpLimits, prev: HeaderMap): HttpResponseHeading {
   let shape = __head_shape(buf, from, limits);
-  let first_crlf = shape.0;
-  let headers_end = shape.1;
-  if let Some(status) = __response_head_refused(buf, from, first_crlf, headers_end, shape.2) {
+  if let Some(status) = __response_head_refused(buf, from, shape) {
     return HeadMalformed(status);
   }
-  if first_crlf < 0 || headers_end < 0 {
+  let Some(first_crlf) = shape.line.offset() else {
     return HeadIncomplete;
-  }
+  };
+  let Some(headers_end) = shape.head.offset() else {
+    return HeadIncomplete;
+  };
   let hdr_start = first_crlf + 2;
   if hdr_start > headers_end {
     hdr_start = headers_end;
@@ -3294,10 +3333,10 @@ pub function parse_response_head_from(buf: u8[], from: i32, method: string, limi
   }
   let status = __status_code(buf, from);
   let version = __version_of(buf, from);
-  let fields: (i32, i32, i32, i32, i32) = __fields_of(h);
+  let fields = __fields_of(h);
   match __response_body_kind(h, fields, status, method, version) {
     Ok(kind) => {
-      let keep = __persists(version, h, fields.4) && !__ends_at_close(status, method, fields);
+      let keep = __persists(version, h, fields.connection) && !__ends_at_close(status, method, fields);
       return HeadComplete(HttpResponseHead { status: status, headers: h, len: headers_end + 4 - from, version: version, keep_alive: keep, body: kind });
     },
     Err(code) => {
@@ -3306,20 +3345,20 @@ pub function parse_response_head_from(buf: u8[], from: i32, method: string, limi
   }
 }
 
-function __response_body_kind(h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, version: string): Result[ResponseBody, i32] {
+function __response_body_kind(h: HeaderMap, fields: __Fields, status: i32, method: string, version: string): Result[ResponseBody, i32] {
   if method == "HEAD" || bodiless(status) {
     return Ok(BodyNone);
   }
-  if fields.0 == -1 && fields.1 == -1 {
+  if fields.length == ABSENT && fields.coding == ABSENT {
     return Ok(BodyToClose);
   }
-  if fields.1 == -1 {
-    let Some(n) = __content_length_wide(h, fields.0) else {
+  if fields.coding == ABSENT {
+    let Some(n) = __content_length_wide(h, fields.length) else {
       return Err(400);
     };
     return Ok(BodyOfLength(n));
   }
-  match __http_body_framing(h, fields.0, fields.1)? {
+  match __http_body_framing(h, fields)? {
     Chunked => {
       if version != "HTTP/1.1" {
         return Err(400);
@@ -3332,12 +3371,12 @@ function __response_body_kind(h: HeaderMap, fields: (i32, i32, i32, i32, i32), s
   }
 }
 
-// The Content-Length at `at` as 64 bits: a body that a caller reads in
+// The Content-Length as 64 bits: a body that a caller reads in
 // pieces can be longer than an array.
-function __content_length_wide(h: HeaderMap, at: i32): Option[i64] {
-  if at < 0 {
+function __content_length_wide(h: HeaderMap, slot: __Slot): Option[i64] {
+  let Some(at) = slot.index() else {
     return None;
-  }
+  };
   let value = h.values[at];
   if value.len() == 0 || value.len() > 18 {
     return None;
@@ -3356,21 +3395,21 @@ function __content_length_wide(h: HeaderMap, at: i32): Option[i64] {
 }
 ```
 
-### `70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): Option[i32]`
+### `70 function __response_head_refused(buf: u8[], from: i32, shape: __Shape): Option[i32]`
 
 ```fern
-<<70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): Option[i32]>>=
-function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: bool): Option[i32] {
-  if first_crlf == -2 {
+<<70 function __response_head_refused(buf: u8[], from: i32, shape: __Shape): Option[i32]>>=
+function __response_head_refused(buf: u8[], from: i32, shape: __Shape): Option[i32] {
+  if shape.line == PAST_LIMIT {
     return Some(400);
   }
-  if headers_end == -2 {
+  if shape.head == PAST_LIMIT {
     return Some(431);
   }
-  if bare {
+  if shape.bare {
     return Some(400);
   }
-  if first_crlf >= 0 {
+  if let Some(first_crlf) = shape.line.offset() {
     return __status_line_refused(buf, from, first_crlf);
   }
   None
@@ -3430,7 +3469,7 @@ function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32
   }
   let version = __version_of(buf, from);
   let at = headers_end + 4;
-  let fields: (i32, i32, i32, i32, i32) = __fields_of(h);
+  let fields = __fields_of(h);
   let body: (__Scan, u8[], i32, HeaderMap) = __response_payload(buf, at, h, fields, status, method, eof, version, limits);
   match body.0 {
     ScanShort => {
@@ -3442,23 +3481,23 @@ function __response_body(buf: u8[], from: i32, first_crlf: i32, headers_end: i32
     ScanDone => {}
   }
   let resp = HttpResponse { status: status, body: BodyBytes(body.1), headers: h, trailers: body.3, background: None };
-  let keep = __persists(version, h, fields.4) && !__ends_at_close(status, method, fields);
+  let keep = __persists(version, h, fields.connection) && !__ends_at_close(status, method, fields);
   Complete(HttpResponseFramed { response: resp, len: body.2 - from, version: version, keep_alive: keep })
 }
 
 // A body with no length and no chunked coding ends at the close of the
 // connection, so the connection does not persist (RFC 9112 section 9.3).
-function __ends_at_close(status: i32, method: string, fields: (i32, i32, i32, i32, i32)): bool {
-  method != "HEAD" && !bodiless(status) && fields.0 == -1 && fields.1 == -1
+function __ends_at_close(status: i32, method: string, fields: __Fields): bool {
+  method != "HEAD" && !bodiless(status) && fields.length == ABSENT && fields.coding == ABSENT
 }
 
-function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, eof: bool, version: string, limits: HttpLimits): (__Scan, u8[], i32, HeaderMap) {
+function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: __Fields, status: i32, method: string, eof: bool, version: string, limits: HttpLimits): (__Scan, u8[], i32, HeaderMap) {
   let empty: u8[] = [];
   let none = headers.new();
   if method == "HEAD" || bodiless(status) {
     return (ScanDone, empty, at, none);
   }
-  if fields.1 == -1 && fields.0 == -1 {
+  if fields.length == ABSENT && fields.coding == ABSENT {
     if buf.len() - at > limits.body {
       return (ScanRefused(413), empty, 0, none);
     }
@@ -3467,7 +3506,7 @@ function __response_payload(buf: u8[], at: i32, h: HeaderMap, fields: (i32, i32,
     }
     return (ScanDone, __bytes_range(buf, at, buf.len()), buf.len(), none);
   }
-  match __http_body_framing(h, fields.0, fields.1) {
+  match __http_body_framing(h, fields) {
     Ok(framing) => {
       return __framed_body(buf, at, framing, version, limits);
     },
@@ -3519,12 +3558,15 @@ pub function end_to_end(h: HeaderMap): HeaderMap {
 }
 
 pub function connection_names(h: HeaderMap, name: string): bool {
-  let at = __field_at(h, "connection", 0);
-  while at >= 0 {
+  let next = __field_at(h, "connection", 0);
+  while true {
+    let Some(at) = next else {
+      break;
+    };
     if __lists_token(h.values[at], name) {
       return true;
     }
-    at = __field_at(h, "connection", at + 1);
+    next = __field_at(h, "connection", at + 1);
   }
   false
 }

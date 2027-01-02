@@ -81,7 +81,6 @@ var gatedBuiltins = map[string]string{
 	"random_bytes": "random",
 	"random_i32":   "random",
 
-	"tcp_listen":            "tcp",
 	"tcp_accept":            "tcp",
 	"tcp_accept_with":       "tcp",
 	"tcp_local_port":        "tcp",
@@ -170,6 +169,8 @@ var gatedBuiltins = map[string]string{
 	"getxattr_bytes":   "xattr",
 	"lgetxattr":        "xattr",
 	"lgetxattr_bytes":  "xattr",
+	"listxattr":        "xattr",
+	"llistxattr":       "xattr",
 	"setxattr":         "xattr",
 	"setxattr_bytes":   "xattr",
 	"lsetxattr":        "xattr",

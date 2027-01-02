@@ -7304,6 +7304,15 @@ pub function flow_order(f: SFunc, at: i32[]): i32[] {
 // block that no path reaches is in no loop.
 pub struct LoopNest { ok: bool, header: i32[], heads: bool[] }
 
+function has_earlier(preds: i32[], at: i32[], place: i32[], i: i32): bool {
+  for id in preds {
+    if place[at[id]] < i {
+      return true;
+    }
+  }
+  false
+}
+
 // `order` is `flow_order`.
 pub function loop_nest(f: SFunc, at: i32[], order: i32[]): LoopNest {
   let n = f.blocks.len();
@@ -7314,7 +7323,7 @@ pub function loop_nest(f: SFunc, at: i32[], order: i32[]): LoopNest {
   // The blocks that no path reaches are last in the order.
   let reached = n;
   for i in 1..n {
-    if !f.blocks[order[i]].preds.any((id: i32): bool => place[at[id]] < i) {
+    if !has_earlier(f.blocks[order[i]].preds, at, place, i) {
       reached = i;
       break;
     }

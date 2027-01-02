@@ -82,9 +82,18 @@ const AGENT: string = "FernMap/1.0";
 // The status and the text of an answer, or None when the server does not give one
 // in a short time.
 pub function answer(url: string): Option[(i32, string)] {
+  sent(fetch.get(url))
+}
+
+// The same for a question that is too long for an address.
+pub function reply(url: string, question: string): Option[(i32, string)] {
+  sent(fetch.request("POST", url).with_header("Content-Type", "application/json").with_text(question))
+}
+
+function sent(r: fetch.Request): Option[(i32, string)] {
   let seconds = (s: i64): time.Duration => time.duration_seconds(s);
   let limits = fetch.Timeouts { connect: seconds(5i64), inactivity: seconds(12i64), total: seconds(20i64) };
-  let req = fetch.get(url).with_header("User-Agent", AGENT).with_header("Accept", "application/json").with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_timeouts(limits);
-  let r = fetch.send_on(fetch.sockets(), req, fetch.Policy { ...fetch.public_policy(), public_only: false }).ok()?;
-  Some((r.status, r.body_text_lossy()))
+  let req = r.with_header("User-Agent", AGENT).with_header("Accept", "application/json").with_limits(http.HttpLimits { ...http.limits(), body: MOST }).with_timeouts(limits);
+  let a = fetch.send_on(fetch.sockets(), req, fetch.Policy { ...fetch.public_policy(), public_only: false }).ok()?;
+  Some((a.status, a.body_text_lossy()))
 }

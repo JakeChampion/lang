@@ -423,7 +423,7 @@ function retype_enum(p: Plan, e: semrecords.Enum): semrecords.Enum {
         fields = fields.append(fl);
       }
     }
-    variants = variants.append(semrecords.Variant { ...v, fields: fields });
+    variants = variants.append(if names_field(p, v.fields) { v.laid(fields) } else { v });
   }
   semrecords.own_checked_enum(semrecords.Enum { ...e, ty: retype(p, e.ty), variants: variants, id: 0, needs: semrecords.unknown_needs() })
 }

@@ -97,7 +97,7 @@ function place(name: string, note: string, latitude: f64, longitude: f64): place
 pub function code_in(text: string): Option[places.Place] {
   let r = online.item(text)?.get("result")?;
   let region = joined([r.text("admin_district"), r.text("country")]);
-  Some(place(r.text("postcode"), region + ". This is the middle of the postcode. For the exact place, search with the house number and the street too.", r.number("latitude")?, r.number("longitude")?))
+  Some(place(r.text("postcode"), region + ". This is the middle of the postcode.", r.number("latitude")?, r.number("longitude")?))
 }
 
 // The words of a text, without case, accents and marks.
@@ -132,16 +132,24 @@ function region(o: online.Item, asked: string[]): string {
   joined([if named == "" { town } else { named }, country])
 }
 
+// The note of a house that the data does not have. Its place is an estimate.
+const ABOUT: string = "About here. Hold a finger on the right house to correct the pin.";
+
+// True for the note of such a house.
+pub function missing(note: string): bool {
+  note.ends_with(ABOUT)
+}
+
 // A place of an answer, and its points: two for each word of the person that it has,
 // and one for the house number. The right street is thus before the right number.
-struct Hit { place: places.Place, points: i32 }
+struct Hit { place: places.Place, points: i32, region: string, stop: bool }
 
 function hit(o: online.Item, asked: string[]): Option[Hit] {
   let (latitude, longitude, name) = (o.number("lat")?, o.number("lon")?, o.text("name"));
   if name == "" {
     return None;
   }
-  let stop = if o.text("type") == "STOP" { "Stop" } else { "" };
+  let stop = o.text("type") == "STOP";
   let text = name;
   for a in o.all("areas") {
     text = text + " " + a.text("name");
@@ -150,8 +158,88 @@ function hit(o: online.Item, asked: string[]): Option[Hit] {
   let house = number_in(asked);
   let there = house != "" && words(name).contains(house);
   let n = 2 * asked.filter((w: string): bool => w != house && has.contains(w)).len() + (if there { 1 } else { 0 });
-  let note = if house == "" || there || o.text("type") != "ADDRESS" { "" } else { f"The map has no number {house} here. Hold a finger on the house to put a pin there. " };
-  Some(Hit { place: place(name, note + joined([stop, region(o, asked)]), latitude, longitude), points: n })
+  let where = region(o, asked);
+  Some(Hit { place: place(name, joined([if stop { "Stop" } else { "" }, where]), latitude, longitude), points: n, region: where, stop: stop })
+}
+
+// The house number of an address as a number, or 0. It is 21 for "21a High Street".
+function house_of(text: string): i32 {
+  let n = 0;
+  for b in text.bytes() {
+    if !b.is_ascii_digit() || n > 99999 {
+      break;
+    }
+    n = 10 * n + (b - b'0') as i32;
+  }
+  n
+}
+
+// The name of the street of an address.
+function street_of(name: string): string {
+  if house_of(name) > 0 { name.fields().drop(1).join(" ") } else { name }
+}
+
+// The place of a house from the houses and the streets in `all`, which are all in one
+// street. `close` is true when it comes from the numbers near it.
+struct Estimate { place: places.Place, close: bool }
+
+// The most numbers between a house and a different one that is near it.
+const NEXT: i32 = 4;
+
+function estimate(all: Hit[], house: string): Estimate {
+  let n = house_of(house);
+  let (low, high, next) = (-1, -1, 0);
+  let gap = (i: i32): i32 => match house_of(all[i].place.name) {
+    0 => 100000,
+    v => (v - n).abs(),
+  };
+  for i in 0..all.len() {
+    let v = house_of(all[i].place.name);
+    if v > 0 && (v - n) % 2 == 0 {
+      if v <= n && (low < 0 || gap(i) < gap(low)) {
+        low = i;
+      }
+      if v >= n && (high < 0 || gap(i) < gap(high)) {
+        high = i;
+      }
+    }
+    if gap(i) < gap(next) {
+      next = i;
+    }
+  }
+  if low >= 0 && high >= 0 && near(all[low].place, Some(all[high].place)) {
+    let (a, b) = (all[low].place, all[high].place);
+    let part = if gap(low) + gap(high) == 0 { 0.0 } else { gap(low) as f64 / ((gap(low) + gap(high)) as f64) };
+    return Estimate { place: places.Place { ...a, latitude: a.latitude + part * (b.latitude - a.latitude), longitude: a.longitude + part * (b.longitude - a.longitude) }, close: true };
+  }
+  if gap(next) <= NEXT {
+    return Estimate { place: all[next].place, close: true };
+  }
+  for h in all {
+    if house_of(h.place.name) == 0 && !h.stop {
+      return Estimate { place: h.place, close: false };
+    }
+  }
+  Estimate { place: all[next].place, close: false }
+}
+
+// The house as a place, one for each town with the street. It is empty when no place is
+// on the street.
+function estimates(hits: Hit[], asked: string[]): Estimate[] {
+  let house = number_in(asked);
+  let on_street = hits.filter((h: Hit): bool => words(street_of(h.place.name)).all((w: string): bool => asked.contains(w)));
+  let towns: string[] = [];
+  let out: Estimate[] = [];
+  for h in on_street {
+    if towns.contains(h.region) {
+      continue;
+    }
+    let region = h.region;
+    towns = towns.append(region);
+    let e = estimate(on_street.filter((o: Hit): bool => o.region == region), house);
+    out = out.append(Estimate { ...e, place: places.Place { ...e.place, name: house.to_ascii_upper() + " " + street_of(e.place.name) + ", " + region.split(", ")[0], country: region + ". " + ABOUT } });
+  }
+  out
 }
 
 // About 100 metres, in degrees.
@@ -173,28 +261,48 @@ function near(p: places.Place, code: Option[places.Place]): bool {
   }
 }
 
-// The places of an answer that have the most points for the words `asked`, in the order of the
-// server. With a postcode, they are the ones near it.
-pub function places_in(text: string, asked: string, code: Option[places.Place]): places.Place[] {
-  let out: places.Place[] = [];
+// The entries of an answer that have the most points for the words `asked`, in the order of
+// the server. With a postcode, they are the ones near it.
+function hits_in(text: string, asked: string[], code: Option[places.Place]): Hit[] {
+  let out: Hit[] = [];
   let most = 0;
   let Some(top) = online.item("{\"all\":" + text + "}") else {
     return out;
   };
   for o in top.all("all") {
-    if let Some(h) = hit(o, words(asked)) {
+    if let Some(h) = hit(o, asked) {
       if h.points >= most && near(h.place, code) {
         if h.points > most {
           out = [];
           most = h.points;
         }
-        if !out.any((old: places.Place): bool => same(old, h.place)) {
-          out = out.append(h.place);
+        if !out.any((old: Hit): bool => same(old.place, h.place)) {
+          out = out.append(h);
         }
       }
     }
   }
   out
+}
+
+// True when one of the entries is the house that the person looks for.
+function has_house(hits: Hit[], asked: string[]): bool {
+  let house = number_in(asked);
+  hits.any((h: Hit): bool => words(h.place.name).contains(house))
+}
+
+// The places of an answer for the text `asked`. A house that is not in the data has an
+// estimate of its place.
+pub function places_in(text: string, asked: string): places.Place[] {
+  let w = words(asked);
+  let hits = hits_in(text, w, None);
+  if number_in(w) != "" && !has_house(hits, w) {
+    let about = estimates(hits, w);
+    if about.len() > 0 {
+      return about.map((e: Estimate): places.Place => e.place);
+    }
+  }
+  hits.map((h: Hit): places.Place => h.place)
 }
 
 // The text without a postcode at its end, and that postcode.
@@ -211,25 +319,40 @@ pub function parts(text: string): (string, Option[string]) {
   (text.trim().to_owned(), None)
 }
 
-// The places of the server for the text `asked`. `text` is what the server gets.
-function at_server(q: Question, text: string, asked: string, code: Option[places.Place]): Option[places.Place[]] {
-  match server.answer(address(Question { ...q, text: text })) {
-    Some((200, answer)) => Some(places_in(answer, asked, code)),
+// The answer of the server for an address.
+function at_server(q: Question): Option[string] {
+  match server.answer(address(q)) {
+    Some((200, answer)) => Some(answer),
     _ => None,
   }
 }
 
-// The places with the address `text` near the postcode `c`. The data does not have
-// each house. The postcode comes first when the house is not there.
+// The places with the address `text` near the postcode `c`. A house that is not in the
+// data is near the houses with the next numbers, or in the middle of the postcode.
 function at_code(q: Question, text: string, c: places.Place): places.Place[] {
-  let here = Question { ...q, latitude: c.latitude, longitude: c.longitude };
-  let house = number_in(words(text));
-  let found = at_server(here, text, text, Some(c)).unwrap_or([]);
-  if found.len() == 0 && house != "" {
-    found = at_server(here, text.fields().drop(1).join(" "), text, Some(c)).unwrap_or([]);
+  let w = words(text);
+  let ask = (t: string): Hit[] => hits_in(at_server(Question { ...q, text: t, latitude: c.latitude, longitude: c.longitude }).unwrap_or("[]"), w, Some(c));
+  let hits: Hit[] = if w.len() > 1 { ask(text) } else { [] };
+  let house = number_in(w);
+  if house != "" && hits.len() == 0 {
+    hits = ask(text.fields().drop(1).join(" "));
   }
-  let exact = house != "" && found.any((p: places.Place): bool => words(p.name).contains(house));
-  if exact { found } else { [c].concat(found) }
+  let found = hits.map((h: Hit): places.Place => h.place);
+  if house != "" && has_house(hits, w) {
+    return found;
+  }
+  if w.len() == 0 || !w[0].bytes()[0].is_ascii_digit() {
+    return [c].concat(found);
+  }
+  let middle = places.Place { ...c, name: text.to_ascii_title_case() };
+  let e = estimates(hits, w).first().unwrap_or(Estimate { place: middle, close: false });
+  let at = if e.close { e.place } else { c };
+  [places.Place { ...at, name: e.place.name.split(", ")[0] + ", " + c.name, country: region_of(c) + ". " + ABOUT }]
+}
+
+// The region in the note of a postcode.
+function region_of(c: places.Place): string {
+  c.country.split(". ")[0]
 }
 
 // Looks for the text, or gives None when no server answers. It is the work of a
@@ -243,5 +366,5 @@ pub function find(q: Question): Option[places.Place[]] {
       }
     }
   }
-  at_server(q, q.text, q.text, None)
+  Some(places_in(at_server(q)?, q.text))
 }

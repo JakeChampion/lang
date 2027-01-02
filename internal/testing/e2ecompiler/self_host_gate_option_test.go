@@ -24,7 +24,7 @@ function main(): i32 {
     ...body(2, "stored_name", 2), n_locals: 7, erased_wide: true,
     ops: [ir.op_call_direct("helper", 0), ir.op_return()],
     arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], str_slots: [4],
-    dbg_slots: [1], dbg_names: ["value"], dbg_types: ["i64"],
+    dbg_vars: [irtables.DebugVar { slot: 1, name: "value", ty: "i64", place: sourcepos.whole_function(false) }],
     source_positions: sourcepos.SourceInfo { entry: sourcepos.SourcePos { line: 40, col: "1", scope: 0 }, values: [sourcepos.SourcePos { line: 41, col: "2", scope: 0 }], terms: [sourcepos.SourcePos { line: 42, col: "3", scope: 0 }], inlined: [] },
   };
   let row = irtables.lower_result(state);
@@ -45,7 +45,7 @@ function main(): i32 {
   }
   let selected = match (ircore.gate(mod, sub)) { Some(g) => g, None => { exit(4); } };
   if (selected.cache.len() != 2 || ircore.lowered_digest(selected.cache) != ircore.lowered_digest([row, helper])) { return 5; }
-  if (selected.cache[0].dbg_names[0] != "value" || selected.cache[0].dbg_types[0] != "i64") { return 6; }
+  if (selected.cache[0].dbg_vars[0].name != "value" || selected.cache[0].dbg_vars[0].ty != "i64") { return 6; }
   if (selected.physical.producers.len() != 1 || selected.physical.rows.len() != 2 || selected.physical.rows[0].producer != 0 || selected.physical.rows[0].symbol != "declared_name" || selected.physical.rows[1].symbol != "helper") { return 7; }
   let program = match (ircore.gate_program(mod, sub)) { Some(g) => g, None => { exit(8); } };
   if (program.im.funcs.len() != 1 || program.im.funcs[0].name != "main" || ircore.lowered_digest(program.cache) != ircore.lowered_digest(selected.cache) || program.physical.rows[0].symbol != "declared_name") { return 9; }

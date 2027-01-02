@@ -12,6 +12,10 @@ import "std/time";
 import "std/clock";
 import "std/errno";
 
+function stale_text(pairs: i32[]): string {
+  return match async.stale(pairs) { Some(i) => "stale pair " + i.to_string(), None => "no stale pair" };
+}
+
 function net_address(ip: u8[], port: i32): net.SocketAddr {
   return net.socket_addr(if (ip.len() == 4) { net.V4(ip) } else { net.V6(ip) }, port);
 }
@@ -77,14 +81,14 @@ function main(): i32 {
   let peer: Socket = net_accept(ls);
   let fd = first.fd;
   let pairs = [fd, 1, fd, async.counted(fd, 1)];
-  print("open: stale pair " + async.stale(pairs).to_string());
+  print("open: " + stale_text(pairs));
   let fut = async.spawn((): string => waited(first));
   unsafe {
     __tcp_close_unchecked(first);
   }
   let second: Socket = net_dial(lo, port, false);
   let other: Socket = net_accept(ls);
-  print("same number " + (second.fd == fd || other.fd == fd).to_string() + ": stale pair " + async.stale(pairs).to_string());
+  print("same number " + (second.fd == fd || other.fd == fd).to_string() + ": " + stale_text(pairs));
   let start = clock.monotonic_nanos();
   match (async.block_on(fut)) {
     Some(r) => {

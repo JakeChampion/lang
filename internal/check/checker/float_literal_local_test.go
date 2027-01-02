@@ -926,8 +926,34 @@ func TestValueBranchOfLiteralsFollowsAGenericCall(t *testing.T) {
 	}
 }
 
+// The literal result of a lambda argument follows the later use of a method
+// call, for a part that the receiver gives and for one that it does not give.
+func TestLambdaLiteralResultFollowsAMethodResult(t *testing.T) {
+	const pre = "struct Box[T] { v: T }\nfunction (b: Box[T]) or(f: () => T): T { return f(); }\nfunction (b: Box[T]) map[U](f: (T) => U): Box[U] { return Box { v: f(b.v) }; }\n"
+	for _, test := range []struct {
+		name, body, codes string
+	}{
+		{"map to an integer", "let n = 4; let q = Box { v: true }.map((v: bool) => n); let p: Box[u8] = q; print(p.v);", ""},
+		{"map to a float", "let n = 2.5; let q = Box { v: true }.map((v: bool) => n); let p: Box[f32] = q; print(p.v);", ""},
+		{"map to a wide integer keeps i64", "let q = Box { v: true }.map((v: bool) => 5000000000); let p: Box[i64] = q; print(p.v);", ""},
+		{"integer receiver", "let n = 4; let q = Box { v: 3 }.or(() => n); let p: u8 = q; print(p);", ""},
+		{"integer receiver, use of the captured local", "let n = 4; let q = Box { v: 3 }.or(() => n); let p: u8 = n; let r: u8 = q; print(p + r);", ""},
+		{"float receiver", "let n = 2.5; let q = Box { v: 3.5 }.or(() => n); let p: f32 = q; print(p);", ""},
+		{"integer receiver beside a float", "let n = 2.5; let q = Box { v: 3 }.or(() => n); let p: f32 = q; print(p);", ""},
+		{"receiver local", "let b = Box { v: 3 }; let n = 4; let q = b.or(() => n); let p: Box[u8] = b; print(p.v);", ""},
+		{"out of range of a typed receiver", "let n = 300; let q = Box { v: 3u8 }.or(() => n); print(q);", "E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")
+			if got := errCodes(err); got != test.codes {
+				t.Fatalf("want codes %q, got %q: %v", test.codes, got, err)
+			}
+		})
+	}
+}
+
 func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
-	const pre = "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction opt[T](f: () => T): Option[T] { return Some(f()); }\nfunction wrap[T](f: () => T): () => T { return f; }\n"
+	const pre = "struct Box[T] { v: T }\nfunction make[T](f: () => T): Box[T] { return Box { v: f() }; }\nfunction pair[T](f: () => T): (T, i32) { return (f(), 1); }\nfunction opt[T](f: () => T): Option[T] { return Some(f()); }\nfunction wrap[T](f: () => T): () => T { return f; }\nfunction (o: Option[T]) or(d: T): T { match o { Some(v) => v, None => d } }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
@@ -935,12 +961,26 @@ func TestLambdaLiteralResultFollowsACompositeResult(t *testing.T) {
 		{"tuple result", "let p: (u8, i32) = pair(() => 3); print(p.0);", ""},
 		{"enum result", "let o: Option[u8] = opt(() => 3); if let Some(v) = o { print(v); }", ""},
 		{"captured local", "let n = 3; let b: Box[u8] = make(() => n); let k: i64 = n; print(b.v);", ""},
-		{"untyped struct result keeps the default", "let b = make(() => 3); let d: Box[u8] = b; print(d.v);", "E003"},
+		{"struct local takes the type of its use", "let b = make(() => 3); let d: Box[u8] = b; print(d.v);", ""},
+		{"struct local with no use keeps the default", "let b = make(() => 3); let d: i32 = b.v; print(d);", ""},
+		{"float in a struct local", "let b = make(() => 2.5); let d: Box[f32] = b; print(d.v);", ""},
+		{"captured float in a struct local", "let n = 2.5; let b = make(() => n); let d: Box[f32] = b; print(d.v);", ""},
+		{"captured local in a tuple local", "let n = 3; let t = pair(() => n); let p: (u8, i32) = t; print(p.0);", ""},
+		{"captured local in an enum local", "let n = 3; let o = opt(() => n); let p: Option[u8] = o; if let Some(v) = p { print(v); }", ""},
+		{"a use of the captured local settles the result", "let n = 3; let b = make(() => n); let k: u8 = n; let d: Box[u8] = b; print(k); print(d.v);", ""},
+		{"a use of the captured float settles the result", "let n = 2.5; let b = make(() => n); let k: f32 = n; let d: Box[f32] = b; print(k); print(d.v);", ""},
+		{"two uses of a struct local differ", "let b = make(() => 3); let d: Box[u8] = b; let e: Box[i64] = b; print(d.v); print(e.v);", "E003"},
 		{"struct result out of range", "let b: Box[u8] = make(() => 300); print(b.v);", "E047"},
 		{"tuple result out of range", "let p: (u8, i32) = pair(() => 300); print(p.0);", "E047"},
 		{"enum result out of range", "let o: Option[u8] = opt(() => 300); if let Some(v) = o { print(v); }", "E047"},
 		{"captured local out of range", "let n = 300; let b: Box[u8] = make(() => n); print(b.v);", "E047"},
+		{"struct local out of range", "let b = make(() => 300); let d: Box[u8] = b; print(d.v);", "E047"},
 		{"function result settles", "let h = wrap(() => 300); let y: u8 = h(); print(y);", "E003"},
+		{"float through a method", "let a = opt(() => 2.5).or(4.5); let b: f32 = a; print(b);", ""},
+		{"captured float through a method", "let n = 2.5; let a = opt(() => n).or(4.5); let b: f32 = a; print(b);", ""},
+		{"float through a method keeps the default", "let a = opt(() => 2.5).or(4.5); let b: f64 = a; print(b);", ""},
+		{"two uses of a float through a method differ", "let a = opt(() => 2.5).or(4.5); let b: f32 = a; let d: f64 = a; print(b); print(d);", ""},
+		{"float through a method at an integer", "let a = opt(() => 2.5).or(4.5); let b: i32 = a; print(b);", "E003"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := checkSource(t, pre+"function main(): () { "+test.body+" }\n")

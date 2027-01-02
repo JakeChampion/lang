@@ -274,7 +274,7 @@ pub struct Config {
   ktls: bool,
   h3: bool,
   h3_sock: Option[Socket],
-  h3_retry_above: i32,
+  h3_retry_above: Option[i32],
   // Listen on 127.0.0.1 only, so no other machine reaches the server.
   loopback: bool,
 }
@@ -285,7 +285,7 @@ pub struct Config {
 ```fern
 <<5 pub function config(): Config>>=
 pub function config(): Config {
-  Config { backlog: 65535, reuse_port: false, recv_deadline: __recv_deadline_default(), min_data_rate: 240, data_rate_grace: time.duration_seconds(5 as i64), response_min_data_rate: 240, response_data_rate_grace: time.duration_seconds(5 as i64), keep_alive_idle: time.duration_seconds(130 as i64), keep_alive_requests: 1000, max_connections: 1024, max_connections_per_ip: 100, max_in_flight: 1024, workers: 0, shutdown_grace: time.duration_seconds(2 as i64), readiness_path: "", drain_deadline: time.duration_seconds(30 as i64), limits: http.limits(), stop_with_parent: false, stream_bodies: false, tls: None, cookie_jar: false, http_allow: None, handler_deadline: time.duration_seconds(0 as i64), background_deadline: time.duration_seconds(30 as i64), trace: false, proxy_protocol: false, metrics: metrics.registry(), metrics_port: 0, on_metrics_listen: None, h2: false, io_uring: false, io_uring_zc_bytes: 3072, ktls: false, h3: false, h3_sock: None, h3_retry_above: 32, loopback: false }
+  Config { backlog: 65535, reuse_port: false, recv_deadline: __recv_deadline_default(), min_data_rate: 240, data_rate_grace: time.duration_seconds(5 as i64), response_min_data_rate: 240, response_data_rate_grace: time.duration_seconds(5 as i64), keep_alive_idle: time.duration_seconds(130 as i64), keep_alive_requests: 1000, max_connections: 1024, max_connections_per_ip: 100, max_in_flight: 1024, workers: 0, shutdown_grace: time.duration_seconds(2 as i64), readiness_path: "", drain_deadline: time.duration_seconds(30 as i64), limits: http.limits(), stop_with_parent: false, stream_bodies: false, tls: None, cookie_jar: false, http_allow: None, handler_deadline: time.duration_seconds(0 as i64), background_deadline: time.duration_seconds(30 as i64), trace: false, proxy_protocol: false, metrics: metrics.registry(), metrics_port: 0, on_metrics_listen: None, h2: false, io_uring: false, io_uring_zc_bytes: 3072, ktls: false, h3: false, h3_sock: None, h3_retry_above: Some(32), loopback: false }
 }
 
 pub function (c: Config) with_tls(cfg: server.Config): Result[Config, tls.TlsError] {
@@ -4293,7 +4293,7 @@ function __flight_watch[D: async.Driver](drv: D, fl: __Flight): __Flight {
     due = __Due { ns: time.instant_nanos(at) };
   }
   // A pair whose descriptor number closed gets no event, so the wait is due.
-  if async.stale(w.set) >= 0 {
+  if async.stale(w.set).is_some() {
     due = __Due { ns: 0i64 };
   }
   __Flight { ...fl, set: w.set, due: due }
@@ -6101,20 +6101,20 @@ function (q: __Quic) __h3_added(o: __H3Opened, path: [u8], opts: Config): __Quic
 
 // __h3_retry_wanted is whether a new client must prove its address with a
 // Retry before the server keeps state for it: when h3_retry_above or more
-// connections are still in their handshake. Under a flood of Initials from
+// connections are still in their handshake, and never when it is None. Under a flood of Initials from
 // spoofed addresses the handshakes never complete, so that count is what
 // grows.
 function __h3_retry_wanted(q: __Quic, opts: Config): bool {
-  if opts.h3_retry_above < 0 {
+  let Some(most) = opts.h3_retry_above else {
     return false;
-  }
+  };
   let n = 0;
   for c in q.conns {
     if c.quic().handshaking() {
       n += 1;
     }
   }
-  n >= opts.h3_retry_above
+  n >= most
 }
 
 function __h3_initial(h: packet.Header): bool {

@@ -57,7 +57,7 @@ func TestSelfHostByteLaneBoundsCheck(t *testing.T) {
 	}
 	shapes := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`movq \(%\w+\), %rdx\n\s+subq %\w+, %rdx\n\s+jb \S+\n\s+cmpq \$16, %rdx\n\s+jb \S+\n\s+movupd`),
-		"arm64-linux":  regexp.MustCompile(`ldr x6, \[x\d+\]\n\s+subs x16, x6, x\d+\n\s+b\.hs 1f\n\s+b \S+\n1:\n\s+cmp x16, #16\n\s+b\.hs 1f\n`),
+		"arm64-linux":  regexp.MustCompile(`ldr x6, \[x\d+\]\n\s+subs x16, x6, x\d+\n\s+b\.lo \S+\n\s+cmp x16, #16\n\s+b\.lo \S+\n`),
 	}
 	for target, shape := range shapes {
 		asm, err := os.ReadFile(cli.emit(t, src, target))

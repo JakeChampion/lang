@@ -1,0 +1,30 @@
+// What each x86-64 routine of the runtime leaves as it was. A routine that is
+// not here can change each register that a call can change.
+import "./ssa";
+
+const RSI: i32 = 1 << 1;
+
+const RDI: i32 = 1 << 2;
+
+const R8: i32 = 1 << 3;
+
+const R9: i32 = 1 << 4;
+
+const R10: i32 = 1 << 5;
+
+// A mask of caller registers, in the numbers of the allocator. The bit
+// `ssa.KERNEL_FLOATS` is for all the float registers. Each entry of the
+// routine keeps them.
+pub function kept(routine: string): i32 {
+  match routine {
+    "__fern_arr_box" | "__fern_str_box" | "__fern_str_box_hdr" => RSI | RDI | R8 | R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_alloc" | "__fern_raw_alloc" | "__fern_rec_box" | "__fern_alloc_u32_uninit" | "__fern_buf_new" => RSI | R8 | R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_arr_push" | "__fern_arr_push_u8" | "__fern_arr_push_u32" | "__fern_arr_inc_elems" => R8 | R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_str_free" => RDI | R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_alloc_u8" | "__fern_alloc_u32" | "__fern_alloc_bytes" | "__fern_arr_push_owned" | "__fern_arr_push_owned_u8" | "__fern_arr_push_owned_u32" | "__fern_arr_push_pair" | "__fern_arr_push_room" | "__fern_arr_pushn_owned_u8" => R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_box_dec" | "__fern_box_free" | "__fern_arr_dec" | "__fern_alloc_reuse" | "__fern_arr_inc_words" => R9 | R10 | ssa.KERNEL_FLOATS,
+    "__fern_str_eq" => RDI | R10 | ssa.KERNEL_FLOATS,
+    "__fern_str_concat" | "__fern_buf_push" | "__fern_arr_copy_elems" | "__fern_arr_slice" | "__fern_arr_slice_packed" | "__fern_arr_slice_u8" | "__fern_arr_slice_u32" => R10 | ssa.KERNEL_FLOATS,
+    _ => 0,
+  }
+}

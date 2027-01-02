@@ -308,6 +308,8 @@ is the number of slots it leaves.
 | `lgetxattr` | 2 | 1 |
 | `lgetxattr_bytes` | 2 | 1 |
 | `line` | 0 | 0 |
+| `listxattr` | 1 | 1 |
+| `llistxattr` | 1 | 1 |
 | `load` | 1 | 1 |
 | `load_i32` | 1 | 1 |
 | `load_i64` | 1 | 1 |
@@ -520,7 +522,6 @@ is the number of slots it leaves.
 | `tcp_close` | 1 | 1 |
 | `tcp_connect_with` | 3 | 1 |
 | `tcp_ktls` | 4 | 1 |
-| `tcp_listen` | 1 | 1 |
 | `tcp_listen_with` | 4 | 1 |
 | `tcp_local_port` | 1 | 1 |
 | `tcp_pollable` | 1 | 1 |

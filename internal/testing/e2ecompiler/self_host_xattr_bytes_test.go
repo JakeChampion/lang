@@ -112,6 +112,7 @@ func TestSelfHostWasmInterpXattrUnsupported(t *testing.T) {
 	for _, call := range []string{
 		`getxattr("a", "user.x")`, `lgetxattr("a", "user.x")`,
 		`getxattr_bytes("a", "user.x")`, `lgetxattr_bytes("a", "user.x")`,
+		`listxattr("a")`, `llistxattr("a")`,
 		`setxattr("a", "user.x", "text")`, `lsetxattr("a", "user.x", "text")`,
 		`setxattr_bytes("a", "user.x", [255 as u8])`, `lsetxattr_bytes("a", "user.x", [])`,
 	} {

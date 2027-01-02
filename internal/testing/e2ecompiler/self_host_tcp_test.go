@@ -14,7 +14,7 @@ import (
 )
 
 const tcpServerProgram = `function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+    let fd: Socket = tcp_listen_with([0u8, 0u8, 0u8, 0u8], 0, 128, false);
     if (fd.fd < 0) { return 91; }
     write("listening "); print_int(tcp_local_port(fd)); write("\n");
     let c: Socket = tcp_accept(fd);

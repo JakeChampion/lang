@@ -52,7 +52,7 @@ func TestSelfHostSharedLengthLoad(t *testing.T) {
 		if n := len(regexp.MustCompile(c.length).FindAllString(body, -1)); n != 1 {
 			t.Errorf("%s loads the length %d times, want once:\n%s", c.fn, n, body)
 		}
-		if n := strings.Count(body, "b "+c.trap); n != 2 {
+		if n := len(regexp.MustCompile(`b\.\w+ \S+`+c.trap).FindAllString(body, -1)); n != 2 {
 			t.Errorf("%s has %d checks that go to %s, want 2:\n%s", c.fn, n, c.trap, body)
 		}
 	}

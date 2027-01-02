@@ -7,6 +7,7 @@ import "./asmcore";
 import "./rtprofile";
 import "./cfikind";
 import "./rtmodule";
+import "./rtkeeps";
 import "./x86_native";
 import "./checker";
 import "./util";
@@ -813,13 +814,18 @@ function emit_sized_rec_box(own s: asmcore.EmitState, words: i32): asmcore.EmitS
 // and no allocation hook watches them. A unit of several keeps the general
 // routine, because the unit with the runtime does not see its calls.
 function sized_box_call(s: asmcore.EmitState, words: i64): bool {
-  compact_boxes(s) && !hev_on(s) && !s.split_units && asmcore.sized_rec_box_words(words)
+  plain_heap(s) && !s.split_units && asmcore.sized_rec_box_words(words)
 }
 
 // The box routines take and give a small block themselves when the
 // allocator counts nothing.
 function direct_boxes(s: asmcore.EmitState): bool {
-  compact_boxes(s) && !hev_on(s) && !s.has_need("alloc_count")
+  plain_heap(s) && !s.has_need("alloc_count")
+}
+
+// No tool watches the heap, so the routines do only what rtkeeps says.
+function plain_heap(s: asmcore.EmitState): bool {
+  compact_boxes(s) && !hev_on(s)
 }
 
 function compact_boxes(s: asmcore.EmitState): bool {
@@ -4587,7 +4593,7 @@ function needs_fs_runtime(s: asmcore.EmitState): bool {
     "hostname", "uname_field",
     "stat", "lstat", "statfs", "mounts", "sysctl", "access", "read_file",
     "read_file_bytes", "read_file_bytes_u8", "remove_file", "create_dir_all", "create_dir",
-    "remove_dir", "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at",
+    "remove_dir", "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "listxattr", "llistxattr", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at",
     "truncate", "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "pty_open", "set_file_times", "writer_set_times",
     "read_link", "read_link_bytes", "map_file", "getcwd", "chdir", "chroot", "setuid", "setgid", "setgroups", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_drop_cache", "sync",
     "umask", "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "temp_dir", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes",
@@ -4603,7 +4609,7 @@ function needs_heap_runtime(s: asmcore.EmitState): bool {
     "buf", "reader",
     "write_file", "write_file_bytes", "write_file_bytes_u8", "write_file_exec", "remove_dir_all", "temp_dir",
     "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "read_dir_ino_bytes", "read_dir_ino_all_bytes", "remove_file", "create_dir_all", "create_dir",
-    "remove_dir", "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at",
+    "remove_dir", "create_link", "clone_file", "create_symlink", "rename", "rename_noreplace", "rename_exchange", "getxattr", "getxattr_bytes", "getxattr_bytes_u8", "lgetxattr", "lgetxattr_bytes", "lgetxattr_bytes_u8", "listxattr", "llistxattr", "setxattr", "setxattr_bytes", "setxattr_bytes_u8", "lsetxattr", "lsetxattr_bytes", "lsetxattr_bytes_u8", "chmod", "chmod_at",
     "truncate", "mknod", "chown_at", "window_size", "set_window_size", "termios_get", "termios_set", "set_extproc", "pipe", "pty_open", "set_file_times", "writer_set_times",
     "read_link", "read_link_bytes", "map_file", "getcwd", "chdir", "chroot", "setuid", "setgid", "setgroups",
     "umask", "env", "environ", "raw_environ", "getgroups", "stat", "lstat", "statfs", "mounts", "sysctl",
@@ -8274,7 +8280,7 @@ function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc
   let rules = ssaalloccheck.Rules {
     nregs: ssa_nregs(), nsaved: ssa_nsaved(), nf: ssa_nfregs(), nfs: 0, abi_reg: 0,
     before_first: 6, before: ssa_fixed_masks(f, imm, no_spills, true, ssa.result_word_masks(f, ops)),
-    clobber_first: 0, clobbers: ssa_cold_clobbers(alloc.cold, ssa_kernel_clobbers(f, ops, s)), deny: s.ssa_deny,
+    clobber_first: 0, clobbers: ssa_cold_clobbers(alloc.cold, ssa_kernel_clobbers(f, ops, alloc.cold, s)), deny: s.ssa_deny,
     cold: alloc.cold, no_home: ssa_homeless(f, imm), floats: floats, carry: carry,
   };
   let why = ssaalloccheck.check(f, alloc.reg_of, rules);
@@ -8326,19 +8332,78 @@ function ssa_inline_kernel(tag: ir.OpKind): bool {
 // For each position, the caller registers that an inline kernel there
 // changes, as a mask over ssa_caller_reg. The mask is 0 at each other
 // position.
-function ssa_kernel_clobbers(f: ssa.SFunc, ops: ir.Op[], s: asmcore.EmitState): i32[] {
+function ssa_kernel_clobbers(f: ssa.SFunc, ops: ir.Op[], cold: ssa.CallCost[], s: asmcore.EmitState): i32[] {
   let masks: i32[] = [];
   for b in f.blocks {
-    for ins in b.insts {
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
       let mask = 0;
       if ins.kind_tag == ssa.FlatOpIns && ssa_inline_kernel(ops[ins.imm].kind_tag) {
         mask = ssa_kernel_mask(ops[ins.imm], s);
+      } else if ssa_full_call(cold[masks.len()]) && ssa.counted_call(b, k) {
+        mask = ssa_routine_clobbers(ins, s);
       }
       masks = masks.append(mask);
     }
     masks = masks.append(0);
   }
   masks
+}
+
+// Whether a call of this kind saves nothing, and has no mask of its own.
+function ssa_full_call(kind: ssa.CallCost): bool {
+  kind == ssa.HardCall || kind == ssa.KernelCall || kind == ssa.FloatKernelCall
+}
+
+// The registers that the call of a runtime routine changes, or 0 when it can
+// change each register that a call can change.
+function ssa_routine_clobbers(ins: ssa.SInst, s: asmcore.EmitState): i32 {
+  let kept = ssa_call_keeps(ins, s);
+  if kept == 0 || kept == ssa.KERNEL_FLOATS { 0 } else { (511 | ssa.KERNEL_FLOATS) & ~kept }
+}
+
+// The registers that the call of a runtime routine leaves as they were.
+function ssa_call_keeps(ins: ssa.SInst, s: asmcore.EmitState): i32 {
+  if plain_heap(s) { rtkeeps.kept(ssa_routine(ins, s)) & ~ssa_call_writes(ins) } else { 0 }
+}
+
+// The mask `kept` of `rtkeeps` with one bit for each register.
+function ssa_register_bits(kept: i32): i64 {
+  let floats = if (kept & ssa.KERNEL_FLOATS) != 0 { ssa.register_range(ssa_fbase(), ssa_fbase() + ssa_nfregs()) } else { 0i64 };
+  (kept & 511) as i64 | floats
+}
+
+// The registers that the call sequence of a runtime routine writes: the
+// result and the arguments.
+function ssa_call_writes(ins: ssa.SInst): i32 {
+  if ssa.text_eq(ins) {
+    return COLD_CLOBBERS;
+  }
+  if ins.kind_tag == ssa.ArrBoxIns || ssa_is_rt_call(ins) {
+    return LIGHT_CLOBBERS;
+  }
+  (1 << ssa_reg_args(ins.args.len())) - 1 | 1
+}
+
+// The runtime routine that `ins` calls, or "" for each other instruction.
+function ssa_routine(ins: ssa.SInst, s: asmcore.EmitState): string {
+  if ssa.text_eq(ins) {
+    return "__fern_str_eq";
+  }
+  if ins.kind_tag == ssa.ArrBoxIns {
+    return if ins.str == "box" { "__fern_rec_box" } else { "__fern_arr_box" };
+  }
+  if ins.kind_tag == ssa.StrCallIns {
+    return "__fern_" + ssa.runtime_helper_name(ins.str);
+  }
+  if ssa_is_rt_call(ins) {
+    return ssa_rt_routine(ins);
+  }
+  if ins.kind_tag != ssa.CallIns || !ircore.is_runtime_helper_call(ins.str, s) {
+    return "";
+  }
+  let sym = if ssa_frees_box(ins, s) { "__fn___fern_box_free" } else { helper_symbol(ins.str) };
+  if sym.starts_with("__fn_") { slice_unchecked(sym, 5, sym.len()).to_owned() } else { sym }
 }
 
 // 0 when the text of the kernel is not safe to live across.
@@ -8459,11 +8524,12 @@ function ssa_frame_words(nspill: i32, views: i32[], cold: ColdSaves): i32 {
   nspill + 3 * ssa.view_count(views) + cold.words
 }
 
-function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
+function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc, s: asmcore.EmitState): ColdSaves {
   let by_pos = __alloc_i64(ssa.position_count(f) + 1);
   let by_val = __alloc_i64(f.nvals);
   let at: i32[] = [];
   let results: i32[] = [];
+  let kept: i64[] = [];
   let first = 0;
   for b in f.blocks {
     for k in 0..b.insts.len() {
@@ -8471,6 +8537,7 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
       if pos < alloc.cold.len() && (alloc.cold[pos] == ssa.SlowCall || alloc.cold[pos] == ssa.BranchCall) {
         at = at.append(pos);
         results = results.append(b.insts[k].result);
+        kept = kept.append(ssa_register_bits(ssa_call_keeps(b.insts[k], s)));
       }
     }
     first = first + b.insts.len() + 1;
@@ -8478,7 +8545,7 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
   let live = ssa.live_masks(alloc, ssa.Changes { caller: ssa.register_range(0, ssa_nregs()) | ssa.register_range(ssa_fbase(), ssa_fbase() + ssa_nfregs()), saved: 0i64, lanes: [] }, at, results);
   let words = 0;
   for j in 0..at.len() {
-    let mask = live[j] & ~(COLD_CLOBBERS as i64);
+    let mask = live[j] & ~(COLD_CLOBBERS as i64 | kept[j]);
     if mask != 0i64 {
       words = words.max(COLD_SLOTS + 2 * __popcount64((mask >> ssa_fbase() as i64) as u64));
     }
@@ -8601,8 +8668,9 @@ function ssa_allocate(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], ops: ir.Op[],
   let words = ssa.result_word_masks(f, ops);
   let homeless = ssa_homeless(f, imm);
   let prefs = ssa_arg_prefs(f, s);
-  let kernels = ssa_kernel_clobbers(f, ops, s);
-  let cold = ssa.with_kernels(ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), compact_boxes(s) && !hev_on(s)), kernels);
+  let plain = ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), plain_heap(s));
+  let kernels = ssa_kernel_clobbers(f, ops, plain, s);
+  let cold = ssa.with_kernels(plain, kernels);
   let clobbers = ssa_cold_clobbers(cold, kernels);
   let live = ssalive.lives(f, ssa.hard_call_positions(f, cold), ssa.float_call_positions(f, cold));
   let kept = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, true, homeless, prefs, floats, ssa_nfregs(), 0, ssa_fixed_registers(f, imm, false, true, clobbers, words, s.ssa_deny), cold, live.crossing, live.crossing_float, live.lengths, ssa_spill_costs([]));
@@ -11307,8 +11375,12 @@ function ssa_box_release(ins: ssa.SInst, s: asmcore.EmitState): bool {
   ssa.inline_release(ins) && ins.imm == 7 && !s.rc_free_debug && !s.size
 }
 
+function ssa_frees_box(ins: ssa.SInst, s: asmcore.EmitState): bool {
+  ins.imm == ssa.SOLE_BOX && plain_heap(s) && !s.split_units
+}
+
 function ssa_rc_dec(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
-  if ins.imm == ssa.SOLE_BOX && compact_boxes(s) && !hev_on(s) && !s.split_units {
+  if ssa_frees_box(ins, s) {
     s = ssa_call_sym(helper_arg_moves(ins, reg_of, s).need("box_free"), "__fn___fern_box_free.u");
     return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
   }
@@ -11811,7 +11883,7 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if op == "tcp_close" {
     return s.need("task").need(op);
   }
-  if op == "tcp_listen" || op == "tcp_accept" {
+  if op == "tcp_accept" {
     return s.need(op);
   }
   if asmcore.ssa_host_bare(op) {
@@ -12457,45 +12529,56 @@ function lc_rt_req_free(s: asmcore.EmitState): asmcore.EmitState {
   s.write("    movq %rsi, __fern_lc_rt_req(%rip)\n")
 }
 
-function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
-  s = asmcore.ssa_x0_forget(s);
-  s = s.need("heap");
-  let sym = "__fern_alloc";
-  if ins.str == "alloc_u8" {
-    s = s.need("alloc_u8");
-    sym = "__fern_alloc_u8";
-  } else if ins.str == "alloc_u8_u8" {
-    s = s.need("alloc_bytes");
-    sym = "__fern_alloc_bytes";
-  } else if ins.str == "alloc_uninit_u8" || ins.str == "alloc_uninit" {
-    s = s.need("alloc_bytes_uninit");
-    sym = "__fern_alloc_bytes_uninit";
-  } else if ins.str == "alloc_uninit_u32" {
-    s = s.need("alloc_u32_uninit");
-    sym = "__fern_alloc_u32_uninit";
-  } else if ins.str == "alloc_u8_u16" || ins.str == "alloc_u8_u32" {
-    let w = slice_unchecked(ins.str, 9, ins.str.len()).to_owned();
-    s = s.need("alloc_" + w);
-    sym = "__fern_alloc_" + w;
-  } else if asmcore.packed_shift(ins.str) > 0 && ins.str.starts_with("arr_push") {
-    s = s.need(ins.str.replace("owned_", ""));
-    sym = "__fern_" + ins.str;
-  } else if ins.str == "raw_arr_box" {
-    sym = "__fern_arr_box";
-  } else if ins.str == "args" {
-    s = s.need("args");
-    sym = "__fern_args";
-  } else if ins.str == "map_hash_seed" {
-    s = asmcore.need_map_seed(s);
-    sym = "__fern_map_hash_seed";
-  } else if ins.str.starts_with("arr_push_owned") {
-    s = s.need("arr_push_owned");
-    sym = "__fern_arr_push_owned";
-  } else if ins.str.starts_with("arr_push") {
-    s = s.need("arr_push");
-    sym = "__fern_arr_push";
+function ssa_pushes_pair(ins: ssa.SInst): bool {
+  ins.str == "arr_push_owned_i64" && ins.args.len() == 3
+}
+
+// The routine of an rt_call.
+function ssa_rt_routine(ins: ssa.SInst): string {
+  let op = ins.str;
+  if ssa_pushes_pair(ins) {
+    return "__fern_arr_push_pair";
   }
-  if ins.str == "arr_push_owned_i64" && ins.args.len() == 3 {
+  if ssa.push_room(ins) {
+    return "__fern_arr_push_room";
+  }
+  if ssa.fused_push(ins) {
+    return "__fern_arr_pushn_owned_u8";
+  }
+  if asmcore.packed_shift(op) > 0 && op.starts_with("arr_push") {
+    return "__fern_" + op;
+  }
+  match op {
+    "alloc" => "__fern_raw_alloc",
+    "alloc_u8" => "__fern_alloc_u8",
+    "alloc_u8_u8" => "__fern_alloc_bytes",
+    "alloc_u8_u16" => "__fern_alloc_u16",
+    "alloc_u8_u32" => "__fern_alloc_u32",
+    "alloc_uninit" | "alloc_uninit_u8" => "__fern_alloc_bytes_uninit",
+    "alloc_uninit_u32" => "__fern_alloc_u32_uninit",
+    "raw_arr_box" => "__fern_arr_box",
+    "args" => "__fern_args",
+    "map_hash_seed" => "__fern_map_hash_seed",
+    _ => if op.starts_with("arr_push_owned") { "__fern_arr_push_owned" } else if op.starts_with("arr_push") { "__fern_arr_push" } else { "__fern_alloc" },
+  }
+}
+
+// What the routine `sym` of an rt_call needs in the program.
+function ssa_rt_needs(op: string, sym: string, s: asmcore.EmitState): asmcore.EmitState {
+  s = s.need("heap");
+  if op == "map_hash_seed" {
+    return asmcore.need_map_seed(s);
+  }
+  if op.starts_with("arr_push") {
+    return s.need(if asmcore.packed_shift(op) > 0 { op.replace("owned_", "") } else if op.starts_with("arr_push_owned") { "arr_push_owned" } else { "arr_push" });
+  }
+  if sym == "__fern_alloc" || sym == "__fern_raw_alloc" || sym == "__fern_arr_box" { s } else { s.need(slice_unchecked(sym, 7, sym.len())) }
+}
+
+function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  let sym = ssa_rt_routine(ins);
+  s = ssa_rt_needs(ins.str, sym, asmcore.ssa_x0_forget(s));
+  if ssa_pushes_pair(ins) {
     return ssa_push_pair(ins, reg_of, lp + "apair" + util.i32_to_string(ins.result), saves, s);
   }
   if ssa.push_room(ins) {
@@ -12521,7 +12604,6 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = s.write("    addq $24, %rdi\n");
   }
   if ins.str == "alloc" {
-    sym = "__fern_raw_alloc";
     s = lc_rt_req_alloc(s.need("raw_alloc"));
   }
   if ins.str.starts_with("arr_push") && ins.result >= 0 && !s.rc_free_debug {
@@ -12551,7 +12633,7 @@ function ssa_push_pair(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSave
     s = s.write("    movq %rsi, 8(%rdi,%rcx,8)\n    movq %rdx, 16(%rdi,%rcx,8)\n    movq %rax, (%rdi)\n");
     s = ssa_jmp(ssa_mov_rr(s, "%rax", "%rdi"), ls.end).lab_def(ls.slow);
   }
-  s = ssa_call_saving(s, "__fern_arr_push_pair", saves).lab_def(ls.end);
+  s = ssa_call_saving(s, ssa_rt_routine(ins), saves).lab_def(ls.end);
   ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s))
 }
 
@@ -12565,7 +12647,7 @@ function ssa_push_room(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSave
   s = ls.state;
   if s.rc_free_debug {
     s = ssa_parallel_moves([from], [ssa_rt_arg_reg(0)], s).write("    movl $" + n + ", %esi\n");
-    s = ssa_call_saving(s, "__fern_arr_push_room", saves).lab_def(ls.end);
+    s = ssa_call_saving(s, ssa_rt_routine(ins), saves).lab_def(ls.end);
     return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
   }
   let a = "%rdi";
@@ -12578,7 +12660,7 @@ function ssa_push_room(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSave
   s = push_count_test(a, (ins.imm & 1) == 1, ls, ssa_branch(s, IfG, ls.slow)).lab_def(ls.store);
   let c = ssa_slow_begin(ssa_store(reg_of, ins.result, a, s), ls.slow, ls.end);
   s = if a == "%rdi" { c.state } else { ssa_mov_rr(c.state, "%rdi", a) };
-  s = ssa_call_saving(s.write("    movl $" + n + ", %esi\n"), "__fern_arr_push_room", saves);
+  s = ssa_call_saving(s.write("    movl $" + n + ", %esi\n"), ssa_rt_routine(ins), saves);
   s = ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
   asmcore.ssa_x0_forget(ssa_slow_end(s, c.moved, ls.end))
 }
@@ -12615,7 +12697,7 @@ function ssa_fused_push(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSav
     s = ssa_jmp(ssa_mov_rr(s, "%rax", "%rdi"), ls.end).lab_def(ls.slow);
   }
   s = s.write("    movl %eax, %esi\n    movl $" + util.i32_to_string(n) + ", %edx\n");
-  s = ssa_call_saving(s, "__fern_arr_pushn_owned_u8", saves).lab_def(ls.end);
+  s = ssa_call_saving(s, ssa_rt_routine(ins), saves).lab_def(ls.end);
   ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s))
 }
 
@@ -14498,7 +14580,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let reg_of = alloc.reg_of;
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
-  s = asmcore.ssa_entry_loc(r.source_positions, s);
+  s = asmcore.ssa_entry_loc(r, s);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
@@ -14507,7 +14589,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let nspill = asmcore.ssa_lane_spill(f, ssa_frame_slots(homes, spilled_slots));
   let tails = ssa.tails_of(f, !rtprofile.on(s.profile));
   let leaf = !rtprofile.on(s.profile) && nspill == 0 && ssa.view_count(views) == 0 && !hev_on(s) && !ssa_calls_besides_tails(f, s, tails);
-  let cold = ssa_cold_saves(f, alloc);
+  let cold = ssa_cold_saves(f, alloc, s);
   let bare = !leaf && ssa_slotless(nspill, views, cold) && !hev_on(s) && tails.on && f.nparams <= ssa_nargs();
   let canary = 0;
   if s.harden && !leaf && !bare {
@@ -14517,7 +14599,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if canary > 0 {
     save = canary;
   }
-  let dbg = asmcore.dbg_vars(s.var_rows, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
+  let dbg = asmcore.dbg_vars(s, fn_label, alloc, r, formed.repl, seen_vals, seen_slots, ssa_dbg_locs(reg_of, asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes }, seen_vals.len() > 0), ssa.position_count(f));
   let epilogue = ssa_epilogue_for(saved);
   if leaf {
     epilogue = ssa_epilogue_mark();
@@ -15780,12 +15862,17 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
   let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), physicalbody.unit_abis(lowered)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
+  let deny = s.ssa_deny;
   for i in 0..fns.len() {
     if !s.has_named(fns[i].name) {
+      if plain_heap(s) {
+        s = asmcore.EmitState { ...s, ssa_deny: deny | ssa_register_bits(rtkeeps.kept(fns[i].name)) };
+      }
       s = emit_function_via_ir_pre(bodies[i], physicalbody.select(physical, i), s.prelift(unit.pre, i, bodies[i]), fns[i], s, vgate);
       s = s.with_named(fns[i].name);
     }
   }
+  s = asmcore.EmitState { ...s, ssa_deny: deny };
   s = emit_named_bodies(bodies, physical, unit.pre, fns.len(), s, vgate);
   irverifygate.report_census(vgate);
   s = emit_cfi_stubs_from(s, cf0);
@@ -16995,7 +17082,7 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
     "read_file", "read_file_bytes", "read_file_bytes_u8", "random_i32", "sleep_ms",
     "sleep_ns", "set_file_times", "writer_set_times", "statfs", "poll",
     "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "disable_core_dumps", "worker_region", "worker_exit", "worker_unmap",
-    "timer_fd", "tcp_listen", "tcp_local_port", "putchar",
+    "timer_fd", "tcp_local_port", "putchar",
     "udp_sendto_bytes", "udp_sendto_bytes_u8", "udp_sendmmsg", "udp_sendmmsg_u8", "udp_recvmmsg", "udp_recvmmsg_u8",
     "eprint", "tcp_listen_with", "tcp_socket_ctl", "udp_bind", "udp_bind_with", "udp_connect", "udp_sendto", "udp_recvfrom", "tcp_connect_with", "unix_listen", "unix_connect", "vsock_connect", "reactor_new", "reactor_ctl", "reactor_wait", "ring_new", "ring_ctl", "ring_wait", "ring_recv_u8", "ring_send_zc_u8", "tcp_recv_into", "tcp_ktls_u8", "udp_multicast_u8", "udp_bind_shared_u8", "tcp_sendfile",
     "tcp_listen_with_u8", "udp_bind_u8", "udp_bind_with_u8", "udp_connect_u8", "udp_sendto_u8", "udp_recvfrom_u8", "tcp_connect_with_u8", "tcp_addr_into_u8",
@@ -17150,6 +17237,12 @@ function emit_entry_runtime_part_7(s: asmcore.EmitState): asmcore.EmitState {
     }
     if s.has_need("lgetxattr_bytes_u8") {
       fs_roots = fs_roots + " " + "__fern_lgetxattr_bytes_u8";
+    }
+    if s.has_need("listxattr") {
+      fs_roots = fs_roots + " " + "__fern_listxattr";
+    }
+    if s.has_need("llistxattr") {
+      fs_roots = fs_roots + " " + "__fern_llistxattr";
     }
     if s.has_need("setxattr_bytes") {
       fs_roots = fs_roots + " " + "__fern_setxattr_bytes";
@@ -17611,10 +17704,6 @@ function emit_entry_runtime_part_15(s: asmcore.EmitState): asmcore.EmitState {
   }
   if s.has_need("udp_recvmmsg_u8") {
     s = emit_runtime("__fern_udp_recvmmsg_u8", s);
-  }
-  if s.has_need("tcp_listen") {
-    s = s.write("    .text\n");
-    s = emit_runtime("__fern_tcp_listen", s);
   }
   if s.has_need("tcp_accept") {
     s = s.write("    .text\n");

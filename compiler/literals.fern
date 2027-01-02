@@ -248,7 +248,8 @@ pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], bool)
   let ast.ExprLambda(lm) = c.callee else {
     return (out, false);
   };
-  if c.args.len() > 0 || lm.params.len() > 0 {
+  // A lambda that the source writes can also return from inside its body.
+  if !ast.is_value_block(c) {
     return (out, false);
   }
   body_leaves(lm.body, out)

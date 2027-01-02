@@ -46,7 +46,8 @@ install -m755 fern ~/.local/bin/fern    # anywhere on your $PATH
 ```
 
 Each asset ships a `*.tar.gz.sha256` alongside it if you want to verify
-the download. The archive holds the one `fern` binary: the compiler, written
+the download. [Verify a download](../../reference/verify/) also has the command
+for the signed attestation. The archive holds the one `fern` binary: the compiler, written
 in Fern, with its standard library inside it, so it needs nothing beside it
 and no network. On first use it unpacks that standard library into a
 cache directory (`$FERN_CACHE_DIR`, else `~/Library/Caches` on macOS and
