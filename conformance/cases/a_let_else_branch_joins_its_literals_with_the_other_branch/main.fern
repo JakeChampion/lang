@@ -1,0 +1,98 @@
+// A block with a let-else joins the literals of its value with the other
+// branch, as a block that always gives a value does.
+import "std/f64";
+import "std/option";
+
+enum Box[T] { Full(T), Empty }
+
+function find(n: i32): Option[i32] {
+  if n > 0 { Some(n) } else { None }
+}
+
+function twice(x: Option[f64]): i32 {
+  (x.unwrap_or(0.0) * 2.0) as i32
+}
+
+function option(c: bool, k: i32): i32 {
+  let n = 4;
+  let s = match c {
+    true => {
+      let Some(_) = find(k) else {
+        return -1;
+      };
+      Some(n)
+    },
+    false => Some(1.5),
+  };
+  twice(s)
+}
+
+function tuple(c: bool, k: i32): i32 {
+  let n = 4;
+  let s = if c {
+    (1.5, 2)
+  } else {
+    let Some(_) = find(k) else {
+      return -1;
+    };
+    let q = (n, 1);
+    q
+  };
+  (s.0 * 2.0) as i32 + s.1
+}
+
+function union(c: bool, k: i32): i32 {
+  let n = 4;
+  let x = 1.5;
+  let s = match c {
+    true => {
+      let Some(_) = find(k) else {
+        return -1;
+      };
+      let q = Full(n);
+      q
+    },
+    false => Full(x),
+  };
+  match s {
+    Full(v) => (v * 2.0) as i32,
+    Empty => 0,
+  }
+}
+
+// The value is the integer itself, which the join makes a float.
+function number(c: bool, k: i32): i32 {
+  let n = 4;
+  let s = if c {
+    1.5
+  } else {
+    let Some(_) = find(k) else {
+      return -1;
+    };
+    n
+  };
+  (s * 2.0) as i32
+}
+
+// The value that leaves the function is the same local. It stays an integer.
+function leave(c: bool, k: i32): i32 {
+  let n = 4;
+  let s = match c {
+    true => if k > 0 {
+      n
+    } else {
+      return n;
+    },
+    false => 1.5,
+  };
+  (s * 2.0) as i32
+}
+
+function main(): i32 {
+  print(f"{option(true, 1)} {option(true, 0)} {option(false, 0)}");
+  print(f"{tuple(true, 0)} {tuple(false, 1)} {tuple(false, 0)}");
+  print(f"{union(true, 1)} {union(true, 0)} {union(false, 0)}");
+  print(f"{number(true, 0)} {number(false, 1)} {number(false, 0)}");
+  print(f"{leave(true, 1)} {leave(true, 0)} {leave(false, 0)}");
+  0
+}

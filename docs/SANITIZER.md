@@ -46,8 +46,8 @@ a sanitized binary drops into an existing harness unchanged.
 
 The two fatal checks route through `__fern_report`, the same abort path the
 bounds and arena checks use, so each names its cause on stderr and prints the
-frame-pointer backtrace under it. Build with `-g` and the addresses resolve to
-functions and lines through `addr2line`. The first frame of a report about a
+frame-pointer backtrace under it, with the function and the line of each frame.
+The first frame of a report about a
 raw access, a misaligned atomic or a raw release is the access itself
 (`TestSelfHostSanitizeReportNamesTheLine`). Under gdb, `break __fern_report` stops
 with the offending frame still on the stack — the old bare-`ud2` recipe's

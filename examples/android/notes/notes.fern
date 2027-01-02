@@ -69,6 +69,8 @@ pub enum Msg {
   Undo,
   Redo,
   Whole,
+  Copy,
+  Clear,
   Ask(Dialog),
   Typed(string),
   Named,
@@ -204,7 +206,7 @@ function removed(m: Model, dev: Device, id: string): Model {
 function brushed(m: Model, b: hand.Brush): Model {
   let out = Model { ...m, brush: b };
   match m.open {
-    Some(o) => with_open(out, Open { ...o, ed: hand.Editor { ...o.ed, brush: b } }),
+    Some(o) => with_open(out, Open { ...o, ed: o.ed.with_brush(b) }),
     None => out,
   }
 }
@@ -215,7 +217,7 @@ function picked(m: Model, t: hand.Tool): Model {
   let out = brushed(m, hand.Brush { ...m.brush, tool: t });
   match t {
     hand.Draw(k) => Model { ...out, drawing: k, panel: again && !m.panel },
-    hand.Wipe => Model { ...out, panel: false },
+    hand.Wipe | hand.Pick => Model { ...out, panel: false },
   }
 }
 
@@ -282,6 +284,8 @@ function on_page(m: Model, o: Open, msg: Msg): Model {
     Lost => edited(m, o, o.ed.lost()),
     Undo => edited(m, o, o.ed.undo()),
     Redo => edited(m, o, o.ed.redo()),
+    Copy => edited(m, o, o.ed.copied()),
+    Clear => edited(m, o, o.ed.cleared()),
     Whole => with_open(m, Open { ...o, ed: hand.Editor { ...o.ed, cam: hand.around(doc.bounds(o.ed.doc.strokes), free(w)) } }),
     Finger => with_open(Model { ...m, pen: !o.ed.pen }, Open { ...o, ed: hand.Editor { ...o.ed, pen: !o.ed.pen } }),
     _ => m,
@@ -318,7 +322,7 @@ function after(own m: Model, msg: Msg, dev: Device): Model {
     Frame => m,
     Seen(w) => resized(m, dev, w),
     Near(a, b) => Model { ...m, near: (a, b) },
-    Touched(_) | Lost | Undo | Redo | Whole | Finger => match m.open {
+    Touched(_) | Lost | Undo | Redo | Whole | Copy | Clear | Finger => match m.open {
       Some(o) => on_page(m, o, msg),
       None => m,
     },
@@ -446,8 +450,14 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
     tool("pen", "Pen", t == hand.Draw(ink.Pen), icons.pen, Pick(hand.Draw(ink.Pen))),
     tool("marker", "Marker", t == hand.Draw(ink.Marker), icons.marker, Pick(hand.Draw(ink.Marker))),
     tool("eraser", "Eraser", t == hand.Wipe, icons.eraser, Pick(hand.Wipe)),
+    tool("select", "Select", t == hand.Pick, icons.select, Pick(hand.Pick)),
     dot.width(48.0).height(48.0).on_tap(Pick(hand.Draw(m.drawing))).described("Color and size"),
   ]).spaced(4.0).padding(6.0).background(ui.Surface).rounded(30.0).border(ui.Outline, 1.0).modal()
+}
+
+// What a person can do with the selected strokes.
+function picks(): ui.El[Msg] {
+  ui.row([ui.text_button("Copy", Copy), ui.text_button("Delete", Clear)]).spaced(8.0).padding(4.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
 }
 
 function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
@@ -469,6 +479,9 @@ function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
   let kids: ui.El[Msg][] = [bar, ui.space[Msg]().grow(1.0)];
   if m.panel {
     kids = kids.append(panel(m, o, s));
+  }
+  if o.ed.chosen.len() > 0 {
+    kids = kids.append(picks());
   }
   kids = kids.append(tools(m, s));
   let over: ui.El[Msg] = ui.column(kids).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 4.0).wide().tall();
@@ -549,7 +562,8 @@ function effects(m: Model, dev: Device): Model {
   let Some(w) = m.window else {
     return m;
   };
-  dev.show(stage.Scene { strokes: o.ed.doc.strokes, live: o.ed.live(), marks: o.ed.marks, cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
+  let (strokes, held) = o.ed.split();
+  dev.show(stage.Scene { strokes: strokes, held: held, live: o.ed.live(), marks: o.ed.marks, picked: o.ed.picked(), cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
   Model { ...m, due: false, open: Some(Open { ...o, ed: hand.Editor { ...o.ed, news: [] } }) }
 }
 

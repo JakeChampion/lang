@@ -67,6 +67,7 @@ The app needs Android 8 or later.
 | `journey.fern` | The states of a trip, and the work that finds it. |
 | `panel.fern` | The rows of a trip on the screen. |
 | `phone.fern` | The simulated phone of the tests. |
+| `drawn.fern` | The layers of a vector tile for the tests. |
 | `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
 
 These modules of the standard library do the work:
@@ -97,10 +98,14 @@ until a finger moves it. The fixes stop when the app is not on the screen.
 
 The app keeps the place of the camera and the view of the map for its next start.
 
-## The terrain view
+## The views of the map
 
-The button `Map view` opens a sheet with two views: `Map` and `Terrain`. The terrain
-view has light and shade on the hills, and contour lines with their heights:
+The button `Map view` opens a sheet with three views: `Map`, `Terrain` and `Satellite`.
+The app asks for the heights and for the photos only when you select their view.
+
+### Terrain
+
+The terrain view has light and shade on the hills, and contour lines with their heights:
 
 - The light comes from the northwest. A flat area has no light and no shade.
 - Two contour lines are 10 m apart from the zoom 14, and 20 m, 50 m and 100 m apart
@@ -110,10 +115,24 @@ view has light and shade on the hills, and contour lines with their heights:
   plain map.
 
 The heights come from [Mapterhorn](https://mapterhorn.com/), which needs no key. Its
-[attribution](https://mapterhorn.com/attribution) page has the sources. The app asks for
-them only in the terrain view. A worker makes the light and the lines one time for
+[attribution](https://mapterhorn.com/attribution) page has the sources. A worker makes the light and the lines one time for
 each tile, and the app keeps only these. Mapterhorn has more detail for some countries.
 Where it has no tile of a zoom, the app uses the tile above it.
+
+### Satellite
+
+The satellite view has photos of the earth below thin roads, borders and names:
+
+- The photos come from Mapterhorn too. For most of the earth they come from a satellite,
+  and one pixel is about 10 m. A house is too small to see there.
+- For some countries, such as Switzerland, they come from an aircraft and show single
+  cars.
+- The app uses the last photo of a place for the deeper zooms. The roads and the names
+  stay sharp.
+- The photos are darker in the dark map.
+
+A worker changes each photo to the ETC2 format of `std/etc2`. The GPU reads this format
+directly, so a photo needs 128 KB of its memory and not 1 MB.
 
 ## The tiles of the map
 
@@ -129,7 +148,7 @@ The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
   Android can also remove them when the phone has not much room.
 - After an error, the app waits for 10 seconds before it asks that server again.
 
-`Use the internet` on the page `Map files` turns off these tiles, the hills, and the
+`Use the internet` on the page `Map files` turns off these tiles, the hills, the photos, and the
 search and the routes of the servers. It is on at the first start.
 
 The tiles have the layers of
@@ -151,7 +170,9 @@ postcode of the United Kingdom. The app sends the text only after Enter or a tap
 `Search the internet`, and not for each letter. Each place shows its distance from the
 phone. When the answer has one place, the map goes there.
 
-A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
+A full postcode is the exception: the app searches for it at its last letter, and shows
+the place in the list. A postcode can have no space. It is for a group of houses, so its
+pin is in the middle of them. An address with its postcode, such as
 `10 Downing Street SW1A 2AA`, gives the exact place.
 
 The services do not have each house.
@@ -380,7 +401,7 @@ when they need more than 128 MB, and when the phone has not much memory. It free
 all of them when its window does not show. The APK for arm64 and x86-64 has
 15.3 MB.
 
-No phone ran the app yet. The app writes these lines to logcat. They give the
+The app runs on a phone, but no time in this section is from one. The app writes these lines to logcat. They give the
 times of a cold start and of a frame:
 
 ```text
@@ -422,5 +443,5 @@ voice must read the next turn.
 - A search for a postcode of a country other than the United Kingdom.
 - Places that change while the person types an address. The search starts after Enter.
 - Icons for the points of interest. The map shows their names.
-- Terrain, satellite pictures and 3D buildings.
+- 3D buildings, and sharper photos for more countries.
 - A download that goes on while the window of the app is away for a long time.

@@ -1,3 +1,4 @@
+import "./matchdesugar";
 import "./ast";
 import "./astbuild";
 
@@ -255,9 +256,19 @@ pub function branch_leaves(e: ast.Expr, own out: ast.Expr[]): (ast.Expr[], bool)
   body_leaves(lm.body, out)
 }
 
+// branch_exits is true for a branch that leaves its block. The value
+// after the jump is a copy of its `return` that the parser adds, not a value
+// of the block.
+pub function branch_exits(body: ast.Stmt[]): bool {
+  body.len() > 1 && matchdesugar.stmt_exits(body[body.len() - 2])
+}
+
 function body_leaves(body: ast.Stmt[], own out: ast.Expr[]): (ast.Expr[], bool) {
   if body.len() == 0 {
     return (out, false);
+  }
+  if branch_exits(body) {
+    return (out, true);
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {

@@ -1,5 +1,5 @@
 // The sheet with the views of the map: the map with one colour for each kind of
-// ground, and the map with the hills. Each has a small picture.
+// ground, the map with the hills, and photos of the earth. Each has a small picture.
 import "std/android/draw";
 import "std/android/ui";
 import "std/array";
@@ -12,10 +12,13 @@ import "./style";
 // What a tap in the sheet tells the app.
 pub struct Acts[M] { show: (look.Ground) => M, close: M }
 
+const VIEWS: look.Ground[] = [look.Plain, look.Hills, look.Photos];
+
 function name(g: look.Ground): string {
   match g {
     look.Plain => "Map",
     look.Hills => "Terrain",
+    look.Photos => "Satellite",
   }
 }
 
@@ -25,7 +28,7 @@ pub function kept(g: look.Ground): string {
 }
 
 pub function read_kept(text: string): look.Ground {
-  if text == name(look.Hills) { look.Hills } else { look.Plain }
+  VIEWS.find((g: look.Ground): bool => name(g) == text).unwrap_or(look.Plain)
 }
 
 const HIGH: i32 = 0xF4F1EA;
@@ -47,6 +50,20 @@ function hill(f: draw.Frame, cx: i32, cy: i32, r: i32): () {
   }
 }
 
+// Fields, a wood and a lake from above.
+function fields(f: draw.Frame, w: i32, h: i32): () {
+  let tones = [0x5B7A3C, 0x86934F, 0x49682F, 0xA39A62, 0x6C8745, 0x3E5A2C];
+  for k in 0..12 {
+    let (col, row) = (k % 4, k / 4);
+    f.fill(w * col / 4, h * row / 3, w / 4 + 1, h / 3 + 1, style.hex(tones[(k * 5 + row) % 6]));
+  }
+  for k in 0..22 {
+    f.disc(w / 20 + k * 37 % (w / 3), h / 12 + k * 53 % (h / 2), h / 13, style.hex(if k % 3 == 0 { 0x2F4A24 } else { 0x25401E }));
+  }
+  f.disc(w * 3 / 4, h * 3 / 10, h / 5, style.hex(0x2B4F66));
+  f.disc(w * 17 / 20, h * 2 / 5, h / 7, style.hex(0x2B4F66));
+}
+
 // A part of the map in the view `g`, of the width `w` and the height `h`.
 function scene(g: look.Ground, w: i32, h: i32): draw.Frame {
   let f = draw.offscreen(w, h);
@@ -60,6 +77,9 @@ function scene(g: look.Ground, w: i32, h: i32): draw.Frame {
       f.fill(0, 0, w, h, style.hex(0xC2DFB2));
       hill(f, w * 2 / 5, h * 9 / 20, h * 2 / 5);
       hill(f, w * 17 / 20, h / 5, h / 4);
+    },
+    look.Photos => {
+      fields(f, w, h);
     }
   }
   let low = h as f64 * 0.85;
@@ -81,17 +101,17 @@ function picture(g: look.Ground, back: i32): (draw.Frame, i32, i32, i32, i32) =>
 
 function choice[M](g: look.Ground, now: look.Ground, back: i32, acts: Acts[M]): ui.El[M] {
   let on = g == now;
-  let shown = ui.canvas[M](f"view {name(g)} {back}", picture(g, back)).width(112.0).height(72.0);
+  let shown = ui.canvas[M](f"view {name(g)} {back}", picture(g, back)).wide().height(72.0);
   ui.column([
-    ui.row([shown]).padding(6.0).rounded(14.0).border(if on { ui.Primary } else { ui.Surface }, 2.0),
+    ui.row([shown]).wide().padding(6.0).rounded(14.0).border(if on { ui.Primary } else { ui.Surface }, 2.0),
     ui.text[M](name(g)).sized(13.0).weighted(if on { 500 } else { 400 }).colored(if on { ui.Primary } else { ui.Muted }),
-  ]).aligned(ui.Center).spaced(4.0).on_tap(acts.show(g)).described(name(g) + (if on { ", on" } else { "" }))
+  ]).aligned(ui.Center).spaced(4.0).wide().on_tap(acts.show(g)).described(name(g) + (if on { ", on" } else { "" }))
 }
 
 // The sheet. `back` is the colour below it, and `note` tells what a person must know
 // before the choice.
 pub function sheet[M](now: look.Ground, back: i32, note: string, acts: Acts[M]): ui.El[M] {
   let top = ui.row([ui.text[M]("Map view").sized(18.0).weighted(500).wide(), ui.text_button("Close", acts.close)]).aligned(ui.Center).wide();
-  let all = ui.row([look.Plain, look.Hills].map((g: look.Ground): ui.El[M] => choice(g, now, back, acts))).spaced(12.0);
+  let all = ui.row(VIEWS.map((g: look.Ground): ui.El[M] => choice(g, now, back, acts))).wide();
   ui.column([top, all, ui.text[M](note).sized(12.0).wrapped().colored(ui.Muted)]).spaced(10.0).padding(16.0).background(ui.Surface).rounded(16.0).wide()
 }

@@ -1,0 +1,113 @@
+// The tests of std/etc2.
+import "std/array";
+import "std/etc2";
+import "std/hex";
+import "std/i32";
+import "std/result";
+import "std/test";
+
+// Two blocks of each mode with random bits, and the red, green and blue of their 8 by 4
+// pixels. The pixels are those of another decoder, texture2ddecoder.
+const BLOCKS: (string, string, string)[] = [
+  ("individual", "a54dca182530bb1d3460be31201e69fe", "b24cd4a23cc4007340bfffff386bc02255aa4477cc386bc0ac46cea842cabfffff0073402255aa4477cc386bc02255aab24cd4ac46ce34bc8976fecb0800b2803cff5612ff803cffb24cd4ac46cebfffffbfffff0800b2803cff803cff5612ff"),
+  ("differential", "6d132cded6237b2ed91e3f721fcb1971", "4a00088c314affe0bf000000b4000fff4263ab0000ab0000010000010000000000ffe0bfd10b2cff4263d5001ff91a43d57a938c314a230000000000eb2546b4000fd5001ff91a43d57a938c314affe0bf230000d10b2cd10b2cab0000f91a43"),
+  ("T", "f20894ea27e689c6071a48cb2dbd574a", "aa0088aa0088822dd7aa00884488cc4488cc2468ac64a8ec822dd79944ee9944ee9944ee64a8ec4488cc64a8ec4488cc822dd7822dd79944eeaa00884488cc64a8ec2468ac64a8ecaa0088822dd7b05bffb05bff2468ac4488cc4488cc3311aa"),
+  ("H", "8af2211f9ee491c54af2b34f430a0734", "002c1b3a7e6d002c1b1b000ad99595591515262659d995953a7e6d6d4b5c6d4b5c3a7e6da6a6d9591515262659d995951b000a1b000a6d4b5c3a7e6d591515d99595591515a6a6d93a7e6d1b000a6d4b5c1b000aa6a6d9d99595d99595d99595"),
+  ("plane", "5101fbe6cf9a48d5d29d1c0b63ffd729", "a281ffac95f3b7a8e7c1bcdba61ce3822eea5d3ff13951f88c72d59686c9a099bdabadb1bb43d49755db7266e24e78e97664aa80779e8a8b92949e86d16bc5ac7ccc888ed3639fda5f55806a6874747c687e8f5ce692b5c1a3bc9db5c378c6ca"),
+];
+
+// The red, the green and the blue of pixels with four bytes.
+function colours(px: [u8]): u8[] {
+  let out: u8[] = [];
+  for i in 0..px.len() {
+    if i % 4 < 3 {
+      out = out.append(px[i]);
+    }
+  }
+  out
+}
+
+function test_modes(): test.TestOutcome {
+  for (mode, blocks, want) in BLOCKS {
+    let got = etc2.decode(8, 4, hex.decode(blocks).unwrap_or([])).unwrap_or([]);
+    if hex.encode(colours(got)) != want || got.len() != 128 || got[3] != 255u8 {
+      return test.fail(f"{mode}: {hex.encode(colours(got))}");
+    }
+  }
+  test.pass()
+}
+
+// A picture with the colour that `of` gives for the pixel x, y.
+function picture(width: i32, height: i32, of: (i32, i32) => (i32, i32, i32)): u8[] {
+  let out: u8[] = [];
+  for y in 0..height {
+    for x in 0..width {
+      let (r, g, b) = of(x, y);
+      out = out.append(r as u8).append(g as u8).append(b as u8).append(255u8);
+    }
+  }
+  out
+}
+
+// The largest difference of a channel after the blocks of a picture, or 1000 for an
+// error.
+function worst(width: i32, height: i32, px: [u8]): i32 {
+  let Ok(blocks) = etc2.encode(width, height, px) else {
+    return 1000;
+  };
+  let Ok(back) = etc2.decode(width, height, blocks) else {
+    return 1000;
+  };
+  if blocks.len() != etc2.size(width, height) || back.len() != px.len() {
+    return 1000;
+  }
+  let most = 0;
+  for i in 0..px.len() {
+    most = most.max((back[i] as i32 - px[i] as i32).abs());
+  }
+  most
+}
+
+// One colour, a colour that changes evenly, and two colours in the two halves.
+function test_shapes(): test.TestOutcome {
+  let one = worst(8, 8, picture(8, 8, (_x: i32, _y: i32): (i32, i32, i32) => (200, 30, 90)));
+  let even = worst(16, 8, picture(16, 8, (x: i32, y: i32): (i32, i32, i32) => (40 + 9 * x, 60 + 5 * y, 200 - 4 * x - 6 * y)));
+  let sides = worst(4, 4, picture(4, 4, (x: i32, _y: i32): (i32, i32, i32) => if x < 2 { (255, 0, 0) } else { (0, 0, 255) }));
+  let stacked = worst(4, 4, picture(4, 4, (_x: i32, y: i32): (i32, i32, i32) => if y < 2 { (255, 255, 255) } else { (0, 0, 0) }));
+  test.assert_true(one <= 4 && even <= 4 && sides <= 9 && stacked <= 2)
+}
+
+// Each of the four grey levels of a table comes back.
+function test_levels(): test.TestOutcome {
+  let most = worst(4, 4, picture(4, 4, (x: i32, y: i32): (i32, i32, i32) => {
+    let v = [100, 124, 140, 164][(x + y) % 4];
+    (v, v, v)
+  }));
+  test.assert_true(most <= 8)
+}
+
+// The sides of a picture do not need to be multiples of 4.
+function test_edges(): test.TestOutcome {
+  let px = picture(5, 3, (x: i32, y: i32): (i32, i32, i32) => (40 * x, 50 * y, 90));
+  let line = picture(1, 1, (_x: i32, _y: i32): (i32, i32, i32) => (10, 20, 30));
+  test.assert_eq(f"{etc2.size(5, 3)} {etc2.size(1, 1)} {worst(5, 3, px) < 40} {worst(1, 1, line) <= 4}", "16 8 true true")
+}
+
+function test_errors(): test.TestOutcome {
+  let said = [etc2.encode(0, 4, []), etc2.encode(16385, 1, []), etc2.encode(4, 4, [1, 2, 3]), etc2.decode(4, -1, []), etc2.decode(4, 4, [1, 2, 3, 4, 5, 6, 7])].map((r: Result[u8[], etc2.EtcError]): string => match r {
+    Ok(_) => "no error",
+    Err(etc2.InvalidDimensions) => "dimensions",
+    Err(etc2.InvalidLength) => "length",
+  });
+  test.assert_eq(said.join(","), "dimensions,dimensions,length,dimensions,length")
+}
+
+function main(): i32 {
+  let r = test.new("std/etc2");
+  r = r.it("decodes each mode as another decoder does", test_modes);
+  r = r.it("keeps one colour, an even change and two halves", test_shapes);
+  r = r.it("keeps the levels of a table", test_levels);
+  r = r.it("has blocks past the edge of a picture", test_edges);
+  r = r.it("gives an error for wrong dimensions and lengths", test_errors);
+  r.finish()
+}
