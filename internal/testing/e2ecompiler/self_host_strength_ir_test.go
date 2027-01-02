@@ -65,14 +65,14 @@ func TestSelfHostStrengthShiftImmediateShape(t *testing.T) {
 		},
 		{
 			target:  "arm64-linux",
-			want:    `lsl x[0-9]+, x[0-9]+, #3`,
+			want:    `sbfiz x[0-9]+, x[0-9]+, #3, #29`,
 			unwant:  []string{`mul x[0-9]+, x[0-9]+, x[0-9]+`, `and x[0-9]+, x[0-9]+, #31`},
 			extra:   []string{"-target", "arm64-linux"},
 			backend: "asm_arm64_ir.fern",
 		},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
-			asm := string(runCapture(t, gcc, runner, driverBin, src, tc.extra...))
+			asm := functionListing(string(runCapture(t, gcc, runner, driverBin, src, tc.extra...)), "__fn_shift8")
 			if !matchShape(asm, tc.want) {
 				t.Errorf("%s emitted no %q for `x * 8`:\n%s", tc.backend, tc.want, asm)
 			}

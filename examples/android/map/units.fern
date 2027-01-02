@@ -1,0 +1,81 @@
+// Distances and speeds in the units of the country of the person.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/string";
+
+// `Yards` and `Feet` are for a country with miles, and name the unit of a short
+// distance.
+@derive(cmp.Eq)
+pub enum Units { Metres, Yards, Feet }
+
+// The units for the first language of the phone, such as "en-GB".
+pub function of(languages: string[]): Units {
+  match languages.first() {
+    Some(l) => match l.split("-").last().unwrap_or("") {
+      "GB" => Yards,
+      "US" | "LR" => Feet,
+      _ => Metres,
+    },
+    None => Metres,
+  }
+}
+
+const MILE: f64 = 1609.344;
+
+// The number nearest to `v` that is a multiple of `step`, and at least `least`.
+function to_step(v: f64, step: i32, least: i32): i32 {
+  ((v / (step as f64)).round() as i32 * step).max(least)
+}
+
+// A large distance with its unit. `one` and `many` are the words of the unit.
+function large(v: f64, one: string, many: string): string {
+  if v < 9.95 {
+    let text = v.to_string_prec(1);
+    if text == "1.0" && one != many { "1" + one } else { text + many }
+  } else {
+    f"{v.round() as i32}{many}"
+  }
+}
+
+// A distance that is simple to read or to hear. A voice says the long words.
+pub function (u: Units) distance(metres: f64, voice: bool): string {
+  match u {
+    Metres => {
+      let short = if voice { " metres" } else { " m" };
+      if metres < 95.0 {
+        f"{to_step(metres, 10, 10)}{short}"
+      } else if metres < 975.0 {
+        f"{to_step(metres, 50, 50)}{short}"
+      } else {
+        if voice { large(metres / 1000.0, " kilometre", " kilometres") } else { large(metres / 1000.0, " km", " km") }
+      }
+    },
+    Yards => miles(metres, metres / 0.9144, 425.0, if voice { " yards" } else { " yd" }, voice),
+    Feet => miles(metres, metres / 0.3048, 975.0, if voice { " feet" } else { " ft" }, voice),
+  }
+}
+
+// A distance in miles, or in the short unit for less than `most` of it.
+function miles(metres: f64, short: f64, most: f64, unit: string, voice: bool): string {
+  if short < 95.0 {
+    f"{to_step(short, 10, 10)}{unit}"
+  } else if short < most {
+    f"{to_step(short, 50, 50)}{unit}"
+  } else if voice {
+    large(metres / MILE, " mile", " miles")
+  } else {
+    large(metres / MILE, " mi", " mi")
+  }
+}
+
+// The number of a speed in kilometres each hour.
+pub function (u: Units) speed(kmh: f64): i32 {
+  (if u == Metres { kmh } else { kmh * 1000.0 / MILE }).round() as i32
+}
+
+pub function (u: Units) speed_name(): string {
+  if u == Metres { "km/h" } else { "mph" }
+}

@@ -489,15 +489,9 @@ pub function (j: Jar) set(request_url: string, set_cookie: string, now: time.Tim
 }
 
 pub function (j: Jar) header(request_url: string, now: time.Timestamp): Option[string] {
-  let u = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" };
-  match url.parse(request_url) {
-    Ok(p) => {
-      u = p;
-    },
-    Err(_) => {
-      return None;
-    }
-  }
+  let Ok(u) = url.parse(request_url) else {
+    return None;
+  };
   let host = u.host.to_lower();
   let path = __request_path(u);
   let secure = u.scheme.to_lower() == "https";

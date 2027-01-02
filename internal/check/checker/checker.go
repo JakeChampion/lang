@@ -1936,6 +1936,14 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			}},
 		}
 	}
+	for _, name := range []string{"listxattr", "llistxattr"} {
+		c.info.FuncSigs[name] = &ast.FuncType{
+			Params: []ast.Type{ast.StringType{}},
+			Result: ast.EnumType{Name: "Result", Args: []ast.Type{
+				ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}, ast.EnumType{Name: "IoError"},
+			}},
+		}
+	}
 	for _, name := range []string{"setxattr_bytes", "lsetxattr_bytes"} {
 		c.info.FuncSigs[name] = &ast.FuncType{
 			Params: []ast.Type{ast.StringType{}, ast.StringType{}, ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}},
@@ -17217,6 +17225,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
 				c.defaultLitFuncWide(n.Args[i], paramAt(declaredFt, i), sub, destSub)
+				c.defaultLitFuncFloat(n.Args[i], paramAt(declaredFt, i), n.Args[0], paramAt(declaredFt, 0), sub)
 				if isCompositeType(at) && !c.openSteps[n] {
 					// A literal that i32 does not hold decides its part of the receiver.
 					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
@@ -17310,6 +17319,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 					c.writtenParams = nil
+					if i == 0 && (recvIsArg0 || n.Method != nil) && !c.openValue(n.Args[0], s) {
+						for tp, t := range sub {
+							if c.holdsBareEnum(t) {
+								writtenParams[tp] = true
+							}
+						}
+					}
 				} else if recvWidth {
 				} else {
 					c.litDefaulting = litRecv
@@ -18062,6 +18078,15 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.fixLitLocal(c.litIdents[id], rn, n.P)
 				lt = c.litIdents[id].width
 			}
+			if c.wideCallPart(n.Value) {
+				// The wide part is an i64, and the local takes its width later.
+				ll := c.litIdents[id]
+				ll.onFix = append(ll.onFix, func(w ast.NumberType) {
+					if w.Width != 64 {
+						c.errfCode(n.P, "E003", "variable %q: expected %s, got i64", id.Name, w)
+					}
+				})
+			}
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.litFloatIdents[id] != nil {
 			ll := c.litFloatIdents[id]
@@ -18070,7 +18095,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				lt, _ = s.lookup(id.Name)
 			} else if !ll.fixed {
 				// The value takes the width that a later use gives the local.
-				if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic && c.intLiteralTree(n.Value) {
+				if rn, ok := rt.(ast.NumberType); ok && c.intLiteralOperand(n.Value, rn) {
 					c.promoteIntLiterals(n.Value, lt)
 					rt = lt
 				}
@@ -21186,6 +21211,21 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 	return prior
 }
 
+// wideCallPart reports whether e, or an operand of e, reads a part of a generic
+// call that holds a literal over i32, such as `mk(5000000000).v`.
+func (c *checker) wideCallPart(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Unary:
+		return c.wideCallPart(x.Operand)
+	case *ast.Binary:
+		return c.wideCallPart(x.Left) || c.wideCallPart(x.Right)
+	case *ast.FieldAccess, *ast.Index, *ast.TryOp:
+		_, call := readRoot(x).(*ast.Call)
+		return call && c.polymorphicIntDefault(x).Width == 64
+	}
+	return false
+}
+
 func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 	for _, e := range es {
 		if c.unsettledIntLitExceeds(e, false, i32Type) {
@@ -21913,7 +21953,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			call.TypeArgs[i] = want
 			continue
 		}
-		if !open && settledNumeric(want) && isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i])) && c.openBesideFunc(call, fn, tp) {
+		follows := isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i]))
+		if c.followsOpenFloat(call, i) {
+			follows = isFloat(want)
+		}
+		if !open && settledNumeric(want) && follows && c.openBesideFunc(call, fn, tp) {
 			call.TypeArgs[i] = want
 			for j, p := range fn.Params {
 				if j < len(call.Args) && typeMentionsParam(p.Type, tp) {
@@ -23078,7 +23122,7 @@ func (c *checker) intLiteralOperand(e ast.Expr, t ast.Type) bool {
 // floatLiteralOperand makes the integer literal operand e a float beside a
 // float literal local. A part of a call keeps its width open, as the local does.
 func (c *checker) floatLiteralOperand(e ast.Expr, t ast.FloatType) {
-	if c.intLiteralTree(e) {
+	if c.intLiteralTree(e) && readRoot(signedOperand(e)) == signedOperand(e) {
 		c.settleFloat(e, t)
 	} else {
 		c.promoteIntLiterals(e, t)

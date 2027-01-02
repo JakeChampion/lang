@@ -42,7 +42,8 @@ func TestSelfHostGroupCheckIsOneUnsignedCompare(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.target, func(t *testing.T) {
 			asm := e2eharness.EmitAsmWithSelfHost(t, e2eharness.SelfHostCLI(t), c.target, src)
-			body := fmaSection(t, asm, ".Lssa_le16_0:", ".cfi_endproc")
+			// The call of the trap is after the return.
+			body := fmaSection(t, asm, ".Lssa_le16_0:", "    ret")
 			for _, op := range c.absent {
 				if strings.Contains(body, op) {
 					t.Fatalf("le16 has %q:\n%s", op, body)

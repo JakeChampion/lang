@@ -180,6 +180,7 @@ import "std/clock";
 import "std/http";
 import "std/headers";
 import "std/http/cookie";
+import "std/option";
 import "std/url";
 import "std/dns";
 import "std/net";
@@ -2868,30 +2869,18 @@ function __holds(names: string[], name: string): bool {
 }
 
 function __same_origin(a: string, b: string): bool {
-  let ua = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" };
-  let ub = ua;
-  match url.parse(a) {
-    Ok(p) => {
-      ua = p;
-    },
-    Err(_) => {
-      return false;
-    }
-  }
-  match url.parse(b) {
-    Ok(p) => {
-      ub = p;
-    },
-    Err(_) => {
-      return false;
-    }
-  }
+  let Ok(ua) = url.parse(a) else {
+    return false;
+  };
+  let Ok(ub) = url.parse(b) else {
+    return false;
+  };
   ua.scheme.to_lower() == ub.scheme.to_lower() && ua.host.to_lower() == ub.host.to_lower() && __effective_port(ua) == __effective_port(ub)
 }
 
 function __effective_port(u: url.Url): i32 {
-  if u.port != 0 {
-    return u.port;
+  if let Some(port) = u.port {
+    return port;
   }
   if u.scheme == "https" {
     return 443;
@@ -5155,23 +5144,13 @@ function __proxy_of(spec: string, name: string): Result[__Proxy, FetchError] {
   if !full.contains("://") {
     full = "http://" + full;
   }
-  let u = url.Url { scheme: "", host: "", port: 0, path: "", query: "", fragment: "" };
-  match url.parse(full) {
-    Ok(parsed) => {
-      u = parsed;
-    },
-    Err(_) => {
-      return Err(InvalidUrl(name + " is not a URL"));
-    }
-  }
+  let Ok(u) = url.parse(full) else {
+    return Err(InvalidUrl(name + " is not a URL"));
+  };
   if u.scheme != "http" || u.host.len() == 0 {
     return Err(InvalidUrl(name + " is not an http URL with a host"));
   }
-  let port = u.port;
-  if port == 0 {
-    port = 80;
-  }
-  Ok(__Proxy { host: u.host, port: port, auth: __proxy_auth(full) })
+  Ok(__Proxy { host: u.host, port: u.port.unwrap_or(80), auth: __proxy_auth(full) })
 }
 
 function __proxy_read(spec: string): Option[__Proxy] {

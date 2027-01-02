@@ -353,6 +353,16 @@ cause on stderr and prints a frame-pointer backtrace under it. Build
 with `-g` and the addresses resolve to function names through `nm` or
 `addr2line`.
 
+GDB and LLDB stop a `-g` program at a source line and show its variables. Load
+[`fern_debugger.py`](https://github.com/jakechampion/lang/blob/main/scripts/fern_debugger.py)
+to show a map, a set, an option or an array as Fern text:
+
+```sh
+fern -g -o app app.fern
+gdb -x fern_debugger.py ./app
+lldb -o "command script import fern_debugger.py" ./app
+```
+
 `-sanitize` turns on the heap checks together. Each of these findings is a
 `fern-sanitizer:` line plus a backtrace:
 

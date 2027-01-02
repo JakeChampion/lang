@@ -257,6 +257,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `and-identities` | validated |  |
 | `bit-fields` | validated |  |
 | `bool-joins` | validated |  |
+| `bool-selects` | validated |  |
 | `byte-pushes` | not validated | It removes a call or a store, or changes its form. |
 | `byte-stores` | not validated | It removes a call or a store, or changes its form. |
 | `conditional-operands` | validated |  |
@@ -287,6 +288,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `hole-addresses` | not validated | It changes the blocks or the branches. |
 | `hole-cells` | not validated | It changes the blocks or the branches. |
 | `inert-counts` | not validated | It removes a call or a store, or changes its form. |
+| `joined-compares` | validated |  |
 | `known-tests` | validated |  |
 | `lane-addresses` | not validated | It removes a call or a store, or changes its form. |
 | `lane-counts` | not validated | It removes a call or a store, or changes its form. |

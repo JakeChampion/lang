@@ -19,6 +19,7 @@ import "./roadfile";
 import "./roads";
 import "./town";
 import "./trip";
+import "./units";
 
 // The pieces as texts, each one with its ends.
 function ends(p: roads.Pieces): string[] {
@@ -261,7 +262,7 @@ function test_drive(): test.TestOutcome {
   let said: string[] = [];
   for f in trace(t, 12.0, 15.0) {
     d = d.moved(f, 1.0);
-    let (next, text) = d.spoken();
+    let (next, text) = d.spoken(units.Metres);
     d = next;
     if let Some(s) = text {
       said = said.append(s);
@@ -289,12 +290,12 @@ function test_parked(): test.TestOutcome {
   let metre = 1.0 / graph.metres(t.points[1]);
   let fix = (metres: f64, error: f64, heading: Option[f64]): track.Fix => track.Fix { x: x - metres * metre, y: y, metres: error, heading: heading };
   let d = drive.start(t, modes.Drive, fix(41.0, 20.0, None));
-  let (next, words) = d.spoken();
+  let (next, words) = d.spoken(units.Metres);
   d = next;
   for i in 0..20 {
     d = d.moved(fix(60.0 - (i % 3) as f64, 10.0, None), 1.0);
   }
-  let still = !d.joined && !d.lost() && d.spoken().1.is_none() && (d.gap - 41.0).abs() < 1.0;
+  let still = !d.joined && !d.lost() && d.spoken(units.Metres).1.is_none() && (d.gap - 41.0).abs() < 1.0;
   let car = d.moved(fix(5.0, 5.0, None), 1.0);
   let fast = d.moved(fix(20.0, 15.0, Some(0.0)), 1.0);
   for i in 0..3 {
@@ -304,8 +305,14 @@ function test_parked(): test.TestOutcome {
 }
 
 function test_texts(): test.TestOutcome {
-  let all = [drive.distance(4.0, false), drive.distance(87.0, true), drive.distance(312.0, false), drive.distance(974.0, false), drive.distance(1340.0, true), drive.distance(61113.0, false), drive.time(20), drive.time(1830), drive.time(7260)];
+  let all = [units.Metres.distance(4.0, false), units.Metres.distance(87.0, true), units.Metres.distance(312.0, false), units.Metres.distance(974.0, false), units.Metres.distance(1340.0, true), units.Metres.distance(61113.0, false), drive.time(20), drive.time(1830), drive.time(7260)];
   test.assert_eq(all.join(", "), "10 m, 90 metres, 300 m, 950 m, 1.3 kilometres, 61 km, 1 min, 31 min, 2 h 1 min")
+}
+
+function test_miles(): test.TestOutcome {
+  let (gb, us) = (units.of(["en-GB", "de-CH"]), units.of(["es-US"]));
+  let all = [gb.distance(50.0, false), gb.distance(200.0, true), gb.distance(800.0, false), gb.distance(1609.0, true), gb.distance(61113.0, true), us.distance(50.0, true), us.distance(290.0, false), us.distance(400.0, false), f"{gb.speed(48.0)} {gb.speed(113.0)} {units.of(["de-CH"]).speed(48.0)} {units.of([]) == units.Metres}"];
+  test.assert_eq(all.join(", "), "50 yd, 200 yards, 0.5 mi, 1 mile, 38 miles, 150 feet, 950 ft, 0.2 mi, 30 70 48 true")
 }
 
 function main(): i32 {
@@ -324,6 +331,7 @@ function main(): i32 {
   r = r.it("a track finds the road of wrong fixes", test_match);
   r = r.it("a drive speaks before each step and sees a car that leaves", test_drive);
   r = r.it("a drive waits for a person who is not on the road yet", test_parked);
+  r = r.it("miles for the countries that use them", test_miles);
   r = r.it("distances and times are simple to read", test_texts);
   r.finish()
 }

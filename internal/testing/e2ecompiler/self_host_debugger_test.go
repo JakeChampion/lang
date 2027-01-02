@@ -106,6 +106,18 @@ func TestSelfHostUnwindsAtEachInstruction(t *testing.T) {
 	}
 }
 
+// TestSelfHostGDBShowsEachType has gdb show a value of each kind of type, with
+// the script that the repository has for it.
+func TestSelfHostGDBShowsEachType(t *testing.T) {
+	gdb, target := e2eharness.GDB(t)
+	cli := newStrictCLI(t)
+	e2eharness.ValuesInGDB(t, gdb, func(t *testing.T, src, out string) {
+		if o, err := runX86_64Bin(cli.runner, cli.bin, "-g", "-target", target, "-o", out, src, cli.stdlib).CombinedOutput(); err != nil {
+			t.Fatalf("-g build: %v\n%s", err, o)
+		}
+	})
+}
+
 // TestSelfHostDWARFVerifies builds each program of the conformance corpus with
 // -g, for one of the three native targets in turn, and gives the image to the
 // verifier of LLVM. A warning is a failure.

@@ -232,26 +232,16 @@ function bound(g: ssasem.Func, js: i32[], made: ssa.SInst[]): ssasem.Func {
       values = values.with(map[v], g.values[v]);
     }
   }
-  let names: ssasem.DebugName[] = [];
-  for i in 0..g.dbg_vals.len() {
-    names = names.append(ssasem.DebugName { ...g.dbg_names[i], param: g.dbg_names[i].param || is_gone(gone, g.dbg_vals[i]) });
-  }
-  let pieces = g.dbg_pieces.map((row: ssasem.DebugPieces): ssasem.DebugPieces => ssasem.DebugPieces { ...row, binding: ssasem.DebugName { ...row.binding, param: row.binding.param || row.values.any((v: i32): bool => is_gone(gone, v)) } });
   let f = ssasem.Func {
     ...g,
     graph: ssa.SFunc { ...g.graph, blocks: blocks, nparams: kept },
     values: values,
     params: without(g.params, js),
     dbg_vals: ssasem.mapped_list(map, g.dbg_vals),
-    dbg_names: names,
-    dbg_pieces: ssasem.repieced(pieces, ssasem.mapped_list(map, ssasem.piece_values(pieces))),
+    dbg_pieces: ssasem.repieced(g.dbg_pieces, ssasem.mapped_list(map, ssasem.piece_values(g.dbg_pieces))),
     source_positions: sourcepos.renamed(g.source_positions, map),
   };
   without_phis_of(f, kept, kept + js.len())
-}
-
-function is_gone(gone: i32[], v: i32): bool {
-  v >= 0 && v < gone.len() && gone[v] >= 0
 }
 
 // A phi that no value reached yet.
