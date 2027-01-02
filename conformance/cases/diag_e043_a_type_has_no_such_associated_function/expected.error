@@ -1,0 +1,9 @@
+main.fern:18:10: error[E043]: Self has no associated function "nope"
+main.fern:23:17: error[E043]: Point has no associated function "nope"
+main.fern:24:21: error[E043]: Point.area is a method; call it on a value (`v.area(...)`), not on the type — only associated functions (no receiver) use `Point.area(...)`
+main.fern:25:23: error[E043]: shapes.Line has no associated function "nope"
+main.fern:26:23: error[E043]: shapes.Line has no associated function "zero"
+main.fern:27:15: error[E043]: i32 has no associated function "nope"
+main.fern:27:20: error[E001]: cannot find "missing" in this scope
+main.fern:28:21: error[E043]: string.len is a method; call it on a value (`v.len(...)`), not on the type — only associated functions (no receiver) use `string.len(...)`
+main.fern:29:16: error[E043]: Cell has no associated function "nope"

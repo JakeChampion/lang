@@ -10732,6 +10732,43 @@ func (c *checker) errTypeParamAssoc(tid *ast.Ident, field string) {
 	}
 }
 
+func (c *checker) errNoAssocFunc(typeName string, fa *ast.FieldAccess) {
+	e := c.report(c.currentModule(), fa.FieldPos, "E043", fmt.Sprintf("%s has no associated function %q", typeName, fa.Field))
+	if e == nil {
+		return
+	}
+	e.Span = len(fa.Field)
+	if owners := c.assocFuncTraits(fa.Field); len(owners) > 0 {
+		e.Fix = &diag.Suggestion{Title: fmt.Sprintf("implement %s for %s, which declares `%s`", strings.Join(owners, " or "), typeName, fa.Field)}
+	}
+}
+
+// namesDeclaredValue reports whether name is a function, a constant or a variant.
+func (c *checker) namesDeclaredValue(name string) bool {
+	_, isFunc := c.visibleFuncSig(name)
+	_, isGeneric := c.info.GenericFuncs[name]
+	_, isConst := c.consts[name]
+	return isFunc || isGeneric || isConst || len(c.visibleVariants(name)) > 0
+}
+
+// assocFuncTraits names the traits in scope that declare the associated
+// function field, in alphabetical order.
+func (c *checker) assocFuncTraits(field string) []string {
+	var out []string
+	for name := range c.info.Traits {
+		if !c.info.traitInScope(c.currentModule(), name) {
+			continue
+		}
+		for _, m := range c.info.Traits[name].Methods {
+			if m.Name == field && m.Assoc && !m.Const {
+				out = append(out, "trait "+demangle(name))
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (c *checker) unknownVariantHint(name string, ed *ast.EnumDecl) string {
 	if s := c.variantSpellingHint(name, ed); s != "" {
 		return s
@@ -16532,6 +16569,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							}
 						} else if n.AssocConst {
 							c.errfCode(n.P, "E043", "%s has no associated constant %q", demangle(tid.Name), fa.Field)
+							return nil
+						} else if !isEnum && !c.namesDeclaredValue(tid.Name) {
+							shown := demangle(tid.Name)
+							if !isStruct && !isPrim {
+								shown = "Self"
+							}
+							c.errNoAssocFunc(shown, fa)
+							for _, arg := range n.Args {
+								c.checkExpr(arg, s)
+							}
 							return nil
 						}
 					}

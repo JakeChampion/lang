@@ -29,6 +29,8 @@ func TestSelfHostCheckerPrintsFixes(t *testing.T) {
 		{"destructure-field", "struct Point { x: i32, y: i32 }\nfunction main(): i32 {\n  let p: Point = Point { x: 1, y: 2 };\n  let Point { x, z } = p;\n  return x;\n}\n", []string{"replace `z` with `x`"}},
 		{"tie-takes-the-nearest-local", "function main(): i32 {\n  let x: i32 = 1;\n  let y: i32 = 2;\n  return n;\n}\n", []string{"replace `n` with `y`"}},
 		{"tie-takes-the-first-function-by-name", "function ab(): i32 { return 1; }\nfunction aa(): i32 { return 2; }\nfunction main(): i32 { return ac(); }\n", []string{"replace `ac` with `aa`"}},
+		{"associated-function-of-a-trait", "trait Zero { function zero(): Self; }\ntrait Blank { function zero(): Self; }\nstruct Point { x: i32 }\nfunction main(): i32 { return Point.zero().x; }\n", []string{"implement trait Blank or trait Zero for Point, which declares `zero`"}},
+		{"associated-function-of-no-trait", "struct Point { x: i32 }\nfunction main(): i32 { let p: i32 = 1; return Point.zero().x + p; }\n", nil},
 		{"nothing-close", "function main(): i32 { return zzzzzz; }\n", nil},
 		{"type-error", "function main(): i32 {\n  let x: i32 = \"s\";\n  return x;\n}\n", nil},
 	} {

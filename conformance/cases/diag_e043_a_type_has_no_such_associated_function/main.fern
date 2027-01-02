@@ -1,0 +1,31 @@
+// A call of an associated function that the type does not have names the type
+// and the function. The type itself is in scope.
+
+import "./shapes";
+
+struct Point { x: i32 }
+
+function (self: Point) area(): i32 {
+  self.x
+}
+
+trait Code {
+  function code(self: Self): i32;
+}
+
+impl Code for i32[] {
+  function code(self: i32[]): i32 {
+    Self.nope()
+  }
+}
+
+function main(): i32 {
+  let a = Point.nope().x;
+  let b = Point.area();
+  let c = shapes.Line.nope();
+  let d = shapes.Line.zero();
+  let e = i32.nope(missing);
+  let f = string.len();
+  let g = Cell.nope();
+  0
+}
