@@ -76,6 +76,10 @@ func TestSelfHostCheckStepOnOpenCallAgreesWithGo(t *testing.T) {
 		"let n: u8 = ident([5]).append(1).append(2)[0];",
 		"let n: u8 = ident([5]).append(1).with(0, 2)[0];",
 		"let n: u8 = ident([5]).append(300)[0];",
+		"let n: u64 = ident([5000000000]).append(1).append(2)[0];",
+		"let n: u64 = ident([5000000000]).append(1).append(2).append(3)[2];",
+		"let n: u64[] = ident([5000000000]).append(1).append(2);",
+		"let n: u8[] = ident([5000000000]).append(1).append(2);",
 		"let n: u64 = ident([5]).append(5000000000)[1];",
 		"let n: f64 = ident([5]).append(1)[0];",
 		"let n: u64 = ident([(5, 1)]).append((2, 3))[0].0;",
@@ -146,5 +150,32 @@ func TestSelfHostCheckFloatAtAWrittenTypeArgumentAgreesWithGo(t *testing.T) {
 		"let n = pick[i32, i32](1, 1.5, 2);",
 		"let n = pick[i32, f64](1, 2, 1.5);",
 		"let n = ident[f64](5);",
+	})
+}
+
+// An element of a slice of open literals takes its type from the destination,
+// as an element of the array does (#22379).
+func TestSelfHostCheckElementOfALiteralSliceAgreesWithGo(t *testing.T) {
+	before := "import \"std/array\";\nfunction ident[T](x: T): T { x }\n" +
+		"function main(): i32 {\n  let b: u8 = 2;\n  let a: i32[] = [1, 2];\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let n: u8 = [5][0:1][0];",
+		"let n: u64 = [5000000000][0:1][0];",
+		"let n: u8 = [5, 300][0:1][0];",
+		"let n: u8 = [5, 6, 7][1:][1:][0];",
+		"let n: f64 = [5, 6][1:][0];",
+		"let n: u8 = [5, 6][a[0]:][0];",
+		"let n: u8 = [(5, 6)][0:1][0].1;",
+		"let n: u8 = [[5, 6]][0:1][0][1];",
+		"let n: u8 = [[5, 6]][0][1:][0];",
+		"let n: u8 = ident([5])[0:1][0];",
+		"let n: u8 = ident([300])[0:1][0];",
+		"let n: u64 = ident([5000000000])[0:1][0];",
+		"let n: u8 = ident([5, 6]).append(7)[1:][0];",
+		"let n: u8 = [5, 6].append(7)[1:][0];",
+		"let n: u8 = b + [5, 6][1:][0];",
+		"let n = [5, 5000000000][1:][0]; let q: i64 = n;",
+		"let n: u8 = a[1:][0];",
+		"let n: [u8] = [5, 6][1:];",
 	})
 }

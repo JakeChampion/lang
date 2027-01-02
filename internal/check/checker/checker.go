@@ -13749,7 +13749,7 @@ func (c *checker) receiverWidensFirst(name string, expected ast.Type) bool {
 		return true
 	}
 	if fn == nil {
-		return expected == nil
+		return false
 	}
 	params := map[string]bool{}
 	for _, tp := range fn.TypeParams {
@@ -20149,7 +20149,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 	if id, ok := e.(*ast.Ident); ok {
 		c.settleLitCompositeLocal(id, hint)
 	}
-	if ix, ok := e.(*ast.Index); ok && !ix.IsString && !ix.IsSlice {
+	if ix, ok := e.(*ast.Index); ok && elementSource(ix) != nil {
 		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		if isCompositeType(hint) || isFloat(hint) {
@@ -20453,7 +20453,7 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 		c.settleGenericCallByHint(x, hn)
 		c.settleWholeElement(x, hn)
 	case *ast.Index:
-		if !x.IsString && !x.IsSlice {
+		if elementSource(x) != nil {
 			c.settleLitRead(x, hn)
 			c.settleLitPlace(x, hn)
 			if call, _, _ := c.genericCallProjection(x); call != nil {
@@ -20504,7 +20504,7 @@ func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
 func readTarget(e ast.Expr) ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
-		return x.Array
+		return elementSource(x)
 	case *ast.FieldAccess:
 		return x.Target
 	case *ast.TryOp:
@@ -20818,7 +20818,7 @@ func (c *checker) settleFloat(e ast.Expr, hf ast.FloatType) {
 		c.settleGenericCallByHint(x, hf)
 		c.settleWholeElement(x, hf)
 	case *ast.Index:
-		if !x.IsString && !x.IsSlice {
+		if elementSource(x) != nil {
 			// The read takes hf only while the elements of the array are open.
 			c.settleLitRead(x, hf)
 			c.settleReadArray(x, hf)
@@ -22924,8 +22924,12 @@ func (c *checker) genericCallProjection(e ast.Expr) (*ast.Call, *ast.FuncDecl, a
 			return call, fn, ft
 		}
 	case *ast.Index:
-		call, fn, t := c.genericCallProjection(x.Array)
-		if call == nil || x.IsSlice {
+		source := elementSource(x)
+		if source == nil {
+			return nil, nil, nil
+		}
+		call, fn, t := c.genericCallProjection(source)
+		if call == nil {
 			return nil, nil, nil
 		}
 		if at, ok := t.(ast.ArrayType); ok {

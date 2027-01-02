@@ -27982,6 +27982,20 @@ function tried_read_place(operand: ast.Expr): bool {
   held_payload(operand).is_some() || lit_read_place(operand)
 }
 
+// element_source is the array whose elements e has: the array that a slice
+// takes its elements from, or e itself.
+function element_source(e: ast.Expr): ast.Expr {
+  if let ast.ExprSlice(sl) = e { element_source(sl.array) } else { e }
+}
+
+// with_element_source is e with source in the place of its element_source.
+function with_element_source(e: ast.Expr, source: ast.Expr): ast.Expr {
+  let ast.ExprSlice(sl) = e else {
+    return source;
+  };
+  ast.ExprSlice(ast.ExprSlice { ...sl, array: with_element_source(sl.array, source) })
+}
+
 // lit_read_root is true for a composite literal, or a read of one, that a read can settle.
 function lit_read_root(e: ast.Expr): bool {
   if let ast.ExprArray(a) = e {
@@ -27994,7 +28008,7 @@ function lit_read_root(e: ast.Expr): bool {
     return sl.base.is_none() && sl.written.len() == 0;
   }
   if let ast.ExprIndex(ix) = e {
-    return lit_read_root(ix.array);
+    return lit_read_root(element_source(ix.array));
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_read_root(fa.obj);
@@ -28010,8 +28024,9 @@ function lit_read_root(e: ast.Expr): bool {
 // read is an index of an array, a field of a tuple or a struct, or a `?`.
 function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (bool, ast.Expr, typeinfo.Type) {
   if let ast.ExprIndex(ix) = e {
-    if lit_read_place(ix.array) && is_integer(nest_type(ix.index, ix.line, ix.col, s)) {
-      return (true, ix.array, t_array(want));
+    let source = element_source(ix.array);
+    if lit_read_place(source) && is_integer(nest_type(ix.index, ix.line, ix.col, s)) {
+      return (true, source, t_array(want));
     }
   }
   if let Some(operand) = tried_operand(e) {
@@ -28359,9 +28374,9 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
 function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
   if let ast.ExprIndex(ix) = e {
     let out: ast.Expr[] = [];
-    let inner = locals && lit_read_root(ix.array);
-    for base in lit_read_parts_or_self(ix.array, locals) {
-      if inner && lit_element_path(base) || lit_plain_call(base) && lit_read_root(ix.array) {
+    let inner = locals && lit_read_root(element_source(ix.array));
+    for base in lit_read_parts_or_self(element_source(ix.array), locals) {
+      if inner && lit_element_path(base) || lit_plain_call(base) && lit_read_root(element_source(ix.array)) {
         out = out.append(ast.ExprIndex(ast.ExprIndex { ...ix, array: base }));
         continue;
       }
@@ -28436,7 +28451,7 @@ function lit_element_values(e: ast.Expr): ast.Expr[] {
 function lit_read_values(e: ast.Expr): ast.Expr[] {
   let out: ast.Expr[] = [];
   if let ast.ExprIndex(ix) = e {
-    for base in lit_read_values_or_self(ix.array) {
+    for base in lit_read_values_or_self(element_source(ix.array)) {
       let (elements, found) = lit_array_elements(base);
       if !found {
         return [];
@@ -28545,7 +28560,7 @@ function settle_lit_read(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
     settled = settle_at(settle_before_annotate(settle_nominal_literals(settle_float_literals(settle_wide_literals(obj, obj_want), obj_want), obj_want), obj_want, s), obj_want, s);
   }
   if let ast.ExprIndex(ix) = e {
-    return ast.ExprIndex(ast.ExprIndex { ...ix, array: settled, ty: type_to_irtag(t) });
+    return ast.ExprIndex(ast.ExprIndex { ...ix, array: with_element_source(ix.array, settled), ty: type_to_irtag(t) });
   }
   if let ast.ExprFieldAccess(fa) = e {
     return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settled, ty: type_to_irtag(t) });
@@ -55352,7 +55367,7 @@ function lit_read_operand(e: ast.Expr): bool {
     return ast.gives_integer(b.op) && (lit_read_operand(b.left) || lit_read_operand(b.right));
   }
   if let ast.ExprIndex(ix) = e {
-    return lit_read_place(ix.array);
+    return lit_read_place(element_source(ix.array));
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_read_place(fa.obj);
@@ -57481,7 +57496,7 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   if read {
     let settled = settle_before_annotate(obj, obj_want, s);
     if let ast.ExprIndex(ix) = e {
-      return ast.ExprIndex(ast.ExprIndex { ...ix, array: settled });
+      return ast.ExprIndex(ast.ExprIndex { ...ix, array: with_element_source(ix.array, settled) });
     }
     if let ast.ExprFieldAccess(fa) = e {
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settled });
@@ -65289,7 +65304,7 @@ function lit_call_payload_local(operand: ast.Expr, s: Scope, st: LitInfer): (typ
 // that a generic call gives, such as `of2([3, 1]).v[0]`.
 function lit_call_index_local(ix: ast.ExprIndex, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not an element of a literal call");
-  let (at, ast2, found) = lit_read_object(ix.array, s, lit_index(ix, s, st));
+  let (at, ast2, found) = lit_read_object(element_source(ix.array), s, lit_index(ix, s, st));
   if !found {
     return (none, st, false);
   }
@@ -65344,7 +65359,7 @@ function lit_call_place(e: ast.Expr, s: Scope): bool {
     return lit_call_place_root(fa.obj, s) && !field_type_given(check_expr(fa.obj, s), fa.field, s) && holds_number(check_expr(e, s));
   }
   if let ast.ExprIndex(ix) = e {
-    return lit_call_place_root(ix.array, s) && holds_number(check_expr(e, s));
+    return lit_call_place_root(element_source(ix.array), s) && holds_number(check_expr(e, s));
   }
   if let Some(operand) = tried_operand(e) {
     return lit_call_place_root(operand, s) && holds_number(check_expr(e, s));
@@ -67533,13 +67548,14 @@ function composite_among(es: ast.Expr[]): CompositeParts {
 function lit_place_root(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typeinfo.Type, bool) {
   if let ast.ExprIndex(ix) = e {
     // The elements of an array literal can have no common type before the place gives one.
-    if let ast.ExprArray(_) = ix.array {
-      return (ix.array, t_array(want), true);
+    let source = element_source(ix.array);
+    if let ast.ExprArray(_) = source {
+      return (source, t_array(want), true);
     }
-    let typeinfo.TypeArray(_) = read_place_type(ix.array, s) else {
+    let typeinfo.TypeArray(_) = read_place_type(source, s) else {
       return (e, want, false);
     };
-    return lit_place_root(ix.array, t_array(want), s);
+    return lit_place_root(source, t_array(want), s);
   }
   if let ast.ExprFieldAccess(fa) = e {
     let ot = read_place_type(fa.obj, s);
