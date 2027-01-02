@@ -8,16 +8,26 @@
 import "std/android/draw";
 import "std/array";
 import "std/f64";
+import "./relief";
 
 // Solid fills polygons. Edge draws their outline, and Way draws lines.
 pub enum Shape { Solid, Edge, Way }
 
-// The names of the layers and of the kinds in a tile.
-pub enum Form { Protomaps, OpenMapTiles }
+// The names of the layers and of the kinds in a tile. Contours is a tile with only
+// the lines of relief.fern.
+pub enum Form { Protomaps, OpenMapTiles, Contours }
 
 // Features of one layer. `kinds` are the values of the key `key`. With none, it
 // is each feature of the layer.
 pub struct Source { layer: string, key: string, kinds: string[] }
+
+// The key for the ways of a person who walks. build.fern finds the value of it from
+// other keys: TOWN for a way with a hard surface, and TRAIL for a path in nature.
+pub const WALK: string = "walk";
+
+pub const TOWN: string = "town";
+
+pub const TRAIL: string = "trail";
 
 // A tile of a level below `low` has no feature of the group.
 pub struct Group { from: Source[], shape: Shape, low: i32 }
@@ -54,7 +64,7 @@ const WALL: i32 = 12;
 
 const RUNWAY: i32 = 13;
 
-const PATH: i32 = 14;
+pub const PATH: i32 = 14;
 
 pub const RAIL: i32 = 15;
 
@@ -72,12 +82,21 @@ pub const COUNTRY: i32 = 21;
 
 const COAST: i32 = 22;
 
-// The groups of a tile. The two forms have the same groups in the same order.
+pub const TRAILS: i32 = 23;
+
+// The groups of a tile. The two forms of a map tile have the same groups in the same
+// order.
 pub function groups(form: Form): Group[] {
   match form {
     Protomaps => of_protomaps(),
     OpenMapTiles => of_openmaptiles(),
+    Contours => of_contours(),
   }
+}
+
+// The ways of the sort `kind` in the layer `layer`.
+function walks(layer: string, kind: string): Group {
+  Group { from: [Source { layer: layer, key: WALK, kinds: [kind] }], shape: Way, low: 13 }
 }
 
 function of_protomaps(): Group[] {
@@ -99,7 +118,7 @@ function of_protomaps(): Group[] {
     solid("buildings", [], 13),
     edge("buildings", [], 15),
     way("roads", ["aeroway"], 10),
-    way("roads", ["path"], 13),
+    walks("roads", TOWN),
     way("roads", ["rail"], 10),
     way("roads", ["minor_road"], 11),
     way("roads", ["major_road"], 7),
@@ -108,6 +127,7 @@ function of_protomaps(): Group[] {
     way("boundaries", ["region"], 3),
     way("boundaries", ["country"], 0),
     edge("earth", [], 0),
+    walks("roads", TRAIL),
   ]
 }
 
@@ -130,7 +150,7 @@ function of_openmaptiles(): Group[] {
     group([of("building", [])], Solid, 13),
     group([of("building", [])], Edge, 15),
     group([of("aeroway", ["runway", "taxiway"])], Way, 10),
-    group([of("transportation", ["path", "track"])], Way, 13),
+    walks("transportation", TOWN),
     group([of("transportation", ["rail", "transit"])], Way, 10),
     group([of("transportation", ["minor", "service", "busway", "raceway"])], Way, 11),
     group([of("transportation", ["trunk", "primary", "secondary", "tertiary"])], Way, 7),
@@ -139,7 +159,27 @@ function of_openmaptiles(): Group[] {
     group([border("4")], Way, 3),
     group([border("2")], Way, 0),
     group([of("earth", [])], Edge, 0),
+    walks("transportation", TRAIL),
   ]
+}
+
+function of_contours(): Group[] {
+  let lines = (class: string): Group => Group { from: [Source { layer: relief.LAYER, key: "class", kinds: [class] }], shape: Way, low: 0 };
+  [lines(relief.THIN), lines(relief.THICK)]
+}
+
+// The passes for the groups of Contours.
+pub function contours(): Pass[] {
+  let line = (group: i32, light: i32, dark: i32, stops: (f64, f64)[]): Pass => Pass { group: group, light: light, dark: dark, stops: stops, on: 0.0, off: 0.0, low: 11.0 };
+  [
+    line(0, draw.rgba(134, 88, 32, 110), draw.rgba(214, 196, 150, 60), [(11.0, 0.6), (16.0, 0.9)]),
+    line(1, draw.rgba(134, 88, 32, 190), draw.rgba(214, 196, 150, 120), [(11.0, 0.9), (16.0, 1.6)]),
+  ]
+}
+
+// The colours of the shade and of the light on the hills.
+pub function hills(dark: bool): (i32, i32) {
+  if dark { (draw.rgba(0, 0, 0, 170), draw.rgba(190, 200, 215, 70)) } else { (draw.rgba(58, 54, 84, 125), draw.rgba(255, 253, 236, 200)) }
 }
 
 // The colour of 0xRRGGBB.
@@ -147,7 +187,9 @@ pub function hex(c: i32): i32 {
   draw.rgb(c >> 16, c >> 8, c)
 }
 
-pub function passes(): Pass[] {
+// The passes of a map tile. With `hills`, the map is for a walk, so the trails are
+// easy to see.
+pub function passes(hills: bool): Pass[] {
   let flat = (group: i32, light: i32, dark: i32): Pass => Pass { group: group, light: hex(light), dark: hex(dark), stops: [], on: 0.0, off: 0.0, low: 0.0 };
   let line = (group: i32, light: i32, dark: i32, stops: (f64, f64)[]): Pass => Pass { ...flat(group, light, dark), stops: stops };
   [
@@ -167,6 +209,7 @@ pub function passes(): Pass[] {
     line(WALL, 0xCFC7B9, 0x3C4148, [(15.0, 0.6), (18.0, 1.0)]),
     line(RUNWAY, 0xD5D2DB, 0x383C44, [(10.0, 1.0), (14.0, 8.0), (18.0, 90.0)]),
     Pass { ...line(PATH, 0xC9B79A, 0x565049, [(13.0, 0.8), (16.0, 1.6), (19.0, 4.0)]), on: 3.0, off: 2.0 },
+    if hills { Pass { ...line(TRAILS, 0x9C3F2A, 0xD08A6A, [(12.0, 0.9), (16.0, 2.0), (19.0, 4.0)]), on: 3.0, off: 1.6 } } else { Pass { ...line(TRAILS, 0xC9B79A, 0x565049, [(13.0, 0.8), (16.0, 1.6), (19.0, 4.0)]), on: 3.0, off: 2.0 } },
     line(RAIL, 0xB4B4BC, 0x50555E, [(10.0, 0.6), (14.0, 1.4), (18.0, 4.0)]),
     Pass { ...line(FERRY, 0x7FB2D3, 0x2C4A60, [(8.0, 0.8), (16.0, 1.6)]), on: 5.0, off: 4.0 },
     Pass { ...line(MINOR, 0xD9D3C7, 0x1B1D21, [(12.0, 1.2), (14.0, 4.0), (18.0, 23.0)]), low: 13.0 },

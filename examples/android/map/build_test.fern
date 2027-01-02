@@ -195,6 +195,18 @@ function main(): i32 {
     let land = covers(t, style.EARTH, 3000.0, 2000.0) && covers(t, style.WATER, 50.0, 20.0) && !covers(t, style.WATER, 3000.0, 2000.0);
     test.assert_eq(f"{t.parts.len() == style.groups(style.Protomaps).len()} {land} {count(style.MAJOR) > 0} {count(style.RAIL)} {count(style.COUNTRY) > 0} {t.labels.map((l: build.Label): string => l.text).join(",")}", "true true true 0 true Stadt,Road")
   });
+  r = r.it("a trail is not a way of a town", (): test.TestOutcome => {
+    let line = [9, 200, 2000, 10, 7000, 0];
+    let count = (pairs: (string, string)[]): string => {
+      let t = build.tile(layer("transportation", [(2, pairs, line)]), style.OpenMapTiles, 14, "en");
+      f"{t.parts[style.PATH].count > 0} {t.parts[style.TRAILS].count > 0}"
+    };
+    let trails = [[("class", "path"), ("subclass", "path")], [("class", "track")], [("class", "path"), ("subclass", "footway"), ("surface", "unpaved")]].map(count).join(",");
+    let town = [[("class", "path"), ("subclass", "footway")], [("class", "path"), ("subclass", "steps"), ("surface", "paved")]].map(count).join(",");
+    let none = [[("class", "path"), ("subclass", "platform")], [("class", "minor")]].map(count).join(",");
+    let file = build.tile(layer("roads", [(2, [("kind", "path"), ("kind_detail", "bridleway")], line)]), style.Protomaps, 14, "en");
+    test.assert_eq(f"{trails}; {town}; {none}; {file.parts[style.TRAILS].count > 0}", "false true,false true,false true; true false,true false; false false,false false; true")
+  });
   r = r.it("a railway below the streets does not show", (): test.TestOutcome => {
     let t = build.tile(lines(), style.Protomaps, 14, "en");
     let (rail, road) = (t.parts[style.RAIL].count, t.parts[style.MAJOR].count);

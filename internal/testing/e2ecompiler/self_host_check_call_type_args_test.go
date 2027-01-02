@@ -79,3 +79,17 @@ func TestSelfHostCheckTypeArgumentOfPlainCalleeAgreesWithGo(t *testing.T) {
 		"let a = missing[i32](3);",
 	})
 }
+
+// A generic call in a return or an assignment takes its type arguments from
+// the place.
+func TestSelfHostCheckGenericCallAtAPlaceAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, "function id[T](x: T): T { x }\n", "\nfunction main(): i32 { 0 }\n", []string{
+		"function r(n: i32): i64[] { return id([n]); }",
+		"function r(n: i32): i64[] { id([n]) }",
+		"function r(n: i32): i64[] { id(id([n])) }",
+		"function r(n: i32): i64[] { let a: i64[] = []; a = id([n]); a }",
+		"function r(n: i32): string[] { return id([n]); }",
+		"function r(n: i32[]): i64[] { return id(n); }",
+		"function r(n: i32[]): i64[] { let a: i64[] = []; a = id(n); a }",
+	})
+}

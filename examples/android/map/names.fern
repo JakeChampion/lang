@@ -28,6 +28,7 @@ function look(role: build.Role, zoom: f64): Look {
     build.Village => ink((8.0 + 0.4 * zoom).min(14.0), 400, 0x4A4A50, 0xC2BFB9),
     build.Water => ink(11.5, 400, 0x3E7CA6, 0x6FA3C7),
     build.Street => ink(10.5, 400, 0x5C564B, 0xB6B2A8),
+    build.Height => ink(9.5, 500, 0x94703C, 0xA89A78),
     build.Spot => ink(11.0, 400, 0x5F5A7A, 0xB0A9CF),
   }
 }
