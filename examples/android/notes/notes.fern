@@ -17,6 +17,7 @@ import "./doc";
 import "./hand";
 import "./icons";
 import "./ink";
+import "./pace";
 import "./paper";
 import "./send";
 import "./shelf";
@@ -26,7 +27,8 @@ import "./stage";
 // `offset` the ms from UTC to the local time. `show` draws a page under the
 // screen from the next frame on, and `busy` tells that the page needs one more
 // frame. `share` gives a file to another app that the person chooses. It is
-// false when Android does not take the file.
+// false when Android does not take the file. `speed` tells how late the last
+// lines were on the display.
 pub struct Device {
   now: () => i64,
   offset: (i64) => i32,
@@ -35,6 +37,7 @@ pub struct Device {
   close: () => (),
   busy: () => bool,
   share: (send.Parcel) => bool,
+  speed: () => pace.Speed,
 }
 
 // The window in pixels, with the edges that the bars of the system cover.
@@ -46,9 +49,10 @@ pub struct Window { w: i32, h: i32, d: f64, dark: bool, top: i32, bottom: i32 }
 struct Open { id: string, title: string, changed: i64, ed: hand.Editor, saved: bool }
 
 // The dialog over a page: the options of a note, the forms to share it in, the
-// question before the app deletes it, and the field of its name.
+// question before the app deletes it, the field of its name, and the delay of the
+// line.
 @derive(cmp.Eq)
-pub enum Dialog { Closed, Options(string), Share(string), Delete(string), Rename(string, string) }
+pub enum Dialog { Closed, Options(string), Share(string), Delete(string), Rename(string, string), Delay(pace.Speed) }
 
 // `near` are the rows of the list that show, and `thumbs` has the pictures of
 // their notes. `last` is the note that was open when Android ended the app, until
@@ -72,6 +76,7 @@ pub enum Msg {
   Copy,
   Clear,
   Ask(Dialog),
+  Timed,
   Typed(string),
   Named,
   Remove(string),
@@ -311,6 +316,7 @@ function after(own m: Model, msg: Msg, dev: Device): Model {
     Ink(k) => brushed(m, hand.Brush { ...with_drawing(m), ink: k }),
     Wide(s) => brushed(m, hand.Brush { ...with_drawing(m), size: s }),
     Ask(d) => Model { ...m, dialog: d, panel: false, unsent: None },
+    Timed => Model { ...m, dialog: Delay(dev.speed()), panel: false },
     Typed(text) => match m.dialog {
       Rename(id, _) => Model { ...m, dialog: Rename(id, text) },
       _ => m,
@@ -439,7 +445,8 @@ function panel(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
     sizes = sizes.append(face.width(64.0).height(48.0).background(if on { ui.Track } else { ui.Clear }).rounded(24.0).on_tap(Wide(SIZES[k])).described(WIDTHS[k] + (if on { ", selected" } else { "" })));
   }
   let who: ui.El[Msg] = ui.row([ui.text[Msg]("A finger draws"), ui.space[Msg]().grow(1.0), ui.toggle(!o.ed.pen, "A finger draws", Finger)]).aligned(ui.Center).padding_xy(12.0, 0.0).height(48.0).wide();
-  ui.column([ui.row(inks), ui.row(sizes).spaced(8.0), who]).spaced(4.0).width(304.0).padding(8.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
+  let late: ui.El[Msg] = ui.text_button("How late is the line?", Timed);
+  ui.column([ui.row(inks), ui.row(sizes).spaced(8.0), who, late]).spaced(4.0).width(304.0).padding(8.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
 }
 
 function tools(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -489,6 +496,25 @@ function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
   ui.stack([sheet, over]).wide().tall()
 }
 
+function fact(name: string, value: string): ui.El[Msg] {
+  ui.row([ui.text[Msg](name).grow(1.0), ui.text[Msg](value).weighted(500)]).spaced(8.0).wide()
+}
+
+// The delay of the line, in words.
+function delay(s: pace.Speed): ui.El[Msg] {
+  match s {
+    pace.NoLine => ui.text[Msg]("Draw some lines, and then look here again.").colored(ui.Muted),
+    pace.NoTimes => ui.text[Msg]("This phone does not tell when it shows a frame.").colored(ui.Muted),
+    pace.Line(t) => ui.column([
+      fact("From the finger to the screen", f"{t.late.to_string_prec(1)} ms"),
+      fact("The slowest frames", f"{t.worst.to_string_prec(1)} ms"),
+      fact("With the guess of the next place", f"{t.left.to_string_prec(1)} ms"),
+      fact("Places of the finger", f"{t.rate} in a second"),
+      ui.text[Msg](f"From the last {t.frames} frames. The time that the touch screen itself takes is not in these numbers.").colored(ui.Muted),
+    ]).spaced(8.0).wide(),
+  }
+}
+
 // A dialog in the middle of the screen. A tap beside it closes it.
 function over(page: ui.El[Msg], kids: ui.El[Msg][]): ui.El[Msg] {
   let shade: ui.El[Msg] = ui.box().wide().tall().background(ui.Pixel(draw.rgba(0, 0, 0, 130))).on_tap(Ask(Closed)).described("Close");
@@ -526,6 +552,7 @@ function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
       ui.field[Msg]("name", text, "Note").on_edit((t: string): Msg => Typed(t)).on_submit(Named).focus_at(1).wide(),
       buttons([ui.text_button("Cancel", Ask(Closed)), ui.button("Save", Named)]),
     ]),
+    Delay(t) => over(page, [ui.text[Msg]("How late is the line?").sized(20.0).weighted(500), delay(t), buttons([ui.text_button("Done", Ask(Closed))])]),
   };
   let news: Option[ui.El[Msg]] = if m.failed { Some(ui.snackbar("Not saved. Is the storage full?", "Try again", Save)) } else { m.unsent.map((u: (string, send.Form)): ui.El[Msg] => ui.snackbar("The note is not shared.", "Try again", Send(u.0, u.1))) };
   let Some(bar) = news else {
