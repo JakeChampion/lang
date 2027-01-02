@@ -77,5 +77,9 @@ func condBranchBody(t *testing.T, asm, name string) string {
 	if m == nil {
 		t.Fatalf("__fn_%s.r not found in the listing", name)
 	}
-	return m[1]
+	return lineRowLabel.ReplaceAllString(m[1], "")
 }
+
+// lineRowLabel is a label that the table of lines of a backtrace refers to. No
+// branch goes to it.
+var lineRowLabel = regexp.MustCompile(`(?m)^\.Lssa_\S*_r[0-9]+:\n`)
