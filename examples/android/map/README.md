@@ -33,7 +33,7 @@ The app needs Android 8 or later.
 | `hand.fern` | The gestures: how the fingers move, turn and lean the map. |
 | `flight.fern` | The path of the camera from one place to another. |
 | `camera.fern` | The place, the zoom, the turn and the lean, the tiles that the window shows, and the matrix of each tile. |
-| `cloud.fern` | The tiles of the servers: the workers that get them, and their files. |
+| `cloud.fern` | The tiles of the servers: the workers that get them, their files, and the sharp photos in the memory. |
 | `relief.fern` | The light on the hills and the contour lines, from the heights of a tile. |
 | `views.fern` | The sheet with the views of the map. |
 | `archive.fern` | The map files, and the names of the makers of their data. |
@@ -67,6 +67,7 @@ The app needs Android 8 or later.
 | `journey.fern` | The states of a trip, and the work that finds it. |
 | `panel.fern` | The rows of a trip on the screen. |
 | `phone.fern` | The simulated phone of the tests. |
+| `drawn.fern` | The layers of a vector tile for the tests. |
 | `town.fern`, `town_file.fern` | The small town of the tests, as a tile and as a map file. |
 
 These modules of the standard library do the work:
@@ -97,10 +98,28 @@ until a finger moves it. The fixes stop when the app is not on the screen.
 
 The app keeps the place of the camera and the view of the map for its next start.
 
-## The terrain view
+## The views of the map
 
-The button `Map view` opens a sheet with two views: `Map` and `Terrain`. The terrain
-view has light and shade on the hills, and contour lines with their heights:
+The button `Map view` opens a sheet with three views: `Map`, `Terrain` and `Satellite`.
+The app asks for the heights and for the photos only when you select their view.
+
+### Buildings
+
+Each building has its height when the map leans, from the zoom 15. Move two fingers up to
+lean the map. The map leans during a drive too.
+
+- The heights are in the map tiles. A building with no height in the tile gets 5 m.
+- The light comes from the northwest, and the foot of a wall is darker than its top.
+- The buildings are see-through when the map has a trip, so that they do not hide its line.
+
+The app draws only the buildings near the window. In the City of London, the tiles of the
+window have up to 235,000 triangles of buildings. A frame draws 18,000 to 34,000 of them.
+One step of a tile takes less than 2 ms on a desktop computer. The time of a frame on a phone is not
+measured.
+
+### Terrain
+
+The terrain view has light and shade on the hills, and contour lines with their heights:
 
 - The light comes from the northwest. A flat area has no light and no shade.
 - Two contour lines are 10 m apart from the zoom 14, and 20 m, 50 m and 100 m apart
@@ -110,10 +129,49 @@ view has light and shade on the hills, and contour lines with their heights:
   plain map.
 
 The heights come from [Mapterhorn](https://mapterhorn.com/), which needs no key. Its
-[attribution](https://mapterhorn.com/attribution) page has the sources. The app asks for
-them only in the terrain view. A worker makes the light and the lines one time for
+[attribution](https://mapterhorn.com/attribution) page has the sources. A worker makes the light and the lines one time for
 each tile, and the app keeps only these. Mapterhorn has more detail for some countries.
 Where it has no tile of a zoom, the app uses the tile above it.
+
+### Satellite
+
+The satellite view has photos of the earth below thin roads, borders and names:
+
+- The photos come from Mapterhorn too. For most of the earth they come from a satellite,
+  and one pixel is about 10 m. A house is too small to see there.
+- For some countries, such as Switzerland, they come from an aircraft and show single
+  cars.
+- The app uses the last photo of a place for the deeper zooms. The roads and the names
+  stay sharp. When the photo has too little detail for the zoom, the app draws the
+  houses on it.
+- The photos are darker in the dark map.
+
+#### Sharp photos
+
+From the zoom 13, the app also gets photos from
+[Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9).
+They have a detail of 1 m or better for most of the land. They are over the photos of Mapterhorn,
+which stay where Esri has no photo and where the phone has no network.
+
+Esri asks for a key. The key is not in the app: the app gets the address of the photos from
+the Fern server in [`examples/showcase`](../showcase/maps.fern.md), which has the key. These
+are the steps to get one:
+
+1. Make an account at <https://location.arcgis.com>. The photos are free up to 2,000,000
+   tiles each month. Keep `pay-as-you-go` off, so that Esri stops there.
+2. Make an API key. Give it only the privilege for basemaps.
+3. Put the key in the variable `FERN_MAP_PHOTO_KEY` of the server, and start the server
+   again.
+
+A key has an end date. Make a new one before that date, and do step 3 again.
+
+One photo of the app has four tiles of Esri. The app keeps the last 64 photos in its
+memory and no photo in a file, because the rules of Esri do not permit that. When the
+server has no key, or Esri refuses it, the app shows the other photos and asks again after
+an hour.
+
+A worker changes each photo to the ETC2 format of `std/etc2`. The GPU reads this format
+directly, so a photo needs 128 KB of its memory and not 1 MB.
 
 ## The tiles of the map
 
@@ -129,7 +187,7 @@ The zooms 0 to 5 come from the file of the world in the app. For the zooms 6 to
   Android can also remove them when the phone has not much room.
 - After an error, the app waits for 10 seconds before it asks that server again.
 
-`Use the internet` on the page `Map files` turns off these tiles, the hills, and the
+`Use the internet` on the page `Map files` turns off these tiles, the hills, the photos, and the
 search and the routes of the servers. It is on at the first start.
 
 The tiles have the layers of
@@ -151,7 +209,9 @@ postcode of the United Kingdom. The app sends the text only after Enter or a tap
 `Search the internet`, and not for each letter. Each place shows its distance from the
 phone. When the answer has one place, the map goes there.
 
-A postcode can have no space. It is for a group of houses, so its pin is in the middle of them. An address with its postcode, such as
+A full postcode is the exception: the app searches for it at its last letter, and shows
+the place in the list. A postcode can have no space. It is for a group of houses, so its
+pin is in the middle of them. An address with its postcode, such as
 `10 Downing Street SW1A 2AA`, gives the exact place.
 
 The services do not have each house.
@@ -380,7 +440,7 @@ when they need more than 128 MB, and when the phone has not much memory. It free
 all of them when its window does not show. The APK for arm64 and x86-64 has
 15.3 MB.
 
-No phone ran the app yet. The app writes these lines to logcat. They give the
+The app runs on a phone, but no time in this section is from one. The app writes these lines to logcat. They give the
 times of a cold start and of a frame:
 
 ```text
@@ -422,5 +482,4 @@ voice must read the next turn.
 - A search for a postcode of a country other than the United Kingdom.
 - Places that change while the person types an address. The search starts after Enter.
 - Icons for the points of interest. The map shows their names.
-- Terrain, satellite pictures and 3D buildings.
 - A download that goes on while the window of the app is away for a long time.

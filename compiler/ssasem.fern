@@ -317,6 +317,26 @@ pub function no_calls(): Calls {
   Calls { list: [], names: util.name_index([]) }
 }
 
+// The contract of the lane builtin `name`.
+pub function lane_contract(name: string): Contract {
+  let params = typeinfo.lane_builtin_params(name);
+  let modes: passing.Mode[] = [];
+  for p in params {
+    modes = modes.append(lane_param_mode(name, modes.len()));
+  }
+  Contract { name: name, params: params, modes: modes, result: typeinfo.lane_builtin_result(name) }
+}
+
+function lane_param_mode(name: string, at: i32): passing.Mode {
+  if at == 0 && typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name)) {
+    return passing.Counted;
+  }
+  if at == 0 && typeinfo.is_lane_array_read(typeinfo.lane_builtin_verb(name)) {
+    return passing.Borrow;
+  }
+  passing.Value
+}
+
 pub function calls_of(list: Contract[]): Calls {
   let names: string[] = [];
   for c in list {
@@ -678,6 +698,39 @@ pub function update_base(ins: ssa.SInst): i32 {
     return ins.imm - 1;
   }
   -1
+}
+
+// The base of a record update is in `imm`. Here it is also the last argument of
+// the update, so that code that reads the arguments reads the base.
+pub function with_base_args(g: ssa.SFunc): ssa.SFunc {
+  with_updates(g, (ins: ssa.SInst, base: i32): ssa.SInst => ssa.SInst { ...ins, args: ins.args.append(base) })
+}
+
+// The inverse of with_base_args: the base is the last argument.
+pub function without_base_args(g: ssa.SFunc): ssa.SFunc {
+  with_updates(g, (ins: ssa.SInst, base: i32): ssa.SInst => {
+    let last = ins.args.len() - 1;
+    ssa.SInst { ...ins, args: ins.args.take(last), imm: ins.args[last] + 1 }
+  })
+}
+
+function with_updates(g: ssa.SFunc, change: (ssa.SInst, i32) => ssa.SInst): ssa.SFunc {
+  let blocks = g.blocks;
+  for bi in 0..g.blocks.len() {
+    let insts = g.blocks[bi].insts;
+    let changed = false;
+    for k in 0..insts.len() {
+      let base = update_base(insts[k]);
+      if base >= 0 {
+        insts = insts.with(k, change(insts[k], base));
+        changed = true;
+      }
+    }
+    if changed {
+      blocks = blocks.with(bi, ssa.SBlock { ...g.blocks[bi], insts: insts });
+    }
+  }
+  ssa.SFunc { ...g, blocks: blocks }
 }
 
 // The call semunique places before a loop: the array itself when only this
@@ -3459,8 +3512,18 @@ function casts_descriptor(from: typeinfo.Type, to: typeinfo.Type): bool {
   semtypes.is_fd_handle(from) && is_i32(to) || is_u64(from) && semtypes.is_socket(to)
 }
 
+// Two types of integer lanes of one width. The cast changes no bit.
+function casts_lanes(from: typeinfo.Type, to: typeinfo.Type): bool {
+  if let typeinfo.TypeLanes(a) = from {
+    if let typeinfo.TypeLanes(b) = to {
+      return a.width == b.width && a.kind != typeinfo.FloatLane && b.kind != typeinfo.FloatLane;
+    }
+  }
+  false
+}
+
 pub function cast_admits(from: typeinfo.Type, to: typeinfo.Type): bool {
-  if reinterprets(from, to) || bit_of_word(from, to) {
+  if reinterprets(from, to) || bit_of_word(from, to) || casts_lanes(from, to) {
     return true;
   }
   if casts_descriptor(from, to) {
@@ -3494,7 +3557,7 @@ function cast_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.args.len() != 1 {
     return "cast arity";
   }
-  if !converts_as_integer(result) && !is_bool(result) && !is_float(result) && !reference(result) && !semtypes.is_resource_handle(result) && !semtypes.is_socket(result) {
+  if !converts_as_integer(result) && !is_bool(result) && !is_float(result) && !reference(result) && !typeinfo.is_lanes(result) && !semtypes.is_resource_handle(result) && !semtypes.is_socket(result) {
     return "cast result type";
   }
   if !cast_admits(f.values[ins.args[0]], result) {
@@ -5486,7 +5549,7 @@ pub function analyze(f: Func): Analysis {
 
 // The first fault of f, or "". It names the instruction where one shows it.
 pub function fault(f: Func): string {
-  let why = ssacheck.fault(f.graph);
+  let why = ssacheck.fault(with_base_args(f.graph));
   if why != "" {
     return why;
   }

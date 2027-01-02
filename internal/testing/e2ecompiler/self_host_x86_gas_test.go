@@ -145,7 +145,7 @@ func TestSelfHostX86GasByteRegRuns(t *testing.T) {
 }
 
 func TestSelfHostX86GasRuntimeOpsRuns(t *testing.T) {
-	runX86GasNativeDriver(t, "gasruntimeops42", x86GasRuntimeOpsDriverMain, 42)
+	runX86Image(t, x86GasRuntimeOps, 42)
 }
 
 func runX86GasNativeDriver(t *testing.T, name, driverMain string, wantExit int) {
@@ -194,6 +194,22 @@ func runX86GasNativeDriver(t *testing.T, name, driverMain string, wantExit int) 
 		got = ee.ExitCode()
 	}
 	if got != wantExit {
+		t.Fatalf("exit code = %d, want %d", got, wantExit)
+	}
+}
+
+// runX86Image runs the image of the program asm and compares its exit code.
+func runX86Image(t *testing.T, asm string, wantExit int) {
+	t.Helper()
+	if runtime.GOARCH != "amd64" {
+		t.Skip("native x86-64 run requires an amd64 host")
+	}
+	gcc, runner := x86_64Tooling(t)
+	path := filepath.Join(t.TempDir(), "image")
+	if err := os.WriteFile(path, x86Image(t, buildX86ImageDriver(t, gcc), runner, asm), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := runExit(t, path); got != wantExit {
 		t.Fatalf("exit code = %d, want %d", got, wantExit)
 	}
 }
@@ -351,6 +367,12 @@ function main(): i32 {
     if (ro.rodata.len() != 16 || ro.rodata[0] != 9 || x86_code_len(ro) != 1 || ro.text.len() != 24 || ro.text[16] as i32 != 7 || rk < 0 || ro.lab_secs[rk] != RodataSection) { return 110; }
     // A load-time address cannot live in read-only data.
     if (x86_gas_assemble(".section .rodata\nt: .quad t\n").unknown.len() != 1) { return 111; }
+    // A .short in .rodata holds the distance between two labels, which must
+    // fit, and nothing else.
+    let sd: X86Asm = x86_gas_assemble(".text\na: nop\nnop\nb: nop\n.section .rodata\n.byte 9\n.short b - a\n");
+    if (sd.unknown.len() != 0 || sd.text[16 + 1] as i32 != 2 || sd.text[16 + 2] as i32 != 0) { return 112; }
+    if (x86_gas_assemble(".text\na: nop\nb: nop\n.section .rodata\n.short a - b\n").unknown.len() != 1) { return 113; }
+    if (x86_gas_assemble(".text\nnop\n.section .rodata\n.short 7\n").unknown.len() != 1) { return 114; }
     // The packed-SSE2 front end, assembled as the __memchr kernel emits it
     // (docs/ATLAS-PLATFORM-PLAN.md §3): splat, load, compare, gather, scan.
     // The expected bytes are GNU as output for this exact text — the point
@@ -509,15 +531,7 @@ function main(): i32 {
 }
 `
 
-const x86GasRuntimeOpsDriverMain = `
-function main(): i32 {
-    let src: string = ".text\n.globl _start\n_start:\n\tmovabs $17179869184, %rcx\n\tshrq $30, %rcx\n\tbtq $4, %rcx\n\tjc bitok\n\tmovq $1, %rdi\n\tjmp done\nbitok:\n\tincl counter(%rip)\n\tincl counter(%rip)\n\tmovl counter(%rip), %eax\n\tsubq $16, %rsp\n\tmovq $0, 8(%rsp)\n\tmovl $24, 8(%rsp)\n\tmovq 8(%rsp), %rdi\n\taddq %rax, %rdi\n\taddq %rcx, %rdi\n\tcmpq %rcx, 8(%rsp)\n\tja done\n\tmovq $2, %rdi\ndone:\n\tmovq $60, %rax\n\tsyscall\n.section .bss\n.align 8\ncounter: .quad 0\n";
-    let a: X86Asm = x86_gas_assemble(src);
-    let entry: i32 = x86_label_off(a, "_start");
-    write(unsafe { string_from_bytes_unchecked(elf_program_x86(a.text, [], [], a.rodata, a.bss_size, entry)) });
-    return 0;
-}
-`
+const x86GasRuntimeOps = ".text\n.globl _start\n_start:\n\tmovabs $17179869184, %rcx\n\tshrq $30, %rcx\n\tbtq $4, %rcx\n\tjc bitok\n\tmovq $1, %rdi\n\tjmp done\nbitok:\n\tincl counter(%rip)\n\tincl counter(%rip)\n\tmovl counter(%rip), %eax\n\tsubq $16, %rsp\n\tmovq $0, 8(%rsp)\n\tmovl $24, 8(%rsp)\n\tmovq 8(%rsp), %rdi\n\taddq %rax, %rdi\n\taddq %rcx, %rdi\n\tcmpq %rcx, 8(%rsp)\n\tja done\n\tmovq $2, %rdi\ndone:\n\tmovq $60, %rax\n\tsyscall\n.section .bss\n.align 8\ncounter: .quad 0\n"
 
 const x86GasExtMemDriverMain = `
 function main(): i32 {
@@ -574,19 +588,18 @@ function main(): i32 {
 `
 
 func TestSelfHostX86GasAlign16Runs(t *testing.T) {
-	runX86GasNativeDriver(t, "gasalign16", x86GasAlign16DriverMain, 42)
+	runX86Image(t, x86GasAlign16, 42)
+	gcc, runner := x86_64Tooling(t)
+	bench := buildX86AsmBenchDriver(t, gcc)
+	if n := len(assembleSelfHostX86(t, bench, runner, x86GasAlign16)); n != 37 {
+		t.Errorf("the code has %d bytes, want 37", n)
+	}
+	if got := refusalsForX86(t, bench, runner, ".section .rodata\n\t.align 128\n"); len(got) != 1 {
+		t.Errorf("refusals of .align 128 = %v, want one", got)
+	}
 }
 
-const x86GasAlign16DriverMain = `
-function main(): i32 {
-    let src: string = ".text\n_start:\n\tleaq ro16(%rip), %rax\n\tleaq bs16(%rip), %rcx\n\torq %rcx, %rax\n\tandq $15, %rax\n\tmovq %rax, %rdi\n\taddq $42, %rdi\n\tmovq $60, %rax\n\tsyscall\n.section .rodata\n\t.byte 1\n\t.align 16\nro16:\n\t.quad 7\n.bss\n\t.byte 0\n\t.align 16\nbs16:\n\t.quad 0\n";
-    let a: X86Asm = x86_gas_assemble(src);
-    if (a.unknown.len() > 0 || x86_code_len(a) != 37) { return 2; }
-    if (x86_gas_assemble(".section .rodata\n\t.align 128\n").unknown.len() != 1) { return 3; }
-    write(unsafe { string_from_bytes_unchecked(elf_program_x86(a.text, [], [], a.rodata, a.bss_size, 0)) });
-    return 0;
-}
-`
+const x86GasAlign16 = ".text\n_start:\n\tleaq ro16(%rip), %rax\n\tleaq bs16(%rip), %rcx\n\torq %rcx, %rax\n\tandq $15, %rax\n\tmovq %rax, %rdi\n\taddq $42, %rdi\n\tmovq $60, %rax\n\tsyscall\n.section .rodata\n\t.byte 1\n\t.align 16\nro16:\n\t.quad 7\n.bss\n\t.byte 0\n\t.align 16\nbs16:\n\t.quad 0\n"
 
 const x86BssValueListMain = `
 function main(): i32 {

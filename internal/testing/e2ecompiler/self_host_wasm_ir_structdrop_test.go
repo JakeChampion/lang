@@ -10,6 +10,7 @@ import (
 )
 
 func TestSelfHostWasmIRStructDropEmitted(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH; skipping self-host wasm IR struct-drop e2e")

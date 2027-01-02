@@ -145,7 +145,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<57 pub function (r: HttpRequest) body_bytes(): u8[]>>
 
-<<58 function __declared_length(h: HeaderMap): i32>>
+<<58 function __declared_length(h: HeaderMap): Option[i32]>>
 
 <<59 pub function (r: HttpResponse) body_text_lossy(): string>>
 
@@ -2809,38 +2809,23 @@ pub function (r: HttpRequest) body_bytes(): u8[] {
   bytes
 }
 
-pub function (r: HttpRequest) body_len(): i32 {
-  match r.body.source {
-    Some(src) => {
-      return __declared_length(r.headers);
-    },
-    None => {
-      return r.body.data.len();
-    }
+// The length of the body, or None for a chunked body that still arrives. A
+// handler that limits the size must decide about None.
+pub function (r: HttpRequest) body_len(): Option[i32] {
+  if r.body.source.is_some() {
+    return __declared_length(r.headers);
   }
+  Some(r.body.data.len())
 }
 ```
 
-### `58 function __declared_length(h: HeaderMap): i32`
+### `58 function __declared_length(h: HeaderMap): Option[i32]`
 
 ```fern
-<<58 function __declared_length(h: HeaderMap): i32>>=
-function __declared_length(h: HeaderMap): i32 {
-  match h.get("content-length") {
-    Some(v) => {
-      match i32.from_radix(v.trim(), 10) {
-        Ok(n) => {
-          return n;
-        },
-        Err(_) => {
-          return -1;
-        }
-      }
-    },
-    None => {
-      return -1;
-    }
-  }
+<<58 function __declared_length(h: HeaderMap): Option[i32]>>=
+function __declared_length(h: HeaderMap): Option[i32] {
+  let value = h.get("content-length")?;
+  i32.from_radix(value.trim(), 10).ok()
 }
 ```
 

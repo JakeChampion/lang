@@ -1,0 +1,27 @@
+// spec: AB-16
+// A loop that the compiler can do several passes at a time aborts at the
+// first index past the end, after each pass before it.
+
+import "std/i32";
+
+@noinline
+function filled(own c: i32[], a: i32[], n: i32): i32[] {
+  for i in 0..n {
+    c = c.with(i, a[i] * 3);
+  }
+  c
+}
+
+function main(): i32 {
+  let a: i32[] = [];
+  let c: i32[] = [];
+  for i in 0..40 {
+    a = a.append(i);
+    c = c.append(0);
+  }
+  let done = filled(c, a, 40);
+  print((done[39] + done[17]).to_string());
+  let more = filled(done, a, 41);
+  print(more[0].to_string());
+  0
+}

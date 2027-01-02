@@ -1459,7 +1459,7 @@ function main(): i32 {
                 Ok(text) => { if (text != "hello world") { return 1; } },
                 Err(e) => { return 5; }
             }
-            if (req.body_len() != 11) { return 2; }
+            if (req.body_len() != Some(11)) { return 2; }
             let bs: u8[] = req.body_bytes();
             if (bs.len() != 11) { return 3; }
             if (bs[0] != 104) { return 4; }  // 'h'

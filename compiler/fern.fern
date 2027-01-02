@@ -832,13 +832,13 @@ function eprint_findings(st: DiagStyle, fs: Finding[], entry: string, files: str
 
 // The column of a position, or the first code of the line for a position that
 // has only a line.
-function told_col(b: Bundle, at: sourcepos.SourcePos): i32 {
+function told_col(srcs: string[], at: sourcepos.SourcePos): i32 {
   let col = util.digits_to_i32(at.col);
   let file = util.pos_file_index(at.line);
-  if col > 0 || file >= b.srcs.len() {
+  if col > 0 || file >= srcs.len() {
     return col.max(1);
   }
-  let src = b.srcs[file];
+  let src = srcs[file];
   let start = util.line_start(src, util.pos_line(at.line));
   for i in start..src.len() {
     if src[i] != b' ' && src[i] != b'\t' {
@@ -850,14 +850,14 @@ function told_col(b: Bundle, at: sourcepos.SourcePos): i32 {
 
 // The remarks of `log` at the places that are in the program's own files. A
 // body that the compiler copies has its remarks once for each place.
-function told_findings(log: remark.Log, passes: remark.Pass[], b: Bundle): Finding[] {
+function told_findings(log: remark.Log, passes: remark.Pass[], files: string[], srcs: string[]): Finding[] {
   let out: Finding[] = [];
   let seen = util.name_index([]);
   for r in log.got.get() {
-    if r.at.line == 0 || !remark.has_pass(passes, r.pass) || util.pos_file(b.files, r.at.line).starts_with("stdlib://") {
+    if r.at.line == 0 || !remark.has_pass(passes, r.pass) || util.pos_file(files, r.at.line).starts_with("stdlib://") {
       continue;
     }
-    let d = util.Diag { related: [], length: 0, code: remark.pass_name(r.pass) + "/" + r.reason, message: r.text, line: r.at.line, col: told_col(b, r.at), fix: None };
+    let d = util.Diag { related: [], length: 0, code: remark.pass_name(r.pass) + "/" + r.reason, message: r.text, line: r.at.line, col: told_col(srcs, r.at), fix: None };
     let key = util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col) + ":" + d.code + ":" + d.message;
     if !seen.has(key) {
       seen = seen.added(key);
@@ -2773,6 +2773,26 @@ pub function debug_rows(target: platforms.Target, on: bool): semsource.DebugRows
 // The source files and the compile directory that debug information names.
 function debug_sources(entry: string, files: string[], remaps: PathRemap[]): sourcepos.Sources {
   sourcepos.Sources { files: util.append_all([entry], files).map((f: string): string => remap_path(remaps, f)), dir: remap_path(remaps, comp_dir()) }
+}
+
+// The paths that a backtrace prints. A path starts at the directory of the
+// entry file, so the image does not depend on the place of the sources. A file
+// outside that directory has its directory and its name. A remap comes first.
+pub function frame_files(entry: string, files: string[], remaps: PathRemap[]): string[] {
+  let dir = util.dir_of(entry);
+  util.append_all([entry], files).map((f: string): string => {
+    let mapped = remap_path(remaps, f);
+    if mapped != f || f.starts_with("stdlib://") { mapped } else { frame_path(dir, f) }
+  })
+}
+
+function frame_path(dir: string, path: string): string {
+  let under = if dir != "" && path.starts_with(dir + "/") { slice_unchecked(path, dir.len() + 1, path.len()).to_owned() } else { path };
+  if (dir == "" || under.len() < path.len()) && !under.starts_with("/") && !under.starts_with("../") {
+    return under;
+  }
+  let parent = util.path_base(util.dir_of(path));
+  if parent == "" { util.path_base(path) } else { parent + "/" + util.path_base(path) }
 }
 
 function dw_file_table(sources: sourcepos.Sources): string {
@@ -10227,7 +10247,7 @@ function built_remarks(b: Bundle, entry_path: string, target: platforms.Target, 
     platforms.X86LinuxTarget | platforms.X86AndroidTarget | platforms.X86FreestandingTarget | platforms.X86KernelTarget => asm_ir.emit_module_or_error_sub(full, sub, None),
     platforms.Wasm32WasiTarget | platforms.Wasm32WasiHttpTarget => wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub),
   };
-  Checked { ...out, findings: told_findings(log, remark.all_passes(), b), ok: text.len() > 0 }
+  Checked { ...out, findings: told_findings(log, remark.all_passes(), b.files, b.srcs), ok: text.len() > 0 }
 }
 
 // With `lean`, the gate does not read the body of a standard library function
@@ -10623,11 +10643,13 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let debug = debug_rows(target, emit_syms);
   let debug_lines = debug != semsource.NoRows;
   let log = remark.log(if array_report == semarrayreport.Off { told } else { util.append_all(semarrayreport.passes(), told) });
-  // A remark needs the positions that the debug rows keep.
-  let rows = if told.len() > 0 && !debug_lines { semsource.LineRows } else { debug };
+  // A backtrace names the line of each frame.
+  let trace_lines = platforms.isa(target) != platforms.Wasm32Isa && backtrace && !size;
+  // A remark and a backtrace need the positions that the debug rows keep.
+  let rows = if (told.len() > 0 || trace_lines) && !debug_lines { semsource.LineRows } else { debug };
   let opts = semsource.BuildOpts { ...semlower.build_opts(rows, size, true, array_report), remarks: log, jobs: jobs };
   let lowered = semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts });
-  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types } };
+  let sub = ircore.Sub { ...lowered, sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, line_files: if trace_lines { frame_files(entry_path, b.files, remaps) } else { [] }, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick, debug_types: lowered.debug_types } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;
@@ -10838,7 +10860,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
   }
   pc = phasereport.mark(pc, "link");
-  eprint_findings(st, told_findings(log, told, b), entry_path, b.files, b.maps);
+  eprint_findings(st, told_findings(log, told, b.files, b.srcs), entry_path, b.files, b.maps);
   if o.stack_report {
     return run_stack_report(out_asm, target, o.stack_limit, o.stack_bounds);
   }

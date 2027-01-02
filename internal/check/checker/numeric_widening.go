@@ -141,7 +141,7 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 	}
 	for _, el := range al.Elems {
 		c.settleNumeric(el, want)
-		if got := c.postSettleType(el, al.ElemType); got != nil && !c.assignable(want, got) {
+		if got := c.postSettleType(el, al.ElemType); got != nil && !c.valueFits(el, want, got) {
 			return
 		}
 	}

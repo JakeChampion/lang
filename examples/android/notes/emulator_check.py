@@ -5,6 +5,7 @@ Usage: emulator_check.py APK OUT_DIR
 
 The check opens a new note and draws a line with a finger. The line must show
 on the page, and the app must save it. The step back must take the line away.
+The page with the delay of the line must open.
 Then the check stops the app and starts it again: the same note must be open.
 The back key must show the list with the note. The check holds the note and
 shares it as a picture: the share sheet must open, and the phone must have the
@@ -75,6 +76,17 @@ def share(out):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
 
+def delay(out):
+    """Opens the page with the delay of the line. An emulator can have no times
+    of its frames, so the check wants the page and not a number."""
+    if not (tap(out, "ink", "Color and size") and tap(out, "panel", "How late is the line?")):
+        return
+    screen(out, "delay")
+    told = re.findall(r"notes: the line is .*", logcat())
+    print(told[-1] if told else "the emulator gives no delay", flush=True)
+    tap(out, "delay-page", "Done")
+
+
 def middle(out, step):
     """The pixels of the ink in the middle half of the rows, which has no
     button."""
@@ -110,6 +122,7 @@ def main():
             fail(f"the page has {gone} pixels of ink after the step back, want {before}")
         tap(out, "redo", "Redo")
         time.sleep(3)
+    delay(out)
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(2)
     adb("shell", "am", "force-stop", PACKAGE)

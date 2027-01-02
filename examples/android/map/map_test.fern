@@ -243,18 +243,24 @@ function main(): i32 {
     s = sim.jobs_done(sim.event(s, android.Resume));
     held(sim.shows(s, "The file is not a map of vector tiles.") && filesystem.entries(p.dir).unwrap_or(["x"]).len() == 0, "no note")
   });
-  r = r.it("the terrain view shows from its choice on", (): test.TestOutcome => {
-    let p = phone.phone();
-    let s = sim.tap(phone.app(p), "Map view");
-    let open = sim.says(s, "Map, on") && sim.says(s, "Terrain") && !sim.shows(s, "© Mapterhorn, Natural Earth");
-    s = sim.tap(s, "Terrain");
-    let on = sim.says(s, "Terrain, on") && sim.shows(s, "© Mapterhorn, Natural Earth") && p.ground.get() == Some(look.Hills);
-    s = sim.back(s);
-    let closed = !sim.says(s, "Terrain, on") && !sim.finished(s) && p.ground.get() == Some(look.Hills);
-    let again = phone.rest(sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p))), p);
-    let kept = p.ground.get() == Some(look.Hills) && sim.shows(again, "© Mapterhorn, Natural Earth");
-    let plain = sim.tap(sim.tap(again, "Map view"), "Map");
-    held(open && on && closed && kept && p.ground.get() == Some(look.Plain) && sim.says(plain, "Map, on"), f"{open} {on} {closed} {kept}")
+  r = r.it("a view shows from its choice on", (): test.TestOutcome => {
+    let bad = "";
+    for (name, ground) in [("Terrain", look.Hills), ("Satellite", look.Photos)] {
+      let p = phone.phone();
+      let s = sim.tap(phone.app(p), "Map view");
+      let open = sim.says(s, "Map, on") && sim.says(s, name) && !sim.shows(s, "© Mapterhorn, Natural Earth");
+      s = sim.tap(s, name);
+      let on = sim.says(s, name + ", on") && sim.shows(s, "© Mapterhorn, Natural Earth") && p.ground.get() == Some(ground);
+      s = sim.back(s);
+      let closed = !sim.says(s, name + ", on") && !sim.finished(s) && p.ground.get() == Some(ground);
+      let again = phone.rest(sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p))), p);
+      let kept = p.ground.get() == Some(ground) && sim.shows(again, "© Mapterhorn, Natural Earth");
+      let plain = sim.tap(sim.tap(again, "Map view"), "Map");
+      if !(open && on && closed && kept && p.ground.get() == Some(look.Plain) && sim.says(plain, "Map, on")) {
+        bad = f"{bad}{name}: {open} {on} {closed} {kept}; ";
+      }
+    }
+    held(bad == "", bad)
   });
   r = r.it("the app starts at the last place", (): test.TestOutcome => {
     let p = phone.phone();

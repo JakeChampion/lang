@@ -1,7 +1,8 @@
 // The switch that checks the graph after each pass. FERN_DEBUG_CHECK_PASSES=1
 // turns it on. FERN_DEBUG_BREAK_PASS names a pass, and each graph that this
 // pass gives gets a fault, so that a test can see the report.
-// FERN_DEBUG_TV_DUMP=ssa writes each graph that a pass changes (ssadump).
+// FERN_DEBUG_TV_DUMP=ssa writes each machine graph that a pass changes
+// (ssadump), and FERN_DEBUG_TV_DUMP=sem each semantic graph (semdump).
 
 import "std/envflag";
 import "std/option";
@@ -11,14 +12,15 @@ import "./ssa";
 import "./ssacheck";
 import "./ssadump";
 
-// `dumps` is whether to write the graphs, and `last` is the text of the graph
-// that the last pass gave.
-pub struct Passes { on: bool, broke: string, dumps: bool, last: Cell[string] }
+// `dumps` is whether to write the machine graphs, and `last` is the text of the
+// graph that the last pass gave. `semantic` is whether to write the semantic
+// graphs.
+pub struct Passes { on: bool, broke: string, dumps: bool, last: Cell[string], semantic: bool }
 
 pub function passes(): Passes {
   let on = envflag.on("FERN_DEBUG_CHECK_PASSES");
   let broke = if on { process.variable("FERN_DEBUG_BREAK_PASS").unwrap_or("") } else { "" };
-  Passes { on: on, broke: broke, dumps: ssadump.wanted(), last: cell_new("") }
+  Passes { on: on, broke: broke, dumps: ssadump.wanted("ssa"), last: cell_new(""), semantic: ssadump.wanted("sem") }
 }
 
 // Ends the compile when why is not "".
@@ -42,7 +44,7 @@ pub function (p: Passes) after(pass: string, f: ssa.SFunc): ssa.SFunc {
     let was = p.last.get();
     let now = ssadump.text(f);
     if was != "" && was != now {
-      ssadump.dump(pass, was, now);
+      ssadump.dump("ssa", pass, was, now);
     }
     p.last.set(now);
   }

@@ -33,7 +33,7 @@ func TestSelfHostIRNeedDetectionX86_64(t *testing.T) {
 }`, 60},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			asm := runCapture(t, gcc, runner, driverBin, []byte(tc.prog))
+			asm := runCaptureEnv(t, runner, driverBin, []byte(tc.prog), []string{"FERN_BACKTRACE=0"})
 			if len(asm) == 0 {
 				t.Fatalf("driver produced no asm")
 			}

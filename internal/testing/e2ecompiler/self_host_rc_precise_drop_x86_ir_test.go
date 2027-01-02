@@ -18,6 +18,7 @@ func seqArrays(n int, tail string) (string, int) {
 }
 
 func TestSelfHostRcPreciseDropX86IR(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	cli := newStrictCLI(t)
 	emit := func(t *testing.T, src string) string {

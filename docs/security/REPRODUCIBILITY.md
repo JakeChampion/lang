@@ -55,6 +55,10 @@ When more than one `FROM` matches, the last flag on the command line wins, as wi
 An empty `TO` makes the path relative.
 A value with no `=` or with an empty `FROM` stops the compile with exit status 2.
 
+Each image with a backtrace also has a table with the path of each source file that makes a call.
+Such a path starts at the directory of the entry file, so it does not change with the place of the sources.
+A file outside that directory has its directory and its name only.
+
 A debugger finds the sources through its own path substitution, for example `set substitute-path /src /home/me/project` in gdb.
 
 ## Inputs that change an image
@@ -73,7 +77,7 @@ These inputs change the image, and a reproducible build must hold them fixed:
 - The locale. The compiler does not read `LANG` or `LC_*`, and its output of numbers and text does not use the locale.
 - The hash seed of a string-keyed map. Each process takes a random seed.
 But a map iterates in the order of its storage, not in the order of its hash buckets. Each compile in the test is a separate process with its own seed.
-- `HOME`, `XDG_CACHE_HOME` and `FERN_CACHE_DIR`. They select the package store. The package sources go into the image, but the store path goes in only under `-g`, where `-remap-path-prefix` maps it.
+- `HOME`, `XDG_CACHE_HOME` and `FERN_CACHE_DIR`. They select the package store, and the cache of runtime units. An entry of that cache gives the same code as a compile without it. The package sources go into the image, but the store path goes in only under `-g`, where `-remap-path-prefix` maps it.
 - `NO_COLOR`, `FERN_DIAG_FORMAT`, `TMPDIR` and `PATH`. They change diagnostics, temporary files and `-run` only.
 
 ## Remaining limits

@@ -5,17 +5,26 @@
 // of each group one time. A `Pass` draws a group, and the order of the passes
 // is the order on the map. Two passes can draw one group: the edge of a road
 // and then its middle.
+import "core/cmp";
 import "std/android/draw";
 import "std/array";
 import "std/f64";
 import "./relief";
 
-// Solid fills polygons. Edge draws their outline, and Way draws lines.
-pub enum Shape { Solid, Edge, Way }
+// Solid fills polygons, and Tall fills those that have a height too. Edge draws the
+// outline of polygons, and Way draws lines.
+@derive(cmp.Eq)
+pub enum Shape { Solid, Tall, Edge, Way }
+
+// Whether the shape is of polygons and not of lines.
+pub function (s: Shape) fills(): bool {
+  s == Solid || s == Tall
+}
 
 // The names of the layers and of the kinds in a tile. Contours is a tile with only
-// the lines of relief.fern.
-pub enum Form { Protomaps, OpenMapTiles, Contours }
+// the lines of relief.fern, and Photo is a picture with no line.
+@derive(cmp.Eq)
+pub enum Form { Protomaps, OpenMapTiles, Contours, Photo }
 
 // Features of one layer. `kinds` are the values of the key `key`. With none, it
 // is each feature of the layer.
@@ -54,6 +63,8 @@ const SPORT: i32 = 7;
 
 pub const WATER: i32 = 8;
 
+pub const BUILDINGS: i32 = 11;
+
 const SHORE: i32 = 9;
 
 const RIVER: i32 = 10;
@@ -91,6 +102,7 @@ pub function groups(form: Form): Group[] {
     Protomaps => of_protomaps(),
     OpenMapTiles => of_openmaptiles(),
     Contours => of_contours(),
+    Photo => [],
   }
 }
 
@@ -115,7 +127,7 @@ function of_protomaps(): Group[] {
     solid("water", [], 0),
     edge("water", [], 0),
     way("water", ["river", "canal", "stream"], 2),
-    solid("buildings", [], 13),
+    Group { ...solid("buildings", [], 13), shape: Tall },
     edge("buildings", [], 15),
     way("roads", ["aeroway"], 10),
     walks("roads", TOWN),
@@ -147,7 +159,7 @@ function of_openmaptiles(): Group[] {
     group([of("water", [])], Solid, 0),
     group([of("water", [])], Edge, 0),
     group([of("waterway", ["river", "canal", "stream"])], Way, 2),
-    group([of("building", [])], Solid, 13),
+    group([of("building", [])], Tall, 13),
     group([of("building", [])], Edge, 15),
     group([of("aeroway", ["runway", "taxiway"])], Way, 10),
     walks("transportation", TOWN),
@@ -221,6 +233,38 @@ pub function passes(hills: bool): Pass[] {
     Pass { ...line(REGION, 0xB9AEC2, 0x4A4653, [(3.0, 0.5), (10.0, 1.2)]), on: 4.0, off: 3.0 },
     line(COUNTRY, 0x9A8BA8, 0x6B6478, [(0.0, 0.6), (5.0, 1.2), (12.0, 2.4)]),
   ]
+}
+
+// The passes of the lines on photos. The photos have the ground, the water and the
+// houses, so the roads are thin and let them show.
+pub function on_photos(): Pass[] {
+  let line = (group: i32, color: i32, stops: (f64, f64)[]): Pass => Pass { group: group, light: color, dark: color, stops: stops, on: 0.0, off: 0.0, low: 0.0 };
+  let edge = draw.rgba(20, 22, 26, 110);
+  let white = draw.rgba(255, 255, 255, 150);
+  [
+    Pass { ...line(PATH, draw.rgba(255, 255, 255, 120), [(14.0, 0.6), (17.0, 1.4), (19.0, 2.4)]), on: 3.0, off: 2.0, low: 15.0 },
+    Pass { ...line(TRAILS, draw.rgba(255, 236, 170, 200), [(13.0, 0.9), (17.0, 1.8), (19.0, 3.0)]), on: 3.0, off: 1.6 },
+    line(RAIL, draw.rgba(226, 226, 236, 120), [(10.0, 0.5), (14.0, 1.2), (18.0, 2.4)]),
+    Pass { ...line(MINOR, edge, [(13.0, 1.2), (16.0, 3.4), (19.0, 9.0)]), low: 13.0 },
+    Pass { ...line(MINOR, white, [(13.0, 0.6), (16.0, 2.0), (19.0, 6.6)]), low: 13.0 },
+    Pass { ...line(MAJOR, edge, [(9.0, 0.9), (14.0, 3.6), (19.0, 12.0)]), low: 9.0 },
+    line(MAJOR, draw.rgba(255, 226, 147, 190), [(8.0, 0.5), (14.0, 2.2), (19.0, 9.0)]),
+    line(HIGHWAY, edge, [(5.0, 0.9), (12.0, 3.4), (19.0, 14.0)]),
+    line(HIGHWAY, draw.rgba(249, 179, 107, 210), [(5.0, 0.5), (12.0, 2.2), (19.0, 11.0)]),
+    Pass { ...line(REGION, draw.rgba(240, 232, 250, 150), [(3.0, 0.5), (10.0, 1.2)]), on: 4.0, off: 3.0 },
+    line(COUNTRY, draw.rgba(250, 240, 200, 210), [(0.0, 0.6), (5.0, 1.2), (12.0, 2.4)]),
+  ]
+}
+
+// The passes of the houses on photos that are too large for their detail.
+pub function houses_on_photos(): Pass[] {
+  let house = Pass { group: BUILDINGS, light: draw.rgba(238, 230, 216, 150), dark: draw.rgba(190, 184, 176, 130), stops: [], on: 0.0, off: 0.0, low: 0.0 };
+  [house, Pass { ...house, group: BUILDINGS + 1, light: draw.rgba(36, 32, 26, 170), dark: draw.rgba(10, 10, 12, 170), stops: [(15.0, 0.5), (17.0, 1.0), (19.0, 1.6)] }]
+}
+
+// The colours of the roofs, of the walls with the most light, and of those with the least.
+pub function houses(dark: bool): (i32, i32, i32) {
+  if dark { (hex(0x454C56), hex(0x3A4048), hex(0x2C3138)) } else { (hex(0xF1ECE3), hex(0xE4DCCF), hex(0xBDB3A4)) }
 }
 
 // The colour of the sea and of a part with no tile.

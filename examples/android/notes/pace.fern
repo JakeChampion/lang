@@ -1,0 +1,93 @@
+// How late the line on the display is, from the times that Android gives for
+// the places of the finger and for the frames.
+import "core/cmp";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "./ahead";
+
+// A frame that Android did not show yet, by its number. `ns` is the time of the
+// last place of the finger in it, `guess` is how far ahead the line goes, and
+// `rate` is the count of places in a second.
+struct Wait { frame: i64, ns: i64, guess: i64, rate: i64 }
+
+// A frame that the display showed `late` ns after the finger was at its place.
+struct Shown { late: i64, guess: i64, rate: i64 }
+
+// `mute` tells that Android does not give the times of its frames.
+pub struct Pace { waits: Wait[], all: Shown[], mute: bool }
+
+// The middle values of the frames, in ms and in places in a second. `worst` is
+// more than the time of 95 frames in 100. `left` is the time that the guess does
+// not take away.
+@derive(cmp.Eq)
+pub struct Told { frames: i32, late: f64, worst: f64, left: f64, rate: i32 }
+
+@derive(cmp.Eq)
+pub enum Speed { NoLine, NoTimes, Line(Told) }
+
+// The most frames that the numbers come from.
+const FRAMES: i32 = 600;
+
+// Android forgets the times of a frame after some more frames.
+const WAITS: i32 = 16;
+
+pub function new(): Pace {
+  Pace { waits: [], all: [], mute: false }
+}
+
+// The frame `frame` has the marks `marks` of the finger and a guess of `guess`
+// ns.
+pub function (p: Pace) drew(frame: i64, marks: ahead.Mark[], guess: i64): Pace {
+  if frame < 0i64 {
+    return Pace { ...p, mute: true };
+  }
+  if marks.len() < 2 {
+    return p;
+  }
+  let (a, b) = (marks[0], marks[marks.len() - 1]);
+  let rate = (marks.len() - 1) as i64 * 1000000000i64 / (b.ns - a.ns).max(1i64);
+  let waits = if p.waits.len() >= WAITS { p.waits.drop(1) } else { p.waits };
+  Pace { ...p, waits: waits.append(Wait { frame: frame, ns: b.ns, guess: guess, rate: rate }) }
+}
+
+// Takes the times of the frames that the display showed. `shown` gives the time
+// of a frame, 0 when Android does not know it yet, or -1 when it has none.
+pub function (p: Pace) read(shown: (i64) => i64): Pace {
+  let waits: Wait[] = [];
+  let all = p.all;
+  let mute = p.mute;
+  for w in p.waits {
+    let at = shown(w.frame);
+    if at == 0i64 {
+      waits = waits.append(w);
+    } else if at > w.ns {
+      if all.len() >= FRAMES {
+        all = all.drop(1);
+      }
+      all = all.append(Shown { late: at - w.ns, guess: w.guess, rate: w.rate });
+    } else {
+      mute = true;
+    }
+  }
+  Pace { waits: waits, all: all, mute: mute }
+}
+
+// The value that `part` percent of the values are below.
+function at_part(all: i64[], part: i32): i64 {
+  let s = cmp.sort(all);
+  s[(s.len() * part / 100).min(s.len() - 1)]
+}
+
+pub function (p: Pace) told(): Speed {
+  if p.all.len() == 0 {
+    return if p.mute { NoTimes } else { NoLine };
+  }
+  let ms = (ns: i64): f64 => ns as f64 / 1000000.0;
+  let late = p.all.map((s: Shown): i64 => s.late);
+  let left = p.all.map((s: Shown): i64 => s.late - s.guess);
+  let rate = p.all.map((s: Shown): i64 => s.rate);
+  Line(Told { frames: p.all.len(), late: ms(at_part(late, 50)), worst: ms(at_part(late, 95)), left: ms(at_part(left, 50)), rate: at_part(rate, 50) as i32 })
+}

@@ -7,6 +7,7 @@ import "std/result";
 import "std/array";
 import "../rally";
 import "../gather";
+import "../maps";
 import "../mosaic";
 import "../wave";
 import "../metrics";
@@ -215,6 +216,15 @@ function streams_stay_lazy(): test.TestOutcome {
   test.pass()
 }
 
+// The key is a part of the address of each photo. Without a key there is no source.
+function map_photos(): test.TestOutcome {
+  let none = maps.photos(" ");
+  let some = maps.photos("a+b/c=\n");
+  let text = some.body_text_lossy();
+  let parts = ["/{z}/{y}/{x}?blankTile=false&token=a%2Bb%2Fc%3D\"]", "Powered by Esri"].map((part: string): bool => text.contains(part));
+  test.assert_eq(f"{none.status} {some.status} {parts.all((found: bool): bool => found)}", "404 200 true")
+}
+
 function main(): i32 {
   let runner = test.new("Fern showcase");
   runner = runner.it("authoritative physics and bounded time", game_physics);
@@ -226,5 +236,6 @@ function main(): i32 {
   runner = runner.it("woven lessons and import aliases", literate_source);
   runner = runner.it("compression preserves lazy streams", streams_stay_lazy);
   runner = runner.it("512 arena seats, input validation, and lease isolation", large_arena);
+  runner = runner.it("source of the sharp photos", map_photos);
   runner.finish()
 }

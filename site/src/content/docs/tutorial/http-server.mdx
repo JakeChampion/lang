@@ -110,8 +110,8 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     </tr>
     <tr>
       <td><code>req.body_len()</code></td>
-      <td><code>i32</code></td>
-      <td>Body length in bytes</td>
+      <td><code>Option[i32]</code></td>
+      <td>Body length in bytes; <code>None</code> for a chunked body that still arrives</td>
     </tr>
     <tr>
       <td><code>req.headers.get(name)</code></td>

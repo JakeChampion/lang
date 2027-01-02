@@ -17,6 +17,7 @@
 # that starts to leak, or leaks more, fails. A row that goes down also
 # fails, so that the change records the improvement.
 
+a_bare_enum_converts_to_each_instance               0
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
@@ -96,12 +97,15 @@ a_declared_range_function_leaves_range_loops_alone 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_default_method_calls_its_own_trait_beside_an_imported_one 0
 a_dyn_value_keeps_the_variant_of_an_enum_with_no_fields 0
+a_string_in_a_dyn_value_takes_the_impl_for_str       0
 a_local_of_a_call_beside_a_settled_type 0
+a_string_starts_or_ends_with_a_literal_of_each_length 0
 a_value_block_holds_each_statement                   0
 a_value_block_takes_an_assert_a_todo_and_a_loop 0
 a_let_else_block_in_a_let_else_block_keeps_its_type  0
 a_variant_literal_in_a_variant_literal_is_a_receiver 0
 an_f32_step_at_an_f64_place                          0
+a_let_else_branch_joins_its_literals_with_the_other_branch 0
 an_inherited_default_calls_the_method_of_its_own_trait 0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
 a_deferred_action_keeps_its_own_loops_and_value_blocks 0
@@ -179,6 +183,7 @@ a_part_of_a_generic_call_stays_open_in_a_composite_local 0
 a_part_of_a_generic_call_takes_the_type_beside_it   0
 a_raw_copy_writes_through_a_byte_view                0
 a_nested_pattern_gives_a_value_that_is_no_number 0
+a_nested_pattern_joins_the_literals_of_its_arms 0
 a_read_of_a_branch_keeps_a_declared_type 0
 a_read_of_a_generic_call_in_an_argument_is_a_float 0
 a_read_of_a_generic_call_settles_its_float 0
@@ -212,6 +217,7 @@ a_composite_literal_read_settles_an_integer_literal_local 0
 a_composite_result_follows_the_literal_of_a_lambda   0
 a_const_generic_type_implements_a_trait_with_self    0
 a_const_parameter_hides_a_module_const               0
+a_const_parameter_of_a_trait_hides_a_module_const    0
 a_const_parameter_of_an_imported_type                0
 a_constant_argument_leaves_the_parameter_out         0
 a_declared_type_reaches_a_part_of_a_call_result     0
@@ -390,6 +396,7 @@ a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_read_of_a_literal_takes_the_float_beside_it 0
 an_argument_of_a_built_in_method_gives_a_generic_call_its_type 0
 an_associated_function_of_an_enum_of_another_module 0
+an_open_call_beside_a_plain_error_type               0
 an_open_call_takes_the_type_of_the_operand_beside_it 0
 derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
@@ -1286,6 +1293,7 @@ loop_unroll_counted                                  0
 loop_values_survive_cold_calls                       0
 loop_var_reclaim                                     0
 loop_variable_lends_only_while_its_holder_is_used    0
+loop_vectors                                         0
 lossless_equality                                    0
 map_bool_column                                      0
 map_bool_key                                         0
@@ -1440,6 +1448,7 @@ oob_lane_load_past_length                            0
 # The program stops through exit(134), which does not unwind. The copy that `with_u8x16` makes before its bounds check is live.
 oob_lane_store_past_length                           1
 oob_loop_guard_past_length                           0
+oob_loop_vector                                      0
 oob_slice_negative_start                             0
 oob_slice_range                                      0
 oob_slice_wrapped_end                                0

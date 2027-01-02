@@ -62,12 +62,29 @@ type SSAChange struct {
 
 // ParseSSA reads each change that the compiler wrote to `stderr`.
 func ParseSSA(stderr string) ([]SSAChange, error) {
+	out, err := parseChanges(stderr, "ssa")
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]map[int]interval{}
+	for i := range out {
+		name := out[i].Before.Name
+		if first[name] == nil {
+			first[name] = typed(out[i].Before)
+		}
+		out[i].Typed = first[name]
+	}
+	return out, nil
+}
+
+// parseChanges reads the graphs of each change of one part of the compiler.
+func parseChanges(stderr, part string) ([]SSAChange, error) {
 	var out []SSAChange
 	var at *SSAChange
 	var f *SSAFunc
 	for line := range strings.Lines(stderr) {
 		line = strings.TrimSuffix(line, "\n")
-		if pass, ok := strings.CutPrefix(line, "fern-tv ssa "); ok {
+		if pass, ok := strings.CutPrefix(line, "fern-tv "+part+" "); ok {
 			out = append(out, SSAChange{Pass: pass})
 			at, f = &out[len(out)-1], nil
 			continue
@@ -93,14 +110,6 @@ func ParseSSA(stderr string) ([]SSAChange, error) {
 	}
 	if at != nil {
 		return nil, fmt.Errorf("%s: the dump has no end", at.Pass)
-	}
-	first := map[string]map[int]interval{}
-	for i := range out {
-		name := out[i].Before.Name
-		if first[name] == nil {
-			first[name] = typed(out[i].Before)
-		}
-		out[i].Typed = first[name]
 	}
 	return out, nil
 }
@@ -324,7 +333,7 @@ func words(s string) map[string]bool {
 func classOf(ins SSAInst) class {
 	switch ins.Kind {
 	case "const_int", "const_bool", "const_i64", "const_float", "const_str", "param", "copy", "phi", "select", "carry",
-		"fn_addr", "funcaddr", "shape_addr", "str_lit", "sym_addr", "frame_cell", "frame_area":
+		"fn_addr", "funcaddr", "shape_addr", "str_lit", "sym_addr", "frame_cell", "frame_area", "pure":
 		return plain
 	case "binary", "unary", "ternary":
 		if integers[ins.Op] || functions[ins.Op] {
@@ -333,7 +342,7 @@ func classOf(ins SSAInst) class {
 		if ins.Kind == "unary" && (ins.Op == "load_i32" || ins.Op == "load") {
 			return load
 		}
-	case "ld_at", "ld_sum", "ld_scaled", "ld_idx":
+	case "ld_at", "ld_sum", "ld_scaled", "ld_idx", "read":
 		return load
 	case "arr_at", "str_at":
 		if ins.Imm == 1 {

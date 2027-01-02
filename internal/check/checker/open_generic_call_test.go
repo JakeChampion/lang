@@ -45,6 +45,18 @@ func TestOpenGenericCallTakesTheTypeOfItsFirstUse(t *testing.T) {
 	}
 }
 
+// The plain error type of the result has no part that a use must give.
+func TestOpenGenericCallBesideAPlainErrorType(t *testing.T) {
+	for _, fault := range []string{"struct Fault { at: i32 }\nfunction fault(): Fault { Fault { at: 3 } }\n", "enum Fault { Early, Late(i32) }\nfunction fault(): Fault { Fault.Late(3) }\n"} {
+		src := fault + "function fail[T](): Result[T, Fault] { Err(fault()) }\n" +
+			"function half(n: i32): Result[i32, Fault] { let none = fail(); if n < 0 { return none; } Ok(n / 2) }\n" +
+			"function main(): i32 { match half(4) { Ok(n) => { return n; }, Err(_) => { return 1; } } }\n"
+		if err := checkSource(t, src); err != nil {
+			t.Errorf("%s: %v", fault, err)
+		}
+	}
+}
+
 func TestDestinationBindsACallInsideItsValue(t *testing.T) {
 	const decls = "struct El[M] { kids: El[M][], tap: Option[M], pad: f64 }\n" +
 		"function text[M](s: string): El[M] { return El { kids: [], tap: None, pad: 0.0 }; }\n" +

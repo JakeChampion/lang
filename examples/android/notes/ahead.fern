@@ -55,6 +55,16 @@ function motion(ts: f64[], v: f64[]): Option[(f64, f64)] {
   Some((speed / det, half / det))
 }
 
+// How far ahead of the last mark the guess goes in a frame at the time `now`.
+pub function reach(last: Mark, now: i64): i64 {
+  (now + SHOWN - last.ns).max(0i64).min(MOST)
+}
+
+// The finger gave no mark for so long that it does not move.
+pub function still(last: Mark, now: i64): bool {
+  now - last.ns > STILL
+}
+
 // The curve from the end of the stroke to the guess at the time `now`, when it
 // is longer than `least`.
 pub function guess(s: ink.Stroke, all: Mark[], now: i64, least: f64): Option[ink.Curve] {
@@ -62,14 +72,14 @@ pub function guess(s: ink.Stroke, all: Mark[], now: i64, least: f64): Option[ink
     return None;
   }
   let last = all[all.len() - 1];
-  if last.ns - all[0].ns < SPAN || now - last.ns > STILL {
+  if last.ns - all[0].ns < SPAN || still(last, now) {
     return None;
   }
   let ms = (ns: i64): f64 => ns as f64 / 1000000.0;
   let ts = all.map((m: Mark): f64 => ms(m.ns - last.ns));
   let (vx, ax) = motion(ts, all.map((m: Mark): f64 => m.x - last.x))?;
   let (vy, ay) = motion(ts, all.map((m: Mark): f64 => m.y - last.y))?;
-  let h = ms((now + SHOWN - last.ns).max(0i64).min(MOST));
+  let h = ms(reach(last, now));
   let (dx, dy) = (vx * h + ax * h * h, vy * h + ay * h * h);
   let far = dx.hypot(dy);
   // Two marks with almost the same time can give a speed that is too high, so

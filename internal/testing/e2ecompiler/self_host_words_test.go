@@ -91,6 +91,11 @@ function report(records: i32, text: i32, code: i32, unknown: string[], code_diff
     print("data_diff " + util.i32_to_string(data_diff));
     print("eh_diff " + util.i32_to_string(eh_diff));
 }
+// The program in an image at 4 MiB, which gives __ehdr_start an address.
+function linked(a: x86_native.X86Asm): x86_native.X86Asm {
+    let text_at: i32 = 4198400;
+    x86_native.x86_link(a, text_at, text_at + x86_native.x86_data_base(a, a.text.len()), 4194304)
+}
 function main(): i32 {
     let av = process.arguments();
     let Some(target) = platforms.named(av[1]) else { return 2; };
@@ -121,8 +126,8 @@ function main(): i32 {
     let xtext: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, None);
     let xmixed: string = asm_ir.emit_module_or_error_sub(d.full, d.sub, Some(recs));
     let xwords: u8[] = recs.take_bytes();
-    let xa = x86_native.x86_gas_assemble(xtext);
-    let xb = x86_native.x86_gas_assemble_words(xmixed, xwords);
+    let xa = linked(x86_native.x86_gas_assemble_words_unlinked(xtext, [], false));
+    let xb = linked(x86_native.x86_gas_assemble_words_unlinked(xmixed, xwords, false));
     let xeh: i32 = first_diff(x86_native.x86_eh_frame(xa, 0 as i64, 0 as i64), x86_native.x86_eh_frame(xb, 0 as i64, 0 as i64));
     report(marks(xmixed), text_insns(xmixed), xa.text.len(), xb.unknown, first_diff_u8(xa.text, xb.text), first_diff(xa.rodata, xb.rodata), xeh);
     return 0;

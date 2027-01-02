@@ -35,6 +35,7 @@ import "./util";
 import "./rtbytecopy";
 import "./semunique";
 import "./sembytecopy";
+import "./semvector";
 import "./semversion";
 import "./semwrites";
 import "./byteconst";
@@ -45,6 +46,7 @@ import "./sourcepos";
 import "./semcallmerge";
 import "./semcell";
 import "./semdead";
+import "./semdump";
 import "./semhoist";
 import "./semsink";
 import "./semcse";
@@ -125,6 +127,10 @@ struct State {
   learned: string[],
   learned_types: typeinfo.Type[],
   debug: DebugRows,
+  // The position of the expression in progress, and the line of the last mark
+  // in the current block, with 0 for no mark.
+  at: Place,
+  marked: i32,
   narrowings: Narrowing[],
   dbg_vals: i32[],
   dbg_names: string[],
@@ -151,6 +157,12 @@ struct WordRead { id: i32, word: i32, shift: i32, bits: i32 }
 struct Tested { id: i32, member: string }
 
 struct Value { s: State, id: i32 }
+
+struct Place { line: i32, col: i32 }
+
+function (p: Place) packed(): i64 {
+  sourcepos.pack(sourcepos.SourcePos { line: p.line, col: util.i32_to_string(p.col), scope: 0 })
+}
 
 struct Narrowing { id: i32, scrut: i32, member: string }
 
@@ -201,24 +213,49 @@ function t_none(): ssa.STerm {
   ssa.STerm { kind_tag: ssa.NoTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }
 }
 
+// Marks the position of the expression in progress before an instruction of
+// this kind, when the last mark has another line.
+function placed(s: State, kind: ssa.InstKind): State {
+  if s.at.line == s.marked || s.at.line == 0 || unplaced(kind) { s } else { mark(s) }
+}
+
+// A mark does not come before a constant or a cast, because a fold looks for
+// them in the last instructions of the block.
+function unplaced(kind: ssa.InstKind): bool {
+  if let ssa.PhiIns | ssa.ConstIntIns | ssa.ConstBoolIns | ssa.ConstI64Ins | ssa.ConstFloatIns | ssa.ConstStrIns | ssa.CastSem = kind {
+    return true;
+  }
+  false
+}
+
+// Gives the next instructions the position of the expression in progress.
+function mark(s: State): State {
+  let id = s.values.len();
+  let line = inst(ssa.LineIns, id, [], s.at.line, util.i32_to_string(s.at.col));
+  let spans = if s.debug == VariableRows { s.spans.reached(s.at.packed()) } else { s.spans };
+  emit(State { ...s, values: s.values.append(typeinfo.t_void()), marked: s.at.line, spans: spans }, line)
+}
+
 function emit(s: State, ins: ssa.SInst): State {
   State { ...s, cur: ssa.SBlock { ...s.cur, insts: s.cur.insts.append(ins) } }
 }
 
 function define(s: State, kind: ssa.InstKind, args: i32[], imm: i32, str: string, ty: typeinfo.Type): Value {
+  s = placed(s, kind);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, inst(kind, id, args, imm, str)), id: id }
 }
 
 function define_binary(s: State, args: i32[], imm: i32, op: ast.Operator, ty: typeinfo.Type): Value {
+  s = placed(s, ssa.BinaryIns);
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id }
 }
 
 function open(s: State, id: i32, preds: i32[]): State {
-  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true }
+  State { ...s, cur: ssa.SBlock { id: id, insts: [], term: t_none(), preds: preds }, live: true, marked: 0 }
 }
 
 function terminate(s: State, term: ssa.STerm): State {
@@ -261,9 +298,9 @@ function note_binding(s: State, name: string, value: i32): State {
 }
 
 // The statements that see each binding, for the variables of a debugger. `at` is
-// the last statement so far, and `far` the one that is last in the source.
+// the last statement so far, and `far` the position that is last in the source.
 // `from` is the statement that makes a binding, which is 0 for a parameter, and
-// `to` the last statement of its block. `to` is 0 while the block is open.
+// `to` the last position of its block. `to` is 0 while the block is open.
 struct Spans { at: i64, far: i64, symbols: util.NameIndex, from: i64[], to: i64[] }
 
 function no_spans(): Spans {
@@ -271,7 +308,11 @@ function no_spans(): Spans {
 }
 
 function (t: Spans) statement(at: i64): Spans {
-  Spans { ...t, at: at, far: t.far.max(at) }
+  Spans { ...t, at: at }
+}
+
+function (t: Spans) reached(at: i64): Spans {
+  Spans { ...t, far: t.far.max(at) }
 }
 
 function (t: Spans) opened(symbol: string): Spans {
@@ -4777,55 +4818,40 @@ function completes_enum(from: typeinfo.Type, to: typeinfo.Type): bool {
   false
 }
 
-function completing_variant(from: typeinfo.Type, to: typeinfo.Type, s: State): i32 {
+// completes is true when each value of the enum from is a value of the enum
+// to, as each value of `E[never]` is one of `E[i64]`. seen holds the pairs of
+// types that enclose this one, so that a recursive enum has an end.
+function completes(from: typeinfo.Type, to: typeinfo.Type, s: State, seen: string[]): bool {
+  let pair = typeinfo.spelling(from) + " " + typeinfo.spelling(to);
+  if util.has_str(seen, pair) {
+    return true;
+  }
   if !semtypes.concrete(to, false) || !completes_enum(enum_origin(from, s), enum_origin(to, s)) {
-    return -1;
+    return false;
   }
   let source = declared_variants(s, from);
   let dest = declared_variants(s, to);
-  if source.len() != dest.len() {
-    return -1;
-  }
-  let chosen: i32 = -1;
-  for i in 0..source.len() {
-    if semrecords.inhabited(source[i]) {
-      if chosen >= 0 || !completable_payloads(source[i].fields, dest[i].fields) {
-        return -1;
-      }
-      chosen = i;
-    }
-  }
-  chosen
-}
-
-function completable_payloads(a: semrecords.Field[], b: semrecords.Field[]): bool {
-  if a.len() != b.len() {
+  if source.len() != dest.len() || !source.any(semrecords.inhabited) {
     return false;
   }
-  for i in 0..a.len() {
-    if !semtypes.equal(a[i].ty, b[i].ty) && !typeinfo.lossless_widen(a[i].ty, b[i].ty) {
+  for i in 0..source.len() {
+    if semrecords.inhabited(source[i]) && !completable_payloads(source[i].fields, dest[i].fields, s, seen.append(pair)) {
       return false;
     }
   }
   true
 }
 
-function complete_variant(v: Value, expected: typeinfo.Type, index: i32): Value {
-  let ids: i32[] = [];
-  let s = v.s;
-  let from_layout = union_layout(s, typeinfo.union_name(s.values[v.id]));
-  let shape = declared_variants(s, s.values[v.id])[index];
-  let dest = declared_variants(s, expected)[index];
-  for i in 0..shape.fields.len() {
-    let part = payload_read(s, v.id, field_types(shape.fields), i, shape.name, from_layout);
-    part = kept_view(unaliased_view(part));
-    if typeinfo.lossless_widen(shape.fields[i].ty, dest.fields[i].ty) {
-      part = define(part.s, ssa.CastSem, [part.id], 0, "", dest.fields[i].ty);
-    }
-    s = part.s;
-    ids = ids.append(part.id);
+function completable_payloads(a: semrecords.Field[], b: semrecords.Field[], s: State, seen: string[]): bool {
+  if a.len() != b.len() {
+    return false;
   }
-  variant_built(s, ids, field_types(dest.fields), dest.name, expected, union_layout(s, typeinfo.union_name(expected)))
+  for i in 0..a.len() {
+    if !semtypes.equal(a[i].ty, b[i].ty) && !typeinfo.lossless_widen(a[i].ty, b[i].ty) && !completes(a[i].ty, b[i].ty, s, seen) {
+      return false;
+    }
+  }
+  true
 }
 
 // The refusal of a value that goes into a `dyn` type and has a type over a type
@@ -4849,9 +4875,8 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   if typeinfo.lossless_widen(s.values[v.id], expected) {
     return define(s, ssa.CastSem, [v.id], 0, "", expected);
   }
-  let completed = completing_variant(s.values[v.id], expected, s);
-  if completed >= 0 {
-    return complete_variant(v, expected, completed);
+  if completes(s.values[v.id], expected, s, []) {
+    return rebuilt(v, expected, []);
   }
   if semtypes.lends_array(s.values[v.id], expected) {
     return define(s, ssa.ArrayLendSem, [v.id], 0, "", expected);
@@ -4919,11 +4944,21 @@ function expr(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
   if !s.ok {
     return Value { s: s, id: -1 };
   }
-  let v = produce(e, s, expected);
+  let outer = s.at;
+  let v = produce(e, at_expr(s, e), expected);
   if !v.s.ok {
     return v;
   }
-  widen(v, expected)
+  let out = widen(v, expected);
+  if out.s.at.line == outer.line { out } else { Value { ...out, s: State { ...out.s, at: outer } } }
+}
+
+function at_expr(s: State, e: ast.Expr): State {
+  if s.debug == NoRows {
+    return s;
+  }
+  let line = ast.expr_line(e);
+  if line == 0 || line == s.at.line { s } else { State { ...s, at: Place { line: line, col: ast.expr_col(e) } } }
 }
 
 function zero_value(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
@@ -6334,11 +6369,9 @@ function line_mark(st: ast.Stmt, s: State): State {
   if ast.stmt_line(st) == 0 {
     return s;
   }
-  let v = define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
-  if s.debug != VariableRows {
-    return v.s;
-  }
-  State { ...v.s, spans: v.s.spans.statement(sourcepos.pack(sourcepos.SourcePos { line: ast.stmt_line(st), col: util.i32_to_string(ast.stmt_col(st)), scope: 0 })) }
+  let at = Place { line: ast.stmt_line(st), col: ast.stmt_col(st) };
+  let next = mark(State { ...s, at: at });
+  if s.debug == VariableRows { State { ...next, spans: next.spans.statement(at.packed()) } } else { next }
 }
 
 function stmts(body: ast.Stmt[], s: State): State {
@@ -6930,7 +6963,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], requested: util.name_index([]), foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug: m.layout.debug, dbg_vals: [], dbg_names: [], spans: no_spans(), packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
+    narrowings: [], debug: m.layout.debug, at: Place { line: 0, col: 0 }, marked: 0, dbg_vals: [], dbg_names: [], spans: no_spans(), packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found, boxes: m.layout.boxes,
   }
 }
 
@@ -7659,6 +7692,9 @@ function lent_part(v: Value, expected: typeinfo.Type, seen: string[]): Value {
   if !semrecords.lends_text(from, expected, (t: typeinfo.Type) => option_variants(v.s, t)) && semrecords.lends_text(from, expected, (t: typeinfo.Type) => lent_variants(v.s, t)) {
     return rebuilt(v, expected, seen);
   }
+  if completes(from, expected, v.s, []) {
+    return rebuilt(v, expected, seen);
+  }
   widen(v, expected)
 }
 
@@ -7723,18 +7759,28 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   Value { s: leave(s, before, scope), id: lookup(s, lent_array_name()) }
 }
 
-// Each variant but the last has a test. The values of the arms meet at a phi,
+// Each variant but the last has a test. A variant with a payload of type
+// `never` has no value, so it has no arm. The values of the arms meet at a phi,
 // or each arm returns its value.
 function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[], returns: bool): Value {
   let s = v.s;
   let source = declared_variants(s, s.values[v.id]);
   let dest = declared_variants(s, expected);
+  let live: i32[] = [];
+  for i in 0..source.len() {
+    if semrecords.inhabited(source[i]) {
+      live = live.append(i);
+    }
+  }
+  if live.len() == 1 && !returns {
+    return rebuilt_arm(s, v.id, source[live[0]], dest[live[0]], expected, layout, seen);
+  }
   let join = s.next_block;
   s = State { ...s, next_block: join + 1 };
   let ends: i32[] = [];
   let values: i32[] = [];
-  for i in 0..source.len() {
-    let last = i + 1 == source.len();
+  for i in live {
+    let last = i == live[live.len() - 1];
     let pred = s.cur.id;
     let next = s.next_block;
     if !last {
@@ -9796,26 +9842,7 @@ function intrinsic_contracts(): ssasem.Contract[] {
 }
 
 function lane_contracts(): ssasem.Contract[] {
-  let out: ssasem.Contract[] = [];
-  for n in typeinfo.lane_builtin_names() {
-    let params = typeinfo.lane_builtin_params(n);
-    let modes: passing.Mode[] = [];
-    for p in params {
-      modes = modes.append(lane_param_mode(n, modes.len()));
-    }
-    out = out.append(ssasem.Contract { name: n, params: params, modes: modes, result: typeinfo.lane_builtin_result(n) });
-  }
-  out
-}
-
-function lane_param_mode(name: string, at: i32): passing.Mode {
-  if at == 0 && typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name)) {
-    return passing.Counted;
-  }
-  if at == 0 && typeinfo.is_lane_array_read(typeinfo.lane_builtin_verb(name)) {
-    return passing.Borrow;
-  }
-  passing.Value
+  typeinfo.lane_builtin_names().map(ssasem.lane_contract)
 }
 
 function c_call_contracts(): ssasem.Contract[] {
@@ -11319,6 +11346,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     all = prune_dead_constructions(all, names, opts.stack_phi_joins);
     all = checked_rows(ck, "version-loops", version_loops(all, opts.size || !opts.passes.range_proofs));
+    all = checked_rows(ck, "vector-loops", vector_loops(all, opts.size, opts.remarks));
     table = split_contracts(table, all, names);
     if opts.passes.range_proofs {
       all = checked_rows(ck, "sign-tests", sign_tested_reads(all));
@@ -11686,6 +11714,26 @@ function version_loops(all: Produced[], one: bool): Produced[] {
     if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "version", p.func.graph.name) {
       let v = semversion.version(p.func);
       if v.loops > 0 {
+        p = Produced { ...p, func: v.f, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  out
+}
+
+// A build for size keeps only the loop.
+function vector_loops(all: Produced[], one: bool, log: remark.Log): Produced[] {
+  if one {
+    return all;
+  }
+  let sw = optbisect.switches();
+  let out: Produced[] = [];
+  for old in all {
+    let p = old;
+    if p.ok && !p.template && !p.bodyless && optbisect.allowed_by(sw, "vector", p.func.graph.name) {
+      let v = semvector.vectorize(p.func, log);
+      if v.changed {
         p = Produced { ...p, func: v.f, analysis: None };
       }
     }
@@ -12370,6 +12418,9 @@ function array_writers(all: Produced[], names: string[]): semwrites.Writers {
 
 // The row p with the graph f that the pass gave, after the check of f.
 function rewritten(ck: passcheck.Passes, pass: string, p: Produced, f: ssasem.Func): Produced {
+  if ck.semantic {
+    semdump.dump(pass, p.func, f);
+  }
   if ck.on {
     if ck.broke == pass {
       f = ssasem.Func { ...f, graph: ssacheck.planted(f.graph) };
@@ -12415,6 +12466,11 @@ function prune_dead_constructions(all: Produced[], names: string[], stack_phi_jo
   let writers = array_writers(all, names);
   let sw = optbisect.switches();
   let ck = passcheck.passes();
+  if ck.semantic {
+    for i in 0..all.len() {
+      semdump.calls(names[i], all[i].func, all[i].ok && !all[i].template && !all[i].bodyless || all[i].dropped);
+    }
+  }
   let out: Produced[] = [];
   for old in all {
     let p = old;

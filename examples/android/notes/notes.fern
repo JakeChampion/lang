@@ -17,6 +17,7 @@ import "./doc";
 import "./hand";
 import "./icons";
 import "./ink";
+import "./pace";
 import "./paper";
 import "./send";
 import "./shelf";
@@ -26,7 +27,8 @@ import "./stage";
 // `offset` the ms from UTC to the local time. `show` draws a page under the
 // screen from the next frame on, and `busy` tells that the page needs one more
 // frame. `share` gives a file to another app that the person chooses. It is
-// false when Android does not take the file.
+// false when Android does not take the file. `speed` tells how late the last
+// lines were on the display.
 pub struct Device {
   now: () => i64,
   offset: (i64) => i32,
@@ -35,6 +37,7 @@ pub struct Device {
   close: () => (),
   busy: () => bool,
   share: (send.Parcel) => bool,
+  speed: () => pace.Speed,
 }
 
 // The window in pixels, with the edges that the bars of the system cover.
@@ -46,9 +49,10 @@ pub struct Window { w: i32, h: i32, d: f64, dark: bool, top: i32, bottom: i32 }
 struct Open { id: string, title: string, changed: i64, ed: hand.Editor, saved: bool }
 
 // The dialog over a page: the options of a note, the forms to share it in, the
-// question before the app deletes it, and the field of its name.
+// question before the app deletes it, the field of its name, and the delay of the
+// line.
 @derive(cmp.Eq)
-pub enum Dialog { Closed, Options(string), Share(string), Delete(string), Rename(string, string) }
+pub enum Dialog { Closed, Options(string), Share(string), Delete(string), Rename(string, string), Delay(pace.Speed) }
 
 // `near` are the rows of the list that show, and `thumbs` has the pictures of
 // their notes. `last` is the note that was open when Android ended the app, until
@@ -69,7 +73,10 @@ pub enum Msg {
   Undo,
   Redo,
   Whole,
+  Copy,
+  Clear,
   Ask(Dialog),
+  Timed,
   Typed(string),
   Named,
   Remove(string),
@@ -204,7 +211,7 @@ function removed(m: Model, dev: Device, id: string): Model {
 function brushed(m: Model, b: hand.Brush): Model {
   let out = Model { ...m, brush: b };
   match m.open {
-    Some(o) => with_open(out, Open { ...o, ed: hand.Editor { ...o.ed, brush: b } }),
+    Some(o) => with_open(out, Open { ...o, ed: o.ed.with_brush(b) }),
     None => out,
   }
 }
@@ -215,7 +222,7 @@ function picked(m: Model, t: hand.Tool): Model {
   let out = brushed(m, hand.Brush { ...m.brush, tool: t });
   match t {
     hand.Draw(k) => Model { ...out, drawing: k, panel: again && !m.panel },
-    hand.Wipe => Model { ...out, panel: false },
+    hand.Wipe | hand.Pick => Model { ...out, panel: false },
   }
 }
 
@@ -282,6 +289,8 @@ function on_page(m: Model, o: Open, msg: Msg): Model {
     Lost => edited(m, o, o.ed.lost()),
     Undo => edited(m, o, o.ed.undo()),
     Redo => edited(m, o, o.ed.redo()),
+    Copy => edited(m, o, o.ed.copied()),
+    Clear => edited(m, o, o.ed.cleared()),
     Whole => with_open(m, Open { ...o, ed: hand.Editor { ...o.ed, cam: hand.around(doc.bounds(o.ed.doc.strokes), free(w)) } }),
     Finger => with_open(Model { ...m, pen: !o.ed.pen }, Open { ...o, ed: hand.Editor { ...o.ed, pen: !o.ed.pen } }),
     _ => m,
@@ -307,6 +316,7 @@ function after(own m: Model, msg: Msg, dev: Device): Model {
     Ink(k) => brushed(m, hand.Brush { ...with_drawing(m), ink: k }),
     Wide(s) => brushed(m, hand.Brush { ...with_drawing(m), size: s }),
     Ask(d) => Model { ...m, dialog: d, panel: false, unsent: None },
+    Timed => Model { ...m, dialog: Delay(dev.speed()), panel: false },
     Typed(text) => match m.dialog {
       Rename(id, _) => Model { ...m, dialog: Rename(id, text) },
       _ => m,
@@ -318,7 +328,7 @@ function after(own m: Model, msg: Msg, dev: Device): Model {
     Frame => m,
     Seen(w) => resized(m, dev, w),
     Near(a, b) => Model { ...m, near: (a, b) },
-    Touched(_) | Lost | Undo | Redo | Whole | Finger => match m.open {
+    Touched(_) | Lost | Undo | Redo | Whole | Copy | Clear | Finger => match m.open {
       Some(o) => on_page(m, o, msg),
       None => m,
     },
@@ -435,7 +445,8 @@ function panel(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
     sizes = sizes.append(face.width(64.0).height(48.0).background(if on { ui.Track } else { ui.Clear }).rounded(24.0).on_tap(Wide(SIZES[k])).described(WIDTHS[k] + (if on { ", selected" } else { "" })));
   }
   let who: ui.El[Msg] = ui.row([ui.text[Msg]("A finger draws"), ui.space[Msg]().grow(1.0), ui.toggle(!o.ed.pen, "A finger draws", Finger)]).aligned(ui.Center).padding_xy(12.0, 0.0).height(48.0).wide();
-  ui.column([ui.row(inks), ui.row(sizes).spaced(8.0), who]).spaced(4.0).width(304.0).padding(8.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
+  let late: ui.El[Msg] = ui.text_button("How late is the line?", Timed);
+  ui.column([ui.row(inks), ui.row(sizes).spaced(8.0), who, late]).spaced(4.0).width(304.0).padding(8.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
 }
 
 function tools(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -446,8 +457,14 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
     tool("pen", "Pen", t == hand.Draw(ink.Pen), icons.pen, Pick(hand.Draw(ink.Pen))),
     tool("marker", "Marker", t == hand.Draw(ink.Marker), icons.marker, Pick(hand.Draw(ink.Marker))),
     tool("eraser", "Eraser", t == hand.Wipe, icons.eraser, Pick(hand.Wipe)),
+    tool("select", "Select", t == hand.Pick, icons.select, Pick(hand.Pick)),
     dot.width(48.0).height(48.0).on_tap(Pick(hand.Draw(m.drawing))).described("Color and size"),
   ]).spaced(4.0).padding(6.0).background(ui.Surface).rounded(30.0).border(ui.Outline, 1.0).modal()
+}
+
+// What a person can do with the selected strokes.
+function picks(): ui.El[Msg] {
+  ui.row([ui.text_button("Copy", Copy), ui.text_button("Delete", Clear)]).spaced(8.0).padding(4.0).background(ui.Surface).rounded(24.0).border(ui.Outline, 1.0).modal()
 }
 
 function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
@@ -470,10 +487,32 @@ function paper_page(m: Model, o: Open, s: ui.Screen): ui.El[Msg] {
   if m.panel {
     kids = kids.append(panel(m, o, s));
   }
+  if o.ed.chosen.len() > 0 {
+    kids = kids.append(picks());
+  }
   kids = kids.append(tools(m, s));
   let over: ui.El[Msg] = ui.column(kids).aligned(ui.Center).spaced(8.0).padding_xy(12.0, 4.0).wide().tall();
   let sheet: ui.El[Msg] = ui.box().wide().tall().on_fingers("page", (fs: ui.Finger[]): Msg => Touched(fs)).on_lost(Lost);
   ui.stack([sheet, over]).wide().tall()
+}
+
+function fact(name: string, value: string): ui.El[Msg] {
+  ui.row([ui.text[Msg](name).grow(1.0), ui.text[Msg](value).weighted(500)]).spaced(8.0).wide()
+}
+
+// The delay of the line, in words.
+function delay(s: pace.Speed): ui.El[Msg] {
+  match s {
+    pace.NoLine => ui.text[Msg]("Draw some lines, and then look here again.").colored(ui.Muted),
+    pace.NoTimes => ui.text[Msg]("This phone does not tell when it shows a frame.").colored(ui.Muted),
+    pace.Line(t) => ui.column([
+      fact("From the finger to the screen", f"{t.late.to_string_prec(1)} ms"),
+      fact("The slowest frames", f"{t.worst.to_string_prec(1)} ms"),
+      fact("With the guess of the next place", f"{t.left.to_string_prec(1)} ms"),
+      fact("Places of the finger", f"{t.rate} in a second"),
+      ui.text[Msg](f"From the last {t.frames} frames. The time that the touch screen itself takes is not in these numbers.").colored(ui.Muted),
+    ]).spaced(8.0).wide(),
+  }
 }
 
 // A dialog in the middle of the screen. A tap beside it closes it.
@@ -513,6 +552,7 @@ function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
       ui.field[Msg]("name", text, "Note").on_edit((t: string): Msg => Typed(t)).on_submit(Named).focus_at(1).wide(),
       buttons([ui.text_button("Cancel", Ask(Closed)), ui.button("Save", Named)]),
     ]),
+    Delay(t) => over(page, [ui.text[Msg]("How late is the line?").sized(20.0).weighted(500), delay(t), buttons([ui.text_button("Done", Ask(Closed))])]),
   };
   let news: Option[ui.El[Msg]] = if m.failed { Some(ui.snackbar("Not saved. Is the storage full?", "Try again", Save)) } else { m.unsent.map((u: (string, send.Form)): ui.El[Msg] => ui.snackbar("The note is not shared.", "Try again", Send(u.0, u.1))) };
   let Some(bar) = news else {
@@ -549,7 +589,8 @@ function effects(m: Model, dev: Device): Model {
   let Some(w) = m.window else {
     return m;
   };
-  dev.show(stage.Scene { strokes: o.ed.doc.strokes, live: o.ed.live(), marks: o.ed.marks, cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
+  let (strokes, held) = o.ed.split();
+  dev.show(stage.Scene { strokes: strokes, held: held, live: o.ed.live(), marks: o.ed.marks, picked: o.ed.picked(), cam: o.ed.cam, d: w.d, dark: w.dark, moving: o.ed.moving() }, o.ed.news);
   Model { ...m, due: false, open: Some(Open { ...o, ed: hand.Editor { ...o.ed, news: [] } }) }
 }
 

@@ -1732,7 +1732,7 @@ A compare of `i64x2` uses the sign. A compare of `u64x2` does not.
 A shift moves each lane by one count of bits. The count is modulo 64. `shr` of `i64x2` keeps the sign.
 
 These types have no minimum, no maximum, no absolute value and no operator `*`.
-They also have no sum or difference with a limit, no average, no widen, no narrow and no swizzle.
+They also have no sum or difference with a limit, no average, no widen, no narrow and no swizzle. A widen of `u32x4` or of `i32x4` makes them.
 Below AVX-512, x86-64 has no instruction for these operations on lanes of 64 bits.
 wasm has no minimum and no maximum for them.
 A call to a builtin that a type does not have, such as `__u64x2_min`, is E001. The operator `*` is E009.
@@ -1959,6 +1959,26 @@ pub function widen_lo_i16x8(value: i16x8): i32x4 {
 // The last 4 lanes of `value`, each as a lane of `i32x4`.
 pub function widen_hi_i16x8(value: i16x8): i32x4 {
   __i16x8_widen_hi(value)
+}
+
+// The first 2 lanes of `value`, each as a lane of `u64x2`.
+pub function widen_lo_u32x4(value: u32x4): u64x2 {
+  __u32x4_widen_lo(value)
+}
+
+// The last 2 lanes of `value`, each as a lane of `u64x2`.
+pub function widen_hi_u32x4(value: u32x4): u64x2 {
+  __u32x4_widen_hi(value)
+}
+
+// The first 2 lanes of `value`, each as a lane of `i64x2`.
+pub function widen_lo_i32x4(value: i32x4): i64x2 {
+  __i32x4_widen_lo(value)
+}
+
+// The last 2 lanes of `value`, each as a lane of `i64x2`.
+pub function widen_hi_i32x4(value: i32x4): i64x2 {
+  __i32x4_widen_hi(value)
 }
 
 // The lanes of `a` and then of `b`, each held to the limits of a lane of `u8x16`.

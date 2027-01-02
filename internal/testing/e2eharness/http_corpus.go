@@ -62,7 +62,8 @@ func HTTPCorpusCases(t *testing.T, dir string) []HTTPCorpusCase {
 
 func HTTPCorpusSource(cases []HTTPCorpusCase) string {
 	var b strings.Builder
-	b.WriteString(`import "std/http";
+	b.WriteString(`import "std/option";
+import "std/http";
 import "std/hex";
 import "std/i32";
 import "std/string";
@@ -121,7 +122,7 @@ function answer(wire: u8[]): string {
         Complete(f) => {
             return "ok " + f.request.method + " " + shown(f.request.path)
                 + " h=" + f.request.headers.len().to_string()
-                + " b=" + f.request.body_len().to_string()
+                + " b=" + f.request.body_len().unwrap_or(-1).to_string()
                 + " t=" + f.request.trailers.len().to_string()
                 + " len=" + f.len.to_string()
                 + " ka=" + flag(f.keep_alive);

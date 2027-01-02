@@ -3,6 +3,7 @@ import "./sourcepos";
 import "./ast";
 import "./aborts";
 import "./asmcore";
+import "./rtcache";
 import "./rtprofile";
 import "./cfikind";
 import "./rtmodule";
@@ -1631,23 +1632,28 @@ function ssa_trap_guard(s: asmcore.EmitState, cond: arm64_native.Cond, abort: st
   if s.ssa_trap_base == "" {
     return s.write("    b." + arm64_native.cond_name(cond) + " 1f\n    b " + abort + "\n1:\n");
   }
-  if !util.has_str(s.ssa_trap_calls, abort) {
-    s = asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(abort) };
+  let key = asmcore.trap_key(s, abort);
+  let at = util.index_of_str(s.ssa_trap_calls, key);
+  if at < 0 {
+    at = s.ssa_trap_calls.len();
+    s = asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(key), ssa_trap_labs: s.ssa_trap_labs.append(s.nlab), nlab: s.nlab + 1 };
   }
-  ssa_bcond(s, arm64_native.cond_not(cond), ssa_trap_label(s, abort))
+  ssa_bcond(s, arm64_native.cond_not(cond), ssa_trap_label(s, at))
 }
 
-function ssa_trap_label(s: asmcore.EmitState, abort: string): asmcore.Lab {
-  asmcore.Lab { id: s.ssa_trap_lab + util.index_of_str(leaf_aborts(), abort), pre: s.ssa_trap_base + abort, n: -1 }
+function ssa_trap_label(s: asmcore.EmitState, at: i32): asmcore.Lab {
+  asmcore.Lab { id: s.ssa_trap_labs[at], pre: s.ssa_trap_base + s.ssa_trap_calls[at], n: -1 }
 }
 
 // The calls that the checks of a body jump to. The return address of the call
 // names the function that failed. Without a backtrace it is a jump.
-function emit_trap_calls(s: asmcore.EmitState, framed: bool, leaf: bool): asmcore.EmitState {
-  for trap in s.ssa_trap_calls {
-    let label = ssa_trap_label(s, trap);
+function emit_trap_calls(s: asmcore.EmitState, framed: bool, leaf: bool, at: i32): asmcore.EmitState {
+  for k in 0..s.ssa_trap_calls.len() {
+    let trap = asmcore.trap_name(s.ssa_trap_calls[k]);
+    let label = ssa_trap_label(s, k);
     // The text of a leaf names its labels.
     s = if leaf { s.write(label.text() + ":\n") } else { s.lab_def(label) };
+    s = asmcore.trap_line(s, s.ssa_trap_calls[k], at + k);
     if !s.backtrace {
       s = ssa_b_sym(s, trap);
     } else if framed {
@@ -2782,7 +2788,7 @@ function ssa_vint_shape(ins: ssa.SInst, b: ir.OpKind, reg_of: i32[], s: asmcore.
   let a = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
   if let ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind = b {
-    if w != 8 && w != 16 {
+    if w != 8 && w != 16 && w != 32 {
       ircore.unsupported_op_refuse(ir.kind_name(id), "arm64");
     }
     return ssa_fput(reg_of, ins.result, d, s.write(arm64_lane_widen(b, w, a, d)));
@@ -4100,13 +4106,23 @@ function ssa_str_eq_test(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, ne: asmcor
     let last = if flags && nbytes == lit.text.len() { chunks.len() - 1 } else { chunks.len() };
     if lit.text.len() < 4096 && !sized {
       s = ssa_ldst(s, true, "x6", other, 8);
-      s = ssa_cmp_imm(s, "x6", lit.text.len());
+      s = ssa_cmp_imm(s, "x6", lit.needed_len());
       if last >= 0 {
-        s = ssa_bcond(s, arm64_native.IfNe, ne);
+        s = ssa_bcond(s, if lit.is_part() { arm64_native.IfLt } else { arm64_native.IfNe }, ne);
       }
     }
-    if nbytes > 0 {
+    if lit.at_end() {
+      if sized {
+        s = ssa_ldst(s, true, "x6", other, 8);
+      }
+      s = ssa_ldst0(s, true, "x7", other);
+      s = ssa_addsub_rr(s, false, "x6", "x6", "x7");
+      s = ssa_addsub_imm(s, true, "x6", "x6", lit.text.len());
+    } else if nbytes > 0 {
       s = ssa_ldst0(s, true, "x6", other);
+      if lit.offset() > 0 {
+        s = ssa_addsub_imm(s, false, "x6", "x6", lit.offset());
+      }
     }
     // Each load zero-extends into x7, so x7 holds the bytes of one compare.
     for k in 0..chunks.len() {
@@ -6764,6 +6780,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let lp = ".Lssa_" + asmcore.sanitize_label(label_name) + "_";
   s = ssa_cfi(s.write("__fn_" + asmcore.sanitize_label(label_name) + ":\n"), cfikind.StartProcCfi, "", 0);
   s = asmcore.ssa_entry_loc(r, s);
+  s = asmcore.open_lines(s, "__fn_" + asmcore.sanitize_label(label_name), lp, r.source_positions);
   s = ssa_entry_shim(f, asmcore.sanitize_label(label_name), s);
   s = ssa_release_entry(entry, lp, s);
   let saved = ssa_saved_regs(reg_of);
@@ -6785,8 +6802,8 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fn_label = "__fn_" + asmcore.sanitize_label(label_name);
   let bp = ssa.block_positions(f);
   let lbase = s.nlab;
-  s = s.lab_take(bp.len() + leaf_aborts().len());
-  s = asmcore.EmitState { ...s, ssa_trap_base: lp, ssa_trap_lab: lbase + bp.len(), ssa_trap_calls: [] };
+  s = s.lab_take(bp.len());
+  s = asmcore.EmitState { ...s, ssa_trap_base: lp, ssa_trap_calls: [], ssa_trap_labs: [] };
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
@@ -6918,7 +6935,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
         emitted += 1;
         s = asmcore.dbg_label(s, dbg, fn_label, pos + ii);
       } else if !kept || !asmcore.compare_constant(fr.uses, ins, fu.b) {
-        s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
+        s = asmcore.call_line(asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s), ins, pos + ii);
         s = ssa_saved_inst(blk, ii, reg_of, lp, fr, r, cold.by_pos[pos + ii], s);
       }
       ii += 1;
@@ -6930,6 +6947,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
       s = ssa_note(ssa_note_insts(blk, ii, blk.insts.len(), at_homes, s), ssanotes.end(blk.term));
     }
     if fu.eq >= 0 {
+      s = asmcore.call_line(s, blk.insts[fu.eq], pos + fu.eq);
       let around = cold.by_pos[pos + fu.eq];
       s = ssa_cold_save(s, around, fr.cold_base, false);
       s = ssa_str_eq_flags(blk.insts[fu.eq], reg_of, asmcore.ssa_join(lp, blk.id), fr, s);
@@ -6949,7 +6967,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     if s.ssa_trap_calls.len() > 0 && !cfi_framed {
       s = ssa_cfi_frame_record(s, if fr.compact > 0 { fr.compact } else { 16 });
     }
-    s = ssa_cfi(emit_trap_calls(s, true, false), cfikind.RestoreStateCfi, "", 0);
+    s = ssa_cfi(emit_trap_calls(s, true, false, end), cfikind.RestoreStateCfi, "", 0);
   }
   let framed = !leaf;
   if leaf {
@@ -6962,10 +6980,11 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
     s = ssa_resolve_exits(text, framed, saved, s);
   }
   if split.early.len() == 0 {
-    s = emit_trap_calls(s, framed, leaf);
+    s = emit_trap_calls(s, framed, leaf, end);
   }
-  s = asmcore.EmitState { ...s, ssa_trap_base: "", ssa_trap_calls: [], ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
+  s = asmcore.EmitState { ...s, ssa_trap_base: "", ssa_trap_calls: [], ssa_trap_labs: [], ssa_frame: 0, ssa_save: 0, ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
   s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg).write("    .ltorg\n");
+  s = asmcore.close_lines(s);
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, fusions)
 }
 
@@ -9020,24 +9039,58 @@ function emit_proc_leaf_runtime(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
+  let held = s.runtime_units.part_roots.find(roots);
+  if held >= 0 && !s.rt_owned_allocs && rtcache.fits(s, s.runtime_units.parts[held]) {
+    return place_runtime_unit(s.runtime_units.parts[held], s);
+  }
   let at = s.runtime_units.roots.find(roots);
   if at >= 0 {
-    return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+    return emit_runtime_unit(roots, s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+  }
+  if held < 0 {
+    if let Some(p) = rtcache.find(s, roots) {
+      if rtcache.fits(s, p) {
+        return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+      }
+    }
   }
   let m = rtmodule.load(asmcore.runtime_files(s, s.kernel), roots);
   let lowered = s.lower_runtime(m);
-  emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
+  emit_runtime_unit(roots, m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
 }
 
 pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  for fd in m.funcs {
+    asmcore.refuse_runtime_name(s, fd.name);
+  }
+  let stubs = s.cfi_stubs.len();
+  emit_cfi_stubs_from(emit_runtime_fns(m, lowered, s), stubs)
+}
+
+function place_runtime_unit(p: asmcore.RuntimePart, s: asmcore.EmitState): asmcore.EmitState {
+  let stubs = s.cfi_stubs.len();
+  emit_cfi_stubs_from(asmcore.with_placed_unit(s, p), stubs)
+}
+
+// Emits a unit as a part when it can be one, and keeps the part.
+function emit_runtime_unit(roots: string, m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  if rtcache.divides(s, m, lowered) {
+    let t = emit_runtime_fns(m, lowered, asmcore.runtime_part_state(s));
+    if let Some(p) = asmcore.runtime_part(t, m.funcs.len(), lowered.bodies.map((b: irtables.Lowered): string => b.name)) {
+      rtcache.keep(s, roots, p);
+      return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+    }
+  }
+  emit_runtime_module(m, lowered, s)
+}
+
+function emit_runtime_fns(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let fns = m.funcs;
-  asmcore.refuse_runtime_name(s, fns);
   let bodies = irtables.lowered_results(lowered.bodies);
   let physical = physicalbody.collection(lowered);
   let previous_regs = s.reg_entries;
   let previous_leaves = s.leaves;
   let previous_float = asmcore.FloatAbi { names: s.float_abi, masks: s.float_abi_masks };
-  let cf0 = s.cfi_stubs.len();
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
@@ -9051,7 +9104,6 @@ pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s
   }
   s = emit_named_bodies(bodies, physical, unit.pre, fns.len(), s, vgate);
   irverifygate.report_census(vgate);
-  s = emit_cfi_stubs_from(s, cf0);
   asmcore.EmitState { ...s, reg_entries: previous_regs, leaves: previous_leaves, float_abi: previous_float.names, float_abi_masks: previous_float.masks }
 }
 
@@ -10816,8 +10868,9 @@ function bt_name_call(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    ldr x0, [sp, #24]\n    sub x0, x0, #1\n");
   s = s.write("    adrp x9, .Lframe_names\n    add x9, x9, :lo12:.Lframe_names\n");
   s = s.write("    adrp x10, .Lframe_first\n    add x10, x10, :lo12:.Lframe_first\n");
-  s = s.write("    add x11, sp, #20\n    str x30, [sp, #184]\n");
-  s.write("    bl __fn___fern_frame_name.r\n    ldr x30, [sp, #184]\n    add x2, x0, #20\n")
+  s = s.write("    add x11, sp, #20\n    str x30, [sp, #328]\n");
+  s = s.write(if s.switches.line_files.len() > 0 { "    adrp x12, .Lframe_lines\n    add x12, x12, :lo12:.Lframe_lines\n" } else { "    mov x12, #0\n" });
+  s.write("    bl __fn___fern_frame_name.r\n    ldr x30, [sp, #328]\n    add x2, x0, #20\n")
 }
 
 function emit_san_uaf_abort(s: asmcore.EmitState): asmcore.EmitState {
@@ -16604,6 +16657,7 @@ function emit_profile_trampoline(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_ir_runtime_settled(s0: asmcore.EmitState, darwin: bool): asmcore.EmitState {
+  s0 = rtcache.opened(s0, s0.kernel);
   let s = s0;
   let settled = false;
   let out = s0;

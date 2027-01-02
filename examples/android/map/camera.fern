@@ -132,6 +132,39 @@ pub function (c: Camera) matrix(v: View, t: Tile): f64[] {
   [k * cos * w, k * sin * h, 0.0, k * sin * lean, -k * sin * w, k * cos * h, 0.0, k * cos * lean, 0.0, 0.0, 1.0, 0.0, left * w, top * h, 0.0, 1.0 + top * lean]
 }
 
+// The length of the equator in metres.
+const EQUATOR: f64 = 40075016.7;
+
+// The nearest and the farthest depth of `raised`. The farthest place on the window is
+// less than 3 times as far as its middle.
+const NEAR: f64 = 0.05;
+
+const FAR: f64 = 4.0;
+
+// The matrix for points with a height of some metres, where `grown` times the height
+// shows. It has a depth for each point too.
+pub function (c: Camera) raised(v: View, t: Tile, grown: f64): f64[] {
+  let m = c.matrix(v, t);
+  // The scale of the map grows with the distance from the equator.
+  let pixels = grown * c.size(v) * (math.PI * (1.0 - 2.0 * c.y)).cosh() / EQUATOR;
+  let w = -c.lean.cos() * pixels / (EYE * (v.height as f64));
+  let (a, b) = ((FAR + NEAR) / (FAR - NEAR), 2.0 * FAR * NEAR / (FAR - NEAR));
+  [m[0], m[1], a * m[3], m[3], m[4], m[5], a * m[7], m[7], 0.0, 2.0 * c.lean.sin() * pixels / (v.height as f64), a * w, w, m[12], m[13], a * m[15] - b, m[15]]
+}
+
+// Whether the window can show a box. `m` is the matrix of `raised`, and the box has the
+// rectangle of the tile from `x0` and `y0` to `x1` and `y1`, and heights from 0 to `high`.
+pub function shows(m: [f64], x0: f64, y0: f64, x1: f64, y1: f64, high: f64): bool {
+  // A bit for each side of the window that has all the corners outside it.
+  let outside = 15;
+  for k in 0..8 {
+    let (x, y, z) = (if (k & 1) == 0 { x0 } else { x1 }, if (k & 2) == 0 { y0 } else { y1 }, if (k & 4) == 0 { 0.0 } else { high });
+    let (a, b, w) = (m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[3] * x + m[7] * y + m[11] * z + m[15]);
+    outside &= (if a < -w { 1 } else { 0 }) | (if a > w { 2 } else { 0 }) | (if b < -w { 4 } else { 0 }) | (if b > w { 8 } else { 0 });
+  }
+  outside == 0
+}
+
 // The units of a tile of the level `z` in one pixel at the middle of the
 // window.
 pub function (c: Camera) unit(v: View, z: i32): f64 {
@@ -156,25 +189,30 @@ pub function (t: Tile) above(z: i32): Tile {
 // The tiles that the window shows, the levels from 0 to `most`. A part of the
 // map that is far away has larger tiles.
 pub function (c: Camera) tiles(v: View, most: i32): Tile[] {
+  c.finer(v, most, 0)
+}
+
+// The same tiles, `more` levels deeper.
+pub function (c: Camera) finer(v: View, most: i32, more: i32): Tile[] {
   let reach = (v.width + v.height) as f64 * 2.0 / c.size(v);
   let out: Tile[] = [];
   for copy in (c.x - reach).floor() as i32..(c.x + reach).floor() as i32 + 1 {
-    out = c.within(v, most, Tile { z: 0, x: 0, y: 0, copy: copy }, out);
+    out = c.within(v, most, more, Tile { z: 0, x: 0, y: 0, copy: copy }, out);
   }
   out
 }
 
 // The tiles in `t` that the window shows, added to `out`.
-function (c: Camera) within(v: View, most: i32, t: Tile, own out: Tile[]): Tile[] {
+function (c: Camera) within(v: View, most: i32, more: i32, t: Tile, own out: Tile[]): Tile[] {
   let near = c.nearest(v, t);
   if near <= 0.0 {
     return out;
   }
-  if t.z >= most || t.z >= (c.zoom - near.max(1.0).log2()).floor() as i32 {
+  if t.z >= most || t.z >= (c.zoom - near.max(1.0).log2()).floor() as i32 + more {
     return out.append(t);
   }
   for k in 0..4 {
-    out = c.within(v, most, Tile { z: t.z + 1, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: t.copy }, out);
+    out = c.within(v, most, more, Tile { z: t.z + 1, x: 2 * t.x + (k & 1), y: 2 * t.y + (k >> 1), copy: t.copy }, out);
   }
   out
 }

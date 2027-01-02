@@ -216,7 +216,7 @@ function lane_widths(kt: ir.OpKind, packed: bool): i32[] {
     ir.VloadF32Kind => [64],
     ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind | ir.ViaddKind | ir.VisubKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind => [8, 16, 32, 64],
     ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.ViabsKind | ir.VimulKind => [8, 16, 32],
-    ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind => [8, 16],
+    ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind => [8, 16, 32],
     ir.VinarrowsKind | ir.VinarrowuKind => [16, 32],
     ir.ViswizzleKind => [8],
     ir.VgetKind | ir.VsetKind => if packed { [8, 16, 32, 64] } else { [16, 32, 64] },

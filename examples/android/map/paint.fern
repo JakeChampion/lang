@@ -1,27 +1,38 @@
 // The frames of the map on the GPU.
+import "std/android/draw";
 import "std/android/gl";
 import "std/android/mesh";
 import "std/array";
+import "std/f64";
 import "./build";
 import "./camera";
+import "./cloud";
 import "./look";
 import "./relief";
 import "./style";
 
-// A tile in the memory of the GPU. `light` has the light on its hills.
-pub struct Ready { tile: camera.Tile, solid: mesh.Mesh, lines: mesh.Mesh, parts: build.Part[], labels: build.Label[], light: Option[gl.Texture], bytes: i64 }
+// A tile in the memory of the GPU. `blocks` has its buildings, and `plots` their places.
+// `picture` has the light on its hills, or its photo.
+pub struct Ready { tile: camera.Tile, solid: mesh.Mesh, lines: mesh.Mesh, blocks: mesh.Mesh, plots: build.Plot[], parts: build.Part[], labels: build.Label[], picture: Option[gl.Texture], bytes: i64 }
 
 // The tile of a job that is complete.
 pub function ready(t: camera.Tile, j: build.Job): Ready {
   let b = j.built;
-  let (light, more) = if j.light.len() > 0 { (Some(gl.numbers(relief.SIDE, relief.SIDE, j.light)), (relief.SIDE * relief.SIDE) as i64) } else { (None, 0i64) };
-  Ready { tile: t, solid: mesh.polygons(b.points, b.solid), lines: mesh.lines(b.lines), parts: b.parts, labels: b.labels, light: light, bytes: build.size(b) + more }
+  let picture = if j.picture.len() == 0 {
+    None
+  } else if j.form == style.Photo {
+    Some(gl.compressed(cloud.SIDE, cloud.SIDE, j.picture))
+  } else {
+    Some(gl.numbers(relief.SIDE, relief.SIDE, j.picture))
+  };
+  Ready { tile: t, solid: mesh.polygons(b.points, b.solid), lines: mesh.lines(b.lines), blocks: mesh.blocks(b.blocks), plots: b.plots, parts: b.parts, labels: b.labels, picture: picture, bytes: build.size(b) + j.picture.len() as i64 }
 }
 
 pub function free(r: Ready): () {
   mesh.free(r.solid);
   mesh.free(r.lines);
-  if let Some(t) = r.light {
+  mesh.free(r.blocks);
+  if let Some(t) = r.picture {
     gl.free(t);
   }
 }
@@ -55,7 +66,7 @@ function sheet(cam: camera.Camera, v: camera.View, shown: Shown[], form: style.F
 // What all the passes of a frame need. `density` is the pixels of one dp.
 pub struct View { cam: camera.Camera, view: camera.View, dark: bool, ground: look.Ground, density: f64 }
 
-function (s: Sheet) draw(p: mesh.Painter, v: View, pass: style.Pass): () {
+function (s: Sheet) draw(p: mesh.Painter, v: View, pass: style.Pass, alpha: f64): () {
   let cam = v.cam;
   if cam.zoom < pass.low {
     return;
@@ -67,12 +78,12 @@ function (s: Sheet) draw(p: mesh.Painter, v: View, pass: style.Pass): () {
     let at = r.parts[pass.group];
     let part = mesh.Part { from: at.from, count: at.count };
     match s.groups[pass.group].shape {
-      style.Solid => {
-        p.fill(r.solid, part, s.places[i], s.boxes[i], color, 1.0);
+      style.Solid | style.Tall => {
+        p.fill(r.solid, part, s.places[i], s.boxes[i], color, alpha);
       },
       style.Edge | style.Way => {
         let unit = cam.unit(v.view, r.tile.z);
-        p.line(r.lines, part, s.places[i], s.boxes[i], mesh.Pen { width: width, unit: unit, on: pass.on * width * unit, off: pass.off * width * unit }, color, 1.0);
+        p.line(r.lines, part, s.places[i], s.boxes[i], mesh.Pen { width: width, unit: unit, on: pass.on * width * unit, off: pass.off * width * unit }, color, alpha);
       }
     }
   }
@@ -82,18 +93,93 @@ function (s: Sheet) draw(p: mesh.Painter, v: View, pass: style.Pass): () {
 function (s: Sheet) draw_hills(p: mesh.Painter, v: View, square: mesh.Mesh): () {
   let (dark, bright) = style.hills(v.dark);
   for i in 0..s.shown.len() {
-    if let Some(light) = s.shown[i].from.light {
+    if let Some(light) = s.shown[i].from.picture {
       p.shade(square, square.all(), light, camera.EXTENT, s.places[i], s.boxes[i], dark, bright);
     }
   }
   for pass in style.contours() {
-    s.draw(p, v, pass);
+    s.draw(p, v, pass, 1.0);
   }
 }
 
+// The light of the photos on the dark map.
+const DIM: f64 = 0.8;
+
+function (s: Sheet) draw_photos(p: mesh.Painter, v: View, square: mesh.Mesh): () {
+  for i in 0..s.shown.len() {
+    if let Some(photo) = s.shown[i].from.picture {
+      p.fill(square, square.all(), s.places[i], s.boxes[i], draw.rgb(0, 0, 0), 1.0);
+      p.picture(square, square.all(), photo, camera.EXTENT, s.places[i], s.boxes[i], if v.dark { DIM } else { 1.0 });
+    }
+  }
+}
+
+// A curve from 0 to 1 that starts and ends slowly.
+function smooth(t: f64): f64 {
+  let u = t.max(0.0).min(1.0);
+  u * u * (3.0 - 2.0 * u)
+}
+
+// How little the photos show at the zoom of the map, from 0 for sharp photos to 1. A
+// photo that is 4 times as large as its detail starts to hide the houses, and at 8 times
+// a house is only a spot.
+function vague(v: View, photos: Shown[]): f64 {
+  let best = photos.fold(0, (z: i32, s: Shown): i32 => z.max(s.from.tile.z));
+  if best == 0 { 0.0 } else { smooth(v.cam.zoom - best as f64 - 2.0) }
+}
+
+// The part of the height of the buildings that shows. They grow when the map leans, and
+// from the zoom 15 to 16. Sharp photos have the buildings from above.
+pub function grown(v: View, photos: Shown[]): f64 {
+  let most = if v.ground == look.Photos { vague(v, photos) } else { 1.0 };
+  most * smooth(v.cam.zoom - 15.0) * smooth(v.cam.lean / 0.5)
+}
+
+// Draws the buildings of the tiles in the space `s`, before the frame. `part` is the part
+// of their height that shows.
+pub function raise(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], part: f64, s: gl.Space): () {
+  let (roof, bright, dim) = style.houses(v.dark);
+  let tone = mesh.Tone { roof: roof, bright: bright, dim: dim };
+  let drawn: i64[] = [];
+  p.enter(s);
+  for one in shown {
+    // Some tiles of the window can have the same tile above them.
+    let t = camera.Tile { ...one.from.tile, copy: one.tile.copy };
+    let key = t.key() ^ t.copy as i64 << 50;
+    if !drawn.contains(key) {
+      drawn = drawn.append(key);
+      let m = v.cam.raised(v.view, t, part);
+      let draw = (a: mesh.Part): () => { p.block(one.from.blocks, a, m, tone); };
+      // The plots that the window shows, in as few parts of the mesh as possible.
+      let run = mesh.Part { from: 0, count: 0 };
+      for plot in one.from.plots {
+        if camera.shows(m, plot.x0 as f64, plot.y0 as f64, plot.x1 as f64, plot.y1 as f64, plot.high as f64) {
+          if run.from + run.count != plot.part.from {
+            draw(run);
+            run = mesh.Part { from: plot.part.from, count: 0 };
+          }
+          run = mesh.Part { ...run, count: run.count + plot.part.count };
+        }
+      }
+      draw(run);
+    }
+  }
+  p.leave(c, s);
+}
+
+// Draws the buildings of the space over the frame. They are clear when the map has a
+// trip, so that its line shows.
+pub function over(c: gl.Canvas, p: mesh.Painter, s: gl.Space, trip: bool): () {
+  p.begin(c);
+  p.all_of(s, if trip { 0.55 } else { 0.94 });
+  p.finish(c);
+}
+
 // Draws the tiles `shown`. The hills of the tiles `hills` are over the ground and
-// under the water and the roads. `square` is the mesh of that name.
-pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills: Shown[], square: mesh.Mesh): () {
+// under the water and the roads. The photos of the tiles `photos` are over the polygons.
+// Where no photo is ready, the map shows its own ground. `square` is the mesh of that
+// name.
+pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills: Shown[], photos: Shown[], square: mesh.Mesh): () {
   c.clear(style.sea(v.dark));
   // The groups of each form of a map tile have the same shapes.
   let streets = sheet(v.cam, v.view, shown, style.Protomaps);
@@ -103,7 +189,21 @@ pub function frame(c: gl.Canvas, p: mesh.Painter, v: View, shown: Shown[], hills
     if pass.group == style.WATER {
       relief.draw_hills(p, v, square);
     }
-    streets.draw(p, v, pass);
+    if v.ground != look.Photos || streets.groups[pass.group].shape.fills() {
+      streets.draw(p, v, pass, 1.0);
+    }
+  }
+  if v.ground == look.Photos {
+    sheet(v.cam, v.view, photos, style.Photo).draw_photos(p, v, square);
+    let houses = vague(v, photos);
+    if houses > 0.0 {
+      for pass in style.houses_on_photos() {
+        streets.draw(p, v, pass, houses);
+      }
+    }
+    for pass in style.on_photos() {
+      streets.draw(p, v, pass, 1.0);
+    }
   }
   p.finish(c);
 }

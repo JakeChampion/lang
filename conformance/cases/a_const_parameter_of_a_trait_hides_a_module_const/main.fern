@@ -1,0 +1,26 @@
+// The const parameter of a trait hides a module const of the same name in a
+// default method. The const keeps its value in each other function.
+import "./lib";
+
+const N: i32 = 2;
+
+trait Counted[const N: i32] {
+  function count(): i32 {
+    N
+  }
+  function (self: Self) times(k: i32): i32 {
+    k * N
+  }
+}
+
+struct Mark {}
+
+impl Counted[6] for Mark {}
+
+impl lib.Sized[5] for Mark {}
+
+function main(): i32 {
+  let m = Mark {};
+  print(f"{Mark.count()} {m.times(10)} {Mark.size()} {N}");
+  0
+}
