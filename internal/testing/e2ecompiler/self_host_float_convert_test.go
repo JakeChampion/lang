@@ -110,7 +110,16 @@ func TestSelfHostFloatConversionsAgreeWithInterp(t *testing.T) {
 func TestSelfHostFloatConversionInstructions(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "convert.fern")
-	program := floatConvertFuncs + "function main(): i32 { return (scale(3, 0.5) + scale64(3i64, 0.5) + scale_u32(3u32, 0.5) + scale_u64(3u64, 0.5) + scale32(3, 0.5 as f32) as f64 + total(4, 0.5)) as i32 + whole(1.0, 2.0) + whole64(1.0, 2.0) as i32 + whole_u32(1.0, 2.0) as i32 + whole_u64(1.0, 2.0) as i32; }\n"
+	// A parameter with one value in all the calls is a constant, so each
+	// function has two calls with different values.
+	program := floatConvertFuncs + `function sums(n: i32, t: f64): f64 {
+    return scale(n, t) + scale64(n as i64, t) + scale_u32(n as u32, t) + scale_u64(n as u64, t) + scale32(n, t as f32) as f64 + total(n, t);
+}
+function wholes(x: f64, t: f64): i32 {
+    return whole(x, t) + whole64(x, t) as i32 + whole_u32(x, t) as i32 + whole_u64(x, t) as i32;
+}
+function main(): i32 { return (sums(3, 0.5) + sums(4, 0.25)) as i32 + wholes(1.0, 2.0) + wholes(3.0, 4.0); }
+`
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
