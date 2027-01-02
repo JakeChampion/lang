@@ -7,6 +7,7 @@ import "../ast";
 import "../astpasses";
 import "../flatten";
 import "../modloader";
+import "../checker";
 import "../constfold";
 import "../platforms";
 import "../irtables";
@@ -207,7 +208,7 @@ function main(): i32 {
       let merged = modloader.bundle(ov, entry_path, entry, loaded, platforms.Arm64LinuxTarget, "");
       merged = modloader.merge_builtins(dir, merged);
       merged = constfold.fold_target_name(merged, platforms.Arm64LinuxTarget);
-      merged = astpasses.module_with_builtins_typed(merged);
+      merged = astpasses.module_with_builtins_typed(checker.annotate_module(merged));
       merged = lift.lift_lambdas_typed(merged);
       let tab = irtables.struct_tab(parser.erase_view_structs(merged.structs), merged.enums);
 
