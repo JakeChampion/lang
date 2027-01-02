@@ -102,12 +102,22 @@ func (c *checker) openFloatArg(call *ast.Call, fn *ast.FuncDecl, k int) bool {
 	if !isFloat(call.TypeArgs[k]) {
 		return false
 	}
+	if c.followsOpenFloat(call, k) && c.openBesideFunc(call, fn, fn.TypeParams[k]) {
+		return true
+	}
 	parts, ok := typeParamArgParts(fn, call, fn.TypeParams[k])
 	if !ok {
 		return false
 	}
 	_, open := c.litPartLocalsAll(parts, nil, true)
 	return open
+}
+
+// followsOpenFloat reports that type argument k of call follows a group of
+// float literals that has no width yet.
+func (c *checker) followsOpenFloat(call *ast.Call, k int) bool {
+	ll := c.litFollowLeaders[call][k]
+	return ll != nil && ll.float && !ll.fixed
 }
 
 // argPart is an argument of a call with the path of a type parameter in the
@@ -1143,10 +1153,28 @@ func (c *checker) linkLitInitParts(ll *litLocal, value ast.Expr, path []int, pos
 			c.linkLitPart(ll, e, pos)
 			return
 		}
-		if other := c.litReadPart(e, rest); other != nil {
+		other := c.litReadPart(e, rest)
+		if call, ok := e.(*ast.Call); ok {
+			other = c.litCallLeader(call, rest)
+		}
+		if other != nil {
 			c.linkLitLocals(ll, other, pos)
 		}
 	})
+}
+
+// litCallLeader is the open literal group that the type argument of the
+// generic call follows, where its result has that type argument at path.
+func (c *checker) litCallLeader(call *ast.Call, path []int) *litLocal {
+	_, fn, declared := c.genericCallProjection(call)
+	if fn == nil {
+		return nil
+	}
+	at, ok := typeAt(declared, path).(ast.ParamType)
+	if !ok {
+		return nil
+	}
+	return c.litFollowLeaders[call][slices.Index(fn.TypeParams, at.Name)]
 }
 
 // litReadPart is the literal part at path of the composite local part that e
@@ -3567,9 +3595,6 @@ func (c *checker) funcParamAt(n *ast.Call, s *scope, i int) bool {
 		if slices.ContainsFunc(gen.TypeParams, func(tp string) bool { return paramInFuncType(gen.ReturnType, tp) }) {
 			return false
 		}
-		if _, direct := gen.ReturnType.(ast.ParamType); !direct && !c.hintBindsResult(gen) {
-			return false
-		}
 	}
 	ft := c.info.FuncSigs[id.Name]
 	if t, local := s.lookup(id.Name); local {
@@ -4061,17 +4086,21 @@ func (c *checker) literalFuncResult(t ast.Type, tp string, e ast.Expr) bool {
 	return false
 }
 
-// defaultLitFuncWide gives the open result of the lambda value e its default
-// type when it is a float, or an integer that an i32 cannot hold, and e is an
-// argument beside a literal receiver. A float in the types sub of the receiver,
-// then a number type that the destination types dest give the result of t, comes
-// before the default of an integer. The receiver then takes it.
+// defaultLitFuncWide gives the open integer result of the lambda value e its
+// default type when an i32 cannot hold it, and e is an argument beside a
+// literal receiver. A float in the types sub of the receiver, then a number type
+// that the destination types dest give the result of t, comes before that
+// default. The receiver then takes it.
 func (c *checker) defaultLitFuncWide(e ast.Expr, t ast.Type, sub, dest map[string]ast.Type) {
 	ll := c.litFuncValues[e]
-	if ll == nil || !ll.float && c.litGroupDefault(ll).Width != 64 {
+	if ll == nil || ll.float || c.litGroupDefault(ll).Width != 64 {
 		return
 	}
-	if ft, ok := t.(*ast.FuncType); ok && !ll.float {
+	if ft, ok := t.(*ast.FuncType); ok {
+		// The receiver gives no part of such a result, as in `o.map((v) => n)`.
+		if containsParamType(substituteType(ft.Result, sub)) {
+			return
+		}
 		if w := substituteType(ft.Result, sub); isFloat(w) {
 			c.settleLitFuncValue(e, &ast.FuncType{Result: w})
 			return
@@ -4757,7 +4786,7 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		fnArgs := map[int]*litLocal{}
 		callArgs := map[int]*litLocal{}
 		rt, direct := fn.ReturnType.(ast.ParamType)
-		followsFn := direct && rt.Name == tp || !typeMentionsParam(fn.ReturnType, tp)
+		followsFn := !paramInFuncType(fn.ReturnType, tp)
 		for i := range n.Args {
 			switch pt := paramAt(ft, i).(type) {
 			case ast.ParamType:

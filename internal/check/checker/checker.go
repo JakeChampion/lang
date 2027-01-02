@@ -21852,7 +21852,11 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			call.TypeArgs[i] = want
 			continue
 		}
-		if !open && settledNumeric(want) && isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i])) && c.openBesideFunc(call, fn, tp) {
+		follows := isPolymorphicNumeric(call.TypeArgs[i]) && (isFloat(want) || !isFloat(call.TypeArgs[i]))
+		if c.followsOpenFloat(call, i) {
+			follows = isFloat(want)
+		}
+		if !open && settledNumeric(want) && follows && c.openBesideFunc(call, fn, tp) {
 			call.TypeArgs[i] = want
 			for j, p := range fn.Params {
 				if j < len(call.Args) && typeMentionsParam(p.Type, tp) {
