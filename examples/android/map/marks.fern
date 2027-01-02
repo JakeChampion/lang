@@ -90,7 +90,7 @@ pub function (c: camera.Camera) metre(v: camera.View, y: f64): f64 {
 
 // The matrix that puts a shape at the pixel x, y, with a unit radius of `wide`
 // by `high` pixels.
-function at(v: camera.View, x: f64, y: f64, wide: f64, high: f64): f64[] {
+pub function at(v: camera.View, x: f64, y: f64, wide: f64, high: f64): f64[] {
   let (w, h) = (2.0 / (v.width as f64), 2.0 / (v.height as f64));
   [wide / UNITS * w, 0.0, 0.0, 0.0, 0.0, -high / UNITS * h, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x * w - 1.0, 1.0 - y * h, 0.0, 1.0]
 }
@@ -102,11 +102,13 @@ function turned(v: camera.View, x: f64, y: f64, wide: f64, turn: f64): f64[] {
   [m[0] * c, m[5] * s, 0.0, 0.0, -m[0] * s, m[5] * c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, m[12], m[13], 0.0, 1.0]
 }
 
-function all(): mesh.Bounds {
+// The bounds of each shape of a mark.
+pub function all(): mesh.Bounds {
   mesh.Bounds { x0: -3.0 * UNITS, y0: -3.0 * UNITS, x1: 3.0 * UNITS, y1: 3.0 * UNITS }
 }
 
-function edge(width: f64, radius: f64): mesh.Pen {
+// The pen for a line of `width` pixels around a shape with the radius `radius`.
+pub function edge(width: f64, radius: f64): mesh.Pen {
   mesh.Pen { width: width, unit: UNITS / radius, on: 0.0, off: 0.0 }
 }
 

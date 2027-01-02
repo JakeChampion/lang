@@ -5,6 +5,7 @@
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/gl";
+import "std/android/mesh";
 import "std/android/testkit";
 import "std/android/text";
 import "std/clock";
@@ -19,11 +20,14 @@ import "std/result";
 import "std/truetype";
 import "std/webp";
 import "./archive";
+import "./badges";
 import "./camera";
 import "./cloud";
 import "./drawn";
 import "./graph";
+import "./icons";
 import "./look";
+import "./marks";
 import "./relief";
 import "./stage";
 import "./style";
@@ -253,6 +257,22 @@ function built(c: gl.Canvas, world: Option[archive.MapFile]): bool {
   out
 }
 
+// Whether an icon has its colour, its white line and its white shape.
+function icon(c: gl.Canvas, v: camera.View): bool {
+  let Some(p) = mesh.painter() else {
+    return false;
+  };
+  let (own_shapes, rings) = (badges.shapes(), marks.shapes());
+  badges.paint(c, p, own_shapes, rings, [badges.Badge { icon: icons.Cross, x: 200.0, y: 300.0, alpha: 1.0 }], v, DENSITY);
+  let f = c.read();
+  badges.free(own_shapes);
+  marks.free(rings);
+  p.close();
+  let (r, white) = (badges.RADIUS * DENSITY, draw.rgb(255, 255, 255));
+  let side = (0.6 * r) as i32;
+  testkit.near(f.pixel(200, 300 + side / 2), white, 3) && testkit.near(f.pixel(200 + side, 300 + side), icons.color(icons.Cross), 3) && testkit.near(f.pixel(200 + r as i32, 300), white, 12)
+}
+
 // The pixels of a grid that have a name under them, or -1 when the place of a name is not
 // below its letters.
 function taps(st: stage.Stage, l: look.Look): i32 {
@@ -317,7 +337,7 @@ pub function check(): i32 {
   let stop = testkit.near(third.pixel(t.x as i32, t.y as i32), draw.rgb(255, 255, 255), 3) && testkit.near(third.pixel((t.x + 7.0 * DENSITY) as i32, t.y as i32), draw.rgb(217, 48, 37), 3);
   let q = day.cam.spot(day.view, qx, qy);
   let near = testkit.near(third.pixel(q.x as i32, q.y as i32), draw.rgb(196, 78, 0), 3) && testkit.near(third.pixel((q.x + 8.0 * DENSITY) as i32, q.y as i32), draw.rgb(255, 255, 255), 3);
-  out = 10 * out + (if near && testkit.near(third.pixel(W / 2, H / 2), draw.rgb(66, 133, 244), 3) && testkit.near(red, draw.rgb(217, 48, 37), 3) && dots > 5 && dots < 55 && stop { 1 } else { 0 });
+  out = 10 * out + (if near && icon(c, day.view) && testkit.near(third.pixel(W / 2, H / 2), draw.rgb(66, 133, 244), 3) && testkit.near(red, draw.rgb(217, 48, 37), 3) && dots > 5 && dots < 55 && stop { 1 } else { 0 });
   let _ = picture(st, c, at(100.0, -30.0, 5.0, 0.0, false), false, "south");
   let all = stage.counts(st).1;
   stage.spare(st);

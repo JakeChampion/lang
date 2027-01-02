@@ -24,11 +24,13 @@ import "std/utf8";
 import "std/jpeg";
 import "std/webp";
 import "std/worker";
+import "./build";
 import "./camera";
 import "./cloud";
 import "./drive";
 import "./drawn";
 import "./guide";
+import "./icons";
 import "./journey";
 import "./look";
 import "./lookup";
@@ -41,6 +43,7 @@ import "./phone";
 import "./places";
 import "./relief";
 import "./server";
+import "./style";
 import "./town";
 import "./transit";
 import "./units";
@@ -874,6 +877,34 @@ function test_app_nearby(): test.TestOutcome {
   if bad == "" { test.pass() } else { test.fail(bad) }
 }
 
+// Each place that the app can look for has an icon, and the parts of an icon are convex
+// and in its disc.
+function test_icons(): test.TestOutcome {
+  let bare = nearby.ALL.flat_map((k: nearby.Kind): string[] => k.values().map((v: (string, string)): string => v.0)).filter((v: string): bool => icons.of(v) == icons.Dot);
+  let bad = 0;
+  for i in icons.ALL {
+    for p in icons.parts(i) {
+      let n = p.len() / 2;
+      let (left, right) = (0, 0);
+      for k in 0..n {
+        let (a, b, c) = (2 * k, 2 * ((k + 1) % n), 2 * ((k + 2) % n));
+        let turn = (p[b] - p[a]) * (p[c + 1] - p[b + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[b]);
+        left += if turn < -1.0e-6 { 1 } else { 0 };
+        right += if turn > 1.0e-6 { 1 } else { 0 };
+        if p[a].hypot(p[a + 1]) > 0.9 {
+          bad += 1;
+        }
+      }
+      if n < 3 || left > 0 && right > 0 {
+        bad += 1;
+      }
+    }
+  }
+  let labels = build.tile(shops(), style.OpenMapTiles, 14, "en").labels;
+  let of = (name: string): bool => labels.any((l: build.Label): bool => l.text == name && l.kind == "fuel" && l.icon == icons.Pump);
+  test.assert_eq(f"{bare.join(",")} {bad} {of("The fuel")} {icons.of("no such value") == icons.Dot}", " 0 true true")
+}
+
 // A tap on the name of a place opens its card, and it does not end the plans of a trip.
 function test_tap(): test.TestOutcome {
   let p = online_phone();
@@ -1104,6 +1135,7 @@ function main(): i32 {
   r = r.it("the old tiles go away", test_tidy);
   r = r.it("the places nearby of each kind", (): test.TestOutcome => with_server(test_nearby));
   r = r.it("the places nearby in the app", (): test.TestOutcome => with_server(test_app_nearby));
+  r = r.it("the icons of the places", test_icons);
   r = r.it("a tap on a name of the map", (): test.TestOutcome => with_server(test_tap));
   r = r.it("the wishes in a question", test_wishes);
   r = r.it("the options of a trip in the app", (): test.TestOutcome => with_server(test_app_wishes));

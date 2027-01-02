@@ -8,6 +8,7 @@ import "std/i64";
 import "std/mvt";
 import "std/tessellate";
 import "./camera";
+import "./icons";
 import "./relief";
 import "./style";
 
@@ -24,8 +25,9 @@ pub enum Where { At(i32, i32), Along(i32[]) }
 // A label with a small rank comes first. `letters` is the count of its
 // characters. `long` is the length of its line, and the other numbers are the
 // box of the line. `kind` is the value of the tile for the kind of the place, such as "cafe".
-pub struct Label { text: string, kind: string, letters: i32, role: Role, rank: i32, where_: Where, long: f64, left: i32, top: i32, right: i32, bottom: i32 }
+pub struct Label { text: string, kind: string, icon: icons.Icon, letters: i32, role: Role, rank: i32, where_: Where, long: f64, left: i32, top: i32, right: i32, bottom: i32 }
 
+@derive(cmp.Eq)
 pub enum Role { Country, Region, City, Village, Water, Street, Height, Spot }
 
 // `points` and `solid` are the polygons, and `lines` the lines. `blocks` has the walls and
@@ -351,6 +353,9 @@ function name_of(l: mvt.Layer, f: mvt.Feature, tag: string): string {
 
 // The kind of a place. The tiles of OpenMapTiles and of Protomaps have it in different keys.
 function kind_of(l: mvt.Layer, f: mvt.Feature): string {
+  if l.name == "aerodrome_label" {
+    return "aerodrome";
+  }
   for key in ["subclass", "kind_detail", "kind", "class"] {
     let value = l.text(f, key);
     if value != "" {
@@ -373,7 +378,7 @@ function along(text: string, letters: i32, role: Role, rank: i32, ps: i32[]): La
     right = right.max(x);
     bottom = bottom.max(y);
   }
-  Label { text: text, kind: "", letters: letters, role: role, rank: rank, where_: Along(ps), long: long, left: left, top: top, right: right, bottom: bottom }
+  Label { text: text, kind: "", icon: icons.Dot, letters: letters, role: role, rank: rank, where_: Along(ps), long: long, left: left, top: top, right: right, bottom: bottom }
 }
 
 // Adds the names of a layer.
@@ -387,7 +392,8 @@ function (own b: Built) with_names(l: mvt.Layer, tag: string): Built {
         let many = text.chars().len();
         match f.shape {
           mvt.Points => {
-            labels = labels.append(Label { text: text, kind: kind_of(l, f), letters: many, role: role, rank: rank, where_: At(ps[0], ps[1]), long: 0.0, left: ps[0], top: ps[1], right: ps[0], bottom: ps[1] });
+            let kind = kind_of(l, f);
+            labels = labels.append(Label { text: text, kind: kind, icon: if role == Spot { icons.of(kind) } else { icons.Dot }, letters: many, role: role, rank: rank, where_: At(ps[0], ps[1]), long: 0.0, left: ps[0], top: ps[1], right: ps[0], bottom: ps[1] });
           },
           mvt.Lines => {
             for k in 0..f.parts() {
