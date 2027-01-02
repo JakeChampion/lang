@@ -14,7 +14,7 @@ func TestSelfHostSSAAllocDump(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "dump.fern")
-	prog := "@noinline function twice(x: i32): i32 {\n    return x * 2;\n}\n\nfunction main(): i32 {\n    return twice(4) - 8;\n}\n"
+	prog := "@noinline function twice(x: i32): i32 {\n    return x * 2;\n}\n\nfunction main(): i32 {\n    return twice(4) + twice(5) - 18;\n}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
 	}
