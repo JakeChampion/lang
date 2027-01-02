@@ -15,6 +15,7 @@ const withAfterRead = `@noinline function bump(own a: i32[], i: i32): i32[] { le
 `
 
 func TestSelfHostWithAfterReadUnchecked(t *testing.T) {
+	checksJumpToTraps(t)
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "with.fern")
 	program := withAfterRead + `import "std/process";

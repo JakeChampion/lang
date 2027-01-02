@@ -1,5 +1,6 @@
 import "./ast";
 import "./astwalk";
+import "./consttable";
 import "./lexer";
 import "./typeref";
 import "./typevars";
@@ -53,7 +54,9 @@ pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
       funcs = funcs.append(fd);
       continue;
     }
-    let shadow = astwalk.collect_bound_stmts(fd.body, consts);
+    let hidden = consttable.generic_names(fd);
+    let visible = consts.filter((name: string): bool => !util.has_str(hidden, name));
+    let shadow = astwalk.collect_bound_stmts(fd.body, visible);
     for pd in fd.params {
       shadow = shadow.append(pd.name);
     }
@@ -195,6 +198,9 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
   if let ast.ExprIndex(ix) = e {
     let head = rta_type_spelling(ix.array, types, shadow);
     let arg = rta_type_spelling(ix.index, types, shadow);
+    if let ast.ExprNumber(_) = ix.index {
+      arg = const_bracket_spelling(ix.index);
+    }
     if head.len() > 0 && arg.len() > 0 {
       return head + "[" + arg + "]";
     }

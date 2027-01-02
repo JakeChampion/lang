@@ -49,7 +49,8 @@ pub function form(f: ssa.SFunc): ssa.Formed {
   g = ck.after("zero-splats", ssa.zero_splats(g));
   g = ck.after("lane-shuffles", ssa.fold_lane_shuffles(g));
   let dominated = ck.formed("merge-dominated", ssa.merge_duplicates(g, true));
-  g = ck.after("inert-counts", ssa.drop_inert_counts(dominated.f));
+  let compared = self_compares(ck, dominated.f);
+  g = ck.after("inert-counts", ssa.drop_inert_counts(compared.f));
   // An unsigned group check reads only the low half of its first index.
   g = ck.after("group-checks", ssa.unsigned_group_checks(g));
   g = ck.after("extended-indices", ssa.zero_extended_indices(g));
@@ -60,8 +61,21 @@ pub function form(f: ssa.SFunc): ssa.Formed {
   g = ck.after("known-tests", ssa.known_tests_threaded(g));
   let hoisted = ck.formed("hoist-invariants", ssa.hoisted_invariants(g));
   let repl = folded.repl;
-  for r in [merged.repl, plain.repl, shared.repl, unwrapped.repl, extended.repl, bytes.repl, trimmed, dominated.repl, grouped.repl, hoisted.repl] {
+  for r in [merged.repl, plain.repl, shared.repl, unwrapped.repl, extended.repl, bytes.repl, trimmed, dominated.repl, compared.repl, grouped.repl, hoisted.repl] {
     repl = ssa.compose_repl(repl, r);
   }
   ssa.Formed { f: ck.after("range-branches", ssa.unsigned_range_branches(hoisted.f)), repl: repl }
+}
+
+// The merge of two loads can make a compare of a value with itself. Its result
+// is a constant, which can decide a branch.
+function self_compares(ck: passcheck.Passes, f: ssa.SFunc): ssa.Formed {
+  if !ssa.has_self_compare(f) {
+    return ssa.Formed { f: f, repl: [] };
+  }
+  let g = ck.after("self-compares", ssa.fold_constant_operations(f));
+  let plain = ck.formed("self-compare-identities", ssa.fold_identities(g));
+  let fw = ssa.thread_forwarding(plain.f);
+  let pruned = ck.formed("self-compare-phis", ssa.prune_trivial_phis(ssa.prune_dead(fw.f)));
+  ssa.Formed { f: pruned.f, repl: ssa.compose_repl(plain.repl, pruned.repl) }
 }

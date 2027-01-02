@@ -162,6 +162,7 @@ function main(): i32 { let x: i32 = 0; let r: i32 = 0; while (r < 200) { x = x +
 }
 
 func TestSelfHostTupleStrRebindX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := newStrictCLI(t)
 	for _, tc := range tupStrRebindCases() {
 		t.Run(tc.name, func(t *testing.T) {

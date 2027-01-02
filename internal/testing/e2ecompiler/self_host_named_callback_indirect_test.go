@@ -69,6 +69,7 @@ function main(): i32 { return make()(42, never) - 42; }`},
 }
 
 func TestSelfHostNamedCallbackIndirect(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range namedCallbackIndirectCases {
 		t.Run(tc.name, func(t *testing.T) {

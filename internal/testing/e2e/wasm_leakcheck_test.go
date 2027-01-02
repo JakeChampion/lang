@@ -94,6 +94,7 @@ func TestWASMLeakCheckReportsLeakedBytes(t *testing.T) {
 }
 
 func TestWASMLeakCheckRcDropBalances(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	_, stderr, code := runLeakCheckWasm(t, wasmLeakRcDropSrc, false)
 	if code != 0 {
 		t.Errorf("exit=%d, want 0", code)

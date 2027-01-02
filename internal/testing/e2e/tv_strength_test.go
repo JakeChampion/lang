@@ -20,15 +20,21 @@ import (
 const tvStrengthSeeds = 256
 
 func TestDifferential_TranslationValidationStrength(t *testing.T) {
-	count := uint64(tvStrengthSeeds)
-	if v := os.Getenv("FERN_TV_SEEDS"); v != "" {
-		n, err := strconv.ParseUint(v, 10, 64)
-		if err != nil {
-			t.Fatalf("FERN_TV_SEEDS=%q: %v", v, err)
-		}
-		count = n
+	proveStrengthSeeds(t, diffOracleWindow(t, tvSeeds(t, "FERN_TV_SEEDS", tvStrengthSeeds)))
+}
+
+// tvSeeds is the count of seeds in the environment variable `name`, or `usual`.
+func tvSeeds(t *testing.T, name string, usual uint64) uint64 {
+	t.Helper()
+	v := os.Getenv(name)
+	if v == "" {
+		return usual
 	}
-	proveStrengthSeeds(t, diffOracleWindow(t, count))
+	n, err := strconv.ParseUint(v, 10, 64)
+	if err != nil {
+		t.Fatalf("%s=%q: %v", name, v, err)
+	}
+	return n
 }
 
 // This rewrite removes XOR and shifts by zero before a chain of multiplications.

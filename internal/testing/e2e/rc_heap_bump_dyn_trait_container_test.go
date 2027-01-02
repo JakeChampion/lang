@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -126,6 +127,7 @@ func TestArm64DynMultiTraitArrayHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMDynShapeArrayHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, dynShapeArraySrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, dynShapeArraySrc("5000"))
 	if small != large {
@@ -143,6 +145,7 @@ func TestWASMDynShapeArrayNoUnderflow(t *testing.T) {
 }
 
 func TestWASMDynMultiTraitArrayHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, dynMultiTraitArraySrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, dynMultiTraitArraySrc("5000"))
 	if small != large {

@@ -2796,6 +2796,20 @@ function cast_ascribes(u: ast.ExprUnary, ty: typeinfo.Type): bool {
 // assign a local, and a short-circuit edge does not run each operand.
 struct Cond { s: State, yes: i32[], no: i32[], yes_envs: i32[][], no_envs: i32[][] }
 
+// endless is true for a loop whose test has no edge out: a `loop` or a `while true`.
+function endless(w: ast.StmtWhile): bool {
+  if let ast.ExprBool(b) = w.cond {
+    return b.value;
+  }
+  w.is_loop
+}
+
+// The test of an endless loop: each turn goes to `yes`.
+function no_cond(s: State, yes: i32): Cond {
+  let (at, env) = (s.cur.id, s.vals);
+  Cond { s: terminate(s, ssa.t_br(yes)), yes: [at], no: [], yes_envs: [env], no_envs: [] }
+}
+
 function cond(e: ast.Expr, s: State, yes: i32, no: i32): Cond {
   if let ast.ExprBinary(b) = e {
     if b.op == ast.AndOp || b.op == ast.OrOp {
@@ -5971,16 +5985,6 @@ function complete_header(s: State, h: Header, exits: Exit[]): State {
   State { ...s, blocks: s.blocks.with(h.block, ssa.SBlock { ...b, preds: preds, insts: insts }) }
 }
 
-// The test of a loop. The test `true` has no edge out of the loop.
-function loop_test(e: ast.Expr, s: State, yes: i32, no: i32): Cond {
-  if let ast.ExprBool(b) = e {
-    if b.value {
-      return Cond { s: terminate(s, ssa.t_br(yes)), yes: [s.cur.id], no: [], yes_envs: [s.vals], no_envs: [] };
-    }
-  }
-  cond(e, s, yes, no)
-}
-
 function iterate(w: ast.StmtWhile, s: State): State {
   let pred = s.cur.id;
   let header = s.next_block;
@@ -5994,7 +5998,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   s = open_header(s, header, pred, at_header);
   let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: w.label, header: header, next: header, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
-  let c = loop_test(w.cond, s, body, exit_id);
+  let c = if endless(w) { no_cond(s, body) } else { cond(w.cond, s, body, exit_id) };
   s = c.s;
   if !s.ok {
     return s;

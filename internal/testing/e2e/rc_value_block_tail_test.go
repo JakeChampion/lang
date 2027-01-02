@@ -8,6 +8,7 @@ import (
 )
 
 func TestValueBlockTailAliasIsRetained(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	cases := []struct {
 		name, src string
 		want      int

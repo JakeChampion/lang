@@ -43,6 +43,14 @@ func buildRuntimeCLI(t *testing.T) *selfHostCLI {
 		bin: e2eharness.CachedDriverBinFor(t, e2eharness.RepoPath("compiler"), "drivers/runtime_run.fern", e2eharness.TargetX86_64Linux)}
 }
 
+// checksJumpToTraps makes the compiler drop the backtrace. Each bounds check
+// then names its trap, and a test can count the checks. With the backtrace, the
+// checks of an x86-64 function share one call of the trap.
+func checksJumpToTraps(t *testing.T) {
+	t.Helper()
+	t.Setenv("FERN_BACKTRACE", "0")
+}
+
 func (c *selfHostCLI) emit(t *testing.T, src, target string, env ...string) string {
 	t.Helper()
 	ext := ".s"

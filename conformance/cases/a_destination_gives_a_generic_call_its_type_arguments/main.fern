@@ -101,7 +101,20 @@ function places(g: i32): () {
   print(f"{sum(returned(g).unwrap_or([]))} {sum(tried(g).unwrap_or([]))}");
 }
 
+function variants(g: i32): () {
+  let a: Option[i64][] = id([Some(g), None]);
+  let b: Option[(i64, i64)][] = id([Some((g, 1)), Some((2, g)), None]);
+  let c: (i64, Option[i64]) = id((g, None));
+  print(f"{a[0].unwrap_or(0) + 4000000000} {a[1].unwrap_or(5)} {c.0} {c.1.unwrap_or(6)}");
+  for p in b {
+    if let Some((x, y)) = p {
+      print(f"{x + 4000000000} {y}");
+    }
+  }
+}
+
 function main(): i32 {
+  variants(7);
   composites(7);
   scalars(7, 2.5);
   places(7);

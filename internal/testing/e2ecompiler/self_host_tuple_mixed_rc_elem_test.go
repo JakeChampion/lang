@@ -159,6 +159,7 @@ function round(i: i32): i32 {
 }
 
 func TestSelfHostTupleMixedRcElemX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/asm_ir_run.fern")

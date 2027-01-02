@@ -6757,6 +6757,7 @@ function main(): i32 {
 `
 
 func TestSelfHostSemanticAllocationCounts(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	if len(runner) != 0 {
 		t.Skip("the CLI driver takes host filesystem paths as argv")

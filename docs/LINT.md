@@ -55,6 +55,11 @@ did not ask for is worse than a refusal.
 `lint_file` applies the `fern-lint:` suppressions, so no rule knows they
 exist.
 
+A finding has a fix, in the form that a diagnostic of the checker has
+(`util.Fix`). The title is the `help:` line. A fix with edits is safe, and
+`-lint -fix` writes it. `duplicate-import` and most findings of `modern-form`
+have edits. A fix with no edit is only advice.
+
 ### cyclomatic-complexity
 
 Default: `warn`, `max = 10` (McCabe's own recommendation).

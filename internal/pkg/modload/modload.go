@@ -1172,6 +1172,7 @@ func (m *module) rewriteAll(selfPrefix string) []error {
 	for _, fn := range m.prog.Funcs {
 		r.declPos = fn.P
 		restoreTypeParams := r.bindTypeParams(fn.TypeParams)
+		generic := fn.GenericNames()
 		if fn.Receiver == nil && fn.AssocType == "" && !isRuntimeHelperName(fn.Name) {
 			fn.Name = r.ownName(fn.Name)
 		} else if fn.Receiver != nil {
@@ -1189,7 +1190,9 @@ func (m *module) rewriteAll(selfPrefix string) []error {
 			}
 			r.rewriteType(&w.Result)
 		}
+		r.genericNames = generic
 		r.rewriteFuncBody(fn)
+		r.genericNames = nil
 		restoreTypeParams()
 	}
 	for _, sd := range m.prog.Structs {
@@ -1297,8 +1300,10 @@ type rewriter struct {
 	imports     map[string]*module
 	errs        []error
 	localVars   map[string]bool
-	typeParams  map[string]bool
-	packageRoot string
+	// genericNames is ast.FuncDecl.GenericNames of the function.
+	genericNames []string
+	typeParams   map[string]bool
+	packageRoot  string
 	// declPos is the position of the declaration or statement whose types
 	// the rewriter reads. A type has no position of its own.
 	declPos ast.Position
@@ -1713,7 +1718,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 	}
 	switch x := (*slot).(type) {
 	case *ast.Ident:
-		if x.Builtin || r.localVars[x.Name] {
+		if x.Builtin || r.localVars[x.Name] || r.typeParams[x.Name] || slices.Contains(r.genericNames, x.Name) {
 			return
 		}
 		if r.ownFuncs[x.Name] || r.ownConsts[x.Name] {

@@ -13,7 +13,7 @@ import (
 // The builds that leave out passes. FERN_QUICK=1 leaves out the most.
 var concurrentBuilds = map[string][]string{
 	"no range proofs": {noRangeProofs},
-	"no optimization": {"FERN_QUICK=1", noRangeProofs, "FERN_DEBUG_SELFHOST_NO_REUSE=1", "FERN_DEBUG_SEM_INLINE=", "FERN_DEBUG_NO_ARRAY_FUSION=1", "FERN_DEBUG_NO_FLAT_ARRAYS=1"},
+	"no optimization": {"FERN_QUICK=1", noRangeProofs, "FERN_DEBUG_SELFHOST_NO_REUSE=1", "FERN_DEBUG_SEM_INLINE=", "FERN_DEBUG_NO_ARRAY_FUSION=1", "FERN_DEBUG_NO_FLAT_ARRAYS=1", "FERN_DEBUG_NO_FRAME_BOXES=1"},
 }
 
 const concurrentSpawn = `import "std/worker";

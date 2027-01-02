@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -66,6 +67,7 @@ func callArgTempStrBumpSrc(n string) string {
 }
 
 func TestX86_64CallArgTempReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunX86_64FreeOn, callArgTempBumpSrc("50"))
 	large := heapWorkingSet(t, compileAndRunX86_64FreeOn, callArgTempBumpSrc("5000"))
 	if small != large {
@@ -83,6 +85,7 @@ func TestX86_64CallArgTempReclaim(t *testing.T) {
 }
 
 func TestArm64CallArgTempReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, compileAndRunArm64FreeOn, callArgTempBumpSrc("50"))
 	large := heapWorkingSet(t, compileAndRunArm64FreeOn, callArgTempBumpSrc("5000"))
 	if small != large {
@@ -100,6 +103,7 @@ func TestArm64CallArgTempReclaim(t *testing.T) {
 }
 
 func TestWASMCallArgTempReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	small := heapWorkingSet(t, runWasmOutput, callArgTempBumpSrc("50"))
 	large := heapWorkingSet(t, runWasmOutput, callArgTempBumpSrc("5000"))
 	if small != large {

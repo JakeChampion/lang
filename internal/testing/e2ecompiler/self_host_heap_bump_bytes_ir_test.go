@@ -19,6 +19,7 @@ var heapBumpBytesIRCases = []struct {
 }
 
 func TestSelfHostHeapBumpBytesIR(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range heapBumpBytesIRCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,6 +67,7 @@ var heapBumpFixpointCases = []struct {
 }
 
 func TestSelfHostHeapBumpFixpointX86_64(t *testing.T) {
+	heapBoxes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := writeSelfHostAsmProject(t)
 	src, err := os.ReadFile(filepath.Join("../../../compiler", "drivers/asm_run.fern"))

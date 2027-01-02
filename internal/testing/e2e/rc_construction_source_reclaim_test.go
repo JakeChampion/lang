@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"strconv"
 	"testing"
 )
@@ -51,6 +52,7 @@ func churnMain(rounds, want int) string {
 }
 
 func TestX86_64ConstructionSourceReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, tc := range []struct {
 		name string
 		src  func(int) string

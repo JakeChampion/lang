@@ -3048,6 +3048,20 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 	return &ast.ExprStmt{P: e.Pos(), Expr: e}, nil
 }
 
+// wordBefore reports whether the next tokens are the name word and one of marks.
+func (p *parser) wordBefore(word string, marks ...string) bool {
+	t := p.peek()
+	if t.Kind != lexer.Ident || t.Text != word || p.i+1 >= len(p.tokens) {
+		return false
+	}
+	nx := p.tokens[p.i+1]
+	return nx.Kind == lexer.Punct && slices.Contains(marks, nx.Text)
+}
+
+func (p *parser) assertAt() bool { return p.wordBefore("assert", "(") }
+
+func (p *parser) todoAt() bool { return p.wordBefore("todo", "(", ";") }
+
 func (p *parser) parseIf() (ast.Stmt, error) {
 	kw := p.advance()
 	if p.match(lexer.Keyword, "let") {
@@ -3622,26 +3636,9 @@ func (p *parser) matchArmsBraced() bool {
 	return false
 }
 
-// assertAt and todoAt tell the statements `assert(…)` and `todo` from a call
-// or a value of the same name.
-func (p *parser) assertAt() bool {
-	return p.match(lexer.Ident, "assert") && p.punctAfter("(")
-}
-
-func (p *parser) todoAt() bool {
-	return p.match(lexer.Ident, "todo") && (p.punctAfter("(") || p.punctAfter(";"))
-}
-
-func (p *parser) punctAfter(text string) bool {
-	return p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == text
-}
-
 func (p *parser) branchStmtStart() bool {
 	t := p.peek()
-	if p.assertAt() || p.todoAt() {
-		return true
-	}
-	if t.Kind == lexer.Punct && t.Text == "{" || p.unsafeBlockAt() {
+	if t.Kind == lexer.Punct && t.Text == "{" || p.unsafeBlockAt() || p.assertAt() || p.todoAt() {
 		return true
 	}
 	if t.Kind == lexer.Ident && p.i+2 < len(p.tokens) {

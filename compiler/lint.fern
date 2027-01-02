@@ -42,8 +42,18 @@ pub struct Finding {
   line: i32,
   col: i32,
   msg: string,
-  help: string,
+  fix: util.Fix,
   value: i32,
+}
+
+// What to do about a finding, with no edit that does it.
+function advice(text: string): util.Fix {
+  util.Fix { title: text, safe: false, edits: [] }
+}
+
+// The safe fix that replaces the text `old` at one place.
+function rewrite(text: string, line: i32, col: i32, old: string, new: string): util.Fix {
+  util.Fix { title: text, safe: true, edits: [util.Edit { line: line, col: col, place: util.Exact(old), text: new }] }
 }
 
 pub struct Config {
@@ -408,7 +418,7 @@ function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Commen
 }
 
 function directive_finding(c: lexer.Comment, msg: string, help: string): Finding {
-  Finding { rule: DIRECTIVE, severity: Warn, file: "", line: c.line, col: c.col, msg: msg, help: help, value: 0 }
+  Finding { rule: DIRECTIVE, severity: Warn, file: "", line: c.line, col: c.col, msg: msg, fix: advice(help), value: 0 }
 }
 
 function comment_body(text: string): string {
@@ -636,7 +646,7 @@ function complexity_findings(c: Config, file: string, m: ast.Module, sup: Suppre
       rule: COMPLEXITY, severity: c.complexity, file: file, line: fd.line, col: fd.col,
       msg: "function `" + display_name(fd) + "` has a cyclomatic complexity of " + util.i32_to_string(sc)
         + ", over the limit of " + util.i32_to_string(c.max),
-      help: "split out the branch-heavy part, or raise the limit for this site with `// fern-lint: allow cyclomatic-complexity`",
+      fix: advice("split out the branch-heavy part, or raise the limit for this site with `// fern-lint: allow cyclomatic-complexity`"),
       value: sc,
     });
   }
@@ -659,15 +669,15 @@ function modern_findings(c: Config, file: string, m: ast.Module, sup: Suppressio
   out
 }
 
-function modern_finding(c: Config, file: string, line: i32, col: i32, msg: string, help: string): Finding {
-  Finding { rule: MODERN, severity: c.modern, file: file, line: line, col: col, msg: msg, help: help, value: 0 }
+function modern_finding(c: Config, file: string, line: i32, col: i32, msg: string, fix: util.Fix): Finding {
+  Finding { rule: MODERN, severity: c.modern, file: file, line: line, col: col, msg: msg, fix: fix, value: 0 }
 }
 
 function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, own out: Finding[]): Finding[] {
   match st {
     ast.StmtVar(v) => {
       if v.type_name.len() > 0 && evident_type(v.init) == v.type_name && !allows(sup, MODERN, v.line) {
-        return out.append(modern_finding(c, file, v.line, v.col, "the initializer of `" + v.name + "` is already " + v.type_name, "write `let " + v.name + " = ...` with no annotation"));
+        return out.append(modern_finding(c, file, v.line, v.col, "the initializer of `" + v.name + "` is already " + v.type_name, rewrite("write `let " + v.name + " = ...` with no annotation", v.line, v.col, "let " + v.name + ": " + v.type_name + " = ", "let " + v.name + " = ")));
       }
     },
     ast.StmtAssign(a) => {
@@ -685,7 +695,7 @@ function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Find
   if let ast.ExprBinary(b) = a.value {
     if let ast.ExprIdent(id) = b.left {
       if id.name == a.target && ast.operator_method(b.op) != "" {
-        return out.append(modern_finding(c, file, a.target_line, a.target_col, "`" + a.target + " = " + a.target + " " + ast.binary_text(b.op) + " ...` repeats `" + a.target + "`", "write `" + a.target + " " + ast.binary_text(b.op) + "= ...`"));
+        return out.append(modern_finding(c, file, a.target_line, a.target_col, "`" + a.target + " = " + a.target + " " + ast.binary_text(b.op) + " ...` repeats `" + a.target + "`", rewrite("write `" + a.target + " " + ast.binary_text(b.op) + "= ...`", a.target_line, a.target_col, a.target + " = " + a.target + " " + ast.binary_text(b.op) + " ", a.target + " " + ast.binary_text(b.op) + "= ")));
       }
     }
   }
@@ -696,7 +706,7 @@ function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, ow
   if let ast.ExprBinary(b) = e {
     if let ast.ExprNumber(n) = b.left {
       if b.op == ast.SubOp && !n.is_float && n.text == "0" && n.suffix.len() == 0 && !literal(b.right) && !allows(sup, MODERN, b.line) {
-        return out.append(modern_finding(c, file, n.line, n.col, "`0 - e` subtracts from zero", "write `-e`"));
+        return out.append(modern_finding(c, file, n.line, n.col, "`0 - e` subtracts from zero", if checker.postfix_expr(b.right) { rewrite("write `-e`", n.line, n.col, "0 - ", "-") } else { advice("write `-e`") }));
       }
     }
   }
@@ -730,7 +740,7 @@ function unreachable_block(c: Config, file: string, sup: Suppressions, noret: ut
       if let ast.StmtAssign(a) = body[i] {
         col = a.target_col;
       }
-      return out.append(Finding { rule: UNREACHABLE, severity: c.unreachable, file: file, line: line, col: col, msg: "this statement cannot run: the statement before it leaves on every path", help: "delete it", value: 0 });
+      return out.append(Finding { rule: UNREACHABLE, severity: c.unreachable, file: file, line: line, col: col, msg: "this statement cannot run: the statement before it leaves on every path", fix: advice("delete it"), value: 0 });
     }
   }
   out
@@ -775,12 +785,16 @@ function address_findings(c: Config, file: string, m: ast.Module, sup: Suppressi
     }
     for f in sd.fields {
       if f.type_name == "usize" {
-        out = out.append(Finding { rule: ADDRESS, severity: c.address, file: file, line: sd.line, col: sd.col, msg: "public struct " + sd.name + " has the `usize` field " + f.name + " and is not opaque: another module can build it with a forged address", help: "write `pub opaque struct`, and give it an `unsafe` function that builds it from the number", value: 0 });
+        out = out.append(Finding { rule: ADDRESS, severity: c.address, file: file, line: sd.line, col: sd.col, msg: "public struct " + sd.name + " has the `usize` field " + f.name + " and is not opaque: another module can build it with a forged address", fix: advice("write `pub opaque struct`, and give it an `unsafe` function that builds it from the number"), value: 0 });
         break;
       }
     }
   }
   out
+}
+
+function import_text(im: ast.Import): string {
+  "import \"" + im.path + "\"" + (if im.alias.len() > 0 { " as " + im.alias } else { "" }) + ";"
 }
 
 // One finding for each import of a path that an earlier import of the file
@@ -792,7 +806,7 @@ function import_findings(c: Config, file: string, m: ast.Module, sup: Suppressio
       continue;
     }
     if m.imports.slice(0, i).any((e: ast.Import): bool => !e.is_reexport && e.line > 0 && e.path == im.path && e.alias == im.alias) {
-      out = out.append(Finding { rule: IMPORTS, severity: c.imports, file: file, line: im.line, col: im.col, msg: "the file already imports \"" + im.path + "\"", help: "delete it", value: 0 });
+      out = out.append(Finding { rule: IMPORTS, severity: c.imports, file: file, line: im.line, col: im.col, msg: "the file already imports \"" + im.path + "\"", fix: rewrite("delete it", im.line, im.col, import_text(im) + "\n", ""), value: 0 });
     }
   }
   out
@@ -854,7 +868,7 @@ function risk_findings(c: Config, file: string, m: ast.Module, sup: Suppressions
       msg: "function `" + display_name(fd) + "` has a change risk of " + util.i32_to_string(risk)
         + ": complexity " + util.i32_to_string(sc) + " with " + coverreport.pct(hit, total) + " of its "
         + util.i32_to_string(total) + " lines covered, over the limit of " + util.i32_to_string(c.risk_max),
-      help: "test it, or split out the branch-heavy part; `// fern-lint: allow change-risk` exempts this site",
+      fix: advice("test it, or split out the branch-heavy part; `// fern-lint: allow change-risk` exempts this site"),
       value: risk,
     });
   }

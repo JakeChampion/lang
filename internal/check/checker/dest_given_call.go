@@ -94,6 +94,11 @@ func (c *checker) valueTakes(e ast.Expr, have, want ast.Type, given []givenCall)
 	}
 	same := func(t ast.Type) func(int) ast.Type { return func(int) ast.Type { return t } }
 	switch x := e.(type) {
+	case *ast.Ident:
+		wt, isEnum := want.(ast.EnumType)
+		if unit, ok := c.info.EnumConstructions[x]; ok {
+			return given, isEnum && c.settleEnumConstruction(&unit, wt)
+		}
 	case *ast.ArrayLit:
 		ht, hok := have.(ast.ArrayType)
 		wt, wok := want.(ast.ArrayType)

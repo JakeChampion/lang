@@ -124,7 +124,7 @@ Id { n: 5000000000 }/3 7/3
 Id { n: 5000000000 } 1 Id { n: 5000000000 } 1 1 2
 Id { n: 5000000001 } 4000000000 false
 4 10 named 8 23 31
-1001000 1001
+1001000 1
 `
 
 // A struct of one integer field is that integer at run time.

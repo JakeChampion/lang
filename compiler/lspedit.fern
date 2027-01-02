@@ -113,7 +113,7 @@ pub function kept_line(now: Edits, entry: ast.Module, old: Edits, old_entry: ast
   if line <= 0 || at.func < 0 {
     return 0;
   }
-  let body = braces(old.text, line_start(old.text, at.line), line_start(old.text, at.next));
+  let body = braces(old.text, util.line_start(old.text, at.line), util.line_start(old.text, at.next));
   if body.close < 0 || line > 1 + newlines(old.text, 0, body.close) {
     return 0;
   }
@@ -176,8 +176,8 @@ pub function edited(e: Edits, entry: ast.Module, text: string): Option[Edits] {
   if at.func < 0 {
     return None;
   }
-  let start = line_start(e.text, at.line);
-  let old = braces(e.text, start, line_start(e.text, at.next));
+  let start = util.line_start(e.text, at.line);
+  let old = braces(e.text, start, util.line_start(e.text, at.next));
   if old.close < 0 || w.from <= old.open || w.old_to > old.close {
     return None;
   }
@@ -309,20 +309,6 @@ function newlines(text: string, from: i32, to: i32): i32 {
   n
 }
 
-// The place of the first byte of a line, or the length of the text when the
-// text has no such line.
-function line_start(text: string, line: i32): i32 {
-  let at = 0;
-  for _ in 1..line {
-    let end = __memchr(text, 10, at);
-    if end < 0 {
-      return text.len();
-    }
-    at = end + 1;
-  }
-  at
-}
-
 // The braces of the function at the start of `text[from:to]`. An indented
 // function is a part of an `impl`, and gives -1 as the close.
 function braces(text: string, from: i32, to: i32): Braces {
@@ -332,7 +318,7 @@ function braces(text: string, from: i32, to: i32): Braces {
   for tok in lexer.tokenize(part) {
     if let lexer.TokPunct(p) = tok {
       if depth == 0 && p.text == "{" {
-        out = Braces { ...out, open: from + line_start(part, p.line) + p.col - 1 };
+        out = Braces { ...out, open: from + util.line_start(part, p.line) + p.col - 1 };
       }
       if p.text == "(" || p.text == "[" || p.text == "{" {
         depth += 1;
@@ -340,7 +326,7 @@ function braces(text: string, from: i32, to: i32): Braces {
         depth -= 1;
       }
       if depth == 0 && p.text == "}" {
-        return Braces { ...out, close: from + line_start(part, p.line) + p.col - 1 };
+        return Braces { ...out, close: from + util.line_start(part, p.line) + p.col - 1 };
       }
     }
   }

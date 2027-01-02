@@ -14,6 +14,7 @@ import "./dyntraits";
 import "./variantfields";
 import "./typeinfo";
 import "./typeref";
+import "./typevars";
 import "./settle";
 import "./streamsig";
 import "./astbuild";
@@ -1306,8 +1307,9 @@ function rewrite_struct_fields(fields: ast.StructFieldDecl[], ctx: RewriteCtx): 
   out
 }
 
+// The names that the parameters of fd bind in its body.
 function param_names(fd: ast.FuncDecl): string[] {
-  let out: string[] = [];
+  let out = consttable.generic_names(fd);
   if fd.receiver_name.len() > 0 {
     out = out.append(fd.receiver_name);
   }
@@ -1319,9 +1321,12 @@ function param_names(fd: ast.FuncDecl): string[] {
 
 function rewrite_module_bodies(mod: ast.Module, ctx: RewriteCtx): ast.Module {
   let funcs: ast.FuncDecl[] = [];
+  let values = util.name_index(typevars.module_value_names(mod));
+  let types = typevars.type_names(mod);
   for i in 0..mod.funcs.len() {
     let fd = mod.funcs[i];
-    let tctx = with_type_params(ctx, fd.all_type_params);
+    let received = typevars.receiver_names_over_values(fd.receiver_type, values, types);
+    let tctx = with_type_params(ctx, util.append_all(fd.all_type_params, received));
     let new_name = fd.name;
     if fd.receiver_type == "" {
       new_name = mangle_bare(fd.name, ctx);
@@ -1902,7 +1907,8 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
-  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(merged, merged_const_table(funcs, inferred)), []);
+  let received = typevars.restore_receiver_consts(merged, merged, typevars.type_names(merged));
+  let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(received, merged_const_table(funcs, inferred)), []);
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
   streamsig.lower_stream_signatures(dyntraits.resolve_dyn_traits(settled))
 }
@@ -2130,11 +2136,14 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   let e = disambiguate_methods(inherit_trait_defaults(flat, "", renamed.defaults), "__entry", mclaims).mod;
   all_funcs = util.append_all(all_funcs, e.funcs);
   let table = merged_const_table(all_funcs, inferred);
+  let decls = ast.Module { ...e, structs: util.append_all(mods.flat_map((m: ast.Module): ast.StructDecl[] => m.structs), e.structs), enums: util.append_all(mods.flat_map((m: ast.Module): ast.EnumDecl[] => m.enums), e.enums) };
+  let types = typevars.type_names(decls);
   let out: PerModule[] = [];
   for j in 0..imports.len() {
-    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(mods[j], table), [])), is_entry: false });
+    let received = typevars.restore_receiver_consts(mods[j], decls, types);
+    out = out.append(PerModule { ns: pfxs[j], ident: imports[j].ident, mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(received, table), [])), is_entry: false });
   }
-  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table), [])), is_entry: true });
+  out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(typevars.restore_receiver_consts(e, decls, types), table), [])), is_entry: true });
   out
 }
 
