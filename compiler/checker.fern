@@ -32919,7 +32919,9 @@ function ow_loop_entry(moved: MovedEntry[], body: ast.Stmt[], ctx: OwnCtx): Move
   let names: string[] = [];
   let assigned: string[] = [];
   for st in body {
-    names = astwalk.fold_stmt_nodes(st, names, ow_bound_name, (e: ast.Expr, own acc: string[]): string[] => acc, astwalk.descend_all);
+    if moved.len() > 0 {
+      names = astwalk.fold_stmt_nodes(st, names, ow_bound_name, astwalk.keep_names, astwalk.descend_all);
+    }
     assigned = astwalk.fold_stmt_nodes(st, assigned, ocl_assign_target, astwalk.keep_names, astwalk.descend_all);
   }
   let out = moved;
