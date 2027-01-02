@@ -535,7 +535,7 @@ func foldUnary(n *ast.Unary, w width, operand ast.Expr) (ast.Expr, error) {
 					return nil, w.leaves(n.P, "-("+w.exact(v.Value).String()+")")
 				}
 			}
-			return &ast.NumberLit{P: n.P, Value: w.trunc(-v.Value)}, nil
+			return &ast.NumberLit{P: n.P, Value: w.trunc(-v.Value), Computed: v.Computed}, nil
 		case *ast.FloatLit:
 			return &ast.FloatLit{P: n.P, Value: -v.Value, Width: v.Width}, nil
 		}
@@ -551,7 +551,7 @@ func foldUnary(n *ast.Unary, w width, operand ast.Expr) (ast.Expr, error) {
 		if !ok {
 			return nil, fmt.Errorf("unary `~` requires an integer operand")
 		}
-		return &ast.NumberLit{P: n.P, Value: w.trunc(^v.Value)}, nil
+		return &ast.NumberLit{P: n.P, Value: w.trunc(^v.Value), Computed: true}, nil
 	}
 	return nil, fmt.Errorf("unary operator %q is not allowed in constant expressions", n.Op)
 }
@@ -760,7 +760,7 @@ func (w width) shiftMask() uint64 {
 
 func foldNumberBinary(n *ast.Binary, w width, l, r int64) (ast.Expr, error) {
 	num := func(v int64) (ast.Expr, error) {
-		return &ast.NumberLit{P: n.P, Value: w.trunc(v)}, nil
+		return &ast.NumberLit{P: n.P, Value: w.trunc(v), Computed: true}, nil
 	}
 	count := uint64(r) & w.shiftMask()
 	if w.known() {
@@ -868,6 +868,10 @@ func foldFloatBinary(n *ast.Binary, l, r float64, bits int) (ast.Expr, error) {
 func constError(cd *ast.ConstDecl, err error) error {
 	msg, code := err.Error(), "E093"
 	if e, ok := err.(*Error); ok {
+		if e.literal {
+			e.Path = cd.SourceModule
+			return e
+		}
 		msg = e.Msg
 		if e.ErrCode != "" {
 			code = e.ErrCode
@@ -1346,7 +1350,7 @@ func cloneLit(src ast.Expr, pos ast.Position) ast.Expr {
 		clone.P = pos
 		return &clone
 	case *ast.NumberLit:
-		return &ast.NumberLit{P: pos, Value: v.Value, Raw: v.Raw, Width: v.Width, IsUnsigned: v.IsUnsigned, ExceedsI64: v.ExceedsI64}
+		return &ast.NumberLit{P: pos, Value: v.Value, Raw: v.Raw, Width: v.Width, IsUnsigned: v.IsUnsigned, ExceedsI64: v.ExceedsI64, Computed: v.Computed}
 	case *ast.FloatLit:
 		return &ast.FloatLit{P: pos, Value: v.Value, Width: v.Width}
 	case *ast.BoolLit:

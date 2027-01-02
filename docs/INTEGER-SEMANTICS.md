@@ -310,7 +310,9 @@ operands of a comparison and of a cast have their own type in the same way.
 A const can cast a number with `as` to each number type. The value is the one
 that the same cast gives in code, so a cast does not give E047 when the target
 does not hold the value. Its operand obeys the rules above: `(65536 * 65536)
-as u64` is E047 in a const, because the product is a step in `i32`.
+as u64` is E047 in a const, because the product is a step in `i32`. A const of
+one literal with no type stays a literal where it is read. After `const C =
+256;`, `C as u8` is E047, as `256 as u8` is.
 
 A `/` or `%` whose divisor evaluates to zero in a const initializer is a
 compile error, ``error[E093]: const A: division by zero in constant

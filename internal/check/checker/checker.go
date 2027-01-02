@@ -23971,7 +23971,7 @@ func (c *checker) castOperandInt(inner ast.Type, e ast.Expr) ast.NumberType {
 func isBareNumericLiteral(e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.NumberLit:
-		return true
+		return !x.Computed
 	case *ast.Unary:
 		return x.Op == "-" && isBareNumericLiteral(x.Operand)
 	}

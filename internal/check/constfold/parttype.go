@@ -112,6 +112,13 @@ func evalCast(n *ast.CastExpr, values map[string]ast.Expr, ev func(ast.Expr, wid
 	var out ast.Expr
 	switch v := inner.(type) {
 	case *ast.NumberLit:
+		if id, ok := readName(n.Inner); ok && from.open && !v.Computed {
+			if t, ok := n.Target.(ast.NumberType); ok {
+				if msg := ast.IntLitOutOfRange(v, false, t); msg != "" {
+					return nil, &Error{Pos: id.P, Msg: msg, ErrCode: "E047", literal: true}
+				}
+			}
+		}
 		out = castInt(n.P, v.Value, w.unsigned() || v.ExceedsI64, to)
 	case *ast.CharLit:
 		out = castInt(n.P, v.Value, true, to)
@@ -128,6 +135,15 @@ func evalCast(n *ast.CastExpr, values map[string]ast.Expr, ev func(ast.Expr, wid
 		return nil, fmt.Errorf("cast to %s: %w", n.Target, err)
 	}
 	return out, nil
+}
+
+// readName is the name that e reads, with each negation of it removed.
+func readName(e ast.Expr) (*ast.Ident, bool) {
+	if u, ok := e.(*ast.Unary); ok {
+		return readName(u.Operand)
+	}
+	id, ok := e.(*ast.Ident)
+	return id, ok
 }
 
 func castInt(p ast.Position, v int64, unsigned bool, to width) ast.Expr {
