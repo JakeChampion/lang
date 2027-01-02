@@ -3576,6 +3576,18 @@ func (c *checker) methodDeclConflict(typeName, name, trait string) (int, methodC
 	return declOK, methodCand{}
 }
 
+// callsFuncField reports whether `v.f()` calls the field f of a struct, where
+// the declaration named f is an associated function. A value has no such member,
+// so it does not hide the field.
+func (c *checker) callsFuncField(typeName, name, mangled string) bool {
+	sd := c.info.Structs[typeName]
+	if sd == nil || !strings.HasPrefix(mangled, "__assoc_") {
+		return false
+	}
+	_, callable := structFieldDeclType(sd, name).(*ast.FuncType)
+	return callable
+}
+
 // errAssocOnValue refuses `v.f()` where f is an associated function of v's
 // type: only a first parameter named `self` makes an impl function a method.
 func (c *checker) errAssocOnValue(pos ast.Position, typeName, name string) {
@@ -4059,6 +4071,30 @@ func inferredType(n ast.Node, t *ast.Type) bool {
 		return !x.WasAnnotated
 	case *ast.Lambda:
 		return t == &x.ReturnType && x.ReturnUnannotated
+	}
+	return false
+}
+
+// constParamArg reports a type argument of the call n that a const parameter
+// of one of takers takes. It is not a type, and constArgDiags has its
+// diagnostics.
+func constParamArg(takers map[string]*ast.FuncDecl, n ast.Node, t *ast.Type) bool {
+	call, ok := n.(*ast.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Callee.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fn := takers[id.Name]
+	if fn == nil {
+		return false
+	}
+	for i, tp := range fn.TypeParams {
+		if i < len(call.TypeArgs) && t == &call.TypeArgs[i] {
+			return slices.Contains(fn.ConstParams, tp)
+		}
 	}
 	return false
 }
@@ -7308,6 +7344,12 @@ func withSelf(params map[string]bool, more ...string) map[string]bool {
 }
 
 func (c *checker) validateKnownTypes(prog *ast.Program) {
+	constTakers := map[string]*ast.FuncDecl{}
+	for _, fn := range prog.Funcs {
+		if fn.Receiver == nil && len(fn.ConstParams) > 0 {
+			constTakers[fn.Name] = fn
+		}
+	}
 	for _, fn := range prog.Funcs {
 		params := typeParamSet(fn.TypeParams)
 		if fn.ImplWritten != nil || fn.ImplTrait != "" || fn.TraitDefault != "" {
@@ -7332,7 +7374,7 @@ func (c *checker) validateKnownTypes(prog *ast.Program) {
 		if fn.Body != nil {
 			ast.Walk(fn.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, pos ast.Position) {
-					if *t == nil {
+					if *t == nil || constParamArg(constTakers, n, t) {
 						return
 					}
 					if inferredType(n, t) {
@@ -16700,7 +16742,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				} else if len(takers) > 1 {
 					c.errAmbiguousMethod(fa.FieldPos, typeName, fa.Field, c.info.methodCands(typeName, fa.Field, takers))
 				}
-				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
+				if mangled, ownerTrait, tied, ok := c.resolveMethodFrom(typeName, fa.Field, prefer); ok && !c.callsFuncField(typeName, fa.Field, mangled) && (c.methodVisibleHere(mangled) || c.methodImplementsTrait(typeName, fa.Field)) {
 					if strings.HasPrefix(mangled, "__assoc_") {
 						c.errAssocOnValue(fa.P, typeName, fa.Field)
 						for _, arg := range n.Args {

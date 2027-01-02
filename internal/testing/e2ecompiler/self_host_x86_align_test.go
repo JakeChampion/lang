@@ -11,7 +11,7 @@ import (
 // the address of each label. Its exit status is the first check that failed.
 const x86AlignDriver = `import "./x86_native"; import "./elf";
 function aligned(a: x86_native.X86Asm, tv: i32): i32 {
-    let l = x86_native.x86_link(a, tv, tv + 8192);
+    let l = x86_native.x86_link(a, tv, tv + 8192, tv);
     if (l.unknown.len() != 0) { return 2; }
     if (x86_native.x86_symbol_addr(l, "c32", tv) % 32 != 0) { return 3; }
     if (x86_native.x86_symbol_addr(l, "c64", tv) % 64 != 0) { return 4; }
@@ -30,7 +30,7 @@ function main(): i32 {
     if (data.unknown.len() == 0) { return 6; }
     let wide = x86_native.x86_gas_assemble_words_unlinked("    .section .rodata\n    .align 128\nw:\n    .quad 1\n    .text\n", []);
     if (wide.unknown.len() == 0) { return 7; }
-    if (x86_native.x86_link(a, 16, 8192).unknown.len() == 0) { return 8; }
+    if (x86_native.x86_link(a, 16, 8192, 16).unknown.len() == 0) { return 8; }
     return 0;
 }
 `

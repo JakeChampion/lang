@@ -23096,15 +23096,10 @@ function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAcc
   (bound_param_types(sig, c, s, sig.param_types, bn, bt), util.append_diags(diags, bound_arg_diags(sig, c, bn, bt, s)))
 }
 
-// A call on the name of a generic type with no type arguments. Each type
-// variable of the receiver of the impl gets its type from an argument, or
-// from the type that the call site expects.
-function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
-  let none: string[] = [];
-  let vars = ref_type_vars(typeref.parse_type_ref(sig.receiver), none, s, []);
-  if vars.len() == 0 {
-    return [];
-  }
+// The type that each name of vars, which the receiver of the associated function
+// sig writes, has at the call c. An argument gives it, or the type dest that
+// the call site expects.
+function bare_receiver_bindings(sig: FuncSig, vars: string[], c: ast.ExprCall, dest: typeinfo.Type, s: Scope): (string[], typeinfo.Type[]) {
   let bn: string[] = [];
   let bt: typeinfo.Type[] = [];
   if !is_unknown(dest) {
@@ -23122,6 +23117,43 @@ function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAc
       }
     }
   }
+  (bn, bt)
+}
+
+// The instance of the generic type that the call c names with no type
+// arguments, as `Buf[4]` for `Buf.size(b)`. It is "" for any other call, and
+// when the arguments of the call leave a part of the type open.
+function bare_owner_instance(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): string {
+  let ast.ExprIdent(owner) = fa.obj else {
+    return "";
+  };
+  if s.is_bound(owner.name) || !typeref.plain_type_spelling(owner.name) || c.type_args.len() > 0 {
+    return "";
+  }
+  let Some(sig) = s.lookup_assoc_sig(owner.name, fa.field) else {
+    return "";
+  };
+  if typeref.first_bracket(sig.receiver) <= 0 {
+    return "";
+  }
+  let vars = util.append_all(ref_type_vars(typeref.parse_type_ref(sig.receiver), sig.type_params, s, []), receiver_const_vars(s, sig.receiver));
+  let (bn, bt) = bare_receiver_bindings(sig, vars, c, t_unknown("no destination"), s);
+  if vars.any((v: string): bool => !bn.contains(v)) {
+    return "";
+  }
+  checked_spelling(type_from_name_subst(sig.receiver, bn, bt, s.type_names()))
+}
+
+// A call on the name of a generic type with no type arguments. Each type
+// variable of the receiver of the impl gets its type from an argument, or
+// from the type that the call site expects.
+function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  let none: string[] = [];
+  let vars = ref_type_vars(typeref.parse_type_ref(sig.receiver), none, s, []);
+  if vars.len() == 0 {
+    return [];
+  }
+  let (bn, _) = bare_receiver_bindings(sig, vars, c, dest, s);
   let subject = util.demangle(assoc_base_name(mfa.obj)) + "." + mfa.field;
   let out: util.Diag[] = [];
   for v in vars {
@@ -49228,9 +49260,10 @@ struct Annot { type_name: string, line: i32, col: i32 }
 // The annotations of each function in focus, by its index in mod.funcs.
 function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   let out: Annot[][] = [];
+  let takers = mod.funcs.filter((fd: ast.FuncDecl): bool => fd.receiver_type.len() == 0 && fd.all_type_params.any((tp: string) => typevars.is_const_tparam(fd, tp)));
   for fd in mod.funcs {
     if in_focus(focus, fd) {
-      out = out.append(collect_annots(fd.body));
+      out = out.append(collect_annots(fd.body, takers));
     } else {
       let none: Annot[] = [];
       out = out.append(none);
@@ -49239,12 +49272,46 @@ function module_annots(mod: ast.Module, focus: util.NameIndex): Annot[][] {
   out
 }
 
-function collect_annots(stmts: ast.Stmt[]): Annot[] {
+// takers are the functions with a const parameter. The argument of a const
+// parameter is not a type, so const_arg_diags alone reads it.
+function collect_annots(stmts: ast.Stmt[], takers: ast.FuncDecl[]): Annot[] {
+  function annot_of(e: ast.Expr, own acc: Annot[]): Annot[] {
+    if let Some(types) = args_beside_consts(e, takers) {
+      return util.append_all(acc, types);
+    }
+    annot_of_expr(e, acc)
+  }
   let acc: Annot[] = [];
   for stmt in stmts {
-    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, annot_of_expr, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(stmt, acc, annot_of_stmt, annot_of, astwalk.descend_all);
   }
   acc
+}
+
+// The type arguments that the call e of one of takers gives to type parameters.
+function args_beside_consts(e: ast.Expr, takers: ast.FuncDecl[]): Option[Annot[]] {
+  if takers.len() == 0 {
+    return None;
+  }
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  let ast.ExprIdent(id) = c.callee else {
+    return None;
+  };
+  for fd in takers {
+    if fd.name == id.name {
+      let types = type_args_of_call(e, []);
+      let out: Annot[] = [];
+      for i in 0..types.len() {
+        if i >= fd.all_type_params.len() || !typevars.is_const_tparam(fd, fd.all_type_params[i]) {
+          out = out.append(types[i]);
+        }
+      }
+      return Some(out);
+    }
+  }
+  None
 }
 
 function annot_of_stmt(st: ast.Stmt, own acc: Annot[]): Annot[] {
@@ -55855,6 +55922,12 @@ function annotate_callee(c: ast.ExprCall, ct: typeinfo.Type, s: Scope): ast.Expr
     }
   }
   let typed = annotate_typed(c.callee, s);
+  if let ast.ExprFieldAccess(fa) = typed.e {
+    let owner = bare_owner_instance(c, fa, s);
+    if owner.len() > 0 {
+      return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj_ty: owner });
+    }
+  }
   if let typeinfo.TypeFunc(_) = typed.ty {
     return annotate_callable_callee(typed.e, type_label(typed.ty));
   }

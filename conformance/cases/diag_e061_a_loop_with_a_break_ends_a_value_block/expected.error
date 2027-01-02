@@ -1,0 +1,2 @@
+main.fern:7:28: error[E061]: block-expression has no trailing value; a value is required here — end the block with an expression that has no `;` after it
+main.fern:13:12: error[E061]: block-expression has no trailing value; a value is required here — end the block with an expression that has no `;` after it

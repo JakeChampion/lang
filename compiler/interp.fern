@@ -7743,6 +7743,11 @@ function eval_call_expect(c: ast.ExprCall, own env: Env, expect: string): ExprRe
   if targs.len() == 0 && target >= 0 && (!is_method || infer_assoc) {
     targs = static_type_args(env.funcs.decls[target], c.args, arg_vals, env);
   }
+  if infer_assoc && target >= 0 {
+    if let VType(owner) = recv {
+      recv = v_type(owner_instance(env.funcs.decls[target], owner.name, c.args, arg_vals, env));
+    }
+  }
   if is_method {
     env.heap.call_at.set((c.line, c.col));
     return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, recv_static, name, arg_vals, targs, expect, env.funcs, env.owners, env.type_decls), env);
@@ -7804,6 +7809,45 @@ function static_type_args(fd: ast.FuncDecl, args: ast.Expr[], vals: Value[], env
     }
   }
   out
+}
+
+// The instance of the generic type `owner` that the arguments of a call to its
+// associated function fd give, as `Buf[4]` for `Buf.size(b)`. It is `owner`
+// where they leave a parameter open.
+function owner_instance(fd: ast.FuncDecl, owner: string, args: ast.Expr[], vals: Value[], env: Env): string {
+  if !typeref.plain_type_spelling(owner) || typeref.plain_type_spelling(fd.receiver_type) {
+    return owner;
+  }
+  let names = leaf_names(env.funcs.types.ref_of(fd.receiver_type), []);
+  let given: string[] = [];
+  for name in names {
+    let found = "";
+    for j in 0..vals.len().min(fd.params.len()) {
+      if found.len() == 0 {
+        found = match_call_spelling(env.funcs, fd.params[j].type_name, name, bound_type_spelling(env.static_type_of(args[j]), env));
+      }
+      if found.len() == 0 {
+        found = tyarg_match(env.funcs, fd.params[j].type_name, name, vals[j]);
+      }
+    }
+    if found.len() == 0 {
+      return owner;
+    }
+    given = given.append(found);
+  }
+  typeref.subst_ty(fd.receiver_type, names, given)
+}
+
+// The names in a type that have no type arguments, as `N` and `i32` in
+// `Ring[N, i32][]`.
+function leaf_names(ref: typeref.TypeRef, own acc: string[]): string[] {
+  if ref.args.len() == 0 {
+    return if acc.contains(ref.base) { acc } else { acc.append(ref.base) };
+  }
+  for arg in ref.args {
+    acc = leaf_names(arg, acc);
+  }
+  acc
 }
 
 // A nested call may need the formal parameter type to evaluate its result.
@@ -8959,27 +9003,27 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
   let env = Env { ...new_module_env(heap, funcs, owners, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves_of(ai) };
   env = bind_tyargs(env, fd, false, v_absent(), args, type_args, expect);
   if !typeref.plain_type_spelling(type_name) {
-    let targs = funcs.types.written_args(type_name);
-    // finalize_impl_method appends the impl parameters after the method's own.
-    let tps: string[] = [];
-    for tp in fd.type_params {
-      if !util.has_str(fd.all_type_params, tp) {
-        tps = tps.append(tp);
-      }
-    }
-    if tps.len() == 0 {
-      tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
-    }
     if !typeref.plain_type_spelling(fd.receiver_type) {
       let pattern = funcs.types.ref_of(fd.receiver_type);
       let actual = funcs.types.ref_of(type_name);
-      for tp in tps {
-        let arg = tyarg_match_refs(pattern, tp, actual);
-        if arg.len() > 0 {
-          env = env.bind_type(tp, arg);
+      for name in leaf_names(pattern, []) {
+        let arg = tyarg_match_refs(pattern, name, actual);
+        if arg.len() > 0 && arg != name {
+          env = env.bind_type(name, arg);
         }
       }
     } else {
+      let targs = funcs.types.written_args(type_name);
+      // finalize_impl_method appends the impl parameters after the method's own.
+      let tps: string[] = [];
+      for tp in fd.type_params {
+        if !util.has_str(fd.all_type_params, tp) {
+          tps = tps.append(tp);
+        }
+      }
+      if tps.len() == 0 {
+        tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
+      }
       let t = 0;
       while t < tps.len() && t < targs.len() {
         env = env.bind_type(tps[t], targs[t]);

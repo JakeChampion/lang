@@ -4594,18 +4594,15 @@ function send_record(own r: irtables.LowerState, fields: semrecords.Field[], sha
 
 function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let e = f.enums.list[semrecords.find_enum(f.enums, t)];
-  let out = 2;
-  let tag = 3;
+  let tag = 2;
   r = reserve(r, tag + 1);
-  r = emit(r, ir.op_const_i32(0));
-  r = emit(r, ir.op_store_local(out));
   if ssasem.niche_option(f, t) {
     r = when_set(r, 0);
     r = emit(r, ir.op_load_local(0));
     r = send_part(r, ssasem.niche_payload(f, t), f);
-    r = emit(r, ir.op_store_local(out));
+    r = emit(r, ir.op_return());
     r = emit(r, ir.op_end());
-    r = emit(r, ir.op_load_local(out));
+    r = emit(r, ir.op_const_i32(0));
     return emit(r, ir.op_return());
   }
   r = emit(r, ir.op_load_local(0));
@@ -4613,10 +4610,13 @@ function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
   r = emit(r, ir.op_store_local(tag));
   for k in 0..e.variants.len() {
     let fields = e.variants[k].fields;
-    r = emit(r, ir.op_load_local(tag));
-    r = emit(r, ir.op_const_i32(k));
-    r = emit(r, ir.op_bin(ir.EqKind, 0, false));
-    r = emit(r, ir.op_if(0));
+    let tested = k + 1 < e.variants.len();
+    if tested {
+      r = emit(r, ir.op_load_local(tag));
+      r = emit(r, ir.op_const_i32(k));
+      r = emit(r, ir.op_bin(ir.EqKind, 0, false));
+      r = emit(r, ir.op_if(0));
+    }
     if fields.len() == 0 {
       r = emit(r, ir.op_const_option(k));
     } else {
@@ -4634,32 +4634,39 @@ function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
         r = emit(r, ir.op_opt_make(k));
       }
     }
-    r = emit(r, ir.op_store_local(out));
-    r = emit(r, ir.op_end());
+    r = emit(r, ir.op_return());
+    if tested {
+      r = emit(r, ir.op_end());
+    }
   }
-  r = emit(r, ir.op_load_local(out));
-  emit(r, ir.op_return())
+  r
 }
 
 function send_variants(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let out = 2;
   r = reserve(r, out + 1);
-  r = emit(r, ir.op_const_i32(0));
-  r = emit(r, ir.op_store_local(out));
-  for v in variants_of(t, f) {
+  let variants = variants_of(t, f);
+  for i in 0..variants.len() {
+    let v = variants[i];
     let shape = member_shape(f, t, v.name);
-    r = emit(r, ir.op_load_local(0));
-    r = emit(r, ir.op_variant_is(shape));
-    r = emit(r, ir.op_if(0));
+    let tested = i + 1 < variants.len();
+    if tested {
+      r = emit(r, ir.op_load_local(0));
+      r = emit(r, ir.op_variant_is(shape));
+      r = emit(r, ir.op_if(0));
+    }
     if ssaunits.empty_variant(f, t, v.name) {
       r = send_static(r, out);
     } else {
       r = send_record(r, v.fields, shape, out, f);
     }
-    r = emit(r, ir.op_end());
+    r = emit(r, ir.op_load_local(out));
+    r = emit(r, ir.op_return());
+    if tested {
+      r = emit(r, ir.op_end());
+    }
   }
-  r = emit(r, ir.op_load_local(out));
-  emit(r, ir.op_return())
+  r
 }
 
 // A variant with no field is a static box, which no worker can change. The

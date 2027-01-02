@@ -227,7 +227,7 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: bool, sections:
   if pie {
     a = x86_native.X86Asm { ...a, rodata: reserve_bytes(a.rodata, 8 * a.dfix_offs.len()) };
   }
-  a = x86_native.x86_link(a, tv as i32, dv);
+  a = x86_native.x86_link(a, tv as i32, dv, if pie { 0 } else { elf.elf_base_vaddr() });
   if pie && a.afix_offs.len() > 0 && a.unknown.len() == 0 {
     a = x86_native.X86Asm { ...a, unknown: ["an absolute code address in a -pie image: " + a.afix_names[0]] };
   }

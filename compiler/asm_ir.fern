@@ -2026,7 +2026,7 @@ function bt_unwind_walk(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq 8(%rbp), %rax\n    movq %rax, (%rbx)\n    movq (%rbp), %rax\n    movq %rax, 16(%rbx)\n");
   s = s.write("    leaq 16(%rbp), %rcx\n    movq __fern_bt_floor(%rip), %rax\n    testq %rax, %rax\n    cmovzq %rcx, %rax\n    movq %rax, 8(%rbx)\n");
   s = s.write(".Lbt_loop:\n    movq (%rbx), %rsi\n    cmpq $0x10000, %rsi\n    jb .Lbt_done\n    call .Lbt_hex\n");
-  s = s.write("    movq %rbx, %rax\n    movq (%rbx), %rsi\n    subq %r12, %rsi\n    movq __fern_stack_top(%rip), %rdi\n    call __fn___fern_unwind_step.r\n");
+  s = s.write("    movq %rbx, %rax\n    movq (%rbx), %rsi\n    subq %r12, %rsi\n    movq __fern_stack_top(%rip), %rdi\n    leaq __ehdr_start(%rip), %r8\n    call __fn___fern_unwind_step.r\n");
   s.write("    movl $1, %r12d\n    testl %eax, %eax\n    jz .Lbt_done\n    decl %r14d\n    jnz .Lbt_loop\n")
 }
 
@@ -16158,9 +16158,6 @@ function emit_stack_switch(own s: asmcore.EmitState): asmcore.EmitState {
   s = emit_stack_map(s, asmcore.stack_size());
   s = s.write("    cmpq $-4096, %rax\n    ja .Lfern_stack_map_failed\n    movq %rax, %rbx\n    movq %rax, %rdi\n    movq $" + util.i32_to_string(asmcore.stack_guard()) + ", %rsi\n    xorl %edx, %edx\n    movl $10, %eax\n");
   s = s.syscall(10);
-  if asmcore.frame_names_on(s) {
-    s = s.write("    movq %rsp, " + util.i32_to_string(asmcore.stack_size() - 8) + "(%rbx)\n");
-  }
   s = s.write("    testq %rax, %rax\n    jnz .Lfern_stack_guard_failed\n    leaq " + util.i32_to_string(asmcore.stack_size() - 16) + "(%rbx), %rsp\n    movq %rsp, __fern_stack_top(%rip)\n");
   s = stack_huge_pages(s);
   s = emit_stack_map(s, 65536);
