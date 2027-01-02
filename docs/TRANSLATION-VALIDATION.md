@@ -332,6 +332,7 @@ A new pass needs a row. A pass that is not validated has the reason.
 | `shape-loads` | validated |  |
 | `shared-lengths` | validated |  |
 | `shared-static-boxes` | not validated | It removes a call or a store, or changes its form. |
+| `shifted-operands` | validated |  |
 | `shifted-products` | validated |  |
 | `signed-conversions` | validated |  |
 | `singles` | validated |  |

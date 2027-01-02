@@ -1283,6 +1283,16 @@ flags. The immediate of `ccmp` has 5 bits, so a larger one goes in the `cmp`.
 
 A `&&` or a `||` in the condition of an `if` keeps its two branches.
 
+### Arm64 shifted operands
+
+An `add`, a `sub`, an `and`, an `orr` and an `eor` can shift their last operand
+by a constant. `ssashiftarg.beside` puts a shift directly before the one
+operation that reads it. The emitter then writes one instruction. A shift stays
+alone when the other operand is a constant, and when it is the left operand of a
+`sub`.
+
+`scripts/codegen-census -t arm64-linux` counts each of these forms.
+
 ### Arm64 pairs
 
 Two loads, or two stores, of adjacent words of one box are one `ldp` or `stp`.
