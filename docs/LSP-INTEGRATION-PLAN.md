@@ -164,6 +164,12 @@ tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
   for a program that does not check. A code action of the kind
   `source.organizeImports` sorts each run of `import` lines by path, puts the
   modules of the package last, and removes an import that is there twice.
+- **Optimization remarks** ([REMARKS.md](REMARKS.md)). The command
+  `fern.remarks`, which a code action of the kind `source.remarks` gives, shows
+  or hides them. A worker builds the program of the document after its full
+  check. Each open document of the program then has its remarks as diagnostics
+  of the severity `Information`. A change of a text removes the remarks of that
+  document until the next build. Without the command, the server builds nothing.
 - **Range formatting** formats the document and returns the changes that touch
   the range, each with whole lines.
 - **Workspace symbols** (`compiler/lspworkspace.fern`) read the lines of each

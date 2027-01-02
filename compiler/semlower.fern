@@ -29,6 +29,11 @@ import "./semscalarreturn";
 import "./treeshake";
 import "./typeinfo";
 import "./util";
+import "./ssabounds";
+import "./sembytecopy";
+import "./semreserve";
+import "./remark";
+import "./sourcepos";
 import "./semarrayreport";
 import "./semndprune";
 import "./semhelperreach";
@@ -756,7 +761,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
   if refused_n > 0 {
     internalerror.stop("typed lowering", "FERN_SEM_IR: the typed lowering refused " + util.i32_to_string(refused_n) + " declarations and instances; the FERN_SEM_IR lines above name each");
   }
-  array_storage_report(mod, built, r, opts.array_report);
+  report_decisions(mod, built, r, opts);
   tally("module", "produced " + util.i32_to_string(n) + " of "
     + util.i32_to_string(mod.funcs.len()) + " declarations and "
     + util.i32_to_string(instances.len() + unspliced) + " of "
@@ -779,7 +784,7 @@ pub function substitution(mod: ast.Module, structs: irtables.StructTab, opts: se
     }
   }
   let origins = physicalbody.Origins { producers: selected.producers, declarations: physicalbody.named_origins(declarations, 0), extra: physicalbody.select_origins(kept_origins, reached.indices) };
-  ircore.Sub { ...ircore.no_sub(), bodies: live, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_lent: selected.producers[0].lent, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) }
+  ircore.Sub { ...ircore.no_sub(), remarks: opts.remarks, bodies: live, extra: reached.bodies, contracts: contract_rows(built.contracts, r), physical_contracts: selected.producers[0].contracts, physical_records: built.records, physical_enums: built.enums, physical_finalizers: built.finalizers, physical_lent: selected.producers[0].lent, physical_origins: origins, records: inf.records, refused: ircore.fip_claim_diags(mod.funcs, kept.result.bodies) }
 }
 
 // An instance of a generic function has no row in the table, which holds the
@@ -901,31 +906,53 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
   out
 }
 
-function array_storage_report(mod: ast.Module, built: semsource.Built, r: Rows, sink: semarrayreport.Sink): i32 {
-  if sink == semarrayreport.Off {
-    return 0;
-  }
-  let sites: semarrayreport.Site[] = [];
-  let scales: semarrayreport.Site[] = [];
-  let appends: semarrayreport.Site[] = [];
-  let withs: semarrayreport.Site[] = [];
-  let constructors: semarrayreport.Site[] = [];
+// Adds what the ownership lowering decided for each body, and prints the
+// array report when the build asks for it.
+function report_decisions(mod: ast.Module, built: semsource.Built, r: Rows, opts: semsource.BuildOpts): () {
+  let log = opts.remarks;
+  let maps: remark.Remark[] = [];
+  let scales: remark.Remark[] = [];
+  let appends: remark.Remark[] = [];
+  let withs: remark.Remark[] = [];
+  let constructors: remark.Remark[] = [];
   for i in 0..r.plans.len() {
-    if r.keep[i] {
-      let p = produced_at(built, mod, i);
-      sites = util.append_all(sites, ssarc.map_report(p.func, p.modes, r.plans[i], r.pure));
+    if !log.on() || !r.keep[i] {
+      continue;
+    }
+    let p = produced_at(built, mod, i);
+    if log.wants(remark.Reuse) {
+      maps = util.append_all(maps, ssarc.map_report(p.func, p.modes, r.plans[i], r.pure));
       scales = util.append_all(scales, ssarc.scale_report(p.func, r.plans[i]));
       appends = util.append_all(appends, ssarc.append_report(p.func, r.plans[i]));
       withs = util.append_all(withs, ssarc.with_report(p.func, r.plans[i]));
       constructors = util.append_all(constructors, ssarc.constructor_report(p.func, r.plans[i]));
     }
+    if log.wants(remark.Bounds) {
+      log.add(ssabounds.remarks(p.func));
+    }
+    if log.wants(remark.Kernels) {
+      log.add(sembytecopy.remarks(p.func));
+    }
   }
-  semarrayreport.write(sink, semarrayreport.render("map storage", semarrayreport.map_storage_reasons(), semarrayreport.map_storage_tag, sites));
-  semarrayreport.write(sink, semarrayreport.render("scale storage", semarrayreport.scale_storage_reasons(), semarrayreport.scale_storage_tag, scales));
-  semarrayreport.write(sink, semarrayreport.render("append storage", semarrayreport.update_reasons(), semarrayreport.update_tag, appends));
-  semarrayreport.write(sink, semarrayreport.render("with storage", semarrayreport.update_reasons(), semarrayreport.update_tag, withs));
-  semarrayreport.write(sink, semarrayreport.render("constructor storage", semarrayreport.constructor_reasons(), semarrayreport.constructor_tag, constructors));
-  0
+  for rows in [maps, scales, appends, withs, constructors] {
+    log.add(rows);
+  }
+  if opts.array_report != semarrayreport.Off {
+    semarrayreport.write(opts.array_report, array_report(log.got.get()));
+  }
+}
+
+function array_report(rows: remark.Remark[]): string {
+  [
+    semarrayreport.render(semarrayreport.FUSION, semarrayreport.fusion_reasons(), semarrayreport.fusion_tag, rows),
+    semreserve.render(rows),
+    semarrayreport.render(semarrayreport.KERNELS, semarrayreport.kernel_reasons(), semarrayreport.kernel_tag, rows),
+    semarrayreport.render(semarrayreport.MAPS, semarrayreport.map_storage_reasons(), semarrayreport.map_storage_tag, rows),
+    semarrayreport.render(semarrayreport.SCALES, semarrayreport.scale_storage_reasons(), semarrayreport.scale_storage_tag, rows),
+    semarrayreport.render(semarrayreport.APPENDS, semarrayreport.update_reasons(), semarrayreport.update_tag, rows),
+    semarrayreport.render(semarrayreport.WITHS, semarrayreport.update_reasons(), semarrayreport.update_tag, rows),
+    semarrayreport.render(semarrayreport.CONSTRUCTORS, semarrayreport.constructor_reasons(), semarrayreport.constructor_tag, rows),
+  ].join("\n")
 }
 
 function structural_keys(seen: typeinfo.Type[], f: ssasem.Func): typeinfo.Type[] {
@@ -1059,7 +1086,7 @@ pub function body_check(annotated: ast.Module, given: util.NameIndex, hands: sem
 }
 
 pub function build_opts(debug: semsource.DebugRows, size: bool, whole: bool, array_report: semarrayreport.Sink): semsource.BuildOpts {
-  semsource.BuildOpts { given: util.name_index([]), hands: semsource.no_hands(), jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes(), builtins: semsource.all_builtins() }
+  semsource.BuildOpts { given: util.name_index([]), hands: semsource.no_hands(), jobs: 1, debug: debug, size: size, whole: whole, array_report: array_report, remarks: remark.log(if array_report == semarrayreport.Off { [] } else { semarrayreport.passes() }), stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes(), builtins: semsource.all_builtins() }
 }
 
 pub function target_substitution(typed: ast.Module, target: platforms.Target, opts: semsource.BuildOpts): ircore.Sub {

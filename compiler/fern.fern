@@ -64,6 +64,7 @@ import "./semarrayreport";
 import "./sizereport";
 import "./stackuse";
 import "./phasereport";
+import "./remark";
 import "./semlower";
 import "./semsource";
 import "./cover";
@@ -458,7 +459,19 @@ function with_debug_fault(formatted: string): string {
   }
 }
 
-struct Finding { diag: util.Diag, warning: bool, path: string }
+@derive(cmp.Eq)
+enum Level { Fault, Warning, Told }
+
+// `remark` is the decision that a finding of the level Told shows.
+struct Finding { diag: util.Diag, level: Level, path: string, remark: Option[remark.Remark] }
+
+function level_name(l: Level): string {
+  match l {
+    Fault => "error",
+    Warning => "warning",
+    Told => "remark",
+  }
+}
 
 // `facts` has what a check of an edit needs of the bodies that it does not read.
 struct Checked { findings: Finding[], entry: string, files: string[], maps: util.LineMap[], ok: bool, facts: Option[Facts] }
@@ -473,18 +486,18 @@ function facts_of(bodies: Option[checker.BodyFacts], hands: Option[semsource.Han
 function errors_of(ds: util.Diag[]): Finding[] {
   let out: Finding[] = [];
   for d in ds {
-    out = out.append(Finding { diag: d, warning: false, path: "" });
+    out = out.append(Finding { diag: d, level: Fault, remark: None, path: "" });
   }
   out
 }
 
 function refusal(msg: string): Finding {
-  Finding { diag: util.Diag { related: [], length: 0, code: "", message: msg, line: 0, col: 0, fix: None }, warning: false, path: "" }
+  Finding { diag: util.Diag { related: [], length: 0, code: "", message: msg, line: 0, col: 0, fix: None }, level: Fault, remark: None, path: "" }
 }
 
 function has_error(fs: Finding[]): bool {
   for f in fs {
-    if !f.warning {
+    if f.level == Fault {
       return true;
     }
   }
@@ -571,14 +584,22 @@ function finding_file(f: Finding, entry: string, files: string[], line: i32): st
 
 function finding_json(st: DiagStyle, f: Finding, entry: string, files: string[], d: util.Diag): string {
   let related: string[] = [];
-  let unplaced = Finding { diag: d, warning: false, path: "" };
+  let unplaced = Finding { diag: d, level: Fault, remark: None, path: "" };
   for r in d.related {
     related = related.append("{" + json_position(finding_file(unplaced, entry, files, r.line), util.pos_line(r.line), r.col, r.length)
       + ",\"message\":\"" + json.escape(r.message) + "\"}");
   }
-  let severity: string = if f.warning { "warning" } else { "error" };
   let line: i32 = if d.line > 0 { util.pos_line(d.line) } else { 0 };
-  json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), severity, f.diag.code, d.message, related, json_fix(st, d.fix, entry, files))
+  json_diagnostic(json_position(finding_file(f, entry, files, d.line), line, d.col, d.length), level_name(f.level), f.diag.code, d.message, related, json_fix(st, d.fix, entry, files) + json_remark(f.remark))
+}
+
+function json_remark(told: Option[remark.Remark]): string {
+  let Some(r) = told else {
+    return "";
+  };
+  let data = r.data.map((d: remark.Datum): string => "\"" + json.escape(d.key) + "\":\"" + json.escape(d.value) + "\"");
+  ",\"remark\":{\"pass\":\"" + remark.pass_name(r.pass) + "\",\"function\":\"" + json.escape(r.owner) + "\",\"done\":" + (if r.done { "true" } else { "false" })
+    + ",\"reason\":\"" + json.escape(r.reason) + "\",\"data\":{" + comma_joined(data) + "}}"
 }
 
 function json_fix(st: DiagStyle, fix: Option[util.Fix], entry: string, files: string[]): string {
@@ -733,12 +754,18 @@ function help_line(st: DiagStyle, d: util.Diag): string {
   ""
 }
 
+function level_color(l: Level): string {
+  match l {
+    Fault => "31",
+    Warning => "33",
+    Told => "36",
+  }
+}
+
 function finding_header(st: DiagStyle, f: Finding, entry: string, files: string[], d: util.Diag): string {
   let tag = "";
-  if f.warning {
-    tag = paint(st, "1;33", "warning[" + f.diag.code + "]") + ": ";
-  } else if f.diag.code.len() > 0 {
-    tag = paint(st, "1;31", "error[" + f.diag.code + "]") + ": ";
+  if f.level != Fault || f.diag.code.len() > 0 {
+    tag = paint(st, "1;" + level_color(f.level), level_name(f.level) + "[" + f.diag.code + "]") + ": ";
   } else if d.line > 0 {
     tag = paint(st, "1;31", "error") + ": ";
   }
@@ -773,8 +800,7 @@ function finding_text(st: DiagStyle, f: Finding, entry: string, files: string[],
   } else if path.len() == 0 {
     path = entry_display(entry);
   }
-  let sgr: string = if f.warning { "33" } else { "31" };
-  head + snippet(st, path, util.pos_line(d.line), d.col, sgr, d.length) + related + help_line(st, d)
+  head + snippet(st, path, util.pos_line(d.line), d.col, level_color(f.level), d.length) + related + help_line(st, d)
 }
 
 function related_text(st: DiagStyle, related: util.Related[], entry: string, files: string[]): string {
@@ -802,6 +828,43 @@ function eprint_findings(st: DiagStyle, fs: Finding[], entry: string, files: str
     eprint(finding_text(st, f, entry, files, maps));
   }
   has_error(fs)
+}
+
+// The column of a position, or the first code of the line for a position that
+// has only a line.
+function told_col(b: Bundle, at: sourcepos.SourcePos): i32 {
+  let col = util.digits_to_i32(at.col);
+  let file = util.pos_file_index(at.line);
+  if col > 0 || file >= b.srcs.len() {
+    return col.max(1);
+  }
+  let src = b.srcs[file];
+  let start = util.line_start(src, util.pos_line(at.line));
+  for i in start..src.len() {
+    if src[i] != b' ' && src[i] != b'\t' {
+      return i - start + 1;
+    }
+  }
+  1
+}
+
+// The remarks of `log` at the places that are in the program's own files. A
+// body that the compiler copies has its remarks once for each place.
+function told_findings(log: remark.Log, passes: remark.Pass[], b: Bundle): Finding[] {
+  let out: Finding[] = [];
+  let seen = util.name_index([]);
+  for r in log.got.get() {
+    if r.at.line == 0 || !remark.has_pass(passes, r.pass) || util.pos_file(b.files, r.at.line).starts_with("stdlib://") {
+      continue;
+    }
+    let d = util.Diag { related: [], length: 0, code: remark.pass_name(r.pass) + "/" + r.reason, message: r.text, line: r.at.line, col: told_col(b, r.at), fix: None };
+    let key = util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col) + ":" + d.code + ":" + d.message;
+    if !seen.has(key) {
+      seen = seen.added(key);
+      out = out.append(Finding { diag: d, level: Told, path: "", remark: Some(r) });
+    }
+  }
+  out
 }
 
 function by_position(fs: Finding[], maps: util.LineMap[]): Finding[] {
@@ -3223,6 +3286,7 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-size", "", "build for size over speed (default FERN_SIZE)"),
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
+      cli_flag("-remarks", "PASSES", "print on stderr what the passes decided at each line of the program, and why: inline, bounds, reuse, registers, kernels and fusion, with a comma between two names, or all"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
       cli_flag("-crash-report", "", "compile in a child process, and when the compiler stops with a trap, a signal or no memory, write a report with the source, the flags, the version and the phase; the exit code is then 70"),
       CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
@@ -5014,7 +5078,7 @@ function todo_warnings(sites: ast.TodoSite[], entry_path: string): Finding[] {
   let name = entry_display(entry_path);
   let out: Finding[] = [];
   for site in sites {
-    out = out.append(Finding { diag: util.Diag { related: [], length: 0, code: "W001", message: "`todo` stub remaining", line: site.line, col: site.col, fix: None }, warning: true, path: name });
+    out = out.append(Finding { diag: util.Diag { related: [], length: 0, code: "W001", message: "`todo` stub remaining", line: site.line, col: site.col, fix: None }, level: Warning, remark: None, path: name });
   }
   out
 }
@@ -5708,6 +5772,10 @@ struct Texts {
   jobs: i32,
 }
 
+// What makes the remarks old: a request for them, or a change of a text.
+@derive(cmp.Eq)
+enum Telling { Current, Asked, Changed }
+
 struct Server {
   open: Texts,
   folders: string[],
@@ -5719,6 +5787,12 @@ struct Server {
   live: Option[Live],
   // The last check that loaded a document which is not the live one.
   found: Option[Found],
+  // The findings of each document without its remarks, and its remarks.
+  diags: string[][],
+  told: string[][],
+  // The document whose build gives the remarks, or "".
+  shown: string,
+  telling: Telling,
   shutdown: bool,
 }
 
@@ -5772,7 +5846,7 @@ pub function serve_lsp_in_memory(root: string, stdlib: modloader.Buffers, target
 }
 
 function run_lsp(open: Texts): i32 {
-  match lsp_session(Server { open: open, folders: [], published: [], docs: [], unchecked: [], live: None, found: None, shutdown: false }) {
+  match lsp_session(Server { open: open, folders: [], published: [], docs: [], unchecked: [], live: None, found: None, diags: [], told: [], shown: "", telling: Current, shutdown: false }) {
     Ok(status) => status,
     Err(e) => {
       eprint(mode_message("-lsp", "could not write LSP output: " + e.message()));
@@ -5809,6 +5883,9 @@ function lsp_session(s: Server): Result[i32, IoError] {
         check = Some(lsp_check(s));
       } else {
         s = lsp_revived(s);
+        if s.telling != Current {
+          check = Some(lsp_tell(s));
+        }
       }
     }
     if let Some(running) = check {
@@ -5847,13 +5924,16 @@ function lsp_session(s: Server): Result[i32, IoError] {
       while s.unchecked.len() > 0 {
         s = lsp_checked(s, lsp_check(s), false)?;
       }
+      if s.telling != Current {
+        s = lsp_checked(s, lsp_tell(s), false)?;
+      }
     }
     s = lsp_handle(s, m)?;
   }
 }
 
 function lsp_changes(method: string): bool {
-  method == "textDocument/didOpen" || method == "textDocument/didChange" || method == "textDocument/didClose"
+  method == "textDocument/didOpen" || method == "textDocument/didChange" || method == "textDocument/didClose" || method == "workspace/executeCommand"
 }
 
 function lsp_stop(own check: Option[worker.Worker[Option[Found]]]): () {
@@ -5888,8 +5968,65 @@ function lsp_found(s: Texts, uri: string): Found {
   Found { uri: uri, c: check_loaded(ld, path, s.target, s.target_given, CheckHow { jobs: s.jobs, facts: true }), loaded: ld.refused.len() == 0 }
 }
 
-// Publishes what the worker `check` of lsp_check finds.
+// A worker that builds the program of the document `shown` for its remarks.
+function lsp_tell(s: Server): worker.Worker[Option[Found]] {
+  let (open, uri) = (s.open, s.shown);
+  worker.spawn((): Option[Found] => {
+    let path = lsp_doc_path(uri);
+    let c = built_remarks(lsp_bundle(open, util.index_of_str(open.uris, uri)), path, open.target, open.jobs, true);
+    Some(Found { uri: uri, c: c, loaded: c.ok })
+  })
+}
+
+// Publishes the remarks that the worker `tell` of lsp_tell finds.
+function lsp_told(s: Server, own tell: worker.Worker[Option[Found]]): Result[Server, IoError] {
+  let asked = s.telling == Asked;
+  s = Server { ...s, telling: Current };
+  let found = match tell.outcome() {
+    Joined(f) => f,
+    Ended(_) => None,
+  };
+  let Some(f) = found else {
+    lsp.send(lsp.information("fern: the build for the remarks stopped"))?;
+    return Ok(s);
+  };
+  if !f.loaded {
+    if !asked {
+      return Ok(s);
+    }
+    lsp.send(lsp.information("fern: no remarks: " + (if f.c.findings.len() > 0 { f.c.findings[0].diag.message } else { "the program does not build" })))?;
+    return Ok(s);
+  }
+  lsp_trace("remarks");
+  let files = lsp_checked_files(f.c, s.open.root);
+  for j in 0..s.open.uris.len() {
+    let path = lsp_doc_path(s.open.uris[j]);
+    if path != "-" && util.has_str(files, path) {
+      s = Server { ...s, told: s.told.with(j, lsp_diagnostics(s.open, f.c, files, path, s.open.srcs[j])) };
+      s = lsp_publish(s, j, s.diags[j])?;
+    }
+  }
+  Ok(s)
+}
+
+// Shows the remarks of the document `uri`, or hides them.
+function lsp_toggled(s: Server, uri: string): Result[Server, IoError] {
+  if util.index_of_str(s.open.uris, uri) < 0 {
+    return Ok(s);
+  }
+  let on = s.shown != uri;
+  s = Server { ...s, shown: if on { uri } else { "" }, telling: if on { Asked } else { Current }, told: s.open.uris.map((_: string): string[] => []) };
+  for j in 0..s.open.uris.len() {
+    s = lsp_publish(s, j, s.diags[j])?;
+  }
+  Ok(s)
+}
+
+// Publishes what the worker `check` of lsp_check or of lsp_tell finds.
 function lsp_checked(s: Server, own check: worker.Worker[Option[Found]], quick: bool): Result[Server, IoError] {
+  if s.unchecked.len() == 0 {
+    return lsp_told(s, check);
+  }
   let uri = s.unchecked[0];
   if quick {
     let found = match check.outcome() {
@@ -6257,7 +6394,12 @@ function lsp_handle(s: Server, m: lsp.Message): Result[Server, IoError] {
   } else if m.method == "textDocument/rangeFormatting" {
     lsp.send(lsp.response(m.id, lsp_range_formatting(s.open, m)))?;
   } else if m.method == "textDocument/codeAction" {
-    lsp.send(lsp.response(m.id, lsp.code_actions(m.params, lsp_organized(s.open, lsp.document_uri(m.params)))))?;
+    let uri = lsp.document_uri(m.params);
+    let shown = if util.has_str(s.open.uris, uri) { Some(s.shown == uri) } else { None };
+    lsp.send(lsp.response(m.id, lsp.code_actions(m.params, lsp_organized(s.open, uri), shown)))?;
+  } else if m.method == "workspace/executeCommand" {
+    s = lsp_toggled(s, lsp.remarks_document(m.params))?;
+    lsp.send(lsp.response(m.id, "null"))?;
   } else if m.method == "workspace/symbol" {
     lsp.send(lsp.response(m.id, lsp_workspace_symbols(s, lsp.get_string(m.params, "query"))))?;
   } else if lsp_answers(m.method) {
@@ -6299,11 +6441,11 @@ function lsp_update(s: Server, uri: string, src: string): Server {
   if i >= 0 && open.srcs[i] == src {
     return s;
   }
-  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri), live: lsp_edited(s.live, uri, src), found: None };
+  s = Server { ...s, unchecked: lsp_without(s.unchecked, uri).append(uri), live: lsp_edited(s.live, uri, src), found: None, telling: if s.shown.len() > 0 { Changed } else { Current } };
   if i < 0 {
-    return Server { ...s, open: Texts { ...open, uris: open.uris.append(uri), srcs: open.srcs.append(src) }, published: s.published.append(""), docs: s.docs.append(None) };
+    return Server { ...s, open: Texts { ...open, uris: open.uris.append(uri), srcs: open.srcs.append(src) }, published: s.published.append(""), docs: s.docs.append(None), diags: s.diags.append([]), told: s.told.append([]) };
   }
-  Server { ...s, open: Texts { ...open, srcs: open.srcs.with(i, src) }, docs: s.docs.with(i, None) }
+  Server { ...s, open: Texts { ...open, srcs: open.srcs.with(i, src) }, docs: s.docs.with(i, None), told: s.told.with(i, []) }
 }
 
 function lsp_without(uris: string[], uri: string): string[] {
@@ -6318,7 +6460,8 @@ function lsp_without(uris: string[], uri: string): string[] {
 
 // Sends the diagnostics of a document, if the client does not have them.
 function lsp_publish(s: Server, doc: i32, diags: string[]): Result[Server, IoError] {
-  let json = lsp.json_array(diags);
+  s = Server { ...s, diags: s.diags.with(doc, diags) };
+  let json = lsp.json_array(util.append_all(diags, s.told[doc]));
   if json == s.published[doc] {
     lsp_trace("no change");
     return Ok(s);
@@ -6364,16 +6507,21 @@ function lsp_close(s: Server, uri: string): Result[Server, IoError] {
   let srcs: string[] = [];
   let published: string[] = [];
   let docs: Option[Doc][] = [];
+  let diags: string[][] = [];
+  let told: string[][] = [];
   for i in 0..s.open.uris.len() {
     if s.open.uris[i] != uri {
       uris = uris.append(s.open.uris[i]);
       srcs = srcs.append(s.open.srcs[i]);
       published = published.append(s.published[i]);
       docs = docs.append(s.docs[i]);
+      diags = diags.append(s.diags[i]);
+      told = told.append(s.told[i]);
     }
   }
   lsp.send(lsp.publish_diagnostics(uri, "[]"))?;
-  Ok(Server { ...s, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri), live: None, found: None })
+  let shown = if s.shown == uri { "" } else { s.shown };
+  Ok(Server { ...s, shown: shown, telling: if shown.len() > 0 { Changed } else { Current }, diags: diags, told: told, open: Texts { ...s.open, uris: uris, srcs: srcs }, published: published, docs: docs, unchecked: lsp_without(s.unchecked, uri), live: None, found: None })
 }
 
 function lsp_bundle(open: Texts, i: i32): Bundle {
@@ -6895,10 +7043,18 @@ function lsp_diagnostics(s: Texts, c: Checked, files: string[], path: string, te
     let d = util.doc_diag(c.maps, f.diag);
     let m = util.pos_file_index(d.line);
     if m < files.len() && files[m] == path {
-      out = out.append(lsp.diagnostic_with_related(t, util.pos_line(d.line), d.col, d.code, lsp_message(d.message), f.warning, lsp_fix_data(s, files, d), lsp_related(s, files, d.related)));
+      out = out.append(lsp.diagnostic_with_related(t, util.pos_line(d.line), d.col, d.code, lsp_message(d.message), lsp_severity(f.level), lsp_fix_data(s, files, d), lsp_related(s, files, d.related)));
     }
   }
   out
+}
+
+function lsp_severity(l: Level): lsp.Severity {
+  match l {
+    Fault => lsp.Error,
+    Warning => lsp.Warning,
+    Told => lsp.Information,
+  }
 }
 
 function lsp_related(s: Texts, files: string[], related: util.Related[]): string[] {
@@ -7065,12 +7221,12 @@ function package_findings(merged: ast.Module, pkgs: caps.Pkg[], target: platform
   let vs = caps.enforce(package_rows(merged, pkgs, target), pkgs);
   for v in vs {
     if !v.governed {
-      out = out.append(Finding { diag: util.Diag { ...violation_diag(merged, v), code: "W002" }, warning: true, path: "" });
+      out = out.append(Finding { diag: util.Diag { ...violation_diag(merged, v), code: "W002" }, level: Warning, remark: None, path: "" });
     }
   }
   for v in vs {
     if v.governed {
-      out = out.append(Finding { diag: violation_diag(merged, v), warning: false, path: "" });
+      out = out.append(Finding { diag: violation_diag(merged, v), level: Fault, remark: None, path: "" });
     }
   }
   out
@@ -9589,6 +9745,7 @@ struct CliFlags {
   remap_specs: string[],
   cover_on: bool,
   array_report: semarrayreport.Sink,
+  remarks: string,
   stack_report: bool,
   size_report: string,
   stack_limit: string,
@@ -9612,7 +9769,7 @@ const CLI_FLAGS_2: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "
 
 const CLI_FLAGS_3: string[] = ["-profile", "-key", "-shared", "-export"];
 
-const CLI_FLAGS_4: string[] = ["-array-report", "-doc-source"];
+const CLI_FLAGS_4: string[] = ["-array-report", "-doc-source", "-remarks"];
 
 const CLI_FLAGS_5: string[] = ["-chunk", "-grant", "-emit", "-O", "-target", "-embed", "-wit"];
 
@@ -9727,6 +9884,9 @@ function cli_flags_4(o: CliFlags, f: CliArg): CliFlags {
   if f.name == "-doc-source" {
     return CliFlags { ...o, doc_links: f.value };
   }
+  if f.name == "-remarks" {
+    return CliFlags { ...o, remarks: f.value };
+  }
   o
 }
 
@@ -9816,6 +9976,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     remap_specs: [],
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
+    remarks: "",
     stack_report: false,
     size_report: "",
     stack_limit: "",
@@ -10017,6 +10178,51 @@ function prepare(steps: PrepareSteps, merged: ast.Module, clock: phasereport.Clo
   Prepared { ...out, merged: merged, typed: astpasses.module_with_builtins_typed(merged) }
 }
 
+// The remarks of a build of `b` with -O, or the findings that stop the build.
+// `lean` is as in `run_gated`.
+function built_remarks(b: Bundle, entry_path: string, target: platforms.Target, jobs: i32, lean: bool): Checked {
+  let out = Checked { findings: errors_of(flatten.handler_serve_diags(b.entry, target)), entry: entry_path, files: b.files, maps: b.maps, ok: false, facts: None };
+  if out.findings.len() > 0 {
+    return out;
+  }
+  let merged = b.merged;
+  let unread: bool[] = [];
+  if lean && !gate_reads_all() {
+    unread = treeshake.unreached(merged);
+    merged = treeshake.without_bodies(merged, unread);
+  }
+  let steps = PrepareSteps { target: target, shared: false, emit: emitforms.DefaultForm, export_list: "", jni: [], pkg_findings: package_findings(merged, b.pkgs, target), cover_on: false, files: b.files, entry_path: entry_path, optimize: true, unread_at: treeshake.source_keys(merged, unread) };
+  let (gate_diags, passed) = checker.build_gate_beside(merged, checker.GateInput { entry_file: util.path_base(entry_display(entry_path)), raw_floor: false, unread: unread, jobs: jobs, known: checker.no_facts(), changed: util.name_index([]), decls: false, facts: false }, (checked: ast.Module): Prepared => prepare(steps, checked, phasereport.off()));
+  let Some(ready) = passed else {
+    return Checked { ...out, findings: errors_of(gate_diags) };
+  };
+  for fs in ready.findings {
+    if has_error(fs) {
+      return Checked { ...out, findings: fs };
+    }
+  }
+  if ready.refused.len() > 0 {
+    return Checked { ...out, findings: [refusal(ready.refused)] };
+  }
+  if ready.unread_reached {
+    return built_remarks(b, entry_path, target, jobs, false);
+  }
+  let log = remark.log(remark.all_passes());
+  let opts = semsource.BuildOpts { ...semlower.build_opts(semsource.LineRows, false, true, semarrayreport.Off), remarks: log, jobs: jobs };
+  let sub = ircore.Sub { ...semlower.target_substitution(ready.typed, target, opts), switches: asmcore.Switches { ...asmcore.env_switches(), optimize: true, target: Some(target), line_maps: b.maps, line_rows: false, jobs: jobs } };
+  if sub.refused.len() > 0 {
+    return Checked { ...out, findings: errors_of(sub.refused) };
+  }
+  let full = viewerase.erase_view_module(ready.typed);
+  let text = match target {
+    platforms.Arm64LinuxTarget | platforms.Arm64AndroidTarget | platforms.Arm64FreestandingTarget | platforms.Arm64KernelTarget => asm_arm64_ir.emit_module_or_error_sub(full, false, sub, None),
+    platforms.Arm64DarwinTarget => asm_arm64_ir.emit_module_or_error_sub(full, true, sub, None),
+    platforms.X86LinuxTarget | platforms.X86AndroidTarget | platforms.X86FreestandingTarget | platforms.X86KernelTarget => asm_ir.emit_module_or_error_sub(full, sub, None),
+    platforms.Wasm32WasiTarget | platforms.Wasm32WasiHttpTarget => wasm_ir.emit_module_mode_or_error_sub(full, wasmframing.CoreFraming, sub),
+  };
+  Checked { ...out, findings: told_findings(log, remark.all_passes(), b), ok: text.len() > 0 }
+}
+
 // With `lean`, the gate does not read the body of a standard library function
 // that the program cannot reach. The run starts again without `lean` when the
 // tree shake of the typed module keeps such a function.
@@ -10185,6 +10391,18 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   if array_report == semarrayreport.Stdout && out_path.len() > 0 {
     eprint("fern: -array-report prints the report and writes no output, so it takes no -o");
     return 2;
+  }
+  let told: remark.Pass[] = [];
+  if o.remarks.len() > 0 {
+    match remark.passes_of(o.remarks) {
+      Ok(passes) => {
+        told = passes;
+      },
+      Err(name) => {
+        eprint("fern: -remarks wants names from " + remark.all_passes().map((p: remark.Pass): string => remark.pass_name(p)).join(", ") + " or all (got \"" + name + "\")");
+        return 2;
+      }
+    }
   }
   if apk_opts.out.len() > 0 {
     return run_apk(av, apk_opts, entry_path, embedded_root, fetcher, raw_floor);
@@ -10393,8 +10611,11 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
   let full = viewerase.erase_view_module(typed);
   let debug = debug_rows(target, emit_syms);
   let debug_lines = debug != semsource.NoRows;
-  let opts = semsource.BuildOpts { ...semlower.build_opts(debug, size, true, array_report), jobs: jobs };
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
+  let log = remark.log(if array_report == semarrayreport.Off { told } else { util.append_all(semarrayreport.passes(), told) });
+  // A remark needs the positions that the debug rows keep.
+  let rows = if told.len() > 0 && !debug_lines { semsource.LineRows } else { debug };
+  let opts = semsource.BuildOpts { ...semlower.build_opts(rows, size, true, array_report), remarks: log, jobs: jobs };
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if o.quick { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), sources: if debug_lines { debug_sources(entry_path, b.files, remaps) } else { sourcepos.no_sources() }, switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), line_rows: debug_lines, var_rows: debug == semsource.VariableRows && emit != emitforms.AsmForm, shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: Some(target), line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if array_report == semarrayreport.Stdout {
     return 0;
@@ -10605,6 +10826,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, raw_fl
     }
   }
   pc = phasereport.mark(pc, "link");
+  eprint_findings(st, told_findings(log, told, b), entry_path, b.files, b.maps);
   if o.stack_report {
     return run_stack_report(out_asm, target, o.stack_limit, o.stack_bounds);
   }

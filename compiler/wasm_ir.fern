@@ -3173,7 +3173,7 @@ pub function emit_ir_module_mode(mod: ast.Module, ir_cache: irtables.LowerResult
   let cv = const_agg_values(ir_cache);
   let ft = fn_value_table(ir_cache);
   let san = sw.sanitize && framing != wasmframing.PureFraming;
-  let unit = emit_functions_ns("", mod, ir_cache, physical, san, sw.quick, sw.line_maps);
+  let unit = emit_functions_ns("", mod, ir_cache, physical, san, sw.quick, if sw.line_rows { Some(sw.line_maps) } else { None });
   let needs = needs_of(ir_cache);
   if framing == wasmframing.HostFraming && module_is_proxy(mod) {
     needs = needs.append("@proxy");
@@ -3211,6 +3211,7 @@ pub function emit_core_or_error_sub(mod: ast.Module, framing: wasmframing.Framin
   }
   let g = match ircore.gate(lm, sub) { Some(g) => g, None => { ircore.eprint_ir_ineligible(); exit(1); } };
   let cache = g.cache;
+  ircore.settle_calls(sub.remarks, cache);
   if ir_route_final(cache, framing, module_is_proxy(lm)) {
     return EmittedCore { wat: emit_ir_module_mode(lm, cache, framing, sub.switches, g.physical, sub.rt_lower), needs: runtime_needs(lm, needs_of(cache)) };
   }
@@ -5761,7 +5762,7 @@ function emit_str_op_wat(o: ir.Op): string {
   ircore.unsupported_op_refuse(ir.kind_name(o.kind_tag), "wasm")
 }
 
-function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool, maps: util.LineMap[]): string {
+function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool, maps: Option[util.LineMap[]]): string {
   let fn_name = ast.decl_key(fd);
   let body = ircore.body_for_emit(fn_name, r);
   emit_function_ir_named(ns, body, fn_name, result_wat(body, fd, structs), strs, caggs, structs, fn_table, funcs, vgate, san, maps)
@@ -5992,26 +5993,32 @@ function mark_wat(pos: sourcepos.SourcePos, maps: util.LineMap[]): string {
 }
 
 // The mark for the position `at`, or "" when the code before it has that position.
-function position_mark(at: i64, before: i64, maps: util.LineMap[]): string {
-  if at == 0 || at == before { "" } else { mark_wat(sourcepos.unpack(at), maps) }
+function position_mark(at: i64, before: i64, maps: Option[util.LineMap[]]): string {
+  let Some(m) = maps else {
+    return "";
+  };
+  if at == 0 || at == before { "" } else { mark_wat(sourcepos.unpack(at), m) }
 }
 
 // The marks at the start of a function: a comment for each inlined call, with
 // the call around it, its position and its name, and then the mark of the
 // declaration.
-function entry_marks(source: sourcepos.SourceInfo, maps: util.LineMap[]): string {
+function entry_marks(source: sourcepos.SourceInfo, maps: Option[util.LineMap[]]): string {
+  let Some(m) = maps else {
+    return "";
+  };
   if source.entry.line <= 0 {
     return "";
   }
   let out = "";
   for row in source.inlined {
-    out += "    ;;@inline " + util.i32_to_string(row.call.scope) + " " + asmcore.place(maps, row.call) + " " + row.name + "\n";
+    out += "    ;;@inline " + util.i32_to_string(row.call.scope) + " " + asmcore.place(m, row.call) + " " + row.name + "\n";
   }
-  out + mark_wat(source.entry, maps)
+  out + mark_wat(source.entry, m)
 }
 
 // fern-lint: allow cyclomatic-complexity
-function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string, result_wat: string, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool, maps: util.LineMap[]): string {
+function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string, result_wat: string, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: bool, maps: Option[util.LineMap[]]): string {
   irverifygate.verify_or_refuse(fn_name, r, vgate);
   irverifygate.certify_lowered_or_refuse(fn_name, r, vgate);
   ircore.require_variant_order(fn_name, r.ops, structs);
@@ -6102,7 +6109,7 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   util.str_join_chunks(parts)
 }
 
-pub function emit_functions_view(ns: string, mod: ast.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: bool, quick: bool, maps: util.LineMap[]): string {
+pub function emit_functions_view(ns: string, mod: ast.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: bool, quick: bool, maps: Option[util.LineMap[]]): string {
   let strs = placed_strs(str_values(cache));
   let caggs = placed_caggs(const_agg_values(cache), 0);
   let ft = fn_value_index(cache);
@@ -6122,7 +6129,7 @@ pub function emit_functions_view(ns: string, mod: ast.Module, cache: irtables.Lo
   util.str_join_chunks(parts)
 }
 
-pub function emit_functions_ns(ns: string, mod: ast.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: bool, quick: bool, maps: util.LineMap[]): string {
+pub function emit_functions_ns(ns: string, mod: ast.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: bool, quick: bool, maps: Option[util.LineMap[]]): string {
   emit_functions_view(ns, mod, cache, mod.funcs, irtables.struct_tab(mod.structs, mod.enums), physical, san, quick, maps)
 }
 
@@ -11033,7 +11040,7 @@ pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (a
   let lowered = rt_lower(loaded);
   let mod = declared_runtime(loaded, util.name_index(lowered.declarations));
   let bodies = irtables.lowered_results(lowered.bodies);
-  let text = emit_functions_ns("$runtime", mod, bodies, physicalbody.collection(lowered), san, quick, []);
+  let text = emit_functions_ns("$runtime", mod, bodies, physicalbody.collection(lowered), san, quick, Some([]));
   units.append(WasmUnit { ns: "$runtime", text: text, strs: str_values(bodies), caggs: const_agg_values(bodies), fns: fn_value_table(bodies) })
 }
 

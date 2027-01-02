@@ -641,7 +641,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
   masks
 }
 
-function inst_is_call(ins: SInst): bool {
+pub function inst_is_call(ins: SInst): bool {
   if flat_word(ins) {
     return false;
   }
@@ -5044,10 +5044,15 @@ pub function print_alloc(f: SFunc, a: Alloc): string {
   print_alloc_costs(f, a, SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 })
 }
 
-pub function print_alloc_costs(f: SFunc, a: Alloc, costs: SpillCosts): string {
+// The cost of each value in the frame: its reads and writes, with more for
+// those in loops.
+pub function value_weights(f: SFunc, costs: SpillCosts): i32[] {
   let at = block_positions(f);
-  let bw = block_weights(f, at, furthest_latches(f, at));
-  let w = spill_weights(f, at, costs, bw, []);
+  spill_weights(f, at, costs, block_weights(f, at, furthest_latches(f, at)), [])
+}
+
+pub function print_alloc_costs(f: SFunc, a: Alloc, costs: SpillCosts): string {
+  let w = value_weights(f, costs);
   let cold = cold_blocks(f);
   let out = "";
   let start = 0;

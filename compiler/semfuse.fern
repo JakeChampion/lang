@@ -4,6 +4,8 @@ import "./ssasem";
 import "./semtypes";
 import "./typeinfo";
 import "./util";
+import "./remark";
+import "./sourcepos";
 import "./semarrayreport";
 import "./semreserve";
 import "./optbisect";
@@ -11,7 +13,7 @@ import "./ssabytes";
 import "./ir";
 import "std/string";
 
-pub struct Fused { funcs: ssasem.Func[], rewritten: bool[], pipelines: bool[], sites: semarrayreport.Site[], reserves: semarrayreport.Site[] }
+pub struct Fused { funcs: ssasem.Func[], rewritten: bool[], pipelines: bool[], remarks: remark.Remark[] }
 
 struct Context { index: util.NameIndex, verbs: string[], report_verbs: string[], bad: bool[], aborts: bool[], any: bool }
 
@@ -24,8 +26,7 @@ pub function fuse_pipelines(funcs: ssasem.Func[], names: string[], usable: bool[
   let out: ssasem.Func[] = [];
   let rewritten: bool[] = [];
   let pipelines: bool[] = [];
-  let sites: semarrayreport.Site[] = [];
-  let reserves: semarrayreport.Site[] = [];
+  let sites: remark.Remark[] = [];
   let switches = optbisect.switches();
   for i in 0..funcs.len() {
     let f = funcs[i];
@@ -52,12 +53,12 @@ pub function fuse_pipelines(funcs: ssasem.Func[], names: string[], usable: bool[
       let r = semreserve.reserve(f, cx.index, cx.bad, enabled && optbisect.allowed_by(switches, "fuse", names[i]), report, names[i]);
       f = r.f;
       changed = changed || r.changed;
-      reserves = util.append_all(reserves, r.sites);
+      sites = util.append_all(sites, r.sites);
     }
     out = out.append(f);
     rewritten = rewritten.append(changed);
   }
-  Fused { funcs: out, rewritten: rewritten, pipelines: pipelines, sites: sites, reserves: reserves }
+  Fused { funcs: out, rewritten: rewritten, pipelines: pipelines, remarks: sites }
 }
 
 @noinline
@@ -471,7 +472,7 @@ function chain_text(c: Chain): string {
   out + c.verb
 }
 
-function fused_site(f: ssasem.Func, c: Chain, name: string): semarrayreport.Site {
+function fused_site(f: ssasem.Func, c: Chain, name: string): remark.Remark {
   let storage = "no-intermediate-arrays";
   if c.verb == "scan" {
     storage = "no-intermediate-arrays/one-output-buffer";
@@ -479,7 +480,7 @@ function fused_site(f: ssasem.Func, c: Chain, name: string): semarrayreport.Site
   if c.verb == "scan" && util.has_str(c.verbs, "flat_map") {
     storage = "no-intermediate-arrays/grown-output-buffer";
   }
-  semarrayreport.Site { owner: name, stage: stage_name(f.graph.blocks[c.block].insts[c.sink]), plan: chain_text(c) + "; one traversal", reason: semarrayreport.fusion_tag(semarrayreport.Fusion.Fused), storage: storage }
+  fusion_row(f, f.graph.blocks[c.block].insts[c.sink], semarrayreport.Decision { pass: remark.Fusion, group: semarrayreport.FUSION, owner: name, stage: "", plan: chain_text(c) + "; one traversal", reason: semarrayreport.fusion_tag(semarrayreport.Fusion.Fused), storage: storage })
 }
 
 function escapes(f: ssasem.Func, value: i32): bool {
@@ -501,7 +502,7 @@ function standalone_reason(f: ssasem.Func, ins: ssa.SInst, uses: i32[]): semarra
   semarrayreport.Fusion.NoReductionSink
 }
 
-function remaining_site(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefSites, bi: i32, k: i32, name: string, enabled: bool): semarrayreport.Site {
+function remaining_site(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefSites, bi: i32, k: i32, name: string, enabled: bool): remark.Remark {
   let ins = f.graph.blocks[bi].insts[k];
   let c = chain_at(f, cx, uses, defs, bi, k);
   let why = Decision { reason: standalone_reason(f, ins, uses), stage: k };
@@ -516,7 +517,11 @@ function remaining_site(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefS
   if !enabled && why.reason == semarrayreport.Fusion.Fused {
     why = Decision { reason: semarrayreport.Fusion.Disabled, stage: k };
   }
-  semarrayreport.Site { owner: name, stage: stage_name(f.graph.blocks[bi].insts[why.stage]), plan: plan + "; not fused", reason: semarrayreport.fusion_tag(why.reason), storage: "deferred-to-ownership" }
+  fusion_row(f, f.graph.blocks[bi].insts[why.stage], semarrayreport.Decision { pass: remark.Fusion, group: semarrayreport.FUSION, owner: name, stage: "", plan: plan + "; not fused", reason: semarrayreport.fusion_tag(why.reason), storage: "deferred-to-ownership" })
+}
+
+function fusion_row(f: ssasem.Func, stage: ssa.SInst, d: semarrayreport.Decision): remark.Remark {
+  semarrayreport.decided(semarrayreport.Decision { ...d, stage: stage_name(stage) }, sourcepos.at(f.source_positions.values, stage.result))
 }
 
 function covered_stages(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefSites, bi: i32): i32[] {
@@ -531,8 +536,8 @@ function covered_stages(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefS
 }
 
 @noinline
-function remaining_sites(f: ssasem.Func, cx: Context, name: string, enabled: bool): semarrayreport.Site[] {
-  let out: semarrayreport.Site[] = [];
+function remaining_sites(f: ssasem.Func, cx: Context, name: string, enabled: bool): remark.Remark[] {
+  let out: remark.Remark[] = [];
   let uses = ssa.use_counts(f.graph);
   let defs = ssa.def_sites_of(f.graph);
   for bi in 0..f.graph.blocks.len() {
