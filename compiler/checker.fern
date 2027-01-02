@@ -2536,13 +2536,10 @@ struct Queries {
   // None until the first step.
   steps: Cell[Option[ScopeSteps]],
   firsts: Cell[FirstEntries],
-  // The last long chain, and the index of the last call asked about.
-  chain: Cell[MethodChain],
-  chain_at: Cell[i32],
 }
 
 function new_queries(): Queries {
-  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), steps: cell_new(None), firsts: cell_new(no_first_entries()), chain: cell_new(MethodChain { calls: [], plain: 0 }), chain_at: cell_new(0) }
+  Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), steps: cell_new(None), firsts: cell_new(no_first_entries()) }
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -59959,7 +59956,7 @@ struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 // before the walk.
 // calls holds the number of each key at a call site after the last key at a site
 // of another kind.
-struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, calls: i32[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], operands: ast.Expr[], operand_ids: i32[], places: LitPlaces, pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wides: i32[], walks: i64[], steps: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
+struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, calls: i32[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], operands: ast.Expr[], operand_ids: i32[], places: LitPlaces, pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wides: i32[], walks: i64[], steps: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], seeded: LitReceivers, sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { scope: Scope, has_exprs: bool, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -62797,7 +62794,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   }
   if let Some(obj) = part_read_object(e) {
     let call = if let ast.ExprCall(_) = obj { true } else { false };
-    return if !call || number_lambda_call(obj) { lit_free_lambda_args(obj, s, st) } else { st };
+    return if !call || lit_lambda_receiver(obj, st) { lit_seed_receiver(obj, s, st) } else { st };
   }
   let ast.ExprCall(c) = e else {
     return st;
@@ -62809,7 +62806,7 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
-    out = lit_free_lambda_args(fa.obj, s, out);
+    out = lit_seed_receiver(fa.obj, s, out);
   }
   for a in c.args {
     out = lit_seed_number_blocks(a, s, lit_free_lambda_args(a, s, out));
@@ -62837,12 +62834,67 @@ function lit_seed_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   out
 }
 
+// lit_seed_receiver is lit_free_lambda_args of the receiver e. It reads a call
+// one time, because each level of a chain of calls seeds the receivers below it.
+function lit_seed_receiver(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(c) = e else {
+    return lit_free_lambda_args(e, s, st);
+  };
+  if lit_seeded(c, st) >= 0 {
+    return st;
+  }
+  let out = lit_free_lambda_args(e, s, st);
+  let lambda = lit_lambda_receiver(e, out);
+  LitInfer { ...out, seeded: out.seeded.added(lit_seed_place(c), lambda) }
+}
+
+// The receivers that lit_seed_receiver has read: the place of each call, and
+// the answer of number_lambda_call.
+struct LitReceivers { places: i64[], ix: util.LastIndex, lambda: bool[] }
+
+function no_lit_receivers(): LitReceivers {
+  LitReceivers { places: [], ix: util.no_last_index(), lambda: [] }
+}
+
+function (own t: LitReceivers) added(place: i64, lambda: bool): LitReceivers {
+  let places = t.places.append(place);
+  let ix = t.ix.with_last_position(places);
+  LitReceivers { places: places, ix: ix, lambda: t.lambda.append(lambda) }
+}
+
+function lit_seed_place(c: ast.ExprCall): i64 {
+  let (line, col) = memo_place(c);
+  source_position(line, col)
+}
+
+// lit_seeded is the index of the record of c as a receiver, or -1. A call with
+// no position has no record.
+function lit_seeded(c: ast.ExprCall, st: LitInfer): i32 {
+  if memo_place(c).0 == 0 { -1 } else { st.seeded.ix.find_position(st.seeded.places, lit_seed_place(c)) }
+}
+
+// lit_lambda_receiver is number_lambda_call of the receiver e. It reads the
+// answer of a receiver that has a record.
+function lit_lambda_receiver(e: ast.Expr, st: LitInfer): bool {
+  let ast.ExprCall(c) = e else {
+    return number_lambda_call(e);
+  };
+  let k = lit_seeded(c, st);
+  if k >= 0 {
+    return st.seeded.lambda[k];
+  }
+  if ast.is_value_block(c) {
+    return false;
+  }
+  if lambda_in_args(c) {
+    return true;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee { lit_lambda_receiver(fa.obj, st) } else { false }
+}
+
 // lit_free_lambda_args is lit_seed_lambda_args for the call e that no
 // destination gives a type.
 function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  if long_chain_without_lambda(e, st.queries) {
-    return st;
-  }
   let out = lit_seed_lambda_args(e, s, st);
   if let ast.ExprCall(c) = e {
     if holds_lambda(c.args) {
@@ -62850,87 +62902,6 @@ function lit_free_lambda_args(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out
-}
-
-// MethodChain is a chain of method calls. It has a hash of each call, from the
-// last call to the first. The calls at the index `plain` and after it have no
-// lambda in an argument or in the first receiver.
-struct MethodChain { calls: i64[], plain: i32 }
-
-const LONG_CHAIN: i32 = 16;
-
-// long_chain_without_lambda is true for a chain of LONG_CHAIN method calls or
-// more that holds no lambda. The literal pass asks it at each call of a chain,
-// and each answer covers all the receivers below. The walk of the chain that
-// answers the last call thus answers for the others. The pass goes down the
-// chain and up again, so the next call is beside chain_at.
-function long_chain_without_lambda(e: ast.Expr, q: Queries): bool {
-  if !chain_longer(e, LONG_CHAIN) {
-    return false;
-  }
-  let ast.ExprCall(c) = e else {
-    return false;
-  };
-  let wanted = chain_call_hash(c);
-  let first = q.chain_at.get();
-  let chain = q.chain.get();
-  for k in (first - 2).max(0)..(first + 3).min(chain.calls.len()) {
-    if chain.calls[k] == wanted {
-      q.chain_at.set(k);
-      return k >= chain.plain;
-    }
-  }
-  let made = method_chain(c);
-  q.chain.set(made);
-  q.chain_at.set(0);
-  made.plain == 0
-}
-
-// chain_longer is true when e is a chain of n method calls or more.
-function chain_longer(e: ast.Expr, n: i32): bool {
-  let at = e;
-  for _ in 0..n {
-    let ast.ExprCall(c) = at else {
-      return false;
-    };
-    let ast.ExprFieldAccess(fa) = c.callee else {
-      return false;
-    };
-    at = fa.obj;
-  }
-  true
-}
-
-function method_chain(c: ast.ExprCall): MethodChain {
-  let calls: i64[] = [];
-  let plain = 0;
-  let at = ast.ExprCall(c);
-  loop {
-    let ast.ExprCall(link) = at else {
-      break;
-    };
-    let ast.ExprFieldAccess(fa) = link.callee else {
-      break;
-    };
-    calls = calls.append(chain_call_hash(link));
-    if link.args.any(reaches_lambda) {
-      plain = calls.len();
-    }
-    at = fa.obj;
-  }
-  MethodChain { calls: calls, plain: if reaches_lambda(at) { calls.len() } else { plain } }
-}
-
-function reaches_lambda(e: ast.Expr): bool {
-  astwalk.fold_expr(e, false, (x: ast.Expr, own found: bool): bool => found || if let ast.ExprLambda(_) = x { true } else { false })
-}
-
-// chain_call_hash is a hash of the position and the method of c. A call that
-// the parser makes has no position, so its first argument gives it.
-function chain_call_hash(c: ast.ExprCall): i64 {
-  let (line, col) = memo_place(c);
-  let method = if let ast.ExprFieldAccess(fa) = c.callee { __str_hash(fa.field, fa.col) } else { 0 };
-  source_position(line, col) * 1000003i64 + method as i64
 }
 
 // holds_lambda is true when one of es is a lambda.
@@ -66506,7 +66477,7 @@ function number_lambda_call(e: ast.Expr): bool {
     return number_lambda_call(obj);
   }
   if let ast.ExprCall(c) = operand {
-    if holds_lambda(c.args) || c.args.any(number_lambda_call) {
+    if lambda_in_args(c) {
       return true;
     }
     if let ast.ExprFieldAccess(fa) = c.callee {
@@ -66514,6 +66485,10 @@ function number_lambda_call(e: ast.Expr): bool {
     }
   }
   false
+}
+
+function lambda_in_args(c: ast.ExprCall): bool {
+  holds_lambda(c.args) || c.args.any(number_lambda_call)
 }
 
 // literal_lambda_args is true when each lambda argument of a call in the
@@ -69918,9 +69893,9 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
   let place = lit_call_place(fa.obj, s);
   let whole = struct_lit_without_base(fa.obj) && composite_literal(fa.obj);
   let open_at = s;
-  if !long_chain_without_lambda(fa.obj, st.queries) && number_lambda_call(fa.obj) && literal_lambda_args(fa.obj, s) {
+  if lit_lambda_receiver(fa.obj, st) && literal_lambda_args(fa.obj, s) {
     // The literal result of a lambda has a group only after the lambda is seeded.
-    st = lit_free_lambda_args(fa.obj, s, st);
+    st = lit_seed_receiver(fa.obj, s, st);
     open_at = lit_keyed(s, st);
   }
   let holds = lit_holds_composite(fa.obj) || whole || lit_open_call_value(fa.obj, open_at);
@@ -76660,7 +76635,7 @@ function lit_variant_calls(stmts: ast.Stmt[], s: Scope): ast.Stmt[] {
 // settle_lit_body gives stmts the types that the walk of walked finds. walked
 // is stmts or the lit_variant_calls of it.
 function settle_lit_body(stmts: ast.Stmt[], walked: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(walked, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), calls: [], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], operands: [], operand_ids: [], places: no_lit_places(), pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wides: [], walks: [], steps: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(walked, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), calls: [], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], operands: [], operand_ids: [], places: no_lit_places(), pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wides: [], walks: [], steps: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], seeded: no_lit_receivers(), sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st, s);
   if rw.keys.sites.len() == 0 && !rw.has_exprs {
     return (stmts, st.width_types);

@@ -289,6 +289,43 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to check a chain of N calls with lambdas must grow with N, not with
+// the square of N. The literal pass seeds the lambdas of a receiver one time.
+func TestSelfHostLambdaChainsCheckInLinearTime(t *testing.T) {
+	// The parser refuses a written chain of 2500 calls.
+	const limit = 7
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	src := filepath.Join(t.TempDir(), "chain.fern")
+	for _, tc := range []struct {
+		name, head, link, tail string
+		links                  int
+	}{
+		{"method", "[1, 2]", "\n    .map((x: i32): i32 => x + %d)", ";\n", 500},
+		{"element", "[[1]]", "\n    .map((x: i32[]): i32[][] => [x.append(%d)])[0]", ";\n", 300},
+		{"map literal", "Map {\n    -1: (x: i32): i32 => x,\n", "    %d: (x: i32): i32 => x,\n", "  };\n", 1000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, short, long, over := growthTimes(limit, func(i int) time.Duration {
+				var b strings.Builder
+				b.WriteString("import \"core/map\";\nimport \"std/array\";\nfunction main(): i32 {\n  let m = " + tc.head)
+				for k := range []int{0, tc.links, 4 * tc.links}[i] {
+					fmt.Fprintf(&b, tc.link, k)
+				}
+				b.WriteString(tc.tail + "  return m.len();\n}\n")
+				if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return compilerTime(t, cli, "-check", src, stdlib)
+			})
+			t.Logf("no links: %v, %d links: +%v, %d links: +%v", base, tc.links, short, 4*tc.links, long)
+			if over {
+				t.Errorf("%d links take %v and %d links take %v: the time grows faster than the count", tc.links, short, 4*tc.links, long)
+			}
+		})
+	}
+}
+
 // The time to check a literal of N value blocks with generic calls must grow
 // with N, not with the square of N. The walk of each block records a place, and
 // it must not copy the groups of the blocks before it (#22126).
