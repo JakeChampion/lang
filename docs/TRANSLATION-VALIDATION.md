@@ -3,7 +3,7 @@
 Status: [reference] Four parts of the compiler are validated: strength reduction
 (`reduce_strength_ex` in `compiler/ir.fern`, #5543), the removal of bounds
 checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514), the
-machine SSA passes that keep the effects (#22789), and five passes of the semantic
+machine SSA passes that keep the effects (#22789), and eight passes of the semantic
 graph (#22575). "Removed bounds checks", "Machine SSA" and "Semantic graph" below
 have the last three. The other sections are about strength reduction.
 
@@ -392,7 +392,10 @@ is there. So the model has four kinds of instruction:
 - An effect that can write a number into an array.
 - Each other effect.
 
-A read with a check becomes the check and a read without one.
+A read with a check becomes the check and a read without one. An operation on
+integers becomes the operation of the machine SSA, and a cast that wraps the
+result to its type. So the prover knows its number. Each value is in the range of
+its type.
 
 The prover finds the functions that can write from the calls in the dump. It has
 a list of the builtins that do not write. A builtin that is not in the list
@@ -405,7 +408,10 @@ The model has these assumptions:
 
 - **A write changes only numbers.** A builtin that writes into an array changes
   no length and no element that is a reference.
-- **A list of the builtins that do not write is correct.** A person made it from
+- **Two failures are equal.** A check, and the builtins that give a new array,
+  can only fail. The prover lets two of them change places. The program then
+  stops in the same way, but the report can have the line of the other one.
+- **The list of the builtins that do not write is correct.** A person made it from
   the documentation and the code of each builtin.
 
 The base of a record update is an operand of the update in the model. The
@@ -417,17 +423,17 @@ uses the programs and the faults of the test above, and
 `TestDifferential_TranslationValidationSem` (`internal/testing/e2e`).
 `FERN_TV_SEM_SEEDS` sets the number of fernsmith programs.
 
-On 2027-01-02, Z3 proved each change of the five validated passes to the compiler
-itself: 6527 changes. It also proved each change to all the conformance
+On 2027-01-02, Z3 proved each change of the eight validated passes to the compiler
+itself: 7020 changes. It also proved each change to all the conformance
 programs for x86-64.
 
 | Pass | State | Reason |
 | --- | --- | --- |
 | `cell-take` | not validated | It changes the calls that read a cell. |
 | `cse` | validated |  |
-| `fold-constants` | not validated | No test of it is there. |
-| `hoist` | not validated | It moves a check across the construction of an array. |
-| `hoist-merged` | not validated | It moves a check across the construction of an array. |
+| `fold-constants` | validated |  |
+| `hoist` | validated |  |
+| `hoist-merged` | validated |  |
 | `lent-rereads` | validated |  |
 | `option-split` | not validated | It changes the calls. |
 | `own-views` | not validated | It removes a call, or changes its form. |

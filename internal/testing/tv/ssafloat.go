@@ -32,10 +32,15 @@ var floatOrders = map[string]struct {
 }
 
 // floatOrder is a test of two floats, or the pick that the test makes.
-func (q *query) floatOrder(d *SSAInst, arg func(int) string) string {
+func (q *query) floatOrder(g *graph, d *SSAInst, arg func(int) string) string {
 	o, ok := floatOrders[d.Op]
 	if !ok {
 		return ""
+	}
+	if !strings.HasSuffix(d.Op, "_pick") {
+		if yes, ok := g.knownOrder(d); ok {
+			return truth(strconv.FormatBool(yes))
+		}
 	}
 	x, y := arg(0), arg(1)
 	test := q.call(o.test, 1, x, y)
@@ -51,8 +56,60 @@ func (q *query) floatOrder(d *SSAInst, arg func(int) string) string {
 	return zero(1, test)
 }
 
+// knownOrder is the result of a test of two known numbers.
+func (g *graph) knownOrder(d *SSAInst) (yes, ok bool) {
+	x, known := g.knownFloat(d.Args[0])
+	y, same := g.knownFloat(d.Args[1])
+	if !known || !same {
+		return false, false
+	}
+	switch op := d.Op[strings.LastIndexAny(d.Op, "f_")+1:]; op {
+	case "lt":
+		return x < y, true
+	case "le":
+		return x <= y, true
+	case "gt":
+		return x > y, true
+	case "ge":
+		return x >= y, true
+	case "eq":
+		return x == y, true
+	case "ne":
+		return x != y, true
+	}
+	return false, false
+}
+
+// knownFloat is the number that `v` has in each run.
+func (g *graph) knownFloat(v int) (float64, bool) {
+	d := g.def[v]
+	if d == nil {
+		return 0, false
+	}
+	if d.Kind == "const_float" {
+		n, ok := constant(d)
+		return math.Float64frombits(uint64(n)), ok
+	}
+	if len(d.Args) != 1 || d.Args[0] < 0 || d.Kind != "copy" && d.Kind != "unary" {
+		return 0, false
+	}
+	x, ok := g.knownFloat(d.Args[0])
+	switch {
+	case !ok || d.Kind == "copy" || d.Op == "fs_widen":
+		return x, ok
+	case d.Op == "fneg" || d.Op == "fs_neg":
+		return -x, true
+	case d.Op == "fs_narrow" || d.Op == "f32_round":
+		return float64(float32(x)), true
+	}
+	return 0, false
+}
+
 // floats is the result of an operation on scalar floats, or "".
-func (q *query) floats(d *SSAInst, arg func(int) string) string {
+func (q *query) floats(g *graph, d *SSAInst, arg func(int) string) string {
+	if x, ok := g.knownFloat(d.Result); ok && !math.IsNaN(x) {
+		return word(int64(math.Float64bits(x)))
+	}
 	if f := singleOps[d.Op]; f != "" {
 		return q.round(q.scalar(f, d, arg))
 	}

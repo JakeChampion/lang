@@ -59,11 +59,12 @@ type graph struct {
 	acts *graph
 }
 
-func newGraph(f SSAFunc, name string, typed map[int]interval, fixed bool) (*graph, string) {
+// newGraph removes the repeated checks when `once` is set.
+func newGraph(f SSAFunc, name string, typed map[int]interval, fixed, once bool) (*graph, string) {
 	f = f.checksApart()
 	for {
 		g, why := builtGraph(f, name, typed, fixed)
-		if why != "" || !g.dropRepeats() {
+		if why != "" || !once || !g.dropRepeats() {
 			return g, why
 		}
 		f = g.f
@@ -142,8 +143,8 @@ func (g *graph) sameValues() {
 			if (d.Result < 0 || c == effect || d.Kind == "line" || d.Kind == "phi" || d.Kind == "copy") && !semanticCheck(d) {
 				continue
 			}
-			for i, a := range d.Args {
-				if p := g.def[a]; p != nil && p.Kind == "copy" {
+			for i := range d.Args {
+				for p := g.def[d.Args[i]]; p != nil && p.Kind == "copy"; p = g.def[d.Args[i]] {
 					d.Args[i] = p.Args[0]
 				}
 			}
@@ -296,11 +297,10 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 	// A path of one graph can go through a block that the other path does not
 	// have, so the two graphs then have no common name for an earlier place.
 	flow := !sameBlocks(c.Before, c.After)
-	b, why := newGraph(c.Before, "b", c.Typed, flow)
-	if why != "" {
-		return Outcome{Outside: why}, nil
+	b, a, why := c.graphs(flow)
+	if why == "" && !flow && sameEffects(b, a) != "" {
+		b, a, why = c.graphs(true)
 	}
-	a, why := newGraph(c.After, "a", c.Typed, flow)
 	if why != "" {
 		return Outcome{Outside: why}, nil
 	}
@@ -309,7 +309,7 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 		if why != "" {
 			return Outcome{Outside: why}, nil
 		}
-		if a, why = newGraph(after, "a", c.Typed, flow); why != "" {
+		if a, why = newGraph(after, "a", c.Typed, flow, true); why != "" {
 			return Outcome{Outside: why}, nil
 		}
 	} else if why := sameEffects(b, a); why != "" {
@@ -356,6 +356,19 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 		}
 	}
 	return Outcome{Detail: detail + ", first " + p.first, Queries: p.queries}, nil
+}
+
+// graphs gives the two graphs, with each check one time when `once` is set.
+func (c SSAChange) graphs(once bool) (b, a *graph, why string) {
+	flow := !sameBlocks(c.Before, c.After)
+	if !flow && once {
+		c.After = checksInOrder(c.Before, c.After)
+	}
+	if b, why = newGraph(c.Before, "b", c.Typed, flow, once); why != "" {
+		return nil, nil, why
+	}
+	a, why = newGraph(c.After, "a", c.Typed, flow, once)
+	return b, a, why
 }
 
 // start gives each value the highest level.
@@ -908,7 +921,7 @@ func (q *query) def(g *graph, v int) string {
 		}
 		return zero(1, "((_ extract 64 64) (bvadd "+wide(arg(0))+" "+wide(arg(1))+" "+wide(in)+"))")
 	case "binary", "unary", "ternary":
-		if s := cmp.Or(q.floatOrder(d, arg), q.floats(d, arg), q.lanes(g, d)); s != "" {
+		if s := cmp.Or(q.floatOrder(g, d, arg), q.floats(g, d, arg), q.lanes(g, d)); s != "" {
 			return s
 		}
 	}
@@ -1229,6 +1242,14 @@ func moment(at place) string { return word(int64(at.block)<<32 | int64(at.epoch)
 
 // readBits is the count of the low bits that an effect reads of its operand
 // `i`.
+
+// laneIndex is an access to the lanes of an array at an index. No length
+// reaches 2^31, so an index from there fails. The mark "@" is an access at an
+// address.
+func laneIndex(d *SSAInst) bool {
+	return (d.Op == "vget" || d.Op == "vset") && len(d.Args) >= 2 && !strings.HasPrefix(d.Text, "@")
+}
+
 func (p *ssaProver) readBits(d *SSAInst, i int) int {
 	mark := ""
 	switch {
@@ -1296,7 +1317,12 @@ func (q *query) sameEffect(x, y *SSAInst, at place) string {
 		if n == 0 {
 			continue
 		}
-		claims = append(claims, equalLow(n, arg(b, x, i), arg(a, y, i)))
+		same := equalLow(n, arg(b, x, i), arg(a, y, i))
+		if i == 1 && laneIndex(x) {
+			large := func(s string) string { return "(bvuge " + s + " " + word(math.MaxInt32+1) + ")" }
+			same = "(or " + same + " (and " + large(arg(b, x, i)) + " " + large(arg(a, y, i)) + "))"
+		}
+		claims = append(claims, same)
 	}
 	return "(and " + strings.Join(claims, " ") + ")"
 }
