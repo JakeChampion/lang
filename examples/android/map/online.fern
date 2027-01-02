@@ -53,7 +53,7 @@ function location(x: f64, y: f64, heading: Option[f64]): string {
 // The address of the question for a way. `base` is that of the server.
 pub function address(base: string, m: modes.Mode, e: Ends): string {
   let places = location(e.x0, e.y0, e.heading) + "," + location(e.x1, e.y1, None);
-  base + "?" + url.query_encode([("json", "{\"locations\":[" + places + f"],\"costing\":\"{costing(m)}\",\"alternates\":{OTHERS},\"units\":\"kilometers\"" + "}")])
+  base + "?" + url.query_encode([("json", "{\"locations\":[" + places + f"],\"costing\":\"{costing(m)}\",\"alternates\":{OTHERS},\"units\":\"kilometers\",\"turn_lanes\":true" + "}")])
 }
 
 // A line and, for each point of its text, the index of that point in the line.
@@ -181,33 +181,55 @@ pub function item(text: string): Option[Item] {
   Some(Item { node: d.root(), doc: d })
 }
 
-// The name of the road after a place: that of the road, or that on the sign.
-function name_of(o: Item): string {
-  if let Some(names) = o.get("street_names") {
-    if let Some(n) = names.doc.at(names.node, 0) {
-      return names.doc.as_string(n).unwrap_or("");
-    }
-  }
+// The first text of a part of the sign of a step, or "".
+function sign_of(o: Item, key: string): string {
   if let Some(sign) = o.get("sign") {
-    for key in ["exit_branch_elements", "exit_toward_elements"] {
-      for e in sign.all(key) {
-        return e.text("text");
-      }
+    for e in sign.all(key) {
+      return e.text("text");
     }
   }
   ""
 }
 
-// The steps of a leg with the line `p`, or None when they do not fit it.
-function steps_in(leg: Item, p: Path): Option[guide.Step[]] {
+// The name of the road after a step: that on the sign of an exit, or that of the
+// road. The road of an exit can have the name of the road before it.
+function name_of(o: Item): string {
+  let branch = sign_of(o, "exit_branch_elements");
+  if branch != "" {
+    return branch;
+  }
+  if let Some(names) = o.get("street_names") {
+    if let Some(n) = names.doc.at(names.node, 0) {
+      return names.doc.as_string(n).unwrap_or("");
+    }
+  }
+  ""
+}
+
+// The lanes before a step, or none when no lane is better than a different one.
+function lanes_of(o: Item): guide.Lane[] {
+  let out: guide.Lane[] = [];
+  for l in o.all("lanes") {
+    out = out.append(guide.Lane { ways: l.number("directions").unwrap_or(0.0) as i32, on: l.number("active").unwrap_or(0.0) as i32 });
+  }
+  if out.any((l: guide.Lane): bool => l.on != 0) && out.any((l: guide.Lane): bool => l.on == 0) { out } else { [] }
+}
+
+// The steps of a leg and their times with the line `p`, or None when they do not fit it.
+function steps_in(leg: Item, p: Path): Option[(guide.Step[], f64[])] {
   let steps: guide.Step[] = [];
+  let times: f64[] = [];
+  let seconds = 0.0;
   for s in leg.all("maneuvers") {
     let point = p.at.get(s.number("begin_shape_index")? as i32)?;
     if let Some(turn) = turn_of(s.number("type")? as i32, s.number("roundabout_exit_count").unwrap_or(1.0) as i32) {
-      steps = steps.append(guide.Step { turn: turn, name: if turn == guide.Arrive { "" } else { name_of(s) }, number: "", point: point });
+      let name = if turn == guide.Arrive { "" } else { name_of(s) };
+      steps = steps.append(guide.Step { turn: turn, name: name, number: "", point: point, exit: sign_of(s, "exit_number_elements"), toward: sign_of(s, "exit_toward_elements"), lanes: lanes_of(s) });
+      times = times.append(seconds);
     }
+    seconds += s.number("time").unwrap_or(0.0);
   }
-  if steps.len() < 2 || steps[steps.len() - 1].turn != guide.Arrive { None } else { Some(steps) }
+  if steps.len() < 2 || steps[steps.len() - 1].turn != guide.Arrive { None } else { Some((steps, times)) }
 }
 
 // The note of a trip: its largest road, and what costs money or time.
@@ -229,7 +251,8 @@ function trip_in(t: Item): Option[guide.Plan] {
   if p.points.len() < 4 {
     return None;
   }
-  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps_in(leg, p)?, seconds: sum.number("time")?.round() as i32 };
+  let (steps, times) = steps_in(leg, p)?;
+  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps, seconds: sum.number("time")?.round() as i32, times: times, shape: leg.text("shape") };
   Some(guide.Plan { trip: trip, note: note_of(trip, sum), source: SOURCE })
 }
 
@@ -267,4 +290,40 @@ pub function ask(base: string, m: modes.Mode, e: Ends): Result[guide.Plan[], Fau
   }
   let all = plans(text);
   if all.len() == 0 { Err(NoWay) } else { Ok(all) }
+}
+
+// The question for the speed limits of the line `shape`.
+pub function limits_question(shape: string): string {
+  "{\"encoded_polyline\":\"" + shape.replace("\\", "\\\\") + "\",\"shape_match\":\"edge_walk\",\"costing\":\"auto\",\"filters\":{\"action\":\"include\",\"attributes\":[\"edge.speed_limit\",\"edge.begin_shape_index\",\"edge.end_shape_index\"]}}"
+}
+
+// The speed limit after each point of the line `shape`, in kilometres each hour, from
+// an answer. It is 0 where the map has none.
+pub function limits_in(shape: string, text: string): i32[] {
+  let out: i32[] = [];
+  let at = no_path().with_line(shape, 6).at;
+  let Some(top) = item(text) else {
+    return out;
+  };
+  for e in top.all("edges") {
+    let (Some(from), Some(to)) = (e.number("begin_shape_index").and_then((n: f64): Option[i32] => at.get(n as i32)), e.number("end_shape_index").and_then((n: f64): Option[i32] => at.get(n as i32))) else {
+      continue;
+    };
+    while out.len() < from {
+      out = out.append(0);
+    }
+    while out.len() < to {
+      out = out.append(e.number("speed_limit").unwrap_or(0.0) as i32);
+    }
+  }
+  out
+}
+
+// Asks the server at `url` for the speed limits of the line `shape`. The answer is
+// empty when it knows none.
+pub function limits(url: string, shape: string): i32[] {
+  match server.reply(url, limits_question(shape)) {
+    Some((200, text)) => limits_in(shape, text),
+    _ => [],
+  }
 }

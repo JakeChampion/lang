@@ -59,6 +59,7 @@ The app needs Android 8 or later.
 | `trip.fern` | The times of the roads, and a route from one place on a road to another. |
 | `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. |
 | `roadfile.fern` | The files with the graph of a map file. |
+| `units.fern` | The distances and the speeds in the units of the country. |
 | `track.fern` | The road that a person is on, from its last fixes. |
 | `drive.fern` | The place of the person on the trip, and the words of the voice. |
 | `journey.fern` | The states of a trip, and the work that finds it. |
@@ -163,12 +164,23 @@ the road.
 
 - The map leans and turns with the person. It shows more of the road when the
   person goes fast.
+- The box at the top shows the next turn with the arrows of its lanes. The lanes for the
+  trip are bright. When a second turn comes soon, the box shows it too.
+- An exit has its number, its road and the place on its sign.
+- A sign shows the speed limit of the road, and the speed of the person is below it. The
+  speed is red when it is too high. This is for a car, and for the places where
+  OpenStreetMap has the limit.
+- The bar at the bottom shows the time and the distance to the end, and the clock time of
+  the end.
 - A voice says each turn two times: some time before it, and then just before
-  it. For a person on foot, it speaks nearer to the turn. The texts are in
-  English.
+  it. It tells the lanes too. For a person on foot, it speaks nearer to the turn. The
+  texts are in English.
 - A notification shows the next turn. A foreground service keeps the fixes and
   the voice on while the window is away or the screen is off.
 - When the person leaves the way, the app finds a new one.
+
+The distances are in miles and yards for a phone with the language `en-GB`, and in miles
+and feet for the United States and Liberia. All other phones show kilometres.
 
 ### The servers
 
@@ -184,7 +196,8 @@ Northern Ireland has a licence of its own, so read it before you earn money with
 app.
 
 The app sends the start and the end of the trip to one of them, and only for the
-tab that the person looks at. It also sends the direction of a person who moves.
+tab that the person looks at. It also sends the direction of a person who moves. At the
+start of a drive, it sends the line of the trip to Valhalla to get the speed limits.
 
 Volunteers run these servers for everyone. Obey their rules before you give this
 app to other people:

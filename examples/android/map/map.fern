@@ -31,10 +31,12 @@ import "./journey";
 import "./look";
 import "./lookup";
 import "./modes";
+import "./online";
 import "./panel";
 import "./places";
 import "./roadfile";
 import "./store";
+import "./units";
 
 // What the app needs of the phone. `now` is a clock in ns. `dir` is the
 // directory of the map files. `places` gives the text of places.txt. `locate`
@@ -44,7 +46,8 @@ import "./store";
 // app at work with no window while it gets a text, which is for the notification,
 // and None ends that. `cloud` has the tiles of a server, and `servers` the
 // addresses of those for routes. `lookup` has those of the search. `show` gets
-// None while a page is over the map. The functions after `languages` are those of
+// None while a page is over the map. `clock` gives the local
+// time after some seconds, such as "14:32". The functions after it are those of
 // stage.fern.
 pub struct Device {
   now: () => i64,
@@ -59,6 +62,7 @@ pub struct Device {
   servers: journey.Servers,
   lookup: lookup.Servers,
   languages: string[],
+  clock: (i32) => string,
   show: (Option[look.Look]) => (),
   show_regions: (archive.MapFile[]) => (),
   show_way: (i32[]) => (),
@@ -149,6 +153,8 @@ pub enum Msg {
   FromMe,
   Online,
   Answered(i32, journey.Answer),
+  // The speed limits of a drive.
+  Limited(i32, i32[]),
   Begin,
   End,
   Address(string),
@@ -177,7 +183,7 @@ pub function start(dev: Device): Model {
     Some(c) => Some(cloud.crew(c)),
     None => None,
   };
-  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: false, online: true, crew: crew }
 }
 
 function regions(dev: Device): Region[] {
@@ -730,6 +736,7 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
       m.online(dev, on)
     },
     Answered(turn, a) => m.answered(dev, turn, a),
+    Limited(turn, limits) => Model { ...m, journey: m.journey.limited(turn, limits) },
     Begin => m.begun(dev),
     End => m.parked(dev),
     Address(text) => Model { ...m, address: text },
@@ -767,6 +774,12 @@ function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
     return [worker.spawn((): Msg => Found(turn, lookup.find(q)))];
   }
   let j = m.journey;
+  if let journey.Driving(d) = j.stage {
+    if j.rules && m.online && dev.servers.limits != "" {
+      let (turn, url, shape) = (j.turn, dev.servers.limits, d.trip.shape);
+      return [worker.spawn((): Msg => Limited(turn, online.limits(url, shape)))];
+    }
+  }
   if !j.ask {
     return [];
   }
@@ -869,9 +882,9 @@ function card(c: Chosen, j: journey.Journey, kept: bool): ui.El[Msg] {
 
 // The top and the bottom of the map: the search and the card of a place, or the
 // next step and the time of a drive.
-function bars(m: Model, s: ui.Screen): (ui.El[Msg][], ui.El[Msg][]) {
+function bars(m: Model, s: ui.Screen, dev: Device): (ui.El[Msg][], ui.El[Msg][]) {
   if let journey.Driving(d) = m.journey.stage {
-    return ([panel.next_step(d, s.theme.on_primary)], [panel.drive_bar(d, acts())]);
+    return ([panel.next_step(d, s.theme.on_primary, s.theme.primary, m.journey.units)], [panel.drive_bar(d, acts(), dev.clock(d.seconds()), m.journey.units)]);
   }
   if m.journey.drives() {
     return ([], [panel.again_bar(acts())]);
@@ -890,9 +903,13 @@ function search_bar(s: ui.Screen): ui.El[Msg] {
   ]).aligned(ui.Center).padding_xy(20.0, 6.0).background(ui.Surface).rounded(28.0).wide()
 }
 
-function map_page(m: Model, s: ui.Screen): ui.El[Msg] {
-  let (high, cards) = bars(m, s);
-  let low = [ui.row([ui.space[Msg]().grow(1.0), tools(m, s)]).wide()].concat(cards);
+function map_page(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
+  let (high, cards) = bars(m, s, dev);
+  let side: ui.El[Msg][] = match m.journey.stage {
+    journey.Driving(d) => if d.joined && d.mode != modes.Walk { [panel.speed(m.journey, d)] } else { [] },
+    _ => [],
+  };
+  let low = [ui.row(side.append(ui.space[Msg]().grow(1.0)).append(tools(m, s))).aligned(ui.End).wide()].concat(cards);
   low = low.append(ui.row([ui.text[Msg](credits(m)).sized(11.0).colored(ui.Muted).padding_xy(6.0, 2.0).background(ui.Surface).rounded(6.0)]));
   let over = ui.column(high.append(ui.space[Msg]().grow(1.0)).append(ui.column(low).spaced(12.0).wide())).padding(12.0).wide().tall();
   ui.stack([ui.box[Msg]().wide().tall().on_fingers("map", (fs: ui.Finger[]): Msg => Fingers(fs)), over]).wide().tall()
@@ -905,7 +922,7 @@ function (m: Model) far(p: places.Place): string {
   };
   let (x, y) = camera.place_of(p.longitude, p.latitude);
   let middle = ((y + me.y) / 2.0 * graph.WORLD) as i32;
-  " · " + drive.distance((x - me.x).hypot(y - me.y) * graph.WORLD * graph.metres(middle), false)
+  " · " + m.journey.units.distance((x - me.x).hypot(y - me.y) * graph.WORLD * graph.metres(middle), false)
 }
 
 function found_row(m: Model, i: i32): ui.El[Msg] {
@@ -981,14 +998,14 @@ function download_page(m: Model): ui.El[Msg] {
 function steps_page(m: Model, s: ui.Screen): ui.El[Msg] {
   let kids = [ui.app_bar("Steps", Some(Open(Map)), [])];
   if let Some(t) = m.journey.line() {
-    kids = kids.append(panel.steps[Msg](t, s.theme.ink));
+    kids = kids.append(panel.steps[Msg](t, s.theme.ink, m.journey.units));
   }
   ui.column(kids).background(ui.Background).wide().tall()
 }
 
 pub function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
   match m.page {
-    Map => map_page(m, s),
+    Map => map_page(m, s, dev),
     Search => search_page(m, dev),
     Maps => maps_page(m),
     Steps => steps_page(m, s),
@@ -1071,7 +1088,7 @@ function notice(j: journey.Journey): Option[string] {
       return Some(d.approach() + ".");
     }
     let (s, far) = d.next();
-    return Some(f"In {drive.distance(far, false)}, {drive.action(s)}");
+    return Some(f"In {j.units.distance(far, false)}, {drive.action(s)}");
   }
   if j.drives() { Some("The app looks for a new way.") } else { None }
 }
