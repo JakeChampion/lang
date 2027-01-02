@@ -136,6 +136,10 @@ class Inputs:
     def ints(self, bits, signed):
         return ref.halfway_ints(self.f, self.r, bits, signed, self.n // 2 + 1)
 
+    def f32_halves(self):
+        """f64 values halfway between two values of f32, and the values beside them."""
+        return [ref.convert(F32, F64, ref.draw(F32, self.r)) + d for _ in range(self.n) for d in (1 << 28, (1 << 28) + 1, (1 << 28) - 1)]
+
 
 class Case:
     """The expression `text` of x0, x1, ... with the types `types`."""
@@ -161,8 +165,7 @@ def operations(f, x):
     yield Case(f"{t}_min", [t, t], "x0.min(x1)", t, x.pairs, lambda a, b: least(f, a, b))
     yield Case(f"{t}_max", [t, t], "x0.max(x1)", t, x.pairs, lambda a, b: most(f, a, b))
     yield Case(f"{t}_mul_add", [t] * 3, "x0.mul_add(x1, x2)", t, x.threes, lambda a, b, c: ref.fma(f, a, b, c))
-    halves = [] if f is F32 else [ref.convert(F32, F64, ref.draw(F32, x.r)) + d for _ in range(x.n) for d in (1 << 28, (1 << 28) + 1, (1 << 28) - 1)]
-    yield Case(f"{t}_to_{NAME[g.bits]}", [t], f"x0 as {NAME[g.bits]}", NAME[g.bits], x.ones + halves, lambda a: ref.convert(f, g, a))
+    yield Case(f"{t}_to_{NAME[g.bits]}", [t], f"x0 as {NAME[g.bits]}", NAME[g.bits], x.ones + ([] if f is F32 else x.f32_halves()), lambda a: ref.convert(f, g, a))
     for bits, signed in INTS:
         i = integer(bits, signed)
         yield Case(f"{t}_to_{i}", [t], f"x0 as {i}", i, x.ones, lambda a, b=bits, s=signed: ref.to_int(f, a, b, s))
@@ -261,6 +264,10 @@ def lanes(f, x):
     if f is F32:
         yield Case("f32_to_i32", ["f32"], "__f32x4_to_i32(x0)", "i32", x.ones, lambda a: ref.to_int(f, a, 32, True))
         yield Case("i32_to_f32", ["i32"], "__f32x4_from_i32(x0)", "f32", x.ints(32, True), lambda v: from_int(f, v))
+    else:
+        # The low lanes and the high lanes of the result. The test reads the first two.
+        for name, text in (("low", "simd.pack_f32x4(x0, __f64x2_splat(0.0))"), ("high", "simd.swap_halves_f32x4(simd.pack_f32x4(__f64x2_splat(0.0), x0))")):
+            yield Case(f"pack_{name}", ["f64"], text, "f32", x.ones + x.f32_halves(), lambda a: ref.convert(F64, F32, a))
 
 
 class Program:
