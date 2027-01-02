@@ -25,6 +25,7 @@ import "./wasm_mont";
 import "./wasm_scrypt";
 import "./physicalbody";
 import "./wasmlocals";
+import "./wasmreach";
 import "./wasmsingle";
 import "./rtbytecopy";
 import "./wasm_abort";
@@ -11762,7 +11763,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
       parts = parts.append("  (export \"main\" (func $main))\n");
     }
     parts = parts.append("  (export \"_start\" (func $__fern_start)))\n");
-    return util.str_join_chunks(parts);
+    return util.str_join_chunks(wasmreach.reached(parts));
   }
   parts = parts.append("  (export \"main\" (func $main))\n");
   parts = parts.append(xps);
@@ -11771,7 +11772,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   }
   parts = parts.append(component_run_entry(lc && !module_is_proxy(mod), sw.sanitize, quar, need(needs, "@calls_set_args"), framing == wasmframing.HostFraming && need_fd_table(needs), low_byte_wat(main_result_wat(mod)), stab));
   parts = parts.append("  (export \"_lang_run\" (func $__fern_lang_run)))\n");
-  util.str_join_chunks(parts)
+  util.str_join_chunks(wasmreach.reached(parts))
 }
 
 pub function is_struct_type(structs: irtables.StructTab, t: string): bool {

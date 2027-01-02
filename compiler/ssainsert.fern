@@ -1,0 +1,103 @@
+// Find each bitfield that one AArch64 `bfi` or `bfxil` can put in a word.
+//
+// An `or` of a field and a word is such an insert when the word has zeros at
+// the bits of the field.
+import "./ir";
+import "./ssa";
+
+// The most operations between a word and the constants and fields that make it.
+const MAX_DEPTH: i32 = 8;
+
+pub function is_field(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.UnaryIns && ins.ir_kind == ir.BitfieldKind && ins.args.len() == 1 && ins.result >= 0
+}
+
+pub function is_insert(a: ssa.SInst): bool {
+  a.kind_tag == ssa.BinaryIns && (a.ir_kind == ir.OrKind || a.ir_kind == ir.XorKind) && a.args.len() == 2 && a.args[0] != a.args[1]
+}
+
+// For each value, whether it is a field that an insert can make. The array is
+// empty when `f` has none.
+pub function inserts(f: ssa.SFunc): bool[] {
+  let out: bool[] = [];
+  let uses: i32[] = [];
+  let defs: ssa.SInst[] = [];
+  let facts: i32[] = [];
+  if !has_field(f) {
+    return out;
+  }
+  for blk in f.blocks {
+    for a in blk.insts {
+      if !is_insert(a) {
+        continue;
+      }
+      if defs.len() == 0 {
+        uses = ssa.use_counts(f);
+        defs = ssa.inst_defs(f);
+        facts = ssa.extension_facts(f);
+      }
+      for k in 0..2 {
+        let v = a.args[k];
+        if !is_field(defs[v]) || uses[v] != 1 {
+          continue;
+        }
+        let w = ssa.field_of(defs[v]);
+        let bits = held(w);
+        if !w.signed && (w.lsb == 0 || w.to == 0) && (zeros(defs, facts, a.args[1 - k], MAX_DEPTH) & bits) == bits {
+          if out.len() == 0 {
+            out = __alloc_bool(f.nvals);
+          }
+          out = out.with(v, true);
+        }
+      }
+    }
+  }
+  out
+}
+
+function has_field(f: ssa.SFunc): bool {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if is_field(ins) {
+        return true;
+      }
+    }
+  }
+  false
+}
+
+// The bits of the result that a field can set.
+function held(w: ssa.Field): i64 {
+  low_bits(w.width) << w.to as i64
+}
+
+function low_bits(n: i32): i64 {
+  if n >= 64 { -1i64 } else { (1i64 << n as i64) - 1i64 }
+}
+
+// The bits of `v` that are 0 for each input.
+function zeros(defs: ssa.SInst[], facts: i32[], v: i32, depth: i32): i64 {
+  let d = defs[v];
+  let above = low_bits(ssa.zero_extended_bits(facts, v)) ^ -1i64;
+  if ssa.is_known_int(d) {
+    return ssa.known_int(d) ^ -1i64;
+  }
+  if is_field(d) {
+    let w = ssa.field_of(d);
+    return if w.signed { low_bits(w.to) } else { held(w) ^ -1i64 };
+  }
+  if depth == 0 || d.kind_tag != ssa.BinaryIns || d.args.len() != 2 {
+    return above;
+  }
+  if d.ir_kind == ir.AndKind {
+    return above | zeros(defs, facts, d.args[0], depth - 1) | zeros(defs, facts, d.args[1], depth - 1);
+  }
+  if d.ir_kind == ir.OrKind || d.ir_kind == ir.XorKind {
+    return above | zeros(defs, facts, d.args[0], depth - 1) & zeros(defs, facts, d.args[1], depth - 1);
+  }
+  if d.ir_kind == ir.ShlKind && ssa.is_known_int(defs[d.args[1]]) {
+    let by = ssa.known_int(defs[d.args[1]]) & (if d.imm == 64 { 63i64 } else { 31i64 });
+    return above | zeros(defs, facts, d.args[0], depth - 1) << by | low_bits(by as i32);
+  }
+  above
+}

@@ -32,6 +32,8 @@ import "./ssaremarks";
 import "./passcheck";
 import "./ssabitfield";
 import "./ssacmppair";
+import "./ssainsert";
+import "./ssashiftarg";
 import "./ssacondop";
 import "./ssastride";
 import "./platforms";
@@ -335,14 +337,14 @@ function shift_imm_asm(tag: ir.OpKind, width: i32, count: i64, d: string, a: str
   if width == 64 {
     k = count as i32 & 63;
   }
-  let imm = " " + d + ", " + a + ", #" + util.i32_to_string(k) + "\n";
+  "    " + shift_name(tag) + " " + d + ", " + a + ", #" + util.i32_to_string(k) + "\n"
+}
+
+function shift_name(tag: ir.OpKind): string {
   if tag == ir.ShlKind {
-    return "    lsl" + imm;
+    return "lsl";
   }
-  if tag == ir.ShrSKind {
-    return "    asr" + imm;
-  }
-  "    lsr" + imm
+  if tag == ir.ShrSKind { "asr" } else { "lsr" }
 }
 
 function set_entry_load(o: ir.Op, set: string, idx: string): string {
@@ -393,7 +395,7 @@ function scan_set_loop(names: string[], shape: asmcore.ScanShape, setup: string)
   r = r + l_tail + ":\n    add x10, x9, #96\n";
   r = r + l_byte + ":\n    cmp x1, x3\n    b.ge " + l_end + "\n";
   r = r + "    ldrb w6, [x0, x1]\n    ldrb w7, [x10, x6]\n    cbnz w7, " + l_done + "\n    add x1, x1, #1\n    b " + l_byte + "\n";
-  r = r + l_hit16 + ":\n    rbit x7, x7\n    clz x7, x7\n    lsr x7, x7, #2\n    sub x1, x5, x0\n    add x1, x1, x7\n    b " + l_done + "\n";
+  r = r + l_hit16 + ":\n    rbit x7, x7\n    clz x7, x7\n    sub x1, x5, x0\n    add x1, x1, x7, lsr #2\n    b " + l_done + "\n";
   r + l_end + ":\n    mov x1, x3\n" + l_done + ":\n"
 }
 
@@ -471,8 +473,8 @@ function emit_mismatch_arm64(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.E
   s = s.write("    eor v0.16b, v0.16b, v1.16b\n    cmtst v0.16b, v0.16b, v0.16b\n");
   s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x11, d0\n");
   s = s.write("    cbz x11, " + lb + "_next\n");
-  s = s.write("    rbit x11, x11\n    clz x11, x11\n    lsr x11, x11, #2\n");
-  s = s.write("    add x8, x8, x11\n    sub x2, x8, x12\n    b " + lb + "_done\n");
+  s = s.write("    rbit x11, x11\n    clz x11, x11\n");
+  s = s.write("    add x8, x8, x11, lsr #2\n    sub x2, x8, x12\n    b " + lb + "_done\n");
   s = s.write(lb + "_next:\n    add x8, x8, #16\n    add x9, x9, #16\n    b " + lb + "_vec\n");
   s = s.write(lb + "_short:\n    cmp x10, #8\n    b.lt " + lb + "_w4\n");
   s = s.write("    ldr x11, [x8]\n    ldr x14, [x9]\n    eor x11, x11, x14\n");
@@ -480,24 +482,24 @@ function emit_mismatch_arm64(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.E
   s = s.write("    sub x14, x10, #8\n    ldr x11, [x8, x14]\n    ldr x15, [x9, x14]\n");
   s = s.write("    eor x11, x11, x15\n    cbz x11, " + lb + "_eq\n");
   s = s.write("    add x8, x8, x14\n");
-  s = s.write(lb + "_w8l:\n    rbit x11, x11\n    clz x11, x11\n    lsr x11, x11, #3\n");
-  s = s.write("    add x8, x8, x11\n    sub x2, x8, x12\n    b " + lb + "_done\n");
+  s = s.write(lb + "_w8l:\n    rbit x11, x11\n    clz x11, x11\n");
+  s = s.write("    add x8, x8, x11, lsr #3\n    sub x2, x8, x12\n    b " + lb + "_done\n");
   s = s.write(lb + "_w4:\n    cmp x10, #4\n    b.lt " + lb + "_w2\n");
   s = s.write("    ldr w11, [x8]\n    ldr w14, [x9]\n    eor w11, w11, w14\n");
   s = s.write("    cbnz w11, " + lb + "_w4l\n");
   s = s.write("    sub x14, x10, #4\n    ldr w11, [x8, x14]\n    ldr w15, [x9, x14]\n");
   s = s.write("    eor w11, w11, w15\n    cbz w11, " + lb + "_eq\n");
   s = s.write("    add x8, x8, x14\n");
-  s = s.write(lb + "_w4l:\n    rbit w11, w11\n    clz w11, w11\n    lsr w11, w11, #3\n");
-  s = s.write("    add x8, x8, x11\n    sub x2, x8, x12\n    b " + lb + "_done\n");
+  s = s.write(lb + "_w4l:\n    rbit w11, w11\n    clz w11, w11\n");
+  s = s.write("    add x8, x8, x11, lsr #3\n    sub x2, x8, x12\n    b " + lb + "_done\n");
   s = s.write(lb + "_w2:\n    cmp x10, #2\n    b.lt " + lb + "_tail\n");
   s = s.write("    ldrh w11, [x8]\n    ldrh w14, [x9]\n    eor w11, w11, w14\n");
   s = s.write("    cbnz w11, " + lb + "_w2l\n");
   s = s.write("    sub x14, x10, #2\n    ldrh w11, [x8, x14]\n    ldrh w15, [x9, x14]\n");
   s = s.write("    eor w11, w11, w15\n    cbz w11, " + lb + "_eq\n");
   s = s.write("    add x8, x8, x14\n");
-  s = s.write(lb + "_w2l:\n    rbit w11, w11\n    clz w11, w11\n    lsr w11, w11, #3\n");
-  s = s.write("    add x8, x8, x11\n    sub x2, x8, x12\n    b " + lb + "_done\n");
+  s = s.write(lb + "_w2l:\n    rbit w11, w11\n    clz w11, w11\n");
+  s = s.write("    add x8, x8, x11, lsr #3\n    sub x2, x8, x12\n    b " + lb + "_done\n");
   s = s.write(lb + "_tail:\n    cmp x8, x13\n    b.ge " + lb + "_eq\n");
   s = s.write("    ldrb w11, [x8]\n    ldrb w14, [x9]\n    cmp w11, w14\n");
   s = s.write("    b.ne " + lb + "_th\n");
@@ -664,8 +666,8 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write(l_hit32 + ":\n    sub x5, x5, #32\n    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n");
     s = s.write("    cbnz x7, " + l_lane + "\n");
     s = s.write("    shrn v2.8b, v2.8h, #4\n    fmov x7, d2\n    add x5, x5, #16\n");
-    s = s.write(l_lane + ":\n    rbit x4, x7\n    clz x4, x4\n    lsr x4, x4, #2\n");
-    s = s.write("    add x5, x5, x4\n    sub x2, x5, x0\n    b " + l_done + "\n");
+    s = s.write(l_lane + ":\n    rbit x4, x7\n    clz x4, x4\n");
+    s = s.write("    add x5, x5, x4, lsr #2\n    sub x2, x5, x0\n    b " + l_done + "\n");
     s = s.write(l_tail + ":\n");
     s = s.write("    cmp x5, x6\n    b.ge " + l_none + "\n");
     // Fewer than 16 bytes remain. One 16-byte load that stays in its page
@@ -749,8 +751,8 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    cbnz x7, " + r_lane + "\n");
     s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n    mov x5, x6\n");
     s = s.write(r_lane + ":\n");
-    s = s.write("    clz x4, x7\n    mov x3, #63\n    sub x4, x3, x4\n    lsr x4, x4, #2\n");
-    s = s.write("    add x5, x5, x4\n    sub x2, x5, x0\n    b " + r_done + "\n");
+    s = s.write("    clz x4, x7\n    mov x3, #63\n    sub x4, x3, x4\n");
+    s = s.write("    add x5, x5, x4, lsr #2\n    sub x2, x5, x0\n    b " + r_done + "\n");
     s = s.write(r_tail + ":\n    cmp x2, #0\n    b.lt " + r_none + "\n");
     s = s.write(r_loop + ":\n");
     s = s.write("    ldrb w4, [x0, x2]\n");
@@ -810,7 +812,7 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    sub x4, x6, x5\n    cmp x4, #16\n    b.lt " + c_tail + "\n");
     s = s.write("    ld1 {v0.16b}, [x5]\n    cmeq v0.16b, v0.16b, v1.16b\n");
     s = s.write("    cnt v0.16b, v0.16b\n    addv b0, v0.16b\n    fmov x4, d0\n");
-    s = s.write("    lsr x4, x4, #3\n    add x7, x7, x4\n");
+    s = s.write("    add x7, x7, x4, lsr #3\n");
     s = s.write("    add x5, x5, #16\n    b " + c_vec + "\n");
     s = s.write(c_tail + ":\n");
     s = s.write("    cmp x5, x6\n    b.ge " + c_done + "\n");
@@ -1018,8 +1020,8 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     s = s.write("    ld1 {v0.16b}, [x5]\n    cmlt v0.16b, v0.16b, #0\n");
     s = s.write("    shrn v0.8b, v0.8h, #4\n    fmov x7, d0\n");
     s = s.write("    cbz x7, " + a_next + "\n");
-    s = s.write(a_vec + "_h:\n    rbit x4, x7\n    clz x4, x4\n    lsr x4, x4, #2\n");
-    s = s.write("    add x5, x5, x4\n    sub x2, x5, x0\n    b " + a_done + "\n");
+    s = s.write(a_vec + "_h:\n    rbit x4, x7\n    clz x4, x4\n");
+    s = s.write("    add x5, x5, x4, lsr #2\n    sub x2, x5, x0\n    b " + a_done + "\n");
     s = s.write(a_next + ":\n    add x5, x5, #16\n    b " + a_vec + "\n");
     s = s.write(a_tail + ":\n");
     s = s.write("    cmp x5, x6\n    b.ge " + a_none + "\n");
@@ -4828,7 +4830,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], slots: ssa.EdgeSlots, uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], slots: ssa.EdgeSlots, uses: i32[], carry: ssa.CarryRole[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: ssa.ShiftForm[], lits: ssa.Literals, lbase: i32, leaf: bool, fmask: string, lanes: bool[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: bool, compact: i32, emit_at: i32[], loop_weight: i32[], inserts: bool[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -5020,6 +5022,9 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
     return s;
   }
   if ssa.low_word_pair(blk, ii - 1, fr.uses) && ssa.carry_role(fr.carry, blk.insts[ii - 1]) == ssa.NoCarry {
+    if ssa_shift_pair(fr, blk, ii - 2) {
+      return ssa_shift_operand(blk.insts[ii - 2], blk.insts[ii - 1], ins.result, 32, fr, reg_of, s);
+    }
     return ssa_bin_sized(blk.insts[ii - 1], ins.result, 32, reg_of, fr, s);
   }
   if ssa_mul_add_pair(fr, blk, ii) {
@@ -5037,8 +5042,11 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if ssa_extend_add_pair(fr, blk, ii - 1) {
     return ssa_extend_add(blk.insts[ii - 1], ins, reg_of, s);
   }
-  if ssa_shift_add_pair(fr, blk, ii - 1) {
-    return ssa_shift_add(blk.insts[ii - 1], ins, fr.imm.value[blk.insts[ii - 1].args[1]], reg_of, s);
+  if ssa_shift_pair(fr, blk, ii - 1) {
+    return ssa_shift_operand(blk.insts[ii - 1], ins, ins.result, 64, fr, reg_of, s);
+  }
+  if ssa_insert_pair(fr, reg_of, blk, ii - 1) {
+    return ssa_insert(blk.insts[ii - 1], ins, reg_of, s);
   }
   if ins.kind_tag == ssa.ParamIns || ins.kind_tag == ssa.PhiIns || ssa_feeds_select(fr, blk, ii + 1) || ssa_shape_feeds_select(fr, blk, ii) {
     return s;
@@ -5056,10 +5064,10 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   ssa_inst(ins, reg_of, fr, lp, r, s)
 }
 
-// The instruction at `ii` emits nothing: the addition after it does the work
+// The instruction at `ii` emits nothing: the one after it does the work
 // of the two.
 function ssa_add_does(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bool {
-  ssa_extend_add_pair(fr, blk, ii) || ssa_shift_add_pair(fr, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii)
+  ssa_extend_add_pair(fr, blk, ii) || ssa_shift_pair(fr, blk, ii) || ssa_insert_pair(fr, reg_of, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii)
 }
 
 // The instruction at `ii` and the one after it read or write two adjacent words
@@ -5188,40 +5196,62 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other]
 }
 
-// The shift left by a constant at `ii` feeds only the addition of the same
-// width after it, so one add with a shifted operand makes the sum. The
-// shift emits nothing, and its operand keeps its register to the next
-// instruction.
-function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
+// The shift by a constant at `ii` feeds only the operation after it, so that
+// instruction takes the shifted operand. The shift emits nothing, and its
+// operand keeps its register to the next instruction.
+function ssa_shift_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): bool {
   if ii < 0 || ii + 1 >= blk.insts.len() - ssa_fuse(ssa_fuse_view(fr), blk).n {
     return false;
   }
   let x = blk.insts[ii];
   let a = blk.insts[ii + 1];
-  if x.kind_tag != ssa.BinaryIns || x.ir_kind != ir.ShlKind || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1 {
+  if !ssashiftarg.is_shift(x) || fr.uses[x.result] != 1 || !ssashiftarg.takes(a, x.result) {
     return false;
   }
-  if a.kind_tag != ssa.BinaryIns || a.args.len() != 2 || a.ir_kind != ir.AddKind || a.imm != x.imm {
-    return false;
-  }
-  if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2) {
-    return false;
-  }
-  let other = if a.args[1] == x.result { a.args[0] } else { a.args[1] };
-  if a.args[1] != x.result && a.args[0] != x.result || other == x.result {
+  if ssa.carry_role(fr.carry, x) != ssa.NoCarry || ssa.carry_role(fr.carry, a) != ssa.NoCarry || ssa.low_word_pair(blk, ii + 1, fr.uses) && x.imm == 64 || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2) {
     return false;
   }
   let by = x.args[1];
   let bits: i64 = if x.imm == 64 { 64i64 } else { 32i64 };
-  fr.imm.is_imm[by] && fr.imm.value[by] > 0i64 && fr.imm.value[by] < bits && !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other]
+  fr.imm.is_imm[by] && fr.imm.value[by] > 0i64 && fr.imm.value[by] < bits && !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[ssashiftarg.beside_of(a, x.result)]
 }
 
-function ssa_shift_add(x: ssa.SInst, a: ssa.SInst, by: i64, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let other = if a.args[1] == x.result { a.args[0] } else { a.args[1] };
+// The operation `a` on the shifted operand of `x`, in `v`. A 32-bit one writes
+// `v` zero-extended.
+function ssa_shift_operand(x: ssa.SInst, a: ssa.SInst, v: i32, size: i32, fr: SsaFrame, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let other = ssashiftarg.beside_of(a, x.result);
   s = ssa_read(reg_of, other, "x4", s);
   s = ssa_read(reg_of, x.args[0], "x5", s);
+  let d = ssa_dst(reg_of, v);
+  let left = ssa_src(reg_of, other, "x4");
+  let right = ssa_src(reg_of, x.args[0], "x5");
+  let shift = ", " + shift_name(x.ir_kind) + " #" + util.i64_to_string(fr.imm.value[x.args[1]]);
+  s = s.write(if size == 32 { ssa_bin3_asm(a.ir_kind, ssa_wreg(d), ssa_wreg(left), ssa_wreg(right) + shift) } else { ssa_bin3_asm(a.ir_kind, d, left, right + shift) });
+  ssa_store(reg_of, v, d, s)
+}
+
+// The field at `ii` feeds only the `or` after it, and that `or` writes the
+// register of its other operand. One insert puts the field there. The field
+// emits nothing, and its operand keeps its register to the next instruction.
+function ssa_insert_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): bool {
+  if fr.inserts.len() == 0 || ii < 0 || ii + 1 >= blk.insts.len() - ssa_fuse(ssa_fuse_view(fr), blk).n {
+    return false;
+  }
+  let x = blk.insts[ii];
+  let a = blk.insts[ii + 1];
+  if !ssainsert.is_field(x) || !fr.inserts[x.result] || !ssainsert.is_insert(a) || a.args[0] != x.result && a.args[1] != x.result {
+    return false;
+  }
+  let word = ssashiftarg.beside_of(a, x.result);
+  !fr.imm.is_imm[word] && ssa_one_register(reg_of, word, a.result) && ssa.carry_role(fr.carry, a) == ssa.NoCarry && !ssa_feeds_select(fr, blk, ii + 2)
+}
+
+function ssa_insert(x: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let w = ssa.field_of(x);
+  s = ssa_read(reg_of, w.source, "x5", s);
   let d = ssa_dst(reg_of, a.result);
-  s = s.write("    add " + d + ", " + ssa_src(reg_of, other, "x4") + ", " + ssa_src(reg_of, x.args[0], "x5") + ", lsl #" + util.i64_to_string(by) + "\n");
+  let op = if w.lsb == 0 { "bfi " } else { "bfxil " };
+  s = s.write("    " + op + d + ", " + ssa_src(reg_of, w.source, "x5") + ", #" + util.i32_to_string(w.lsb + w.to) + ", #" + util.i32_to_string(w.width) + "\n");
   ssa_store(reg_of, a.result, d, s)
 }
 
@@ -6781,6 +6811,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   f = ck.after("static-boxes", ssa.hoisted_static_boxes(f));
   f = ck.after("shared-static-boxes", ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false))));
   f = ck.after("joined-compares", ssacmppair.beside(f));
+  f = ck.after("shifted-operands", ssashiftarg.beside(f));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
   let homes = ssa_entry_homes(f, picked);
@@ -6839,7 +6870,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
-  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, slots: ssa.edge_slots(f, bp), uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
+  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, slots: ssa.edge_slots(f, bp), uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f), inserts: ssainsert.inserts(f) };
   if util.verify_on() && util.checks_on(s.switches.quick) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }
@@ -7476,11 +7507,11 @@ function str_hash_kernel(s: asmcore.EmitState, seed: i64, constant: bool): asmco
   s = s.write(h_mix + ":\n");
   s = s.write("    eor x2, x2, x1\n    mul x2, x2, x4\n");
   s = s.write(h_fin + ":\n");
-  s = s.write("    lsr x7, x2, #33\n    eor x2, x2, x7\n");
+  s = s.write("    eor x2, x2, x2, lsr #33\n");
   s = s.write("    movz x7, #0x8ccd\n    movk x7, #0xed55, lsl #16\n    movk x7, #0xafd7, lsl #32\n    movk x7, #0xff51, lsl #48\n    mul x2, x2, x7\n");
-  s = s.write("    lsr x7, x2, #33\n    eor x2, x2, x7\n");
+  s = s.write("    eor x2, x2, x2, lsr #33\n");
   s = s.write("    movz x7, #0xec53\n    movk x7, #0x1a85, lsl #16\n    movk x7, #0xb9fe, lsl #32\n    movk x7, #0xc4ce, lsl #48\n    mul x2, x2, x7\n");
-  s = s.write("    lsr x7, x2, #33\n    eor x2, x2, x7\n");
+  s = s.write("    eor x2, x2, x2, lsr #33\n");
   s.write("    sxtw x2, w2\n")
 }
 
@@ -14560,7 +14591,7 @@ function a64_scan_masks_probes(k: i32): string {
   r = r + ".Lsm_g" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n.Lsm_v" + id + ":\n";
   r += a64_scan_masks_block(k, "x5");
   r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    cmp x5, x8\n    b.le .Lsm_v" + id + "\n    b .Lsm_t" + id + "\n";
-  r = r + ".Lsm_h" + id + ":\n    rbit x7, x7\n    clz x7, x7\n    lsr x7, x7, #2\n    sub x1, x5, x0\n    add x1, x1, x7\n    ret\n";
+  r = r + ".Lsm_h" + id + ":\n    rbit x7, x7\n    clz x7, x7\n    sub x1, x5, x0\n    add x1, x1, x7, lsr #2\n    ret\n";
   r = r + ".Lsm_t" + id + ":\n    cmp x5, x6\n    b.hs .Lsm_none\n    cmp x8, x0\n    b.lt .Lsm_s" + id + "\n";
   r += a64_scan_masks_block(k, "x8");
   r = r + "    sub x13, x5, x8\n    lsl x13, x13, #2\n    lsr x7, x7, x13\n    cbnz x7, .Lsm_h" + id + "\n    b .Lsm_none\n";

@@ -1287,6 +1287,23 @@ flags. The immediate of `ccmp` has 5 bits, so a larger one goes in the `cmp`.
 
 A `&&` or a `||` in the condition of an `if` keeps its two branches.
 
+### Arm64 shifted operands
+
+An `add`, a `sub`, an `and`, an `orr` and an `eor` can shift their last operand
+by a constant. `ssashiftarg.beside` puts a shift directly before the one
+operation that reads it. The emitter then writes one instruction. A shift stays
+alone when the other operand is a constant, and when it is the left operand of a
+`sub`.
+
+### Arm64 inserts
+
+An `or` of a field and a word is one `bfi` or `bfxil` when the word has zeros at
+the bits of the field. `ssainsert.inserts` finds these fields. The insert writes
+only the bits of the field, so the result must get the register of the word. If
+it does not, the field and the `or` stay two instructions.
+
+`scripts/codegen-census -t arm64-linux` counts each of these forms.
+
 ### Arm64 pairs
 
 Two loads, or two stores, of adjacent words of one box are one `ldp` or `stp`.
@@ -1380,6 +1397,16 @@ with the Go interpreter. Two benchmarks measure the loops on x86-64:
 | --- | --- | --- |
 | `bench/dot_f32.fern`, a sum of products | 180.7 million instructions | 82.3 million |
 | `bench/max_f32.fern`, compares and a square root | 325.2 million | 211.9 million |
+
+### The functions of a wasm module
+
+The runtime of a wasm module comes in by group, and a group has functions that
+the program does not call. `wasmreach.reached` reads the text of the finished
+module. It starts at the exports, the table and the other items that are not
+functions, and it follows each `call`. It leaves out each function that it does
+not reach. All the imports stay, because the component around the module gives
+each of them. `TestSelfHostWasmModulesHaveNoUnreachedFunction` does the same
+search on the binary.
 
 ### The allocation check
 

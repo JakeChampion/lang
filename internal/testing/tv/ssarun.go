@@ -25,9 +25,10 @@ var SSAProvedPasses = []string{
 	"lane-shuffles", "lane-wraps", "low-wraps", "mask-selects", "merge-dominated",
 	"merge-duplicates", "product-operands", "prune-dead", "range-branches", "range-selects",
 	"replaced-splats", "return-calls", "select-branches", "self-compare-identities",
-	"self-compare-phis", "self-compares", "shape-loads", "shared-lengths", "shifted-products",
-	"signed-conversions", "singles", "sink-loads", "sum-access", "sum-access-prune",
-	"sum-offsets", "switch-chains", "thread-forwarding", "trivial-phis", "zero-splats",
+	"self-compare-phis", "self-compares", "shape-loads", "shared-lengths", "shifted-operands",
+	"shifted-products", "signed-conversions", "singles", "sink-loads", "sum-access",
+	"sum-access-prune", "sum-offsets", "switch-chains", "thread-forwarding", "trivial-phis",
+	"zero-splats",
 }
 
 // SSALimitMs is the most time that Z3 gets for one query of a change. The
