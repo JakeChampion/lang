@@ -253,6 +253,7 @@ func (c *checker) settleOpenEnumLocal(decl *ast.Var, hint ast.Type) {
 	c.settleOpenCall(decl, filled)
 	c.settleNumeric(decl.Init, filled)
 	c.stampStructTypeArgs(decl.Init, filled)
+	c.refineCallTypeArgsFromDest(decl.Init, filled)
 	for _, jp := range c.openJoinParts[decl] {
 		c.fixJoinedPart(jp, typeAt(filled, jp.rest))
 	}

@@ -21666,7 +21666,12 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
   if within.len() == 0 && !reads_local_part(e, s) {
     within = parts;
   }
-  if within.len() > 0 { open_composite_tier(within, s) } else { open_literal_call_tier(e, s) }
+  if within.len() > 0 {
+    return open_composite_tier(within, s);
+  }
+  // A part of a call of integer literals, such as `mk(7 % 4).v`, acts as the call.
+  let read = signed_operand(e);
+  if lit_call_part_read(read) && literals_bind_root(read, s) { INT_LITERAL_TIER } else { open_literal_call_tier(e, s) }
 }
 
 // local_literal_composite is true for a tuple, array or struct literal whose
@@ -26506,7 +26511,7 @@ function open_local_takes(held: typeinfo.Type, to: typeinfo.Type): bool {
       return open_locals_take(ht.elements, tt.elements);
     }
   }
-  type_eq(held, to) || same_nominal(held, to) && open_locals_take(nominal_args(held), nominal_args(to))
+  type_eq(held, to) || same_nominal(held, to) && (bare_type(held) || open_locals_take(nominal_args(held), nominal_args(to)))
 }
 
 function open_locals_take(held: typeinfo.Type[], to: typeinfo.Type[]): bool {
@@ -61633,6 +61638,23 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
 // whole, when each is a composite literal or a generic call that
 // lit_call_local takes, such as `mk(250)` in `mk(mk(250))`.
 function lit_whole_bind(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  lit_wides_closed(st, (opened: LitInfer) => lit_whole_bind_open(c, sig, tp, s, opened))
+}
+
+// lit_wides_closed gives the type and the groups of bind, which reads its wide
+// literals open. Each wide literal that took no type there then has i64.
+function lit_wides_closed(st: LitInfer, bind: (LitInfer) => (typeinfo.Type, LitInfer, bool)): (typeinfo.Type, LitInfer, bool) {
+  if st.open_wide {
+    return bind(st);
+  }
+  let (t, out, found) = bind(LitInfer { ...st, open_wide: true });
+  if !found {
+    return (t, st, false);
+  }
+  (t, lit_close_wides(t, t_unknown("no joined type"), st.wides.len(), LitInfer { ...out, open_wide: false }), true)
+}
+
+function lit_whole_bind_open(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not a whole binding");
   let whole = none;
   let found = false;
@@ -61864,15 +61886,7 @@ function lit_whole_part(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typei
 // A wide literal part stays open while the arguments join, as in an array
 // literal.
 function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
-  if st.open_wide {
-    return lit_call_whole_open(c, sig, s, st);
-  }
-  let first = st.wides.len();
-  let (t, out, found) = lit_call_whole_open(c, sig, s, LitInfer { ...st, open_wide: true });
-  if !found {
-    return (t, st, false);
-  }
-  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false }), true)
+  lit_wides_closed(st, (opened: LitInfer) => lit_call_whole_open(c, sig, s, opened))
 }
 
 function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -64958,12 +64972,32 @@ function lit_call_part_close(pt: typeinfo.Type, want: typeinfo.Type, before: Lit
   if before.open_wide { st } else { lit_close_wides(pt, want, before.wides.len(), st) }
 }
 
+// lit_sums_int_local is true for arithmetic on a generic call and an operand
+// that follows an integer literal local, such as `k + id(1)`. The local does
+// not become a float, so the call stays an integer beside it.
+function lit_sums_int_local(e: ast.Expr, s: Scope, st: LitInfer): bool {
+  if float_operands(e).len() < 2 || !part_leaf_any(e, call_or_part_read) {
+    return false;
+  }
+  operand_leaves(e, float_operands, []).any((leaf: ast.Expr): bool => {
+    let (_, ids, seeded) = lit_seed(leaf, s, st);
+    if lit_int_local_group(seeded, ids) {
+      return true;
+    }
+    let (t, next, found) = lit_call_or_field_local(leaf, s, st);
+    found && lit_int_local_group(next, [lit_id(t)])
+  })
+}
+
 // lit_arithmetic_demand gives the float type want to the operands of the
 // arithmetic e on a generic call that only integer literals bind. It is false
 // when e is not such arithmetic, or when want is not a float.
 function lit_arithmetic_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): (LitInfer, bool) {
   if !is_float(want) || float_operands(e).len() == 0 {
     return (st, false);
+  }
+  if lit_sums_int_local(e, s, st) {
+    return (lit_expr(e, s, st), true);
   }
   let open = lit_open_call_arithmetic(e, s);
   let negation = float_operands(e).len() == 1;
@@ -71896,6 +71930,9 @@ function lit_open_composite_parts(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer,
     if found && union_type(ct) {
       return (ct, lit_scrutinee_parts(c, bn, bt, s, cst), true);
     }
+    if found && holds_open_enum(ct, s) {
+      return (ct, cst, true);
+    }
   }
   (vt, st, false)
 }
@@ -72727,15 +72764,7 @@ function lit_composite_step(c: ast.ExprCall, whole: typeinfo.Type, elem: typeinf
 // the type can stay open. A wide literal part stays open while the branches
 // join, as in an array literal.
 function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
-  if st.open_wide {
-    return lit_value_arms_joined(e, s, st);
-  }
-  let first = st.wides.len();
-  let (t, out, found) = lit_value_arms_joined(e, s, LitInfer { ...st, open_wide: true });
-  if !found {
-    return (t, st, false);
-  }
-  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false }), true)
+  lit_wides_closed(st, (opened: LitInfer) => lit_value_arms_joined(e, s, opened))
 }
 
 function lit_value_arms_joined(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -73015,15 +73044,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
 
 // lit_struct_part_once is lit_struct_part with no memo.
 function lit_struct_part_once(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
-  if st.open_wide {
-    return lit_struct_part_open(sl, s, st);
-  }
-  let first = st.wides.len();
-  let (t, out, found) = lit_struct_part_open(sl, s, LitInfer { ...st, open_wide: true });
-  if !found {
-    return (t, st, false);
-  }
-  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false }), true)
+  lit_wides_closed(st, (opened: LitInfer) => lit_struct_part_open(sl, s, opened))
 }
 
 function lit_struct_part_open(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -74666,7 +74687,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
             return (s.bind(v.name, marked), open_state);
           }
           let (ct, cst, found) = lit_call_local(call, s, st);
-          if found {
+          if found && !holds_open_enum(ct, s) {
             return (s.bind(v.name, ct), cst.with_place(lit_var_site(v), ct));
           }
         }

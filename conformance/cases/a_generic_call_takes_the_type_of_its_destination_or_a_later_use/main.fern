@@ -1,0 +1,24 @@
+// A destination gives the elements of an array of tuples their type, and a
+// later use types an enum that the argument of a generic call leaves open.
+import "std/option";
+
+function id[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  let k: u8 = 5;
+  let wide: u16 = 300;
+  let pairs: (u16, u16)[] = [(k, 1), (id(7), 2), (wide, wide)];
+  for (a, b) in pairs {
+    print(a + b);
+  }
+  let open = id((None, 1));
+  let typed: (Option[u8], u16) = open;
+  print(typed.0.unwrap_or(9));
+  print(typed.1 + wide);
+  let list = id([None]);
+  let bytes: Option[u8][] = list;
+  print(bytes[0].unwrap_or(4));
+  0
+}

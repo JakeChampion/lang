@@ -68,6 +68,7 @@ a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
 a_cast_operand_keeps_its_type_in_a_float_block       0
+a_generic_call_takes_the_type_of_its_destination_or_a_later_use 0
 a_comparison_gives_its_type_to_an_open_operand       0
 a_composite_argument_follows_its_literal_local       0
 a_composite_argument_of_a_composite_call_follows_the_local 0

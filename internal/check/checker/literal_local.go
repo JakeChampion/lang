@@ -4883,8 +4883,16 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		if leader < 0 {
 			continue
 		}
-		if isFloat(sub[tp]) && !open[leader].float && c.readsLiteralPart(n.Args[leader]) {
-			// The check of the instance reports the integer that the read gives.
+		if isFloat(sub[tp]) && !open[leader].float && (leader != idx[0] && fnArgs[leader] == nil || c.readsLiteralPart(n.Args[leader])) {
+			// The check of the instance reports the integer beside the float. A
+			// float literal before a call has no type for that check.
+			if call, _, _ := c.genericCallProjection(n.Args[leader]); call != nil && isPolymorphicNumeric(sub[tp]) {
+				i := leader
+				want := substituteType(paramAt(ft, i), map[string]ast.Type{tp: ast.FloatType{Width: 64}})
+				open[i].onFix = append(open[i].onFix, func(w ast.NumberType) {
+					c.errArgMismatch(n, i, recvIsArg0, want, c.postSettleType(n.Args[i], w))
+				})
+			}
 			continue
 		}
 		if first := idx[0]; first < leader && isFloat(argTypes[first]) && fnArgs[leader] != nil && !open[leader].float && c.readsIntLocal(fnArgs[leader]) {
