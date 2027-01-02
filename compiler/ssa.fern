@@ -3344,8 +3344,12 @@ function cheapest_holders(f: SFunc, reg_of: i32[], holders: i32[][], ranges: Liv
   let best: i32 = -1;
   let least = gain;
   let (from, to) = web_span(ranges, web);
+  let allowed = usable;
+  for v in web {
+    allowed = allowed_in_gaps(rules, ranges, v, allowed);
+  }
   for r in 0..holders.len() {
-    if (usable & 1 << r) == 0 || !all_allowed(rules, ranges, web, r) {
+    if (allowed & 1 << r) == 0 {
       continue;
     }
     let cost = 0;
@@ -3364,15 +3368,6 @@ function cheapest_holders(f: SFunc, reg_of: i32[], holders: i32[][], ranges: Liv
     }
   }
   best
-}
-
-function all_allowed(rules: GapRules, ranges: LiveRanges, values: i32[], r: i32): bool {
-  for v in values {
-    if !gap_allows(rules, ranges, v, r) {
-      return false;
-    }
-  }
-  true
 }
 
 // The least gain for which a value takes the register of others.
@@ -3567,20 +3562,14 @@ function gap_gain(moves: PhiMoves, reg_of: i32[], hi: i32[], weight: i32[], v: i
 // A register of `free` that the rules let v have, or -1. The register of a
 // phi mate comes first, because the move to it then goes.
 function gap_register(free: i32, moves: PhiMoves, reg_of: i32[], ranges: LiveRanges, rules: GapRules, v: i32): i32 {
+  let allowed = allowed_in_gaps(rules, ranges, v, free);
   for i in moves.start[v]..moves.start[v + 1] {
     let r = reg_of[moves.mate[i]];
-    if r >= 0 && r < rules.nregs + rules.nsaved && (free & 1 << r) != 0 && gap_allows(rules, ranges, v, r) {
+    if r >= 0 && r < rules.nregs + rules.nsaved && (allowed & 1 << r) != 0 {
       return r;
     }
   }
-  while free != 0 {
-    let r = __ctz32(free as u32) as i32;
-    if gap_allows(rules, ranges, v, r) {
-      return r;
-    }
-    free &= free - 1;
-  }
-  -1
+  if allowed == 0 { -1 } else { __ctz32(allowed as u32) as i32 }
 }
 
 // The positions strictly between the first and the last of range i, with an end
@@ -3605,20 +3594,36 @@ function live_across_call(rules: GapRules, ranges: LiveRanges, v: i32): bool {
   false
 }
 
-function gap_allows(rules: GapRules, ranges: LiveRanges, v: i32, r: i32): bool {
+// The registers of `regs` that the rules let v have.
+function allowed_in_gaps(rules: GapRules, ranges: LiveRanges, v: i32, regs: i32): i32 {
+  let left = regs;
+  let fixed = ssafixed.limited(rules.fixed);
   for i in ranges.start[v]..ranges.start[v + 1] {
     let lo = ranges.lo[i];
     let hi = ranges.hi[i];
     let from = inside_from(ranges, i);
     let to = inside_to(ranges, i);
-    if !ssafixed.allows_range(rules.fixed, r, lo, hi, from, to) {
-      return false;
+    if from < to {
+      if rules.calls[to] != rules.calls[from] {
+        left &= ~((1 << rules.nregs) - 1);
+      }
+      if rules.abi_reg >= 0 && rules.abi[to] != rules.abi[from] {
+        left &= ~(1 << rules.abi_reg);
+      }
     }
-    if from < to && (r < rules.nregs && rules.calls[to] != rules.calls[from] || r == rules.abi_reg && rules.abi[to] != rules.abi[from]) {
-      return false;
+    let tested = left & fixed;
+    while tested != 0 {
+      let r = __ctz32(tested as u32) as i32;
+      if !ssafixed.allows_range(rules.fixed, r, lo, hi, from, to) {
+        left &= ~(1 << r);
+      }
+      tested &= tested - 1;
+    }
+    if left == 0 {
+      return 0;
     }
   }
-  true
+  left
 }
 
 function live_ranges(f: SFunc, values: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape): LiveRanges {
