@@ -8430,8 +8430,10 @@ pub function emit_body(mod: ast.Module, s: asmcore.EmitState, darwin: bool, cach
   let fabi = asmcore.unit_float_abi(mod, 0, mod.funcs.len(), cache, ssa_nargs());
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
   let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, rules: vgate.rules, globl_defs: false };
+  s = asmcore.open_frame_names(s);
   s = emit_bodies(work, vgate, asmcore.body_bounds(s, cache, 0, mod.funcs.len(), irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
+  s = ircore.with_frame_names(s, mod.funcs, cache);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
   if asmcore.reset_entry(s) {
@@ -10576,7 +10578,8 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    mov x8, #94\n");
   s = s.svc(94);
   s = s.write(".Lbt_hex:\n");
-  s = s.write("    sub sp, sp, #32\n");
+  s = s.write("    sub sp, sp, #" + util.i32_to_string(asmcore.frame_line_bytes(s)) + "\n");
+  s = s.write("    str x1, [sp, #24]\n");
   s = s.write("    mov w2, #0x2020\n");
   s = s.write("    movk w2, #0x7830, lsl #16\n");
   s = s.write("    str w2, [sp]\n");
@@ -10594,14 +10597,26 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    lsr x1, x1, #4\n");
   s = s.write("    subs x3, x3, #1\n");
   s = s.write("    b.ne .Lbt_hloop\n");
+  s = if s.frame_names == "" { s.write("    mov x2, #21\n") } else { bt_name_call(s) };
   s = s.write("    mov x0, #2\n");
   s = s.write("    mov x1, sp\n");
-  s = s.write("    mov x2, #21\n");
   s = s.write("    mov x8, #64\n");
   s = s.svc(64);
-  s = s.write("    add sp, sp, #32\n");
+  s = s.write("    add sp, sp, #" + util.i32_to_string(asmcore.frame_line_bytes(s)) + "\n");
   s = s.write("    ret\n");
+  if s.frame_names != "" {
+    s = emit_runtime("__fern_frame_name", s.write(s.frame_names + "    .text\n"));
+  }
   s
+}
+
+// Writes the name of the function of the frame after the address of the line.
+function bt_name_call(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    ldr x0, [sp, #24]\n    sub x0, x0, #1\n");
+  s = s.write("    adrp x9, .Lframe_names\n    add x9, x9, :lo12:.Lframe_names\n");
+  s = s.write("    adrp x10, .Lframe_first\n    add x10, x10, :lo12:.Lframe_first\n");
+  s = s.write("    add x11, sp, #20\n    str x30, [sp, #184]\n");
+  s.write("    bl __fn___fern_frame_name.r\n    ldr x30, [sp, #184]\n    add x2, x0, #20\n")
 }
 
 function emit_san_uaf_abort(s: asmcore.EmitState): asmcore.EmitState {
@@ -16533,6 +16548,7 @@ pub function emit_module_ir_unit_arm64_prepared(mod: ast.Module, is_entry: bool,
   let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, rules: vgate.rules, globl_defs: globl_defs };
   s = emit_bodies(work, vgate, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
+  s = ircore.with_frame_names(s, mod.funcs, cache);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
   for en in 0..extra_needs.len() {

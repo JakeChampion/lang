@@ -545,6 +545,60 @@ pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl):
   bodies[0]
 }
 
+// Keeps the names of the functions of the unit for the backtrace. The table
+// has a count, the offset of each function from the first one in order of
+// address, and then the names. A name has a byte for the part that it shares
+// with the name before it, a byte for the length of the rest, and the rest.
+// The last row has no name. It is the end of the code of the unit.
+pub function with_frame_names(s: asmcore.EmitState, funcs: ast.FuncDecl[], cache: irtables.LowerResult[]): asmcore.EmitState {
+  if !asmcore.frame_names_on(s) {
+    return s;
+  }
+  let keys: string[] = [];
+  for i in 0..cache.len() {
+    if !cache[i].superseded {
+      keys = keys.append(if i < funcs.len() { ast.decl_key(funcs[i]) } else { cache[i].name });
+    }
+  }
+  let seen = util.name_index(keys);
+  let prior = "";
+  let offsets: string[] = [];
+  let names: string[] = [];
+  for i in 0..keys.len() {
+    if seen.find(keys[i]) != i {
+      continue;
+    }
+    let name = frame_name(keys[i]);
+    let kept = shared_head(name, prior);
+    offsets = offsets.append("    .long __fn_" + asmcore.sanitize_label(keys[i]) + " - .Lframe_first\n");
+    names = names.append(frame_name_row(kept, slice_unchecked(name, kept, name.len()).to_owned()));
+    prior = name;
+  }
+  let table = "    .long " + util.i32_to_string(offsets.len() + 1) + "\n" + offsets.join("") + "    .long .Lframe_end - .Lframe_first\n" + names.join("") + frame_name_row(0, "");
+  asmcore.EmitState { ...s, frame_names: "    .section .rodata\n    .p2align 2\n.Lframe_names:\n" + table }.write(".Lframe_end:\n")
+}
+
+function shared_head(a: string, b: string): i32 {
+  for i in 0..a.len() {
+    if i >= b.len() || a[i] != b[i] {
+      return i;
+    }
+  }
+  a.len()
+}
+
+// A name as the source spells it, cut so that a report line has one size limit.
+function frame_name(key: string): string {
+  let name = util.demangle(key);
+  if name.len() > FRAME_NAME_MAX { slice_unchecked(name, 0, FRAME_NAME_MAX).to_owned() } else { name }
+}
+
+const FRAME_NAME_MAX: i32 = 160;
+
+function frame_name_row(kept: i32, rest: string): string {
+  "    .byte " + util.i32_to_string(kept) + ", " + util.i32_to_string(rest.len()) + "\n" + (if rest == "" { "" } else { "    .ascii \"" + asmcore.escape_for_ascii(rest) + "\"\n" })
+}
+
 pub struct Lowered {
   cache: irtables.LowerResult[],
   physical: physicalbody.Collection,

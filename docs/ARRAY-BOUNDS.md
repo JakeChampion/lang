@@ -199,8 +199,8 @@ writes a fixed cause line to stderr and then exits with the code above:
 ```
 fern: array index out of range
 backtrace:
-  0x0000000000401234
-  0x0000000000401290
+  0x0000000000401234 shop.Basket.price
+  0x0000000000401290 main
 ```
 
 Both interpreters print the same cause line and exit 134, with one line
@@ -226,9 +226,12 @@ WASI does not permit command exit status 134, so the helper retains the trap.
 Wasmtime prints its own trap trace after the cause line.
 
 Under the header is a frame-pointer walk (the `x29` / `rbp` chain,
-bounded to 64 frames). The addresses are raw; build with `-g` and
-`addr2line` / `nm` resolve them to functions against the emitted
-`.symtab`. Debug metadata leaves the generated instructions unchanged.
+bounded to 64 frames). Each line has the address and the name of the
+function. The names come from a table in the read-only data, which adds
+about 0.7% to a large program and 2% to a small one. A line has no name when no
+function of the program holds the address, as in the startup code. For a
+file and a line number, build with `-g` and give the address to
+`addr2line`. Debug metadata leaves the generated instructions unchanged.
 An x86-64 function with no frame slot keeps no `%rbp` and the walk passes
 over it, so the call site that leads out of it is listed, not the one that
 led in. Every trap such a function reaches (an array or string bounds
@@ -241,7 +244,8 @@ printer, and the `backtrace:` string are not emitted at all, so a
 size-critical build pays nothing for a feature it does not want —
 roughly 190 bytes of `.text` on x86-64 and 184 on arm64. The cause line
 and every exit code are unchanged either way, so the contract above
-holds in both modes.
+holds in both modes. The table of names goes with the walk, and `-size`
+leaves the table out even when `-backtrace` keeps the walk.
 
 ## Slice construction
 

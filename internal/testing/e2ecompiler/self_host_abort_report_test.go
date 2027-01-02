@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,7 +56,9 @@ func byteViewReadSrc(index string) string {
 function main(): i32 { let xs: u8[] = [10, 20, 30]; return at(xs, ` + index + `) as i32; }`
 }
 
-var abortFrameRe = regexp.MustCompile(`(?m)^  0x[0-9a-f]{16}$`)
+// A line of a backtrace is an address, and a name when a function of the
+// program holds the address.
+var abortFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})(?: (\S+))?$`)
 
 var trapStubRe = regexp.MustCompile(`(?m)^__fern_\w+_abort\.(l\d+|c):`)
 
@@ -185,18 +188,16 @@ func abortFrames(t *testing.T, bin string, run *exec.Cmd) ([]string, string) {
 		return name
 	}
 	var frames []string
-	for _, line := range abortFrameRe.FindAllString(stderr.String(), -1) {
-		var addr uint64
-		for _, c := range strings.TrimSpace(line)[2:] {
-			addr <<= 4
-			switch {
-			case c >= '0' && c <= '9':
-				addr |= uint64(c - '0')
-			default:
-				addr |= uint64(c-'a') + 10
-			}
+	for _, line := range abortFrameRe.FindAllStringSubmatch(stderr.String(), -1) {
+		addr, err := strconv.ParseUint(line[1], 16, 64)
+		if err != nil {
+			t.Fatal(err)
 		}
-		frames = append(frames, resolve(addr))
+		frame := resolve(addr)
+		frames = append(frames, frame)
+		if want := strings.TrimPrefix(frame, "_start"); line[2] != want {
+			t.Errorf("the report names %q at %s, and the symbol table has %q", line[2], line[1], want)
+		}
 	}
 	return frames, stderr.String()
 }

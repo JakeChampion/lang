@@ -80,7 +80,7 @@ function main(): i32 {
       return 3;
     }
   }
-  if (band_expr(30) != 2 || color_expr(Black) != color_stmt(Black) || color_expr(Red) != 7) {
+  if (band_expr(30) != 2 || color_expr(Black) != color_stmt(Black) || color_expr(Red) != color_stmt(Red) || color_expr(Red) != 7) {
     return 4;
   }
   return 42;
