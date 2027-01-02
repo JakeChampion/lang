@@ -20,12 +20,25 @@ pub enum Turn { Leave, Straight, Left, Right, SlightLeft, SlightRight, SharpLeft
 
 // A step starts at the point `point` of the trip. `name` and `number` are those
 // of the road after it. For public transport they are the vehicle or the stop,
-// and the time.
-pub struct Step { turn: Turn, name: string, number: string, point: i32 }
+// and the time. `exit` is the number of an exit, and `toward` the place on its sign.
+// `lanes` are those before the step, from the left, or none when the app does not
+// know which ones to use.
+pub struct Step { turn: Turn, name: string, number: string, point: i32, exit: string, toward: string, lanes: Lane[] }
+
+// A lane of a road. `ways` has a bit for each direction of its arrows, and `on` the
+// bit of the one for this trip, or 0 for a lane that does not go there.
+pub struct Lane { ways: i32, on: i32 }
+
+// A step with no sign and no lanes.
+pub function step(turn: Turn, name: string, number: string, point: i32): Step {
+  Step { turn: turn, name: name, number: number, point: point, exit: "", toward: "", lanes: [] }
+}
 
 // `points` has the x and the y of each point in the world, and `metres` the
 // distance from the start to each point. `seconds` is the time of the trip.
-pub struct Trip { points: i32[], metres: f64[], steps: Step[], seconds: i32 }
+// `times` has the seconds from the start to each step, or nothing when the app knows
+// only the sum. `shape` is the line as the server wrote it, or "" for the phone.
+pub struct Trip { points: i32[], metres: f64[], steps: Step[], seconds: i32, times: f64[], shape: string }
 
 // A trip that the person can choose. `note` tells it from the others, and
 // `source` names the service that found it, or is "" for the phone.
@@ -267,7 +280,7 @@ function (own w: Walk) with_step(t: Turn, road: (string, string)): Walk {
     Round(_) => ring_point,
     _ => points.len() / 2 - 1,
   };
-  Walk { points: points, metres: metres, steps: steps.append(Step { turn: t, name: road.0, number: road.1, point: at }), ring: ring, exits: exits, ring_point: ring_point }
+  Walk { points: points, metres: metres, steps: steps.append(step(t, road.0, road.1, at)), ring: ring, exits: exits, ring_point: ring_point }
 }
 
 // Adds the points of a line. The first point of the line is the last one of the
@@ -363,7 +376,7 @@ pub function trip_of(w: trip.Ways, legs: trip.Leg[], a: trip.Spot, b: trip.Spot,
     }
   }
   let end = walk.with_step(Arrive, label(g, all, all.len() - 1));
-  Trip { points: end.points, metres: end.metres, steps: end.steps, seconds: (tenths + 5) / 10 }
+  Trip { points: end.points, metres: end.metres, steps: end.steps, seconds: (tenths + 5) / 10, times: [], shape: "" }
 }
 
 // The trip between two places of the world, or None when no road goes

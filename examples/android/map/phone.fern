@@ -21,10 +21,10 @@ function dir(): string {
 
 // What the phone has and what the app told it. `drawn` counts the frames that the
 // app asked for, and `map_on` is true while the map shows. A phone has no internet when it has no `cloud` and no `servers`.
-pub struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32], cloud: Option[cloud.Cloud], servers: journey.Servers, drawn: Cell[i32], lookup: lookup.Servers, map_on: Cell[bool] }
+pub struct Phone { time: Cell[i64], allowed: Cell[bool], fixes: Cell[bool], sent: Cell[Option[(i32, string)]], dir: string, shown: Cell[i32], asked: Cell[i32], said: Cell[string], notice: Cell[string], way: Cell[i32], cloud: Option[cloud.Cloud], servers: journey.Servers, drawn: Cell[i32], lookup: lookup.Servers, map_on: Cell[bool], languages: string[] }
 
 pub function phone(): Phone {
-  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0), cloud: None, servers: journey.OFFLINE, drawn: cell_new(0), lookup: lookup.OFFLINE, map_on: cell_new(false) }
+  Phone { time: cell_new(0i64), allowed: cell_new(true), fixes: cell_new(false), sent: cell_new(None), dir: filesystem.make_temporary_directory("fern-map").unwrap_or(""), shown: cell_new(0), asked: cell_new(0), said: cell_new(""), notice: cell_new(""), way: cell_new(0), cloud: None, servers: journey.OFFLINE, drawn: cell_new(0), lookup: lookup.OFFLINE, map_on: cell_new(false), languages: ["de-CH"] }
 }
 
 pub function device(p: Phone): map.Device {
@@ -44,7 +44,8 @@ pub function device(p: Phone): map.Device {
     cloud: p.cloud,
     servers: p.servers,
     lookup: p.lookup,
-    languages: ["de-CH"],
+    languages: p.languages,
+    clock: (seconds: i32): string => f"12:{10 + seconds / 60}",
     again: (): () => p.drawn.set(p.drawn.get() + 1),
     show: (l: Option[look.Look]): () => p.map_on.set(l.is_some()),
     show_regions: (fs: archive.MapFile[]): () => p.shown.set(fs.len()),

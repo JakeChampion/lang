@@ -14,6 +14,7 @@ import "./drive";
 import "./guide";
 import "./online";
 import "./server";
+import "./units";
 
 const SOURCE: string = "Timetables: Transitous. Their makers are at transitous.org/sources";
 
@@ -61,19 +62,19 @@ function stop_name(o: online.Item): string {
 }
 
 // The steps of a leg that starts at the point `from` and ends at `to`.
-function steps_of(l: online.Item, from: i32, to: i32, metres: f64): Option[guide.Step[]] {
+function steps_of(l: online.Item, from: i32, to: i32, metres: f64, u: units.Units): Option[guide.Step[]] {
   let (a, b) = (l.get("from")?, l.get("to")?);
   let mode = l.text("mode");
   if mode == "WALK" {
     let seconds = l.number("duration")? as i32;
-    return Some([guide.Step { turn: guide.Foot, name: stop_name(b), number: drive.time(seconds) + ", " + drive.distance(metres, false), point: from }]);
+    return Some([guide.step(guide.Foot, stop_name(b), drive.time(seconds) + ", " + u.distance(metres, false), from)]);
   }
   let line = [l.text("displayName"), l.text("routeShortName")].fold("", (out: string, s: string): string => if out != "" { out } else { s });
   let sign = l.text("headsign");
   let track = a.text("track");
   let name = vehicle(mode) + (if line == "" { "" } else { " " + line }) + (if sign == "" { "" } else { " to " + sign });
   let leave = clock_at(l.text("startTime"), a.text("tz")) + " from " + stop_name(a) + (if track == "" { "" } else { ", track " + track });
-  Some([guide.Step { turn: guide.Board, name: name, number: leave, point: from }, guide.Step { turn: guide.Alight, name: stop_name(b), number: clock_at(l.text("endTime"), b.text("tz")), point: to }])
+  Some([guide.step(guide.Board, name, leave, from), guide.step(guide.Alight, stop_name(b), clock_at(l.text("endTime"), b.text("tz")), to)])
 }
 
 // The path with the line of a leg, or with its first stop when it has no line.
@@ -94,7 +95,7 @@ function line_of(l: online.Item): string {
 }
 
 // The plan of one connection, or None when a part of it does not run.
-function plan_in(o: online.Item): Option[guide.Plan] {
+function plan_in(o: online.Item, u: units.Units): Option[guide.Plan] {
   let p = online.no_path();
   let steps: guide.Step[] = [];
   let legs = o.all("legs");
@@ -106,26 +107,26 @@ function plan_in(o: online.Item): Option[guide.Plan] {
     let before = p.at.len();
     p = p.with_leg(l)?;
     let (from, to) = (p.at[before], p.at[p.at.len() - 1]);
-    steps = steps.concat(steps_of(l, from, to, l.number("distance").unwrap_or(p.metres[to] - p.metres[from]))?);
+    steps = steps.concat(steps_of(l, from, to, l.number("distance").unwrap_or(p.metres[to] - p.metres[from]), u)?);
   }
   if p.points.len() < 4 {
     return None;
   }
   let begin = clock_at(o.text("startTime"), legs[0].get("from")?.text("tz"));
   let end = clock_at(o.text("endTime"), legs[legs.len() - 1].get("to")?.text("tz"));
-  let last = guide.Step { turn: guide.Arrive, name: "", number: end, point: p.points.len() / 2 - 1 };
-  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps.append(last), seconds: o.number("duration")? as i32 };
+  let last = guide.step(guide.Arrive, "", end, p.points.len() / 2 - 1);
+  let trip = guide.Trip { points: p.points, metres: p.metres, steps: steps.append(last), seconds: o.number("duration")? as i32, times: [], shape: "" };
   Some(guide.Plan { trip: trip, note: begin + " – " + end + " · " + rides.map(line_of).join(", "), source: SOURCE })
 }
 
 // The connections of an answer, the first one first.
-pub function plans(text: string): guide.Plan[] {
+pub function plans(text: string, u: units.Units): guide.Plan[] {
   let out: guide.Plan[] = [];
   let Some(top) = online.item(text) else {
     return out;
   };
   for o in top.all("itineraries") {
-    if let Some(p) = plan_in(o) {
+    if let Some(p) = plan_in(o, u) {
       out = out.append(p);
     }
   }
@@ -133,10 +134,10 @@ pub function plans(text: string): guide.Plan[] {
 }
 
 // Asks the server at `base` for the connections from now on.
-pub function ask(base: string, e: online.Ends): Result[guide.Plan[], online.Fault] {
+pub function ask(base: string, e: online.Ends, u: units.Units): Result[guide.Plan[], online.Fault] {
   let Some((200, text)) = server.answer(address(base, e)) else {
     return Err(online.Silent);
   };
-  let all = plans(text);
+  let all = plans(text, u);
   if all.len() == 0 { Err(online.NoWay) } else { Ok(all) }
 }
