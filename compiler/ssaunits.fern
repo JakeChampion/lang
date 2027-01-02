@@ -4503,7 +4503,7 @@ pub function may_lend(f: ssasem.Func, modes: passing.Mode[]): bool {
 function splits_result(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.CallSem && (sempair.pair_set_slot(ins.str) >= 0 || ins.str.starts_with(semscalarreturn.set_prefix())) {
+      if sempair.sets_result_word(ins) {
         return true;
       }
     }
