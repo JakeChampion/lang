@@ -35573,7 +35573,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
 // mentions has the names of facts.occ in their order.
-struct LuFn { interp: bool, checked_params: string[], ret_own: bool, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: util.NameIndex, fresh_known: bool, deciding: Cell[string[]], assumed: Cell[string[]], freshening: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
+struct LuFn { interp: bool, checked_params: string[], ret_own: bool, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: util.NameIndex, fresh_known: bool, deciding: Cell[string[]], assumed: Cell[string[]], freshening: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], held: Cell[LuAnswers], aliased: Cell[LuAnswers], cycles: Cell[i32], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -37269,7 +37269,7 @@ function lu_owned_holder(fx: LuFn, name: string, seen: string[]): bool {
 // A payload of a match on an owned name at its last use. The match takes the
 // value, so the payload is owned.
 function lu_moved_payload(fx: LuFn, name: string, seen: string[]): bool {
-  if util.has_str(fx.params, name) || lu_decl_count(fx, name) != 0 || util.has_str(seen, name) {
+  if util.has_str(fx.params, name) || lu_decl_count(fx, name) != 0 || lu_on_path(fx, seen, name) {
     return false;
   }
   let found = false;
@@ -37354,7 +37354,7 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
   if let ast.ExprUnary(u) = e {
     return u.op == ast.TryOp && lu_assigned_owned(fx, name, u.operand, seen);
   }
-  if util.has_str(seen, name) {
+  if lu_on_path(fx, seen, name) {
     return true;
   }
   let inner: string[] = seen.append(name);
@@ -37519,6 +37519,35 @@ function lu_read_root(e: ast.Expr): string {
   ow_ident_name(e)
 }
 
+// lu_held_by for the value of the local `root` that `e` reads.
+function lu_value_held_by(fx: LuFn, e: ast.Expr, root: string, path: string, seen: string[]): bool {
+  let inner = seen.append(root);
+  for group in [fx.facts.unpacked, fx.facts.matched] {
+    for v in group {
+      if v.name == root {
+        let before = lu_ask_bound(fx, v);
+        let held = lu_held_by(fx, v.init, path, inner);
+        fx.part.set(before);
+        return held;
+      }
+    }
+  }
+  let Some(init) = lu_init_of(fx, root) else {
+    return false;
+  };
+  let before = lu_ask_bound(fx, fx.facts.vars[fx.decls.find(root)]);
+  if let ast.ExprFieldAccess(fa) = e {
+    let first = ow_enclosing_field(fa);
+    if ow_ident_name(first.obj) == root {
+      fx.part.set(before);
+      before = lu_ask_part(fx, root, first.field);
+    }
+  }
+  let held = lu_held_by(fx, init, path, inner);
+  fx.part.set(before);
+  held
+}
+
 // Each handle that `e` can hold is one that `path` holds, a part of an owner. `e` is a
 // read in that path, a read of a local that one such value made, or a
 // literal, a built-in update or a call of such values and of values that
@@ -37532,33 +37561,22 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): bool {
       return true;
     }
     let root = lu_read_root(e);
-    if util.has_str(seen, root) || util.has_str(fx.params, root) || fx.assigned.has(root) {
+    if lu_on_path(fx, seen, root) || util.has_str(fx.params, root) || fx.assigned.has(root) {
       return false;
     }
-    let inner = seen.append(root);
-    for group in [fx.facts.unpacked, fx.facts.matched] {
-      for v in group {
-        if v.name == root {
-          let before = lu_ask_bound(fx, v);
-          let held = lu_held_by(fx, v.init, path, inner);
-          fx.part.set(before);
-          return held;
-        }
-      }
+    if lu_decision_open(fx) {
+      return lu_value_held_by(fx, e, root, path, seen);
     }
-    let Some(init) = lu_init_of(fx, root) else {
-      return false;
-    };
-    let before = lu_ask_bound(fx, fx.facts.vars[fx.decls.find(root)]);
-    if let ast.ExprFieldAccess(fa) = e {
-      let first = ow_enclosing_field(fa);
-      if ow_ident_name(first.obj) == root {
-        fx.part.set(before);
-        before = lu_ask_part(fx, root, first.field);
-      }
+    let asked = root + " " + p + " " + path;
+    let k = lu_answer(fx.held, asked);
+    if k >= 0 {
+      return k == 1;
     }
-    let held = lu_held_by(fx, init, path, inner);
-    fx.part.set(before);
+    let cycles = fx.cycles.get();
+    let held = lu_value_held_by(fx, e, root, path, seen);
+    if fx.cycles.get() == cycles {
+      lu_remember(fx.held, asked, held);
+    }
     return held;
   }
   match e {
@@ -37770,9 +37788,25 @@ function lu_owned_alias(fx: LuFn, name: string): bool {
 }
 
 function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): bool {
-  if util.has_str(seen, name) {
+  if lu_on_path(fx, seen, name) {
     return false;
   }
+  if lu_decision_open(fx) {
+    return lu_alias_gives_owned(fx, name, seen);
+  }
+  let k = lu_answer(fx.aliased, name);
+  if k >= 0 {
+    return k == 1;
+  }
+  let cycles = fx.cycles.get();
+  let owned = lu_alias_gives_owned(fx, name, seen);
+  if fx.cycles.get() == cycles {
+    lu_remember(fx.aliased, name, owned);
+  }
+  owned
+}
+
+function lu_alias_gives_owned(fx: LuFn, name: string, seen: string[]): bool {
   if lu_decl_count(fx, name) != 1 || !lu_assigns_owned(fx, name) {
     return false;
   }
@@ -38685,7 +38719,7 @@ function lu_stored_by_cell_new(e: ast.Expr): ast.Expr[] {
 // given for good. An alias of such a cell borrows as the cell does, and so
 // does a cell that is the result of a call that borrows.
 function lu_cell_borrows(fx: LuFn, name: string, seen: string[]): bool {
-  if !lu_is_local(fx, name) || util.has_str(seen, name) {
+  if !lu_is_local(fx, name) || lu_on_path(fx, seen, name) {
     return false;
   }
   if !lu_kept_cell(fx, name) {
@@ -39336,7 +39370,7 @@ function lu_lent_stmt(st: ast.Stmt, own r: LuLent): LuLent {
 // The local that `v` declares holds no loan at `q`, so a chain of dead
 // results is dead.
 function lu_result_dead(fx: LuFn, v: ast.StmtVar, q: ast.ExprIdent, seen: string[]): bool {
-  if ast.destructures(v) || v.name == q.name || util.has_str(seen, v.name) || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name) {
+  if ast.destructures(v) || v.name == q.name || lu_on_path(fx, seen, v.name) || lu_decl_count(fx, v.name) != 1 || util.has_str(fx.params, v.name) {
     return false;
   }
   lu_quiet_at(fx, v.name, q, [], seen)
@@ -39541,6 +39575,17 @@ function lu_answer(c: Cell[LuAnswers], name: string): i32 {
   0
 }
 
+// Whether `name` is in `seen`, the names that a rule is asking about. The
+// answer to a question that meets such a name is good for those names only, so
+// no rule keeps it. fx.cycles counts these answers.
+function lu_on_path(fx: LuFn, seen: string[], name: string): bool {
+  let on = util.has_str(seen, name);
+  if on {
+    fx.cycles.set(fx.cycles.get() + 1);
+  }
+  on
+}
+
 function lu_remember(c: Cell[LuAnswers], name: string, value: bool): bool {
   let known = c.get();
   // The cell gives up the answers, so that they grow in place.
@@ -39550,7 +39595,7 @@ function lu_remember(c: Cell[LuAnswers], name: string, value: bool): bool {
 }
 
 function lu_move_admitted(fx: LuFn, name: string, seen: string[]): bool {
-  if util.has_str(seen, name) {
+  if lu_on_path(fx, seen, name) {
     return true;
   }
   let inner = seen.append(name);
@@ -41932,10 +41977,10 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
     if astwalk.count_ident_expr(call, owner) != astwalk.count_ident_expr(a, owner) {
       continue;
     }
-    if !lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner) {
+    if !lu_held_by(fx, a, owner, []) || !lu_owner_ends(fx, site, st, names, call, at, owner) || lu_owner_read_since(fx, reached, st, call, at, owner) {
       continue;
     }
-    if lu_held_by(fx, a, owner, []) && (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, st, at, owner) {
+    if (lu_own_param(fx, owner) || lu_admitted(fx, owner)) && !lu_view_read_after(fx, st, at, owner) {
       return true;
     }
   }
@@ -41999,8 +42044,10 @@ function lu_owner_read_since(fx: LuFn, names: string[], st: ast.Stmt, call: ast.
     }
   }
   // A new value of `owner` that holds a part of the old value is no loan.
-  for s in fx.body {
-    apart = astwalk.fold_stmt_nodes(s, apart, renewal, keep, astwalk.descend_all);
+  if fx.assigned.has(owner) {
+    for s in fx.body {
+      apart = astwalk.fold_stmt_nodes(s, apart, renewal, keep, astwalk.descend_all);
+    }
   }
   let own_reads = astwalk.fold_expr(call, [], in_call);
   if let ast.StmtAssign(a) = st {
@@ -43613,7 +43660,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
     mentions = mentions.append(o.name);
   }
   let none: string[] = [];
-  LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: util.name_index([]), fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), freshening: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), spans: spans, body: fn.body, proofs: proofs }
+  LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: util.name_index([]), fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), freshening: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), held: lu_no_answers(), aliased: lu_no_answers(), cycles: cell_new(0), spans: spans, body: fn.body, proofs: proofs }
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
@@ -43627,7 +43674,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   facts = lu_ended_callback_loans(fn.body, facts);
   facts = lu_direct_callback_loans(fn.body, facts);
   let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp, proofs);
-  let fx = LuFn { ...fx0, fresh: util.name_index(lu_fresh_names(fx0)), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers() };
+  let fx = LuFn { ...fx0, fresh: util.name_index(lu_fresh_names(fx0)), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), held: lu_no_answers(), aliased: lu_no_answers() };
   let top = LuScope { frames: [], head: lu_plain_frame(fn.body, noret), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
   let out = lu_stmts(fn.body, top, None, fx, []);
   if !interp && !block {
