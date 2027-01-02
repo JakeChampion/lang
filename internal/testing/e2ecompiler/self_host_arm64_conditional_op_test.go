@@ -70,11 +70,13 @@ func TestSelfHostArm64ConditionalOpShapes(t *testing.T) {
 	}
 }
 
-const equalSelectShapes = `@noinline function zero(ok: bool): i32 { if ok { return 0; } return 0; }
+const equalSelectShapes = `import "std/process";
+
+@noinline function zero(ok: bool): i32 { if ok { return 0; } return 0; }
 @noinline function check(ok: bool): () { if ok { return; } return; }
 @noinline function differ(ok: bool): i32 { if ok { return 1; } return 2; }
 function main(): i32 {
-  let n = args().len();
+  let n = process.arguments().len();
   check(n > 3);
   return zero(n > 1) + zero(n > 2) + differ(n > 9) + differ(n > 0) - 3;
 }
