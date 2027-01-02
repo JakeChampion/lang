@@ -203,6 +203,10 @@ func abortFrames(t *testing.T, bin string, run *exec.Cmd) ([]string, string) {
 	}
 	var frames []string
 	for _, line := range abortFrameRe.FindAllStringSubmatch(stderr.String(), -1) {
+		// An inlined call has no symbol. The line of its function comes after it.
+		if line[4] != "" {
+			continue
+		}
 		addr, err := strconv.ParseUint(line[1], 16, 64)
 		if err != nil {
 			t.Fatal(err)
