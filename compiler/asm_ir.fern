@@ -1,3 +1,4 @@
+import "./internalerror";
 import "./sourcepos";
 import "./lexer";
 import "./ast";
@@ -22,6 +23,7 @@ import "./ssafixed";
 import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
+import "./ssanotes";
 import "./ssaprepare";
 import "./passcheck";
 import "./platforms";
@@ -5147,6 +5149,9 @@ function emit_buf_table_helpers(s: asmcore.EmitState, raw: bool): asmcore.EmitSt
   s
 }
 
+// __fern_memcpy: %rdx bytes from %rsi to %rdi, for ranges that do not overlap.
+// `rep movsb` is the fastest copy of 4096 bytes or more. It keeps %rcx, %r10
+// and %r11.
 function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_memcpy:\n");
   s = s.write("    movq %rdi, %rax\n");
@@ -5158,6 +5163,7 @@ function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    jbe .Lmcp_16_32\n");
   s = s.write("    cmpq $64, %rdx\n");
   s = s.write("    jbe .Lmcp_33_64\n");
+  s = s.write("    cmpq $4096, %rdx\n    jae .Lmcp_large\n");
   s = s.write("    leaq -64(%rdi,%rdx), %r8\n");
   s = s.write("    leaq -64(%rsi,%rdx), %r9\n");
   s = s.write(".Lmcp_bulk:\n");
@@ -5175,6 +5181,7 @@ function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    vmovdqu %ymm1, 32(%r8)\n");
   s = s.write("    vzeroupper\n");
   s = s.write("    ret\n");
+  s = s.write(".Lmcp_large:\n    movq %rcx, %r8\n    movq %rdx, %rcx\n    cld\n    rep movsb\n    movq %r8, %rcx\n    ret\n");
   s = s.write(".Lmcp_33_64:\n");
   s = s.write("    vmovdqu (%rsi), %ymm0\n");
   s = s.write("    vmovdqu -32(%rsi,%rdx), %ymm1\n");
@@ -6310,7 +6317,8 @@ function emit_ir_runtime_part_6(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    addq %rcx, %rdi\n");
     s = s.write("    movq %rsi, %rcx\n");
     s = s.write("    movq %rdx, %rsi\n");
-    s = s.write("    rep movsb\n");
+    s = s.write("    movq %rcx, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
     s = s.write("    movl $1, %eax\n");
     s = s.write(".Lsg_ret:\n");
     s = s.write("    ret\n");
@@ -6376,13 +6384,17 @@ function emit_ir_runtime_part_6(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    movq %rdi, 16(%rax)\n");
     s = s.write("    leaq (%rcx,%rsi), %r9\n");
     s = s.write("    movq %r9, 24(%rax)\n");
-    s = s.write("    movq %rsi, %r9\n");
+    s = s.write("    movq %rax, %r10\n");
+    s = s.write("    movq %rsi, %r11\n");
     s = s.write("    movq (%r8), %rsi\n");
-    s = s.write("    rep movsb\n");
-    s = s.write("    movq %rdx, %rsi\n");
-    s = s.write("    movq %r9, %rcx\n");
-    s = s.write("    rep movsb\n");
-    s = s.write("    addq $16, %rax\n");
+    s = s.write("    pushq %rdx\n");
+    s = s.write("    movq %rcx, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
+    s = s.write("    popq %rsi\n");
+    s = s.write("    leaq 32(%r10,%rcx), %rdi\n");
+    s = s.write("    movq %r11, %rdx\n");
+    s = s.write("    call __fern_memcpy\n");
+    s = s.write("    leaq 16(%r10), %rax\n");
     s = s.write("    ret\n");
   }
   s
@@ -8255,8 +8267,7 @@ function ssa_check_allocation(f: ssa.SFunc, imm: ssa.Imms, floats: bool[], alloc
   };
   let why = ssaalloccheck.check(f, alloc.reg_of, rules);
   if why != "" {
-    eprint("SSA allocation check: " + label_name + ": " + why);
-    exit(3);
+    internalerror.stop("register allocation", "SSA allocation check: " + label_name + ": " + why);
   }
 }
 
@@ -14195,6 +14206,11 @@ function ssa_term(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
     if ssa_rotates(f, fr, ssa.block_index(fr.blk_pos, blk.id), t.target) {
       let h = f.blocks[ssa.block_index(fr.blk_pos, t.target)];
       let hfu = ssa_fuse(ssa_fuse_view(fr), h);
+      if s.ssa_notes && !s.records() {
+        let at_homes = ssa_note_homes(reg_of, s);
+        s = ssa_note(s, ssanotes.block("block", h, at_homes, fr.imm));
+        s = ssa_note(ssa_note_insts(h, 0, h.insts.len(), at_homes, s), ssanotes.end(h.term));
+      }
       return ssa_brif(f, fr, h, reg_of, lp, next, top, hfu, ssa_fused_test(fr, reg_of, hfu, asmcore.ssa_join(lp, blk.id), s));
     }
     return ssa_jump_on(f, fr, reg_of, lp, t.target, next, s);
@@ -14524,6 +14540,16 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     s = ssa_frame(s, saved, frame, canary);
   }
   s = asmcore.EmitState { ...s, ssa_save: save, ssa_arg_homes: homes, ssa_lane_slots: asmcore.ssa_lane_slot_table(reg_of, lanes), slot_load_at: -1, ssa_konst: imm.konst, ssa_konst_value: imm.value };
+  let note_homes: string[] = [];
+  let early_note_homes: string[] = [];
+  if s.ssa_notes && !s.records() {
+    note_homes = ssa_note_homes(reg_of, s);
+    if split.early.len() > 0 {
+      early_note_homes = ssa_note_homes(early_homes.homes, s);
+    }
+    s = ssa_note(s, "func" + ssa_note_params(f, homes));
+  }
+  let noting = note_homes.len() > 0;
   s = ssa_load_params(f, if split.early.len() > 0 { early_homes.entry } else { reg_of }, s);
   let frame_homes = reg_of;
   let tops = if s.size { __alloc_bool(f.blocks.len()) } else { ssa_loop_tops(f, fr, reg_of) };
@@ -14538,6 +14564,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     if skipped[bi] {
+      if noting {
+        s = ssa_note(s, ssanotes.block("skip", blk, note_homes, imm));
+      }
       fusions = ssa_retain_fusion(fusions, ssa_fuse(ssa_fuse_view(fr), blk), s.retain_prepared);
       s = asmcore.dbg_labels(s, dbg, fn_label, pos, pos + blk.insts.len() + 1);
       pos = pos + blk.insts.len() + 1;
@@ -14564,6 +14593,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
     s = s.lab_def(ssa_blab(fr, lp, blk.id));
     let early = split.early.len() > 0 && split.early[bi];
+    let at_homes = if early { early_note_homes } else { note_homes };
+    if noting {
+      s = ssa_note(s, ssanotes.block("block", blk, at_homes, imm));
+    }
     let reg_of = if early { early_homes.homes } else { frame_homes };
     if split.early.len() > 0 && split.sites[bi] {
       if cfi_framed {
@@ -14584,6 +14617,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = asmcore.dbg_label(s, dbg, fn_label, pos + ii);
       let ins = blk.insts[ii];
       let index_lea = if s.symbols { "" } else { ssa_index_lea(blk, ii, blk.insts.len() - fu.n, fr, reg_of) };
+      if noting {
+        s = ssa_note_insts(blk, ii, if index_lea == "" { ii + 1 } else { ii + 4 }, at_homes, s);
+      }
       if index_lea != "" {
         s = asmcore.ssa_prepared_loc(prepared.source.values, ins.result, s);
         s = asmcore.ssa_x0_forget(s.write(index_lea));
@@ -14602,6 +14638,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
     }
     s = asmcore.dbg_labels(s, dbg, fn_label, pos + ii, pos + blk.insts.len());
     s = asmcore.ssa_fused_loc(prepared.source, blk, ii, tailed, s);
+    if noting && !tailed {
+      s = ssa_note(ssa_note_insts(blk, ii, blk.insts.len(), at_homes, s), ssanotes.end(blk.term));
+    }
     if fu.eq >= 0 {
       let mask = cold.by_pos[pos + fu.eq];
       s = ssa_cold_save(s, mask, fr.cold_base, save, false);
@@ -14646,6 +14685,44 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   s = asmcore.EmitState { ...s, ssa_save: 0, ssa_arg_homes: [], ssa_trap_suffix: "", ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
   s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg);
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, homes, fusions)
+}
+
+// A note does not change the text: the load of a slot before it still makes a
+// store to the same slot after it redundant.
+function ssa_note(s: asmcore.EmitState, text: string): asmcore.EmitState {
+  let after_load = s.slot_load_at >= 0 && s.slot_load_at == s.out_pos();
+  s = s.write("#@ " + text + "\n");
+  if after_load { asmcore.EmitState { ...s, slot_load_at: s.out_pos() } } else { s }
+}
+
+// A vector lane slot has its value at the low address of its two words.
+function ssa_note_homes(reg_of: i32[], s: asmcore.EmitState): string[] {
+  let out: string[] = [];
+  for h in reg_of {
+    out = out.append(if h == -1 { "-" } else if h >= 0 { ssa_loc(h, s) } else {
+      let disp = ssa_slot_disp(ssa.spill_slot(h), s);
+      util.i32_to_string(if ssa_lane_disp(disp, s) { disp - 8 } else { disp }) + "(%rbp)"
+    });
+  }
+  out
+}
+
+function ssa_note_params(f: ssa.SFunc, homes: i32[]): string {
+  let out = "";
+  for p in 0..f.nparams {
+    let place = if p < ssa_reg_params(f) { ssa_reg(ssa_param_loc(f, p)) } else { util.i32_to_string(8 + p * 8) + "(%rsp)" };
+    out = out + " " + util.i32_to_string(p) + "@" + place;
+  }
+  out
+}
+
+function ssa_note_insts(blk: ssa.SBlock, from: i32, to: i32, homes: string[], s: asmcore.EmitState): asmcore.EmitState {
+  for k in from..to {
+    if blk.insts[k].kind_tag != ssa.PhiIns && blk.insts[k].kind_tag != ssa.ParamIns {
+      s = ssa_note(s, ssanotes.at(blk.insts[k], ircore.is_runtime_helper_call(blk.insts[k].str, s), homes));
+    }
+  }
+  s
 }
 
 function ssa_retain_allocation(s: asmcore.EmitState, prepared: ssaprepare.Body, label_name: string, context: Option[ssaprepare.Context], entry: ssaprepare.ReleaseEntry, alloc: ssa.Alloc, fr: SsaFrame, frame: i32, framed: bool, homes: i32[], fusions: ssaprepare.Fusion[]): asmcore.EmitState {
@@ -15478,7 +15555,7 @@ function helper_call_needs(name: string, s: asmcore.EmitState): asmcore.EmitStat
     s = s.need("str_borrow");
   }
   if name == "__fern_str_grow" || name == "__fern_str_grow_range" || name == "__fern_str_grow_fresh" || name == "__fern_str_grow_fresh_range" {
-    s = s.need("str_grow");
+    s = s.need("str_grow").need("memcpy");
   }
   if name == "__fern_account_entry" {
     s = s.need("account");

@@ -405,40 +405,6 @@ func (c *checker) settleLitArrayByCall(call *ast.Call, fa *ast.FieldAccess, hint
 	return nil
 }
 
-// settleLitMapByCall gives a literal map local the types that a call on it
-// names: the value type of a typed destination of get or get_or, and the
-// types of a typed key and a typed value that insert, set or get_or passes.
-func (c *checker) settleLitMapByCall(call *ast.Call, fa *ast.FieldAccess, hint ast.Type, s *scope) {
-	id, ok := fa.Target.(*ast.Ident)
-	if !ok {
-		return
-	}
-	decl := s.lookupVarDecl(id.Name)
-	if decl == nil || c.litCompositeOf[decl] == nil || !typedMap(decl.Type) {
-		return
-	}
-	args := slices.Clone(decl.Type.(ast.StructType).Args)
-	switch fa.Field {
-	case "get":
-		if o, ok := hint.(ast.EnumType); ok && o.Name == "Option" && len(o.Args) == 1 {
-			args[1] = o.Args[0]
-		}
-	case "get_or":
-		if settledNumeric(hint) {
-			args[1] = hint
-		}
-		fallthrough
-	case "insert", "set":
-		for i := range min(len(call.Args), 2) {
-			if t := c.litStepArgType(call, call.Args[i], s); t != nil {
-				args[i] = t
-			}
-		}
-	}
-	c.litCompositeReads[id] = decl
-	c.settleLitCompositeLocal(id, ast.StructType{Name: "Map", Args: args})
-}
-
 // settleLitArrayStepByHint is the type that an append or a with call on an
 // array literal gives the literal: the typed destination hint, or an array of
 // the type of a typed argument. The literal locals that the argument reads
@@ -2424,6 +2390,11 @@ func (c *checker) walkLitInitParts(e ast.Expr, path []int, visit func(ast.Expr, 
 			c.walkLitInitParts(x.Elems[path[0]], path[1:], visit)
 		}
 		return
+	case *ast.MapLit:
+		for _, ent := range x.Entries {
+			c.walkLitInitParts([]ast.Expr{ent.Key, ent.Value}[path[0]], path[1:], visit)
+		}
+		return
 	case *ast.StructLit:
 		if sd := c.info.Structs[x.TypeName]; sd != nil && path[0] < len(sd.TypeParams) {
 			for _, part := range c.structParamExprs(sd, sd.TypeParams[path[0]], []ast.Expr{x}) {
@@ -3183,8 +3154,13 @@ func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 func (c *checker) settleParamParts(fn *ast.FuncDecl, call *ast.Call, j int, tp string, want ast.Type) {
 	sub := map[string]ast.Type{}
 	for k, p := range fn.TypeParams {
-		if k < len(call.TypeArgs) {
-			sub[p] = call.TypeArgs[k]
+		if k >= len(call.TypeArgs) {
+			continue
+		}
+		sub[p] = call.TypeArgs[k]
+		if p != tp && c.openFloatArg(call, fn, k) {
+			// The call stores f64 for a float that is still open.
+			sub[p] = ast.FloatType{Polymorphic: true}
 		}
 	}
 	sub[tp] = want

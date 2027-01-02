@@ -24,6 +24,8 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		return nil
 	}
 
+	// A built-in method has no body to make an instance of.
+	maps.DeleteFunc(info.GenericFuncs, func(_ string, fn *ast.FuncDecl) bool { return fn.Body == nil })
 	generics := maps.Clone(info.GenericFuncs)
 	instantiations := map[instKey][]ast.Type{}
 	structInsts := map[instKey][]ast.Type{}

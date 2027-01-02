@@ -19,7 +19,7 @@ function dv_call0(recv: ast.Expr, m: string): ast.Expr {
   astbuild.e_call(astbuild.e_field_access(recv, m), noargs)
 }
 
-pub function dv_call1(recv: ast.Expr, m: string, arg: ast.Expr): ast.Expr {
+function dv_call1(recv: ast.Expr, m: string, arg: ast.Expr): ast.Expr {
   let args: ast.Expr[] = [arg];
   astbuild.e_call(astbuild.e_field_access(recv, m), args)
 }

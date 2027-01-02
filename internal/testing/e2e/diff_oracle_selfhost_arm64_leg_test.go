@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/fernsmith"
+	"github.com/jakechampion/lang/internal/testing/ssatext"
 )
 
 const selfHostArm64DiffKnownFile = "selfhost-diff-arm64-known-divergences.txt"
@@ -143,6 +145,18 @@ func runSelfHostArm64Seed(t *testing.T, fernBin, stdlibRoot, qemu, src string, f
 	if err != nil {
 		return nil, fmt.Sprintf("%v\n%s%s", err, out,
 			strictIRBailSite(fernBin, "arm64-linux", flags, env, srcPath, stdlibRoot, out))
+	}
+	if len(flags) == 0 {
+		asmPath := filepath.Join(dir, "prog.s")
+		out, hung, err := compileSelfHostSeed(fernBin, append(slices.Clone(env), ssatext.Notes), "-target", "arm64-linux", "-emit", "asm", "-o", asmPath, srcPath, stdlibRoot)
+		if hung {
+			reportCompileHang(failf, src)
+			return nil, ""
+		}
+		if err != nil {
+			t.Fatalf("the compile of the text failed after that of the program: %v\n%s", err, out)
+		}
+		checkSSAText(t, asmPath, ssatext.ARM64, src, failf)
 	}
 	if err := os.Chmod(binPath, 0o755); err != nil {
 		t.Fatalf("chmod: %v", err)

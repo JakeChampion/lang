@@ -21,11 +21,11 @@
 #
 # tracked-artifact: fern.fern/stage2
 #
-# HOW THIS IS MEASURED. The `driver-sizes` job of test-e2e-selfhost.yml reads
+# HOW THIS IS MEASURED. The `drivers` job of test-e2e-selfhost.yml reads
 # the driver names out of this file, builds every one of them
 # (TestSelfHostWarmStockDriver; fern.fern/stage2 is the warmed fern.fern run
-# over its own source), stats each into FERN_DRIVER_SIZE_REPORT, and compares
-# that report against this file. Both compilers' output is deterministic per
+# over its own source) and stats each into FERN_DRIVER_SIZE_REPORT. The
+# `driver-sizes` job compares that report against this file. Both compilers' output is deterministic per
 # input, so a given commit yields the same byte count on any runner — a
 # difference here is a real change in the sources, the stdlib, the pin or
 # (for fern.fern/stage2) the current compiler's codegen, not runner noise. A
@@ -50,7 +50,7 @@
 # prints the corrected lines ready to paste. Keep the reason in the PR, not
 # here; this file is a set of current facts.
 
-# x86-64. The `driver-sizes` job is x86-only (the aarch64 lane skips the x86
+# x86-64. The `drivers` job is x86-only (the aarch64 lane skips the x86
 # driver builds), so there is one architecture to baseline and no per-arch split.
 
 # PICK THE DENOMINATOR THAT SEES YOUR CHANGE. A change confined to one module is
@@ -74,7 +74,7 @@ drivers/runtime_run.fern 27262528
 drivers/asm_load_run.fern 20984224
 drivers/asm_modload_run.fern 19292112
 drivers/asm_ir_run.fern 18808400
-drivers/asm_run.fern 17145552
+drivers/asm_run.fern 18009856
 drivers/wasm_ir_run.fern 15719472
 drivers/wasm_run.fern 15730304
 drivers/wasm_runio_run.fern 15624768

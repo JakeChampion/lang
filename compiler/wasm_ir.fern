@@ -1,4 +1,5 @@
 import "core/map";
+import "./internalerror";
 import "./ast";
 import "./platforms";
 import "./typeref";
@@ -5060,8 +5061,7 @@ function wasm_text_const(o: ir.Op): string {
   }
   // The target check gives E047 at such a literal in the source.
   if !platforms.fits_usize(o.str, platforms.Wasm32WasiTarget) {
-    eprint("fern: internal error: the usize constant " + o.str + " does not fit in 32 bits");
-    exit(3);
+    internalerror.stop("instruction selection", "the usize constant " + o.str + " does not fit in 32 bits");
   }
   o.str
 }
@@ -5720,8 +5720,7 @@ function produced_result_wat(r: irtables.Lowered): string {
   if r.result_kind == valueclass.Lane {
     return " (result v128)\n";
   }
-  eprint("fern: error: produced body " + r.name + " carries no result kind");
-  exit(3);
+  internalerror.stop("instruction selection", "produced body " + r.name + " carries no result kind");
   ""
 }
 
