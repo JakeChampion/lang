@@ -208,6 +208,9 @@ func linesAgreeWithGo(t *testing.T, before, after string, lines []string) {
 			}
 			want := lead.FindAllString(string(goOut), -1)
 			got := lead.FindAllString(string(shOut), -1)
+			if strings.Contains(string(shOut), "error: internal: ") {
+				t.Errorf("the compiler gives an internal error\n%s", shOut)
+			}
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
 				t.Errorf("diagnostics differ\n--- Go ---\n%s--- self-host ---\n%s", goOut, shOut)
 			}
