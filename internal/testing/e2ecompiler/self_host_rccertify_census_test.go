@@ -996,13 +996,13 @@ func TestSelfHostRcCertifySendHelpers(t *testing.T) {
 import "std/worker";
 enum Shape { Dot, Line(string), Group(Place[]) }
 struct Place { line: i32, name: string }
-struct Edit { at: Place, text: string, all: Place[], shape: Shape, tags: Map[string, Place], last: Option[Place], pair: (string, i32[]) }
+struct Edit { at: Place, text: string, all: Place[], shape: Shape, tags: Map[string, Place], last: Option[Place], twice: Option[Option[Place]], pair: (string, i32[]) }
 function work(e: Edit): Edit { Edit { ...e, text: e.text + "!" } }
 function main(): i32 {
   let p = Place { line: 3, name: "a" + 1.to_string() };
   let tags: Map[string, Place] = Map { };
   tags = tags.insert("k", p);
-  let e = Edit { at: p, text: "x" + 2.to_string(), all: [p, p], shape: Group([p]), tags: tags, last: Some(p), pair: ("y", [1, 2]) };
+  let e = Edit { at: p, text: "x" + 2.to_string(), all: [p, p], shape: Group([p]), tags: tags, last: Some(p), twice: Some(Some(p)), pair: ("y", [1, 2]) };
   let r = worker.spawn((): Edit => work(e)).join();
   print(r.text + r.at.name);
   0
