@@ -1,10 +1,27 @@
 // Makes the layers of a vector tile for the tests.
+import "core/iter";
 import "std/array";
+import "std/mvt";
 import "std/protobuf";
+
+// The message of a value of a feature.
+function message(v: mvt.Value): u8[] {
+  match v {
+    mvt.Text(t) => protobuf.string_field(1, t),
+    mvt.Real(r) => [25u8].concat((0..8).map((i: i32): u8 => (f64_bits(r) >> 8 * i) as u8).collect()),
+    mvt.Whole(n) => protobuf.varint_field(4, n),
+    mvt.Flag(f) => protobuf.varint_field(7, if f { 1i64 } else { 0i64 }),
+  }
+}
+
+// The layer `of_values` where each value is a text.
+pub function layer(name: string, features: (i32, (string, string)[], i32[])[]): u8[] {
+  of_values(name, features.map((f: (i32, (string, string)[], i32[])): (i32, (string, mvt.Value)[], i32[]) => (f.0, f.1.map((p: (string, string)): (string, mvt.Value) => (p.0, mvt.Text(p.1))), f.2)))
+}
 
 // A layer of a tile. Each feature has its shape, its keys with their values, and
 // its commands.
-pub function layer(name: string, features: (i32, (string, string)[], i32[])[]): u8[] {
+pub function of_values(name: string, features: (i32, (string, mvt.Value)[], i32[])[]): u8[] {
   let (keys, values, out) = ([] as u8[], [] as u8[], [] as u8[]);
   let n = 0;
   let packed = (ns: i32[]): u8[] => ns.flat_map((v: i32): u8[] => protobuf.encode_varint(v as i64));
@@ -12,7 +29,7 @@ pub function layer(name: string, features: (i32, (string, string)[], i32[])[]): 
     let tags: i32[] = [];
     for (k, v) in pairs {
       keys = keys.concat(protobuf.string_field(3, k));
-      values = values.concat(protobuf.bytes_field(4, protobuf.string_field(1, v)));
+      values = values.concat(protobuf.bytes_field(4, message(v)));
       tags = tags.append(n).append(n);
       n += 1;
     }

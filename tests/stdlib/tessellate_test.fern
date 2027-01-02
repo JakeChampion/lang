@@ -1,5 +1,6 @@
 // Tests of std/tessellate: the triangles of polygons cover them exactly one
-// time, and the triangles of lines have the width of the line.
+// time, the triangles of lines have the width of the line, and the walls of blocks
+// face to the outside.
 import "core/cmp";
 import "std/array";
 import "std/f64";
@@ -158,6 +159,29 @@ function test_lines(): test.TestOutcome {
   test.assert_eq(lines.join("\n"), "4 2 2000 100\n8 6 2400 100\n6 4 4000 200\n10 6 4200 200\n10 8 8000 400\n9 5 4015 200\n10 6 4200 200\n0 0 0 0\n4 2 1310700 32767")
 }
 
+// The walls of a square with a square hole. Each has its place and the direction that it
+// faces, which is out of the block.
+function test_blocks(): test.TestOutcome {
+  let p = [0, 0, 30, 0, 30, 30, 0, 30, 10, 10, 10, 20, 20, 20, 20, 10];
+  let starts = [0, 4];
+  let t = tessellate.fill([], p, starts, 100);
+  let raised = (own b: tessellate.Blocks, low: i32, high: i32): tessellate.Blocks => tessellate.raise(b, p, starts, t, 100, low, high);
+  let one = raised(tessellate.no_blocks(), 2, 9);
+  let two = raised(raised(tessellate.no_blocks(), 2, 9), -3, 300);
+  let low = (w: i32): i32 => w << 16 >> 16;
+  let walls: string[] = [];
+  for k in 0..8 {
+    let v = 2 * (8 + 4 * k);
+    let word = two.vertices[v + 1];
+    walls = walls.append(f"{low(two.vertices[v])},{two.vertices[v] >> 16} {low(word)}-{low(two.vertices[v + 3])} {word << 8 >> 24},{word >> 24}");
+  }
+  let n = one.vertices.len() / 2;
+  let second = two.indices.slice(one.indices.len(), two.indices.len());
+  let moved = second.len() == one.indices.len() && second == one.indices.map((i: i32): i32 => i + n);
+  let inside = one.indices.all((i: i32): bool => i >= 0 && i < n);
+  test.assert_eq(f"{n} {one.indices.len() - t.len()} {moved} {inside} {low(two.vertices[2 * n + 1])}\n" + walls.join("\n"), "40 48 true true 300\n0,30 2-9 -127,0\n0,0 2-9 0,-127\n30,0 2-9 127,0\n30,30 2-9 0,127\n20,10 2-9 0,127\n10,10 2-9 127,0\n10,20 2-9 0,-127\n20,20 2-9 -127,0")
+}
+
 function main(): i32 {
   let r = test.new("std/tessellate");
   r = r.it("simple polygons", test_simple);
@@ -165,5 +189,6 @@ function main(): i32 {
   r = r.it("many points and many holes", test_many);
   r = r.it("rings that cross", test_crossed);
   r = r.it("lines", test_lines);
+  r = r.it("blocks", test_blocks);
   r.finish()
 }

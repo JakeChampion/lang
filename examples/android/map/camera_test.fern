@@ -104,6 +104,46 @@ function main(): i32 {
     test.pass()
   });
 
+  r = r.it("a height goes up on a map that leans", (): test.TestOutcome => {
+    let (x, y) = camera.place_of(13.4, 52.5);
+    let c = camera.Camera { x: x, y: y, zoom: 16.0, turn: 0.0, lean: 0.7 };
+    let side = 16384.0;
+    let t = camera.Tile { z: 14, x: (x * side) as i32, y: (y * side) as i32, copy: 0 };
+    let (u, v) = ((x * side - t.x as f64) * camera.EXTENT, (y * side - t.y as f64) * camera.EXTENT);
+    let m = c.raised(V, t, 1.0);
+    // The pixel and the depth of a point that is some metres above the middle of the map.
+    let of = (metres: f64, south: f64): (f64, f64, f64) => {
+      let sum = (k: i32): f64 => m[k] * u + m[k + 4] * (v + south) + m[k + 8] * metres + m[k + 12];
+      (540.0 + 540.0 * sum(0) / sum(3), 1000.0 - 1000.0 * sum(1) / sum(3), sum(2) / sum(3))
+    };
+    let (foot, roof, near) = (of(0.0, 0.0), of(50.0, 0.0), of(0.0, 50.0));
+    // 50 m have this count of pixels at the middle of the map. A point that is higher is
+    // nearer to the eye.
+    let pixels = 50.0 * c.size(V) / (40075016.7 * (52.5 * math.PI / 180.0).cos());
+    let up = pixels * c.lean.sin() / (1.0 - pixels * c.lean.cos() / 3000.0);
+    let good = close(foot.0, 540.0, 0.01) && close(foot.1, 1000.0, 0.01) && close(roof.0, 540.0, 0.01) && close(roof.1, 1000.0 - up, 0.1);
+    held(good && roof.2 < foot.2 && near.2 < foot.2 && foot.2.abs() < 1.0, f"foot {foot.0} {foot.1} {foot.2}, roof {roof.0} {roof.1} {roof.2} and not {1000.0 - up}")
+  });
+
+  r = r.it("a box shows when a part of it is on the window", (): test.TestOutcome => {
+    let (x, y) = camera.place_of(13.4, 52.5);
+    let c = camera.Camera { x: x, y: y, zoom: 16.0, turn: 0.4, lean: 0.9 };
+    let side = 16384.0;
+    let t = camera.Tile { z: 14, x: (x * side) as i32, y: (y * side) as i32, copy: 0 };
+    let m = c.raised(V, t, 1.0);
+    // The place in the tile that the pixel shows, and a box of 10 units on it.
+    let at = (px: f64, py: f64, high: f64): bool => {
+      let (u, v) = c.place(V, px, py);
+      let (tx, ty) = ((u * side - t.x as f64) * camera.EXTENT, (v * side - t.y as f64) * camera.EXTENT);
+      camera.shows(m, tx - 5.0, ty - 5.0, tx + 5.0, ty + 5.0, high)
+    };
+    let on = at(540.0, 1000.0, 9.0) && at(5.0, 5.0, 9.0) && at(1075.0, 1995.0, 9.0);
+    let off = at(-60.0, 1000.0, 9.0) || at(1140.0, 1000.0, 9.0) || at(540.0, -60.0, 9.0) || at(540.0, 2300.0, 9.0);
+    // The place of a tower is below the window, and its roof is on it. A box around the
+    // whole window has no corner on it.
+    held(on && !off && at(540.0, 2300.0, 200.0) && camera.shows(m, -9999.0, -9999.0, 9999.0, 9999.0, 9.0), f"{on} {off}")
+  });
+
   r = r.it("the tiles cover the window one time", (): test.TestOutcome => {
     let c = berlin();
     let ts = c.tiles(V, 14);

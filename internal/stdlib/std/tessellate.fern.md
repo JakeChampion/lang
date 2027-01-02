@@ -1,6 +1,6 @@
 # Triangles from polygons and lines
 
-This module changes polygons and lines into triangles, for a GPU that can draw only triangles.
+This module changes polygons, lines and blocks into triangles, for a GPU that can draw only triangles.
 
 ## Model
 
@@ -21,6 +21,13 @@ Only a point with a turn to the outside can be in an ear, and there are few such
 3. The distance from the start of the line, with 16 bits, and then the side and the tip, with 8 bits each. The distance stops at 32767. The side is -127 at one edge, 0 in the middle and 127 at the other edge. The tip is 0 in the line and 127 at the far end of a round end.
 
 A round end or a round turn is a rectangle that goes past the point by half the width. The shader cuts the circle from it: a pixel is in the line where the length of (side, tip) is less than 127. So a round end needs only two more vertices, and it is a true circle at each width.
+
+## The vertices of a block
+
+`raise` makes a block from a polygon: a wall at each side of it, and a roof. A block has no floor. Thus a map can show its buildings with their height. `Blocks` has the vertices and the triangles of many blocks. A vertex is two words of 32 bits:
+
+1. The x and the y of the point, with 16 bits each.
+2. The height, with 16 bits, and then the x and the y of the direction that the wall faces, with 8 bits each. The number 127 is one. The direction of a roof is 0 and 0.
 
 ## Contracts
 
@@ -77,13 +84,15 @@ function main(): i32 {
 <<polygons>>
 
 <<lines>>
+
+<<blocks>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module changes polygons and lines into triangles.
+// This module changes polygons, lines and blocks into triangles.
 import "core/cmp";
 import "std/array";
 import "std/f64";
@@ -842,5 +851,51 @@ function finished(own out: Lines, s: Stop, start: i32, w: Way, first: Option[Way
   }
   let at = out.count();
   out.sides(s, w).quad(start, at).end(s, at, w, Way { x: -w.y, y: w.x }, cap)
+}
+```
+
+### `blocks`
+
+Each wall has vertices of its own, because two walls at a corner face different directions. A wall of a hole faces into the hole, because the points of a hole go the other way round.
+
+```fern
+<<blocks>>=
+// `vertices` has two words for each vertex, and `indices` three indexes of vertices for
+// each triangle.
+pub struct Blocks { vertices: i32[], indices: i32[] }
+
+pub function no_blocks(): Blocks {
+  Blocks { vertices: [], indices: [] }
+}
+
+// Adds the walls and the roofs of polygons, from the height `low` to the height `high`.
+// `triangles` has the triangles of `fill` for the same polygons with the base `base`.
+pub function raise(own out: Blocks, points: [i32], starts: [i32], triangles: [i32], base: i32, low: i32, high: i32): Blocks {
+  let Blocks { vertices, indices } = out;
+  let roof = vertices.len() / 2 - base;
+  for i in 0..points.len() / 2 {
+    vertices = vertices.append(pair(points[2 * i], points[2 * i + 1])).append(high & 65535);
+  }
+  for t in triangles {
+    indices = indices.append(t + roof);
+  }
+  for k in 0..starts.len() {
+    let end = end_of(points, starts, k);
+    let a = end - 1;
+    for b in starts[k]..end {
+      let (w, length) = way([points[2 * a], points[2 * a + 1], points[2 * b], points[2 * b + 1]], 0);
+      if length > 0.0 {
+        let face = pair(0, (w.x * 127.0).round() as i32 & 255 | ((w.y * 127.0).round() as i32 & 255) << 8);
+        let at = vertices.len() / 2;
+        for p in [a, b] {
+          let place = pair(points[2 * p], points[2 * p + 1]);
+          vertices = vertices.append(place).append(low & 65535 | face).append(place).append(high & 65535 | face);
+        }
+        indices = indices.append(at).append(at + 1).append(at + 3).append(at).append(at + 3).append(at + 2);
+      }
+      a = b;
+    }
+  }
+  Blocks { vertices: vertices, indices: indices }
 }
 ```
