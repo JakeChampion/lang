@@ -306,6 +306,7 @@ function device(ctx: android.App, st: stage.Stage, c: cloud.Cloud, g: Guide): ma
       log.info(f"map: {fs.len()} map files");
     },
     show_way: (points: i32[]): () => stage.show_way(st, points),
+    place_at: (x: f64, y: f64, slack: f64): Option[look.Named] => stage.place_at(st, x, y, slack),
     again: (): () => stage.again(st),
     trim: (all: bool): () => if all { stage.trim(st) } else { stage.spare(st) },
     busy: (): bool => stage.busy(st),

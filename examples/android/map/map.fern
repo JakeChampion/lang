@@ -51,7 +51,8 @@ import "./wishes";
 // and None ends that. `cloud` has the tiles of a server, and `servers` the
 // addresses of those for routes. `lookup` has those of the search. `show` gets
 // None while a page is over the map. `clock` gives the local
-// time after some seconds, such as "14:32". The functions after it are those of
+// time after some seconds, such as "14:32". `place_at` gives the place whose name is at a
+// pixel of the map, or at most some pixels from it. The functions after it are those of
 // stage.fern.
 pub struct Device {
   now: () => i64,
@@ -71,6 +72,7 @@ pub struct Device {
   show: (Option[look.Look]) => (),
   show_regions: (archive.MapFile[]) => (),
   show_way: (i32[]) => (),
+  place_at: (f64, f64, f64) => Option[look.Named],
   again: () => (),
   trim: (bool) => (),
   busy: () => bool,
@@ -334,7 +336,7 @@ function (own m: Model) touched(dev: Device, fs: ui.Finger[]): own Model {
   let same = cam == m.cam;
   let next = Model { ...m, hand: h, cam: cam, flight: if h.held() { None } else { m.flight }, follow: m.follow && same && !h.coasting() };
   match done {
-    hand.Tap(x, y) => if next.journey.drives() { next } else { next.tapped(w, x, y) },
+    hand.Tap(x, y) => if next.journey.drives() { next } else { next.tapped(dev, w, x, y) },
     hand.Nothing => next,
   }
 }
@@ -981,8 +983,8 @@ const SPOTS: i32 = 12;
 // A finger is on a place when it is at most this many dp from it.
 const FINGER: f64 = 24.0;
 
-// The place nearby under a tap.
-function (own m: Model) tapped(w: Window, x: f64, y: f64): own Model {
+// The place under a tap: one of those nearby, or one with its name on the map.
+function (own m: Model) tapped(dev: Device, w: Window, x: f64, y: f64): own Model {
   let best: Option[places.Place] = None;
   let least = FINGER * w.density;
   for p in m.near.shown() {
@@ -995,7 +997,7 @@ function (own m: Model) tapped(w: Window, x: f64, y: f64): own Model {
     }
   }
   let Some(p) = best else {
-    return m;
+    return m.tapped_name(dev, w, x, y);
   };
   let (px, py) = camera.place_of(p.longitude, p.latitude);
   Model { ...m, journey: m.journey.ended(), chosen: Some(Chosen { name: p.name, note: p.country, x: px, y: py }) }
@@ -1128,6 +1130,20 @@ function bars(m: Model, s: ui.Screen, dev: Device): (ui.El[Msg][], ui.El[Msg][])
   };
   ([search_bar(s)], low)
 }
+
+// A tap on a name does not end the plans of a trip.
+function (own m: Model) tapped_name(dev: Device, w: Window, x: f64, y: f64): own Model {
+  if m.journey.stage.is_busy() {
+    return m;
+  }
+  let Some(p) = dev.place_at(x, y, NAME * w.density) else {
+    return m;
+  };
+  Model { ...m, chosen: Some(Chosen { name: p.name, note: nearby.words(p.kind), x: p.x, y: p.y }) }
+}
+
+// A finger is on a name when it is at most this many dp from its letters.
+const NAME: f64 = 10.0;
 
 // The bar below a map with places of a kind.
 function near_bar(n: nearby.Near): ui.El[Msg] {

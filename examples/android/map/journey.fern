@@ -213,6 +213,14 @@ pub function (j: Journey) starts(): bool {
   j.from.is_none() && j.mode != modes.Transit
 }
 
+// True while there is a trip or a search for one.
+pub function (s: Stage) is_busy(): bool {
+  match s {
+    Still => false,
+    _ => true,
+  }
+}
+
 // The line of the trip on the map.
 pub function (j: Journey) line(): Option[guide.Trip] {
   match j.stage {

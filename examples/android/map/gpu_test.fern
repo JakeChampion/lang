@@ -253,6 +253,23 @@ function built(c: gl.Canvas, world: Option[archive.MapFile]): bool {
   out
 }
 
+// The pixels of a grid that have a name under them, or -1 when the place of a name is not
+// below its letters.
+function taps(st: stage.Stage, l: look.Look): i32 {
+  let count = 0;
+  for k in 0..1600 {
+    let (x, y) = ((k % 40 * W / 40) as f64, (k / 40 * H / 40) as f64);
+    if let Some(p) = stage.place_at(st, x, y, 1.0) {
+      let o = l.cam.spot(l.view, p.x, p.y);
+      if p.name == "" || (o.x - x).abs() > 100.0 * DENSITY || (o.y - y).abs() > 30.0 * DENSITY {
+        return -1;
+      }
+      count += 1;
+    }
+  }
+  count
+}
+
 // Each check is a digit of the result:
 // 1. The sea and the land are at their places.
 // 2. The names show.
@@ -275,7 +292,7 @@ pub function check(): i32 {
   let first = picture(st, c, day, true, "day");
   out = 10 * out + (if seas(first, day) { 1 } else { 0 });
   let (names, tiles) = stage.counts(st);
-  out = 10 * out + (if names > 10 && tiles > 1 { 1 } else { 0 });
+  out = 10 * out + (if names > 10 && tiles > 1 && taps(st, day) > 5 { 1 } else { 0 });
   let night = at(0.0, 44.0, 4.0, 0.9, true);
   let second = picture(st, c, night, false, "night");
   out = 10 * out + (if seas(second, night) { 1 } else { 0 });

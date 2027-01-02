@@ -52,6 +52,16 @@ function (k: Kind) values(): (string, string)[] {
   }
 }
 
+// The words for a value of OpenStreetMap, such as "Hair dresser" for "hair_dresser".
+pub function words(value: string): string {
+  for k in ALL {
+    if let Some((_, text)) = k.values().find((v: (string, string)): bool => v.0 == value) {
+      return text;
+    }
+  }
+  value.take(1).to_ascii_upper() + value.drop(1).replace("_", " ")
+}
+
 // A place of the kind, with its distance in parts of the world.
 struct Hit { name: string, note: string, x: f64, y: f64, far: f64 }
 
