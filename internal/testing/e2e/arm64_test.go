@@ -8324,11 +8324,12 @@ func TestArm64HttpHandler(t *testing.T) {
 	probe.Close()
 
 	src := `
+import "std/option";
 import "std/http";
 import "std/serve";
 import "std/platform";
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("method=" + req.method + " path=" + req.path + " body-len=" + req.body_len().to_string());
+    return http.ok("method=" + req.method + " path=" + req.path + " body-len=" + req.body_len().unwrap_or(-1).to_string());
 }`
 	binPath, qemu := compileArm64Bin(t, src)
 

@@ -1,3 +1,4 @@
+import "std/option";
 import "core/cmp";
 import "std/bench";
 import "std/headers";
@@ -94,7 +95,7 @@ function route(counters: Map[string, i64], req: HttpRequest): Decision {
   if req.headers.len() > max_headers() {
     return decision(431);
   }
-  if req.body_len() > max_body() {
+  if req.body_len().is_none_or((n: i32): bool => n > max_body()) {
     return decision(413);
   }
   let get = req.method == "GET";

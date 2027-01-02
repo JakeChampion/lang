@@ -1,3 +1,4 @@
+import "std/option";
 import "std/test";
 import "std/http";
 import "std/string";
@@ -74,7 +75,7 @@ function test_bare_request_has_no_headers(): test.TestOutcome {
       if req.headers.len() != 0 {
         return test.fail("headers on a bare request");
       }
-      return test.assert_eq(req.body_len(), 0);
+      return test.assert_true(req.body_len() == Some(0));
     },
     Err(_) => {
       return test.fail("bare request refused");
@@ -718,7 +719,7 @@ function test_framed_from_reads_the_request_behind(): test.TestOutcome {
       if f.request.path != "/next" {
         return test.fail("the request behind the offset was not the one parsed: " + f.request.path);
       }
-      if f.request.body_len() != 0 {
+      if f.request.body_len() != Some(0) {
         return test.fail("a body from the request in front");
       }
       return test.assert_eq(f.len, wire.len() - wire_post().len());
@@ -1020,8 +1021,8 @@ function test_framed_kept_drops_the_body(): test.TestOutcome {
   match framed(wire_post()) {
     Some(f) => {
       let k = http.framed_kept(f);
-      if k.request.body_len() != 0 {
-        return test.fail("the kept request has a body of " + k.request.body_len().to_string());
+      if k.request.body_len() != Some(0) {
+        return test.fail("the kept request has a body of " + k.request.body_len().unwrap_or(-1).to_string());
       }
       if k.request.method != "POST" || k.request.path != "/echo" || k.request.headers.len() != 3 {
         return test.fail("the kept request lost its head");
