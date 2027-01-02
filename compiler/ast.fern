@@ -197,8 +197,12 @@ const LIT_CALL: i32 = 512;
 // a literal gives it, because this class does not look into the literal.
 const LIT_KEEPS: i32 = 1024;
 
+// A tree of operators with an operand that is not a number literal or the name
+// of a local. A tree without this bit has no call and no read of a part.
+const LIT_PART: i32 = 2048;
+
 pub function binary(op: Operator, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
-  ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)), scalar: scalar_of(ty) })
+  ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)) | part_class(left) | part_class(right), scalar: scalar_of(ty) })
 }
 
 // A binary operator. NoOp is an operator that the language does not have, and
@@ -502,7 +506,38 @@ pub function float_settled_int(n: ExprNumber): bool {
   true
 }
 
+function part_class(e: Expr): i32 {
+  if let ExprBinary(b) = e {
+    return b.lit & LIT_PART;
+  }
+  if let ExprUnary(u) = e {
+    return u.lit & LIT_PART;
+  }
+  if let ExprNumber(_) = e {
+    return 0;
+  }
+  if let ExprIdent(_) = e {
+    return 0;
+  }
+  LIT_PART
+}
+
+// Reports operators whose operands are all number literals and locals.
+pub function plain_operators(e: Expr): bool {
+  if let ExprBinary(b) = e {
+    return (b.lit & LIT_PART) == 0;
+  }
+  if let ExprUnary(u) = e {
+    return (u.lit & LIT_PART) == 0;
+  }
+  false
+}
+
 function unary_class(op: UnaryOperator, operand: Expr): i32 {
+  operator_class(op, operand) | part_class(operand)
+}
+
+function operator_class(op: UnaryOperator, operand: Expr): i32 {
   let inner = lit_class(operand);
   if op == NegOp {
     if let ExprNumber(n) = operand {

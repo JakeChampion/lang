@@ -19700,17 +19700,22 @@ function payload_arity_diags(pv: ast.PatVariant, variant: string, structs: Struc
   out
 }
 
+// The number of enums with a variant of this name: 0, 1, or 2 for more than
+// one.
 function variant_owner_count(name: string, structs: StructTable): i32 {
-  let owners: string[] = [];
+  let owner = "";
   let k = structs.index.chain(name);
   while k >= 0 {
     let sd = structs.structs[k];
-    if sd.name == name && sd.enum_owner.len() > 0 && !util.has_str(owners, sd.enum_owner) {
-      owners = owners.append(sd.enum_owner);
+    if sd.name == name && sd.enum_owner.len() > 0 && sd.enum_owner != owner {
+      if owner.len() > 0 {
+        return 2;
+      }
+      owner = sd.enum_owner;
     }
     k = structs.index.next[k];
   }
-  owners.len()
+  if owner.len() > 0 { 1 } else { 0 }
 }
 
 function record_pattern_diags(pvin: ast.PatVariant, structs: StructTable, line: i32, col: i32): util.Diag[] {
@@ -53114,6 +53119,11 @@ pub function ill_typed_hint(raw_mod: ast.Module): util.Diag[] {
   [dg_at("", "internal error: the checker rejected this module without a diagnostic; this is a compiler bug, please report it", 0, 0)]
 }
 
+// A diagnostic of ill_typed_hint, which reports the checker and not the source.
+pub function is_internal(d: util.Diag): bool {
+  d.code.len() == 0 && d.message.starts_with("internal")
+}
+
 function untyped_code(line: i32, col: i32, what: string): util.Diag {
   if col <= 0 {
     col = 1;
@@ -61136,16 +61146,17 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
 // composite_literal is true for a literal that is not a scalar: a tuple, an
 // array, a constructor call, a struct literal or a unit variant.
 function composite_literal(e: ast.Expr): bool {
-  if int_literal_tree(e) || float_literal_tree(e) {
-    return false;
-  }
+  !int_literal_tree(e) && !float_literal_tree(e) && !string_or_bool(e) && literal_only(e)
+}
+
+function string_or_bool(e: ast.Expr): bool {
   if let ast.ExprString(_) = e {
-    return false;
+    return true;
   }
   if let ast.ExprBool(_) = e {
-    return false;
+    return true;
   }
-  literal_only(e)
+  false
 }
 
 // lit_float_mix is true when e holds a float literal beside an integer
@@ -61269,6 +61280,11 @@ function value_leaf_any(e: ast.Expr, leaf: (ast.Expr) => bool): bool {
     }
   }
   false
+}
+
+// value_leaf_any for a leaf that is a call or a read of a part.
+function part_leaf_any(e: ast.Expr, leaf: (ast.Expr) => bool): bool {
+  !ast.plain_operators(e) && value_leaf_any(e, leaf)
 }
 
 function body_leaf_any(body: ast.Stmt[], leaf: (ast.Expr) => bool): bool {
@@ -62084,7 +62100,7 @@ function lit_reads_open_integers(e: ast.Expr, s: Scope): bool {
   if parts.len() == 0 {
     parts = lit_read_parts(e);
   }
-  parts.len() > 0 && value_leaf_any(e, call_or_part_read) && parts.all((part: ast.Expr): bool => int_literal_tree(part) || lit_open_integer(part, s))
+  parts.len() > 0 && part_leaf_any(e, call_or_part_read) && parts.all((part: ast.Expr): bool => int_literal_tree(part) || lit_open_integer(part, s))
 }
 
 // lit_note_tail notes a value e of a branch value block: whether it is open,
@@ -62397,7 +62413,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if is_float(want) && lit_local_in_float_block(e, s, st) {
     return lit_other_demand(e, want, s, st);
   }
-  if is_integer(want) && settled_number(want) && value_leaf_any(e, lit_call_part_read) {
+  if is_integer(want) && settled_number(want) && part_leaf_any(e, lit_call_part_read) {
     if let ast.ExprUnary(u) = e {
       if u.op == ast.NegOp {
         return lit_demand(u.operand, want, s, st);
@@ -62525,11 +62541,11 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
 // lit_open_call_arithmetic is true for arithmetic that holds a generic call, or
 // a read of one, when only integer literals bind each operand.
 function lit_open_call_arithmetic(e: ast.Expr, s: Scope): bool {
-  float_operands(e).len() > 0 && value_leaf_any(e, call_or_part_read) && lit_open_integer(e, s)
+  float_operands(e).len() > 0 && part_leaf_any(e, call_or_part_read) && lit_open_integer(e, s)
 }
 
 function call_or_part_read(e: ast.Expr): bool {
-  plain_call(e) || lit_call_part_read(e) || lit_read_parts(e).any((part: ast.Expr): bool => value_leaf_any(part, call_or_part_read))
+  plain_call(e) || lit_call_part_read(e) || lit_read_parts(e).any((part: ast.Expr): bool => part_leaf_any(part, call_or_part_read))
 }
 
 // lit_call_operands ties the literal operands beside each generic call that e
@@ -64296,14 +64312,33 @@ function lit_lambda_arithmetic(e: ast.Expr, s: Scope, st: LitInfer): bool {
 }
 
 // What an operand of arithmetic holds: lambda_call is number_lambda_call, and
-// reads_call is block_reads_call. Both walk the whole operand.
-struct LitHeld { lambda_call: bool, reads_call: bool }
+// reads_call is block_reads_call. Both walk the whole operand. typed is true when
+// the walk of the operator found that the operand is not open.
+struct LitHeld { lambda_call: bool, reads_call: bool, typed: bool }
 
 // lit_held is the LitHeld of the operand e of an operator with the LitHeld held.
 // What an operator does not hold, its operands do not hold, so a long sum is not
 // walked again for each of its operators.
 function lit_held(e: ast.Expr, held: LitHeld): LitHeld {
-  LitHeld { lambda_call: held.lambda_call && number_lambda_call(e), reads_call: held.reads_call && block_reads_call(e) }
+  LitHeld { lambda_call: held.lambda_call && number_lambda_call(e), reads_call: held.reads_call && block_reads_call(e), typed: false }
+}
+
+// typed_beside is true when an operand takes its type from a value that has
+// one, because the arithmetic that it is a part of does and the other operand
+// does not. A deep nest is then not walked again at each level. A call can get
+// another type while the pass opens it, so the operand must not have one.
+function typed_beside(held: LitHeld, e: ast.Expr, other: ast.Expr, s: Scope): bool {
+  held.typed && !is_operator_node(other) && !ast.has_operand_call(e) && open_tree(other, s)
+}
+
+function is_operator_node(e: ast.Expr): bool {
+  if let ast.ExprBinary(_) = e {
+    return true;
+  }
+  if let ast.ExprUnary(_) = e {
+    return true;
+  }
+  false
 }
 
 // lit_binary infers the operands of b. opened is true when the walk of an outer
@@ -64343,8 +64378,11 @@ function lit_binary(b: ast.ExprBinary, opened: bool, held: LitHeld, s: Scope, st
   if !opened {
     st = lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st));
   }
-  let (ls, lids, lst) = lit_whole_tree_at(b.left, s, st);
-  let (rs, rids, rst) = lit_whole_tree_at(b.right, s, lst);
+  let arithmetic = ast.gives_integer(b.op);
+  let lt = arithmetic && typed_beside(held, b.left, b.right, s);
+  let rt = arithmetic && typed_beside(held, b.right, b.left, s);
+  let (ls, lids, lst) = if lt { (false, [], st) } else { lit_whole_tree_at(b.left, s, st) };
+  let (rs, rids, rst) = if rt { (false, [], lst) } else { lit_whole_tree_at(b.right, s, lst) };
   if ls && rs {
     let all = lids;
     for k in rids {
@@ -64352,8 +64390,10 @@ function lit_binary(b: ast.ExprBinary, opened: bool, held: LitHeld, s: Scope, st
     }
     return lit_link(rst, all);
   }
-  let lo = open_tree(b.left, s);
-  let ro = open_tree(b.right, s);
+  let lo = !lt && open_tree(b.left, s);
+  let ro = !rt && open_tree(b.right, s);
+  lh = LitHeld { ...lh, typed: !ls && !lo };
+  rh = LitHeld { ...rh, typed: !rs && !ro };
   if ls {
     return lit_operand(b.right, rh, s, lit_beside(lids, b.right, ro, s, rst));
   }
@@ -64600,7 +64640,7 @@ function lit_reads_call(e: ast.Expr): bool {
 // block_reads_call is true for a value block that yields a lit_call_part_read,
 // such as `if c { id([5])[0] } else { 1 }`, and for arithmetic on one.
 function block_reads_call(e: ast.Expr): bool {
-  !lit_call_part_read(e) && value_leaf_any(e, lit_call_part_read)
+  !lit_call_part_read(e) && part_leaf_any(e, lit_call_part_read)
 }
 
 // lit_read_beside gives the locals that the reads of composite literals in e
@@ -64768,7 +64808,7 @@ function lit_block_steps_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
     return st;
   }
   for leaf in scoped_leaves(e, s).0 {
-    if value_leaf_any(leaf.value, reads_rooted_step) {
+    if part_leaf_any(leaf.value, reads_rooted_step) {
       st = lit_demand(leaf.value, want, leaf.scope, st);
     }
   }
@@ -64884,30 +64924,55 @@ function lit_place_lift(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, 
 // literals in it, such as `ident(Some(5))` or `[Some(5)][0]`, and for a value
 // block with such a branch.
 function lit_holds_composite(e: ast.Expr): bool {
-  let held = (x: ast.Expr) => composite_literal(x) || literal_value_block(x) || lit_holds_composite(x);
+  composite_parts_of(e).holds
+}
+
+// `only` is literal_only of a value, and `holds` is lit_holds_composite. One
+// walk gives both for each part, so the cost is that of the value.
+struct CompositeParts { only: bool, holds: bool }
+
+function composite_parts_of(e: ast.Expr): CompositeParts {
   if let ast.ExprFieldAccess(fa) = e {
-    return held(fa.obj);
+    return CompositeParts { only: literal_only(e), holds: composite_among([fa.obj]).holds };
   }
   if let ast.ExprIndex(ix) = e {
-    return held(ix.array);
+    return CompositeParts { only: false, holds: composite_among([ix.array]).holds };
   }
   if let ast.ExprArray(a) = e {
-    return a.elements.any(held);
+    let parts = composite_among(a.elements);
+    return CompositeParts { ...parts, only: parts.only && a.elements.len() > 0 };
   }
   if let ast.ExprTuple(t) = e {
-    return t.elements.any(held);
+    return composite_among(t.elements);
   }
   if let ast.ExprStructLit(sl) = e {
-    return sl.field_values.any(held);
+    let parts = composite_among(sl.field_values);
+    return CompositeParts { ...parts, only: parts.only && sl.base.is_none() };
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
       let (leaves, ok) = literals.branch_leaves(e, []);
-      return ok && leaves.any(lit_holds_composite);
+      return CompositeParts { only: false, holds: ok && leaves.any(lit_holds_composite) };
     }
-    return c.args.any(held);
+    let parts = composite_among(c.args);
+    if let ast.ExprLambda(_) = c.callee {
+      return CompositeParts { ...parts, only: false };
+    }
+    return parts;
   }
-  false
+  CompositeParts { only: literal_only(e), holds: false }
+}
+
+// `only` is true when each of es is literal_only. `holds` is true when one of
+// them is a composite literal, a value block of literals, or holds one.
+function composite_among(es: ast.Expr[]): CompositeParts {
+  let all = CompositeParts { only: true, holds: false };
+  for e in es {
+    let scalar = int_literal_tree(e) || float_literal_tree(e) || string_or_bool(e);
+    let parts = composite_parts_of(e);
+    all = CompositeParts { only: all.only && (scalar || parts.only), holds: all.holds || parts.holds || !scalar && parts.only || literal_value_block(e) };
+  }
+  all
 }
 
 // lit_place_root is the value that the place e reads a part of, with the type
@@ -65120,9 +65185,15 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   s.lookup_method(fa.field, name)
 }
 
-// takes_no_type_args is true when t is a struct or an enum whose declaration
-// has no type parameter.
+// takes_no_type_args is true when t is a string, a bool, or a struct or an
+// enum whose declaration has no type parameter.
 function takes_no_type_args(t: typeinfo.Type, s: Scope): bool {
+  if let typeinfo.TypeString(_) = t {
+    return true;
+  }
+  if let typeinfo.TypeBool(_) = t {
+    return true;
+  }
   if let typeinfo.TypeStruct(ts) = t {
     if let Some(sig) = s.lookup_struct(ts.name) {
       return sig.type_params.len() == 0;
@@ -66784,7 +66855,7 @@ function variant_payload_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle from the parameter type.
 function lit_arg_reads(arg: ast.Expr, s: Scope): bool {
   let (seed, ids) = lit_tree(arg, s, []);
-  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s) || value_leaf_any(arg, reads_rooted_step)
+  seed && ids.len() > 0 || lit_composite(arg) || lit_whole_read(arg, s) || empty_array_rooted(arg) || !seed && open_tree(arg, s) || !seed && !float_literal_tree(arg) && float_open_tree(arg, s) || lit_struct_read(arg, s) || lit_enum_read(arg, s) || lit_open_read(arg, s) || lit_open_arg_read(arg, s) || lit_open_field_read(arg, s) || lit_marked_read(arg, s) || lit_func_group(arg, s) >= 0 || lit_ctor_reads(arg, s) || gcall_open(arg, s) || lit_call_place(arg, s) || lit_open_element(arg, s) || lit_whole_field(arg, s) || part_leaf_any(arg, reads_rooted_step)
 }
 
 // lit_ctor_reads is true for a variant constructor call or a struct literal
@@ -70383,13 +70454,7 @@ function lit_struct_of_typed_fields(e: ast.Expr, s: Scope): bool {
 // literal_only is true for a literal, and for a tuple, an array or a
 // constructor call whose parts are each literal_only.
 function literal_only(e: ast.Expr): bool {
-  if int_literal_tree(e) || float_literal_tree(e) {
-    return true;
-  }
-  if let ast.ExprString(_) = e {
-    return true;
-  }
-  if let ast.ExprBool(_) = e {
+  if int_literal_tree(e) || float_literal_tree(e) || string_or_bool(e) {
     return true;
   }
   if let ast.ExprTuple(t) = e {
@@ -71229,7 +71294,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return lit_settle_func_value(s.lookup(id.name), st);
     },
     ast.ExprBinary(b) => {
-      return lit_binary(b, false, LitHeld { lambda_call: true, reads_call: true }, s, st);
+      return lit_binary(b, false, LitHeld { lambda_call: true, reads_call: true, typed: false }, s, st);
     },
     ast.ExprUnary(u) => {
       return if u.op == ast.TryOp { lit_walk_read(u.operand, s, st) } else { lit_arg(u.operand, s, st) };
