@@ -27602,8 +27602,10 @@ function scoped_leaves(e: ast.Expr, s: Scope): (ScopedLeaf[], bool) {
 
 function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): ScopedLeaf[] {
   let cur = s;
+  // A value local that stores no number is no literal, also after a walk gave it a group.
+  let typed = value_local_body(body) && lit_body_stores_no_number(body, s);
   for i in 0..body.len() - 1 {
-    cur = lit_return_bind(body[i], cur, cur.lit_keys);
+    cur = if typed { bind_stmt(body[i], cur) } else { lit_return_bind(body[i], cur, cur.lit_keys) };
   }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
@@ -69458,7 +69460,11 @@ function lit_kept_array_parts(want: typeinfo.Type, join: typeinfo.Type): typeinf
 // lit_stores_no_number is true when a store of the value block vb has a known
 // type that is not a number. Its hidden local then holds no literal.
 function lit_stores_no_number(vb: ast.ExprLambda, s: Scope): bool {
-  for store in vb_value_stores(vb.body, vb_local_name(vb.body), t_unknown("no destination"), lambda_body_scope(vb, s)).stores {
+  lit_body_stores_no_number(vb.body, lambda_body_scope(vb, s))
+}
+
+function lit_body_stores_no_number(body: ast.Stmt[], s: Scope): bool {
+  for store in vb_value_stores(body, vb_local_name(body), t_unknown("no destination"), s).stores {
     let number = is_integer(store.t) || is_float(store.t) || holds_lit_marker(store.t) || holds_open_marker(store.t);
     if is_composite_type(store.t) || !is_unknown(store.t) && !number {
       return true;
@@ -69677,6 +69683,10 @@ function lit_float_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
+      // A type with no float reads no value as a float, so the walk would do nothing.
+      if !lit_type_has_float(want) {
+        return st;
+      }
       return lit_float_body(ast.vb_body(c), want, s, st);
     }
     let (cst, built) = lit_float_constructor(c, want, s, st);
@@ -73410,7 +73420,9 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     // A value local has no type from its first value, so a wide literal widens it.
     return lit_link(marked, ids.append(tk));
   }
-  let walked = lit_expr(a.value, s, st);
+  // The demand below repeats the walk of a value block unless lit_walk_block_once did it.
+  let block = typeinfer.is_value_local_name(a.target) && is_composite_type(s.ret_type) && block_operand(a.value);
+  let walked = if block { lit_walk_block_once(a.value, true, s, st) } else { lit_expr(a.value, s, st) };
   if typeinfer.is_value_local_name(a.target) {
     walked = lit_note_tail(a.value, s, walked);
     // A branch value that a match binds to an open argument takes the type of the value.
