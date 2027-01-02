@@ -59,7 +59,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<14 pub function prefix_parse(s: string): Result[Prefix, AddrParseError]>>
 
-<<15 function __prefix_bits(s: string, width: i32): i32>>
+<<15 function __prefix_bits(s: string, width: i32): Option[i32]>>
 
 <<16 pub function (p: Prefix) contains(ip: IpAddr): bool>>
 
@@ -71,11 +71,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<20 pub function ipv4_parse(s: string): Result[IpAddr, AddrParseError]>>
 
-<<21 function __hex_digit(c: i32): i32>>
+<<21 function __hex_digit(c: i32): Option[i32]>>
 
 <<22 pub function ipv6_parse(s: string): Result[IpAddr, AddrParseError]>>
 
-<<23 function __port(s: string): i32>>
+<<23 function __port(s: string): Option[i32]>>
 
 <<24 pub function socket_addr_parse(s: string): Result[SocketAddr, AddrParseError]>>
 
@@ -553,8 +553,8 @@ function __v6_groups(b: u8[]): i32[] {
   g
 }
 
-function __v6_zero_run(g: i32[]): (i32, i32) {
-  let best_start = -1;
+function __v6_zero_run(g: i32[]): Option[(i32, i32)] {
+  let best_start = 0;
   let best_len = 0;
   let i = 0;
   while i < g.len() {
@@ -573,9 +573,9 @@ function __v6_zero_run(g: i32[]): (i32, i32) {
     }
   }
   if best_len < 2 {
-    return (-1, 0);
+    return None;
   }
-  (best_start, best_len)
+  Some((best_start, best_len))
 }
 
 function __v6_join(g: i32[], from: i32, to: i32): string {
@@ -601,11 +601,10 @@ function __v6_text(b: u8[]): string {
     tail = tail.append(b[15]);
     return "::ffff:" + __v4_text(tail);
   }
-  let run: (i32, i32) = __v6_zero_run(g);
-  if run.0 < 0 {
+  let Some((start, len)) = __v6_zero_run(g) else {
     return __v6_join(g, 0, 8);
-  }
-  __v6_join(g, 0, run.0) + "::" + __v6_join(g, run.0 + run.1, 8)
+  };
+  __v6_join(g, 0, start) + "::" + __v6_join(g, start + len, 8)
 }
 ```
 
@@ -676,9 +675,12 @@ function __prefix(s: string): Option[Prefix] {
       let width = ip.bytes().len() * 8;
       let bits = width;
       if let Some(at) = slash {
-        bits = __prefix_bits(s.slice_snap(at + 1, s.len()), width);
+        let Some(given) = __prefix_bits(s.slice_snap(at + 1, s.len()), width) else {
+          return None;
+        };
+        bits = given;
       }
-      if bits < 0 || !__host_bits_clear(ip.bytes(), bits) {
+      if !__host_bits_clear(ip.bytes(), bits) {
         return None;
       }
       if ip.is_v4_mapped() && bits >= 96 {
@@ -693,25 +695,25 @@ function __prefix(s: string): Option[Prefix] {
 }
 ```
 
-### `15 function __prefix_bits(s: string, width: i32): i32`
+### `15 function __prefix_bits(s: string, width: i32): Option[i32]`
 
 ```fern
-<<15 function __prefix_bits(s: string, width: i32): i32>>=
-function __prefix_bits(s: string, width: i32): i32 {
+<<15 function __prefix_bits(s: string, width: i32): Option[i32]>>=
+function __prefix_bits(s: string, width: i32): Option[i32] {
   if s.len() == 0 || s.len() > 3 {
-    return 0 - 1;
+    return None;
   }
   let n = 0;
   for b in s.bytes() {
     if b < 48 as u8 || b > 57 as u8 {
-      return 0 - 1;
+      return None;
     }
     n = n * 10 + (b - 48 as u8) as i32;
   }
   if n > width {
-    return 0 - 1;
+    return None;
   }
-  n
+  Some(n)
 }
 
 function __host_bits_clear(b: u8[], bits: i32): bool {
@@ -816,21 +818,22 @@ function __has_byte(s: string, b: i32): bool {
   false
 }
 
-function __octet(s: string, from: i32, sep: i32): i32 {
+// The octet at `from` in the low eight bits, and the offset of its end above them.
+function __octet(s: string, from: i32, sep: i32): Option[i32] {
   let i = from;
   let v = 0;
   while i < s.len() && s[i] as i32 != sep {
     let c = s[i] as i32;
     if c < 48 || c > 57 || i - from == 3 || i > from && s[from] == 48 {
-      return -1;
+      return None;
     }
     v = v * 10 + (c - 48);
     i += 1;
   }
   if i == from || v > 255 {
-    return -1;
+    return None;
   }
-  v | i << 8
+  Some(v | i << 8)
 }
 ```
 
@@ -849,88 +852,74 @@ pub function ipv4_parse(s: string): Result[IpAddr, AddrParseError] {
   }
 }
 
-function __ipv4_bits(s: string): i64 {
-  let a = __octet(s, 0, 46);
-  if a < 0 || a >> 8 >= s.len() {
-    return -1i64;
+function __ipv4_bits(s: string): Option[u32] {
+  let bits = 0u32;
+  let at = 0;
+  for n in 0..4 {
+    let Some(o) = __octet(s, at, 46) else {
+      return None;
+    };
+    bits = bits << 8u32 | (o & 255) as u32;
+    at = (o >> 8) + 1;
   }
-  let b = __octet(s, (a >> 8) + 1, 46);
-  if b < 0 || b >> 8 >= s.len() {
-    return -1i64;
+  if at != s.len() + 1 {
+    return None;
   }
-  let c = __octet(s, (b >> 8) + 1, 46);
-  if c < 0 || c >> 8 >= s.len() {
-    return -1i64;
-  }
-  let d = __octet(s, (c >> 8) + 1, 46);
-  if d < 0 || d >> 8 != s.len() {
-    return -1i64;
-  }
-  (a & 255) as i64 << 24 | (b & 255) as i64 << 16 | (c & 255) as i64 << 8 | (d & 255) as i64
+  Some(bits)
 }
 
 function __ipv4(s: string): Option[IpAddr] {
-  let bits = __ipv4_bits(s);
-  if bits < 0i64 {
+  let Some(bits) = __ipv4_bits(s) else {
     return None;
-  }
-  Some(V4([(bits >> 24 & 255i64) as u8, (bits >> 16 & 255i64) as u8, (bits >> 8 & 255i64) as u8, (bits & 255i64) as u8]))
+  };
+  Some(V4([(bits >> 24u32) as u8, (bits >> 16u32 & 255u32) as u8, (bits >> 8u32 & 255u32) as u8, (bits & 255u32) as u8]))
 }
 
 // Test a literal without constructing an IpAddr and its byte array.
 pub function is_global_ipv4(s: string): bool {
-  let bits = __ipv4_bits(s);
-  bits >= 0i64 && !__v4_special_octets((bits >> 24) as i32, (bits >> 16 & 255i64) as i32, (bits >> 8 & 255i64) as i32)
+  let Some(bits) = __ipv4_bits(s) else {
+    return false;
+  };
+  !__v4_special_octets((bits >> 24u32) as i32, (bits >> 16u32 & 255u32) as i32, (bits >> 8u32 & 255u32) as i32)
 }
 
 pub function is_ipv4(s: string): bool {
-  let at = 0;
-  let n = 0;
-  while n < 4 {
-    let o = __octet(s, at, 46);
-    if o < 0 {
-      return false;
-    }
-    at = (o >> 8) + 1;
-    n += 1;
-  }
-  at == s.len() + 1
+  __ipv4_bits(s).is_some()
 }
 ```
 
-### `21 function __hex_digit(c: i32): i32`
+### `21 function __hex_digit(c: i32): Option[i32]`
 
 ```fern
-<<21 function __hex_digit(c: i32): i32>>=
-function __hex_digit(c: i32): i32 {
+<<21 function __hex_digit(c: i32): Option[i32]>>=
+function __hex_digit(c: i32): Option[i32] {
   if c >= 48 && c <= 57 {
-    return c - 48;
+    return Some(c - 48);
   }
   if c >= 97 && c <= 102 {
-    return c - 87;
+    return Some(c - 87);
   }
   if c >= 65 && c <= 70 {
-    return c - 55;
+    return Some(c - 55);
   }
-  -1
+  None
 }
 
-function __v6_group(s: string): i32 {
+function __v6_group(s: string): Option[i32] {
   let n = s.len();
   if n == 0 || n > 4 {
-    return -1;
+    return None;
   }
   let v = 0;
   let i = 0;
   while i < n {
-    let d = __hex_digit(s[i] as i32);
-    if d < 0 {
-      return -1;
-    }
+    let Some(d) = __hex_digit(s[i] as i32) else {
+      return None;
+    };
     v = v << 4 | d;
     i += 1;
   }
-  v
+  Some(v)
 }
 
 function __v6_side(s: string, v4_tail: bool): Option[i32[]] {
@@ -954,10 +943,9 @@ function __v6_side(s: string, v4_tail: bool): Option[i32[]] {
         }
       }
     } else {
-      let g = __v6_group(parts[i]);
-      if g < 0 {
+      let Some(g) = __v6_group(parts[i]) else {
         return None;
-      }
+      };
       groups = groups.append(g);
     }
     i += 1;
@@ -965,15 +953,15 @@ function __v6_side(s: string, v4_tail: bool): Option[i32[]] {
   Some(groups)
 }
 
-function __find_double_colon(s: string): i32 {
+function __find_double_colon(s: string): Option[i32] {
   let i = 0;
   while i + 1 < s.len() {
     if s[i] == 58 && s[i + 1] == 58 {
-      return i;
+      return Some(i);
     }
     i += 1;
   }
-  -1
+  None
 }
 
 function __v6_from_groups(left: i32[], right: i32[]): IpAddr {
@@ -1003,7 +991,7 @@ function __v6_from_groups(left: i32[], right: i32[]): IpAddr {
 function __v6_compressed(s: string, at: i32): Option[IpAddr] {
   let left_text = slice_unchecked(s, 0, at) + "";
   let right_text = slice_unchecked(s, at + 2, s.len()) + "";
-  if __find_double_colon(right_text) >= 0 {
+  if __find_double_colon(right_text).is_some() {
     return None;
   }
   let left: i32[] = [];
@@ -1050,8 +1038,7 @@ function __ipv6(s: string): Option[IpAddr] {
   if s.len() == 0 {
     return None;
   }
-  let at = __find_double_colon(s);
-  if at >= 0 {
+  if let Some(at) = __find_double_colon(s) {
     return __v6_compressed(s, at);
   }
   match __v6_side(s, true) {
@@ -1125,48 +1112,41 @@ impl error.Error for AddrParseError {}
 impl cmp.Display for AddrParseError {}
 ```
 
-### `23 function __port(s: string): i32`
+### `23 function __port(s: string): Option[i32]`
 
 ```fern
-<<23 function __port(s: string): i32>>=
-function __port(s: string): i32 {
+<<23 function __port(s: string): Option[i32]>>=
+function __port(s: string): Option[i32] {
   let n = s.len();
   if n == 0 || n > 5 {
-    return -1;
+    return None;
   }
   let v = 0;
   let i = 0;
   while i < n {
     let c = s[i] as i32;
     if c < 48 || c > 57 {
-      return -1;
+      return None;
     }
     v = v * 10 + (c - 48);
     i += 1;
   }
   if v > 65535 {
-    return -1;
+    return None;
   }
-  v
+  Some(v)
 }
 
 function __socket_addr_bracketed(s: string): Option[SocketAddr] {
-  let close = -1;
-  let i = 1;
-  while i < s.len() {
-    if s[i] == 93 {
-      close = i;
-      i = s.len();
-    }
-    i += 1;
-  }
-  if close < 0 || close + 1 >= s.len() || s[close + 1] != 58 {
+  let Some(close) = s.index_of("]") else {
+    return None;
+  };
+  if close + 1 >= s.len() || s[close + 1] != 58 {
     return None;
   }
-  let port = __port(slice_unchecked(s, close + 2, s.len()) + "");
-  if port < 0 {
+  let Some(port) = __port(slice_unchecked(s, close + 2, s.len()) + "") else {
     return None;
-  }
+  };
   match __ipv6(slice_unchecked(s, 1, close) + "") {
     Some(ip) => {
       return Some(SocketAddr { ip: ip, port: port });
@@ -1197,21 +1177,12 @@ function __socket_addr(s: string): Option[SocketAddr] {
   if s.len() > 0 && s[0] == 91 {
     return __socket_addr_bracketed(s);
   }
-  let colon = -1;
-  let i = 0;
-  while i < s.len() {
-    if s[i] == 58 {
-      colon = i;
-    }
-    i += 1;
-  }
-  if colon < 0 {
+  let Some(colon) = s.last_index_of(":") else {
     return None;
-  }
-  let port = __port(slice_unchecked(s, colon + 1, s.len()) + "");
-  if port < 0 {
+  };
+  let Some(port) = __port(slice_unchecked(s, colon + 1, s.len()) + "") else {
     return None;
-  }
+  };
   match __ipv4(slice_unchecked(s, 0, colon) + "") {
     Some(ip) => {
       return Some(SocketAddr { ip: ip, port: port });
