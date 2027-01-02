@@ -2593,7 +2593,7 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 				return append(acc, parts[i]), true
 			}
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.FieldAccess:
 		if ll := c.litFields[x]; ll != nil {
 			return append(acc, ll), true
@@ -2601,12 +2601,12 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.Index:
 		if ll := c.litPlaceLocal(x); ll != nil {
 			return append(acc, ll), true
 		}
-		return c.litReadLocals(x, acc, false)
+		return c.litCallPartLocals(x, acc)
 	case *ast.Unary:
 		if x.Op == "-" || x.Op == "+" {
 			return c.litTreeLocals(x.Operand, acc)
@@ -2654,6 +2654,18 @@ func (c *checker) litTreeLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool)
 		}
 	}
 	return acc, false
+}
+
+// litCallPartLocals is litReadLocals that also takes a part of a generic call
+// of literals, such as `mk(2).v`.
+func (c *checker) litCallPartLocals(e ast.Expr, acc []*litLocal) ([]*litLocal, bool) {
+	if call, parts, k := c.literalReadArgs(e); k >= 0 {
+		// A wide literal gives the part the type i64.
+		if _, isInt := call.TypeArgs[k].(ast.NumberType); isInt && c.polymorphicIntDefault(call.Args...).Width != 64 {
+			return c.litPartLocalsAll(parts, acc, false)
+		}
+	}
+	return c.litReadLocals(e, acc, false)
 }
 
 // litReadLocals is litTreeLocals, or litFloatTreeLocals when float holds, for e,

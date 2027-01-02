@@ -60910,7 +60910,7 @@ function lit_call_literals_in(e: ast.Expr, s: Scope, st: LitInfer, k: i32, float
     return lit_link(pst, [lit_id(pt), k]);
   }
   if lit_call_part_read(e) {
-    let (rt, rst, found) = lit_call_or_field_local(e, s, st);
+    let (rt, rst, found) = lit_call_part_open(e, s, st);
     return if found && lit_id(rt) >= 0 { lit_link(rst, [k, lit_id(rt)]) } else { st };
   }
   if let ast.ExprBinary(b) = e {
@@ -61160,7 +61160,7 @@ function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo
         }
         out = lit_mark_float(out, k);
       }
-      out = lit_link(out, ids);
+      out = lit_link_tree(out, ids, k);
       let at = util.index_of_str(bn, tp);
       if at < 0 {
         bn = bn.append(tp);
@@ -62333,7 +62333,8 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if seed {
     return out;
   }
-  let (t, next, found) = lit_call_or_field_local(e, s, out);
+  // A wide literal stays open for a typed operand, with i64 as its default.
+  let (t, next, found) = lit_call_part_open(e, s, out);
   let g = lit_id(t);
   if !found || g < 0 {
     return out;
@@ -64045,11 +64046,12 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
     }
   }
   if lit_call_place(e, s) {
-    let (pt, next, found) = lit_call_or_field_local(e, s, st);
+    // The call keeps a composite type that it gets, so its wide literals close.
+    let (pt, next, found) = if settled_number(want) { lit_call_part_open(e, s, st) } else { lit_call_or_field_local(e, s, st) };
     if found {
       // An integer literal of the call becomes the float, as at an argument.
       if !lit_width_given(pt, next) && !(is_float(want) && lit_open_int_group(pt, next)) {
-        return lit_type_demand(pt, want, next);
+        return lit_call_part_close(pt, want, st, lit_type_demand(pt, want, next));
       }
       let (call, lifted, lifts) = lit_place_lift(e, want, s);
       if lifts {
@@ -64097,14 +64099,14 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_number(want) && lit_call_part_read(e) {
     // The demand settles only the part that e reads, so the literals of the
     // other parts still join.
-    let (pt, next, found) = lit_call_or_field_local(e, s, st);
+    let (pt, next, found) = lit_call_part_open(e, s, st);
     let k = lit_id(pt);
     if found && k >= 0 && !lit_width_given(pt, next) {
       // An integer local that the call takes does not become a float.
       if is_float(want) && lit_local_beside_typed_float(next, lit_find(next, k)) {
         return st;
       }
-      return lit_fix(if is_float(want) { lit_open_as_float(next, [k]) } else { next }, [k], want);
+      return lit_call_part_close(pt, want, st, lit_fix(if is_float(want) { lit_open_as_float(next, [k]) } else { next }, [k], want));
     }
   }
   if lit_open_element(e, s) {
@@ -64214,6 +64216,17 @@ function lit_call_operands(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
     return st;
   }
   if lit_open_call_arithmetic(e, s) { lit_operands_beside(e, s, st, k) } else { st }
+}
+
+// lit_call_part_open is lit_call_or_field_local with each wide literal open, so
+// that a demand can give it `u64`. lit_call_part_close then gives the others i64.
+function lit_call_part_open(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  let (pt, next, found) = lit_call_or_field_local(e, s, LitInfer { ...st, open_wide: true });
+  (pt, LitInfer { ...next, open_wide: st.open_wide }, found)
+}
+
+function lit_call_part_close(pt: typeinfo.Type, want: typeinfo.Type, before: LitInfer, st: LitInfer): LitInfer {
+  if before.open_wide { st } else { lit_close_wides(pt, want, before.wides.len(), st) }
 }
 
 // lit_arithmetic_demand gives the float type want to the operands of the
@@ -64524,7 +64537,7 @@ function lit_open_place(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, Li
   if !lit_call_place(e, s) {
     return (t_unknown("not an open place"), st, false);
   }
-  let (pt, next, found) = lit_call_or_field_local(e, s, st);
+  let (pt, next, found) = lit_call_part_open(e, s, st);
   (pt, next, found && lit_id(pt) >= 0)
 }
 
@@ -66038,6 +66051,11 @@ function lit_binary(b: ast.ExprBinary, opened: bool, held: LitHeld, s: Scope, st
     for k in rids {
       all = all.append(k);
     }
+    if lit_float_group(rst, lids) {
+      rst = lit_wides_as_float(b.right, rids, rst);
+    } else if lit_float_group(rst, rids) {
+      rst = lit_wides_as_float(b.left, lids, rst);
+    }
     return lit_link(rst, all);
   }
   let lo = !lt && open_tree(b.left, s);
@@ -66045,10 +66063,10 @@ function lit_binary(b: ast.ExprBinary, opened: bool, held: LitHeld, s: Scope, st
   lh = LitHeld { ...lh, typed: !ls && !lo };
   rh = LitHeld { ...rh, typed: !rs && !ro };
   if ls {
-    return lit_operand(b.right, rh, s, lit_beside(lids, b.right, ro, s, rst));
+    return lit_operand(b.right, rh, s, lit_beside(lids, b.left, b.right, ro, s, rst));
   }
   if rs {
-    return lit_operand(b.left, lh, s, lit_beside(rids, b.left, lo, s, rst));
+    return lit_operand(b.left, lh, s, lit_beside(rids, b.right, b.left, lo, s, rst));
   }
   if lo && !ro {
     return lit_operand(b.right, rh, s, lit_demand_beside(b.left, b.right, s, rst));
@@ -66405,14 +66423,34 @@ function lit_open_leaves(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfe
   st
 }
 
-function lit_beside(ids: i32[], other: ast.Expr, open: bool, s: Scope, st: LitInfer): LitInfer {
+// lit_group_wide is true when a wide literal left the group r open.
+function lit_group_wide(st: LitInfer, r: i32): bool {
+  st.wides.any((w: i32): bool => lit_find(st, w) == r)
+}
+
+// lit_wides_as_float makes each group ids of the operand e that a wide literal
+// left open a float group. Without it, the group takes its i64 default beside the float.
+function lit_wides_as_float(e: ast.Expr, ids: i32[], st: LitInfer): LitInfer {
+  if st.wides.len() == 0 || keeps_integer(e) {
+    return st;
+  }
+  lit_open_as_float(st, ids.filter((k: i32): bool => {
+    let r = lit_find(st, k);
+    lit_group_wide(st, r) && !lit_group_holds_local(st, r)
+  }))
+}
+
+// lit_beside gives the groups ids of the operand e the number type of the
+// operand other. open is open_tree for other.
+function lit_beside(ids: i32[], e: ast.Expr, other: ast.Expr, open: bool, s: Scope, st: LitInfer): LitInfer {
   if ids.len() == 0 {
     return st;
   }
   if !open {
     let t = operand_number_type(other, s);
     let k = lit_id(t);
-    return if k >= 0 { lit_link(st, ids.append(k)) } else { lit_fix(st, ids, t) };
+    let from = if is_float(t) && !is_poly_float(t) || k >= 0 && lit_float_group(st, [k]) { lit_wides_as_float(e, ids, st) } else { st };
+    return if k >= 0 { lit_link(from, ids.append(k)) } else { lit_fix(from, ids, t) };
   }
   if open_wide(other, s) {
     return lit_fix(st, ids, typeinfo.t_i64());
@@ -74001,7 +74039,14 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     return lit_demand(a.value, target_type, s, st);
   }
   st = lit_free_lambda_args(a.value, s, st);
+  if lit_call_part_read(a.value) {
+    st = lit_open_call_results(a.value, s, st);
+  }
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
+  if seed && !lit_width_given(target_type, seeded) && !lit_float_group(seeded, [tk]) && ids.any((k: i32): bool => lit_group_wide(seeded, lit_find(seeded, k))) {
+    // The wide part does not widen the local.
+    return seeded;
+  }
   if seed {
     let marked = lit_call_operands(a.value, s, lit_call_literals(a.value, s, seeded, tk), tk);
     if !typeinfer.is_value_local_name(a.target) {
