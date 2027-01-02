@@ -125,10 +125,8 @@ maintained as living documents and a copy would drift:
 `semantics.md` is the index that ties these to tests. It extracts the
 claims each doc makes and names the conformance case that pins each one;
 the case names the claim back with a `// spec: <ID>` marker, so neither
-side can be edited out from under the other. It carries its own tally of
-how many claims are pinned, which its gate checks against the table —
-so this file does not repeat the number, having already carried a stale
-one.
+side can be edited out from under the other. Its gate makes sure that
+no claim is without a case.
 
 The docs stay where they are rather than moving here, because they are
 living documents — implementation notes, the reasoning behind a choice,

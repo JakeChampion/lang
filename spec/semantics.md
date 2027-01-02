@@ -48,14 +48,14 @@ directions:
   so a marker cannot outlive the claim it was written for;
 - every doc in `spec/README.md`'s normative-prose table appears here
   with at least one claim;
-- the counts in the paragraph below match the table.
+- the paragraph below agrees with the table about the gaps and the freedoms.
 
 The cases themselves are run by `TestFernFixtures` like any other, so
 "pinned" means the behaviour is checked on every backend the case opts
 into, not merely that a file exists.
 
-**219 of 220** claims are pinned by a conformance case. The remaining
-**one is a freedom** — see below. There are no gaps left.
+A conformance case pins each claim, except **one freedom**. See below. There are
+no gaps.
 
 ## Freedoms are not gaps
 
