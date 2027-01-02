@@ -67211,6 +67211,25 @@ function gcall_open_shape_once(c: ast.ExprCall, s: Scope): (typeinfo.Type, bool)
   (type_from_ref_subst(ret, names, types, s.type_names()), true)
 }
 
+// settled_beside is true when an argument of c other than the literal at k
+// gives tp a type that the literal takes, such as the `Option[i64[]]` before
+// `.unwrap_or([3])`. An empty array takes each type with no open part.
+function settled_beside(sig: FuncSig, c: ast.ExprCall, tp: string, k: i32, s: Scope): bool {
+  for j in 0..sig.param_type_names.len().min(c.args.len()) {
+    let e = c.args[j];
+    let ref = sig_param_ref(sig, j);
+    if j == k || !type_ref_names_any(ref, [tp]) || lit_func_param(sig, j, tp) || binds_nothing(e, s) || lit_whole_literal(e) || lit_open_arg(e, s) || lit_open_call_arg(e, s) || lit_composite_place(e, s) || gcall_open_result(e, s) || leaves_open(e, ref, tp, s) {
+      continue;
+    }
+    let (bound, types) = gc_bind_param(ref, check_expr(e, s), [tp], s.type_names(), [], []);
+    let at = util.index_of_str(bound, tp);
+    if at >= 0 && (settled_type(types[at]) || empty_array_literal(c.args[k]) && !type_contains_unknown(types[at]) && lit_free(types[at])) {
+      return true;
+    }
+  }
+  false
+}
+
 // open_argument_part is the type that an open call argument of c binds to
 // tp, when the literal place is inside that type.
 function open_argument_part(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): Option[typeinfo.Type] {
@@ -67220,7 +67239,7 @@ function open_argument_part(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope)
       if open {
         return Some(shape);
       }
-      if lit_whole_literal(c.args[k]) {
+      if lit_whole_literal(c.args[k]) && !settled_beside(sig, c, tp, k, s) {
         let holes = literal_holes(c.args[k], check_expr(c.args[k], s), s);
         if holds_open_part(holes) {
           return Some(holes);
