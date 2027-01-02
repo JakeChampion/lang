@@ -7,8 +7,10 @@ language server on stdin and stdout (#6641): diagnostics, formatting, hover,
 go-to-definition, completion, signature help, document symbols, inlay hints,
 references, rename, semantic tokens, code actions, type definition,
 implementation, document highlight, call hierarchy, workspace symbols, folding
-and range formatting. The shipped `fern` carries it with its stdlib; the VS Code extension (`editors/vscode`) spawns
-it, and the browser playground runs it as `playground.wasm -lsp` (below).
+and range formatting. The shipped `fern` carries it with its stdlib. The VS Code
+extension (`editors/vscode`) spawns it, the configurations in `editors/` start it
+from Neovim, Helix, Zed and Emacs, and the browser playground runs it as
+`playground.wasm -lsp` (below).
 Post-MVP performance work is surveyed in `IDE-COMPILATION-RESEARCH.md` and
 tracked in [#4415](https://github.com/JakeChampion/lang/issues/4415).
 

@@ -1,0 +1,16 @@
+id = "fern"
+name = "Fern"
+description = "Support for the Fern language."
+version = "0.1.0"
+schema_version = 1
+authors = ["The Fern project"]
+repository = "https://github.com/JakeChampion/lang"
+
+[language_servers.fern]
+name = "fern"
+languages = ["Fern"]
+
+[grammars.fern]
+repository = "https://github.com/JakeChampion/lang"
+rev = "068421960931571def1076535e71244cfbc3a02b"
+path = "editors/tree-sitter-fern"

@@ -643,6 +643,14 @@ code --install-extension fern-vscode-0.1.0.vsix
 The **Fern: Restart Server** command restarts the server, which is useful
 after rebuilding `fern`.
 
+## Neovim, Helix, Zed and Emacs
+
+The directory [`editors`](https://github.com/JakeChampion/lang/tree/main/editors)
+has a configuration for each of these editors, and its README gives the steps.
+Each one starts `fern -lsp`. Colours, folds and indentation come from a
+[tree-sitter](https://tree-sitter.github.io) grammar, `editors/tree-sitter-fern`,
+which other editors and tools can also use.
+
 ## REPL
 
 ```bash

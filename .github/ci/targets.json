@@ -98,7 +98,8 @@
     },
     "editor": {
       "inputs": [
-        "editors/**"
+        "editors/**",
+        "scripts/editor-queries"
       ]
     },
     "documentation": {
@@ -398,6 +399,10 @@
       ],
       "TestTreeSitterCorpus": [
         "editors/tree-sitter-fern/**"
+      ],
+      "TestEditorQueriesFitTheGrammar": [
+        "editors/**",
+        "scripts/editor-queries"
       ]
     }
   },
