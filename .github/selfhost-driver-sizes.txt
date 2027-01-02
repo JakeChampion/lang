@@ -74,7 +74,7 @@ drivers/runtime_run.fern 27262528
 drivers/asm_load_run.fern 20984224
 drivers/asm_modload_run.fern 19292112
 drivers/asm_ir_run.fern 18808400
-drivers/asm_run.fern 17145552
+drivers/asm_run.fern 18009856
 drivers/wasm_ir_run.fern 15719472
 drivers/wasm_run.fern 15730304
 drivers/wasm_runio_run.fern 15624768
