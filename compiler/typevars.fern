@@ -58,8 +58,7 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
   }
   let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
-    let none: string[] = [];
-    let ivars = add_tvars(add_tvars(none, im.all_type_params), im.type_params);
+    let ivars = type_vars(add_tvars(im.all_type_params, im.type_params), receiver_const_names(im.impl_type, mod, types));
     impls = impls.append(rename_impl_type_vars(im, ivars, tvar_respellings(ivars, written)));
   }
   let traits: ast.TraitDecl[] = [];
