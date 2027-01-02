@@ -2997,15 +2997,11 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 			}
 		}
 	}
-	if t.Kind == lexer.Ident && t.Text == "assert" && p.i+1 < len(p.tokens) {
-		if nx := p.tokens[p.i+1]; nx.Kind == lexer.Punct && nx.Text == "(" {
-			return p.parseAssert()
-		}
+	if p.assertAt() {
+		return p.parseAssert()
 	}
-	if t.Kind == lexer.Ident && t.Text == "todo" && p.i+1 < len(p.tokens) {
-		if nx := p.tokens[p.i+1]; nx.Kind == lexer.Punct && (nx.Text == "(" || nx.Text == ";") {
-			return p.parseTodo()
-		}
+	if p.todoAt() {
+		return p.parseTodo()
 	}
 	if t.Kind == lexer.Keyword {
 		switch t.Text {
@@ -3625,8 +3621,25 @@ func (p *parser) matchArmsBraced() bool {
 	return false
 }
 
+// assertAt and todoAt tell the statements `assert(…)` and `todo` from a call
+// or a value of the same name.
+func (p *parser) assertAt() bool {
+	return p.match(lexer.Ident, "assert") && p.punctAfter("(")
+}
+
+func (p *parser) todoAt() bool {
+	return p.match(lexer.Ident, "todo") && (p.punctAfter("(") || p.punctAfter(";"))
+}
+
+func (p *parser) punctAfter(text string) bool {
+	return p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == text
+}
+
 func (p *parser) branchStmtStart() bool {
 	t := p.peek()
+	if p.assertAt() || p.todoAt() {
+		return true
+	}
 	if t.Kind == lexer.Punct && t.Text == "{" || p.unsafeBlockAt() {
 		return true
 	}

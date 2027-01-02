@@ -93,3 +93,29 @@ func TestValuelessBranchTail(t *testing.T) {
 		}
 	})
 }
+
+func TestValueBranchHoldsAssertAndTodo(t *testing.T) {
+	prog, err := Parse(`function main(): i32 { if true { assert(true); todo; todo("later"); 1 } else { todo(); } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocks []*ast.BlockExpr
+	ast.WalkProgram(prog, func(n ast.Node) bool {
+		if b, ok := n.(*ast.BlockExpr); ok {
+			blocks = append(blocks, b)
+		}
+		return true
+	})
+	if len(blocks) != 2 {
+		t.Fatalf("want two value blocks, got %d", len(blocks))
+	}
+	if n := len(blocks[0].Stmts); n != 3 || blocks[0].Tail == nil {
+		t.Errorf("the first block has %d statements and the tail %v, want 3 and a value", n, blocks[0].Tail)
+	}
+	if n := len(blocks[1].Stmts); n != 1 || blocks[1].Tail != nil {
+		t.Errorf("the second block has %d statements and the tail %v, want 1 and no value", n, blocks[1].Tail)
+	}
+	if n := len(prog.TodoSites); n != 3 {
+		t.Errorf("want 3 todo sites, got %d", n)
+	}
+}

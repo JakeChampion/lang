@@ -34,7 +34,7 @@ pub function value_arm_body(body: ast.Stmt[], val: string): ast.Stmt[] {
       for i in 0..body.len() - 1 {
         out = out.append(body[i]);
       }
-      if stmts_exit(out, false) {
+      if stmts_exit(out) {
         return out;
       }
       if let Some(st) = exiting_if_tail(r.value) {
@@ -344,14 +344,14 @@ function wrap_struct_fields(path: ast.Stmt[], a: ast.StructArm, tmp: string): as
   cur
 }
 
-pub function stmts_exit(stmts: ast.Stmt[], loops: bool): bool {
+pub function stmts_exit(stmts: ast.Stmt[]): bool {
   if stmts.len() == 0 {
     return false;
   }
-  stmt_exits(stmts[stmts.len() - 1], loops)
+  stmt_exits(stmts[stmts.len() - 1])
 }
 
-function stmt_exits(st: ast.Stmt, loops: bool): bool {
+function stmt_exits(st: ast.Stmt): bool {
   match st {
     ast.StmtReturn(_) => {
       return true;
@@ -362,21 +362,18 @@ function stmt_exits(st: ast.Stmt, loops: bool): bool {
     ast.StmtContinue(_) => {
       return true;
     },
-    ast.StmtWhile(w) => {
-      return loops && w.is_loop;
-    },
     ast.StmtIf(f) => {
-      if f.else_body.len() == 0 {
-        return false;
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
+        return stmts_exit(f.then_body);
       }
-      return stmts_exit(f.then_body, loops) && stmts_exit(f.else_body, loops);
+      return stmts_exit(f.then_body) && stmts_exit(f.else_body);
     },
     ast.StmtMatch(m) => {
       if m.arms.len() == 0 {
         return false;
       }
       for i in 0..m.arms.len() {
-        if !stmts_exit(m.arms[i].body, loops) {
+        if !stmts_exit(m.arms[i].body) {
           return false;
         }
       }
@@ -405,7 +402,7 @@ function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
 }
 
 pub function branch_exits_early(body: ast.Stmt[]): bool {
-  body.len() >= 2 && stmt_exits(body[body.len() - 2], false)
+  body.len() >= 2 && stmt_exits(body[body.len() - 2])
 }
 
 pub function pv_name(pat: ast.Pattern): string {
