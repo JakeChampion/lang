@@ -42,7 +42,7 @@ function shared(n: i32): i32 {
     return keep[0].n + b.n + b.tag.len();
 }
 function main(): i32 {
-    let v: i32 = shared(5);
+    let v: i32 = shared(5 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return v;
 }`, 17, 1, 5, 5, true, false},
@@ -78,7 +78,7 @@ function main(): i32 {
     let t: i32 = 0;
     let i: i32 = 0;
     while (i < 4) { t = t + sigil_code(cross_step(i)); i = i + 1; }
-    t = t + sigil_code(cross_back(5)) + cross_wide(3);
+    t = t + sigil_code(cross_back(5 + __rc_underflow_count())) + cross_wide(3 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return t % 251;
 }`, 189, 2, 13, 18, false, false},
@@ -112,7 +112,7 @@ function rec_from_tuple(n: i32): i32 {
     return q.b + q.a.len();
 }
 function main(): i32 {
-    let t: i32 = tuple_loop(4) + tuple_from_rec(3) + rec_from_tuple(5);
+    let t: i32 = tuple_loop(4) + tuple_from_rec(3 + __rc_underflow_count()) + rec_from_tuple(5 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return t;
 }`, 48, 3, 10, 16, false, false},
@@ -155,7 +155,7 @@ function chain_up(seed: i32): i32 {
     return a.q + a.p.len();
 }
 function main(): i32 {
-    let t: i32 = hold_over(3) + chain_up(5);
+    let t: i32 = hold_over(3 + __rc_underflow_count()) + chain_up(5 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return t;
 }`, 32, 4, 3, 7, false, false},
@@ -185,7 +185,7 @@ function f(seed: i32): i32 {
     return c.q + c.p.len() + b.z;
 }
 function main(): i32 {
-    let t: i32 = f(5);
+    let t: i32 = f(5 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return t;
 }`, 21, 2, 2, 4, false, false},
@@ -242,7 +242,7 @@ function run(k: i32): i32 {
     return p.n * 10 + p.a.len() + p.b.len();
 }
 function main(): i32 {
-    let r: i32 = run(3);
+    let r: i32 = run(3 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return r;
 }`, 44, 1, 3, 7, false, false},
@@ -260,7 +260,7 @@ function run(k: i32): i32 {
     return p.n * 10 + p.a.len() + p.b.len();
 }
 function main(): i32 {
-    let r: i32 = run(3);
+    let r: i32 = run(3 + __rc_underflow_count());
     if (__rc_underflow_count() != 0) { return 99; }
     return r;
 }`, 44, 1, 3, 7, false, false},
@@ -342,7 +342,7 @@ function main(): i32 {
 @noinline function mk(v: i32): P3 { return P3 { x: v, y: v + 1, z: 7i64 }; }
 @noinline function bump(own p: P3): P3 { return P3 { ...p, x: p.x + 1 }; }
 function main(): i32 {
-    let p: P3 = mk(1);
+    let p: P3 = mk(1 + __rc_underflow_count());
     let i: i32 = 0;
     while (i < 5) { p = bump(p); i = i + 1; }
     if (__rc_underflow_count() != 0) { return 99; }

@@ -1,0 +1,160 @@
+// `?` reads a part of its operand, as a field read does. A literal in a generic
+// call or in a constructor call behind `?` thus takes the type of the place.
+
+import "core/convert";
+import "std/option";
+import "std/result";
+
+struct Box[T] { value: T }
+
+struct Small { n: u8 }
+
+function wrap[T](a: T): Result[T, string] {
+  Ok(a)
+}
+
+function some[T](a: T): Option[T] {
+  Some(a)
+}
+
+function id[T](a: T): T {
+  a
+}
+
+function next(n: u8): u8 {
+  n + 1
+}
+
+function (n: u8) kind(): string {
+  f"u8 {n}"
+}
+
+function (n: i32) kind(): string {
+  f"i32 {n}"
+}
+
+function (n: i64) kind(): string {
+  f"i64 {n}"
+}
+
+function (n: u64) kind(): string {
+  f"u64 {n}"
+}
+
+function (n: f32) kind(): string {
+  f"f32 {n}"
+}
+
+function (n: f64) kind(): string {
+  f"f64 {n}"
+}
+
+function (n: i32[]) kind(): string {
+  f"i32[] {n.len()}"
+}
+
+function calls(): Result[i32, string] {
+  let byte: u8 = wrap(200)?;
+  print(byte.kind());
+  let wide: u64 = wrap(5000000000)?;
+  print(wide.kind());
+  let single: f32 = wrap(1.5)?;
+  print(single.kind());
+  let whole: f32 = wrap(5)?;
+  print(whole.kind());
+  let bytes: u8[] = wrap([250, 2])?;
+  print(bytes[0].kind());
+  let held: Option[u8] = wrap(Some(5))?;
+  print(held.unwrap_or(1).kind());
+  let first: u8 = wrap((201, 2))?.0;
+  print(first.kind());
+  let second: u8 = wrap([1, 202])?[1];
+  print(second.kind());
+  Ok(wrap(0)?)
+}
+
+function places(c: bool): Result[i32, string] {
+  print(next(wrap(250)?).kind());
+  print(Small { n: wrap(7)? }.n.kind());
+  let nested: u8 = id(wrap(8)?);
+  print(nested.kind());
+  let twice: u8 = wrap(wrap(9)?)?;
+  print(twice.kind());
+  let sum: u8 = wrap(5)? + 1;
+  print(sum.kind());
+  let sides: u8 = id(7) + wrap(5)?;
+  print(sides.kind());
+  let real: f64 = id(wrap(2)?);
+  print(real.kind());
+  let branch: u8 = if c { wrap(5)? } else { 3 };
+  print(branch.kind());
+  let stored: u8 = 1;
+  stored = wrap(6)?;
+  print(stored.kind());
+  let pair: (u8, i64) = (wrap(5)?, wrap(6)?);
+  print(f"{pair.0.kind()} {pair.1.kind()}");
+  let joined: u8[] = [wrap(5)?, 3];
+  print(joined[0].kind());
+  let block: u8 = (if c { wrap(5) } else { Err("x") })?;
+  print(block.kind());
+  print(wrap(5)?.kind());
+  print(wrap(2.5)?.kind());
+  Ok(0)
+}
+
+function locals(): Result[i32, string] {
+  let n = wrap(5)?;
+  let later: u8 = n;
+  print(later.kind());
+  let whole = wrap(6);
+  let read: u8 = whole?;
+  print(read.kind());
+  let other = wrap(7);
+  let part = other?;
+  let last: i64 = part;
+  print(last.kind());
+  let literal = 8;
+  let payload: u8 = Ok(literal)?;
+  print(payload.kind());
+  let half = 0.5;
+  let beside = half + Ok(2)?;
+  let product: f32 = Ok(3)? * beside;
+  print(product.kind());
+  Ok(0)
+}
+
+function constructors(c: bool): Result[i32, string] {
+  let byte: u8 = Ok(5)?;
+  print(byte.kind());
+  let sum: u8 = Ok(5)? + 1;
+  print(sum.kind());
+  let single: f32 = Ok(1.5)? + 1.0;
+  print(single.kind());
+  print(next(Ok(1)?).kind());
+  let inner: u8 = wrap(Ok(5)?)?;
+  print(inner.kind());
+  let branch: u8 = (if c { Ok(5) } else { Ok(6) })?;
+  print(branch.kind());
+  let boxed: Box[u8] = Ok(Box { value: 4 })?;
+  print(boxed.value.kind());
+  let empty: i32[] = Ok([])?;
+  print(empty.kind());
+  let arms: i32[] = (if c { Ok([]) } else { Err("x") })?;
+  print(arms.kind());
+  Ok(0)
+}
+
+function optional(): Option[u8] {
+  let byte: u8 = some(5)?;
+  let from_constructor: u8 = Some(6)?;
+  Some(byte + from_constructor + some(200)?)
+}
+
+function main(): i32 {
+  print(calls().unwrap_or(1).kind());
+  print(places(true).unwrap_or(1).kind());
+  print(locals().unwrap_or(1).kind());
+  print(constructors(true).unwrap_or(1).kind());
+  print(optional().unwrap_or(1).kind());
+  0
+}

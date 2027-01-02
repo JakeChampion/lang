@@ -62,11 +62,14 @@ Unsupported constructs refuse the whole function with a reason.
     and true when nothing builds its siblings. An `Option` or a `Result` that a built-in
     makes, such as the `Some` of a map lookup, has all its variants built.
     So a server that never calls `with_tls` links no TLS.
-  - A field, a parameter and a result of an `Option`, a `Result` or a declared
-    enum also hold the one variant that reaches them. A test of such a value
-    has a known answer, although the program builds other variants of the type.
-    So `std/serve` links no HTTP/3 when the QUIC socket of a server is always
-    `None`, although its supervisor makes `Some` of other sockets.
+  - A field, a parameter, a result and a local that hold an enum, an `Option`
+    or a `Result` have the variant that they hold as their value. That variant
+    decides a test before the variants that the program builds do. So a field
+    that is always `None` has no `Some` arm, although the program builds a
+    `Some` of the same type for other fields.
+  - A branch whose other side cannot run keeps its test until the ownership
+    plan is made, because the plan reads the variant of a value off the test.
+    Then `ssarc.without_impossible` makes it a jump, and the test is gone.
   - Roots are the tree-shaker's (`main`, exports, Drop
     finalizers, async entries), plus the runtime helpers and live map keys'
     `hash` and `eq`. A derived method is not a root: a call, a dyn arm or a

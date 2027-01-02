@@ -22,9 +22,10 @@ pub struct Paired { funcs: ssasem.Func[], changed: bool[] }
 struct Shape { ty: typeinfo.Type, names: string[], payloads: typeinfo.Type[], has: bool[], pair: bool, lanes: bool, split: bool, parts: typeinfo.Type[][], layouts: semscalarreturn.AreaParts[], elem: i32, base: i32 }
 
 // `wide` marks a callee whose tuple result goes to an area because the area
-// takes apart a record that the lanes leave as a box. `calling` is false for a
-// function that calls no callee of `ok`.
-struct Pairing { ok: bool[], split: bool[], wide: bool[], calling: bool[] }
+// takes apart a record that the lanes leave as a box. `elem` is the enum
+// element of a tuple result that an area takes apart, or -1. `calling` is false
+// for a function that calls no callee of `ok`.
+struct Pairing { ok: bool[], split: bool[], wide: bool[], elem: i32[], calling: bool[] }
 
 // The function types whose values return in words. `of` gives, for a function
 // that a closure of such a type names, the position of the type in `keys`.
@@ -52,12 +53,12 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
   let todo: i32[] = [];
   for i in 0..funcs.len() {
     let layout: Option[Shape] = None;
-    if paired[i] && (area_enum_at(funcs[i], pg.split[i]) || pg.wide[i] && semscalarreturn.enum_element(funcs[i]) >= 0) {
+    if paired[i] && (area_enum_at(funcs[i], pg.split[i]) || pg.wide[i] && pg.elem[i] >= 0) {
       if rewrite[i] && pg.calling[i] && calls_paired(funcs[i], ix, paired) {
         pending = pending.with(i, true);
         todo = todo.append(i);
       } else {
-        layout = Some(result_shape(funcs[i], funcs[i], pg.wide[i], kept[i]));
+        layout = Some(result_shape(funcs[i], funcs[i], pg, i, kept[i]));
       }
     }
     areas = areas.append(layout);
@@ -70,7 +71,7 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
       } else {
         let f = split_fields(rebuild_calls(funcs[i], funcs, ix, pg, areas), modes[i]);
         bodies = bodies.with(i, f);
-        areas = areas.with(i, Some(result_shape(funcs[i], f, pg.wide[i], kept[i])));
+        areas = areas.with(i, Some(result_shape(funcs[i], f, pg, i, kept[i])));
         pending = pending.with(i, false);
         rebuilt = rebuilt.with(i, true);
       }
@@ -79,7 +80,7 @@ pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: bool[]
     // their original layouts on both sides of every call.
     if next.len() == todo.len() {
       for i in next {
-        areas = areas.with(i, Some(result_shape(funcs[i], funcs[i], pg.wide[i], kept[i])));
+        areas = areas.with(i, Some(result_shape(funcs[i], funcs[i], pg, i, kept[i])));
       }
       break;
     }
@@ -125,7 +126,7 @@ function elements_kept(funcs: ssasem.Func[], ix: Callees, pg: Pairing): bool[] {
   let elem: i32[] = [];
   let any = false;
   for i in 0..funcs.len() {
-    let j = if pg.ok[i] && pg.wide[i] { semscalarreturn.enum_element(funcs[i]) } else { -1 };
+    let j = if pg.ok[i] && pg.wide[i] { pg.elem[i] } else { -1 };
     elem = elem.append(j);
     any = any || j >= 0;
   }
@@ -249,18 +250,34 @@ function pairable(funcs: ssasem.Func[], ix: Callees, rewrite: bool[], unnamed: b
   let split: bool[] = [];
   let dead: bool[] = [];
   let wide: bool[] = [];
+  let elem: i32[] = [];
+  let direct: bool[] = [];
   for i in 0..funcs.len() {
-    let direct = refs.calls[i] > 0 && !refs.other[i];
+    direct = direct.append(refs.calls[i] > 0 && !refs.other[i] && rewrite[i] && unnamed[i]);
+  }
+  let in_words = (ins: ssa.SInst): bool => {
+    let at = if ins.kind_tag == ssa.CallSem { ix.ix.find(ins.str) } else { -1 };
+    at >= 0 && direct[at] && variant_in_words(funcs[at])
+  };
+  for i in 0..funcs.len() {
     // Each function that a closure of one type names returns the same way,
     // so such a function has no area of its own.
     let valued = ix.vd.of.len() > 0 && ix.vd.of[i] >= 0;
-    let paired = direct && rewrite[i] && unnamed[i] && shaped(funcs[i]) || valued;
+    let j = if direct[i] && !valued { semscalarreturn.enum_element(funcs[i], in_words) } else { -1 };
+    let paired = direct[i] && shaped(funcs[i], j) || valued;
     ok = ok.append(paired);
-    wide = wide.append(paired && !valued && semscalarreturn.area_split(funcs[i]));
+    elem = elem.append(j);
+    wide = wide.append(paired && !valued && semscalarreturn.area_split(funcs[i], j));
     split = split.append(paired && splits(funcs[i]));
     dead = dead.append(refs.calls[i] == 0 && !refs.other[i] && rewrite[i] && unnamed[i]);
   }
-  taken_apart(funcs, ix, Pairing { ok: ok, split: split, wide: wide, calling: dead }, dead)
+  taken_apart(funcs, ix, Pairing { ok: ok, split: split, wide: wide, elem: elem, calling: dead }, dead)
+}
+
+// Each call of `f` gives the words of a variant, also where a caller keeps the
+// result whole: `f` builds each box that it returns, so that caller builds it.
+function variant_in_words(f: ssasem.Func): bool {
+  semrecords.find_enum(f.enums, f.result) >= 0 && shaped(f, -1) && always_built(f)
 }
 
 function no_valued(): Valued {
@@ -952,8 +969,9 @@ function names_data(k: ssa.InstKind): bool {
   k == ssa.ConstStrIns || k == ssa.PhiIns || reads_apart(k) || k == ssa.RecordNewSem || k == ssa.VariantNewSem
 }
 
-function shaped(f: ssasem.Func): bool {
-  if pair_type(f, f.result) || semscalarreturn.eligible(f, f.result) || semscalarreturn.area_eligible(f, f.result) || semscalarreturn.area_split(f) {
+// `elem` is the enum element of a tuple result that an area takes apart.
+function shaped(f: ssasem.Func, elem: i32): bool {
+  if pair_type(f, f.result) || semscalarreturn.eligible(f, f.result) || semscalarreturn.area_eligible(f, f.result) || semscalarreturn.area_split(f, elem) {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
@@ -1302,23 +1320,22 @@ function area_shape(f: ssasem.Func): Shape {
   laid_shape(f, shape_of(f, f.result, false), -1, false)
 }
 
-// The shape of the enum element of the tuple result of `orig` in its area
+// The shape of the enum element `j` of the tuple result of `orig` in its area
 // (`semscalarreturn.enum_element`), with the payloads that `f` builds. The
 // tag goes to the word after the parts before the element. With `kept`, a
 // caller keeps a payload whole, so a payload that a return does not build
 // goes whole: a caller that keeps it builds it again from its parts.
-function element_shape(orig: ssasem.Func, f: ssasem.Func, kept: bool): Shape {
-  let j = semscalarreturn.enum_element(orig);
+function element_shape(orig: ssasem.Func, f: ssasem.Func, j: i32, kept: bool): Shape {
   let base = semscalarreturn.whole_part(semscalarreturn.area_tuple_parts(orig, orig.result), j);
   let sh = laid_shape(f, shape_of(f, semscalarreturn.tuple_element(f.result, j), false), j, kept);
   Shape { ...sh, base: base }
 }
 
-// The shape of a result in an area: an enum result, or the enum element of a
-// tuple result.
-function result_shape(orig: ssasem.Func, f: ssasem.Func, wide: bool, kept: bool): Shape {
-  if wide {
-    return element_shape(orig, f, kept);
+// The shape of the result of function `at` in an area: an enum result, or the
+// enum element of a tuple result.
+function result_shape(orig: ssasem.Func, f: ssasem.Func, pg: Pairing, at: i32, kept: bool): Shape {
+  if pg.wide[at] {
+    return element_shape(orig, f, pg.elem[at], kept);
   }
   area_shape(f)
 }
@@ -1510,7 +1527,13 @@ function rebuild_area_enum(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: 
 // The call of a tuple callee with an enum element in its area. The caller
 // reads each other part and the tag, and each variant reads its payload in
 // its own branch. The tuple is built at the join of the variants.
-function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape): ssasem.Func {
+//
+// The tests of the variant go to the first read of the element in the block, or
+// to its end. What comes before them stays in one block with the call. Thus the
+// plan can take an argument of the call out of a record that the block updates.
+// `next` is the position in the block where the search for the next call goes
+// on.
+function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape): InPlace {
   let b = f0.graph.blocks[bi];
   let call = b.insts[k];
   let parts = semscalarreturn.area_tuple_parts(callee, callee.result);
@@ -1544,9 +1567,75 @@ function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee:
   // The call, with the element as its result, stands in for the element:
   // dispatched puts the reads before it and the variants in its place.
   let head = before(b.insts, k);
+  let tested = Captured { f: made.b.f, insts: l.insts, tag: tag, w: -1, words: [], lanes: [], area: a.value };
+  if let Some(read) = element_read(f0, bi, k, sh.elem) {
+    let called = util.append_all(head, l.insts);
+    let insts = util.append_all(called.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ZeroSem, result: element, args: [], imm: 0, str: "", counted: false }), tuple);
+    let g = made.b.f;
+    let value = read.value;
+    if value < 0 {
+      value = g.values.len();
+      g = with_value(g, sh.ty);
+    }
+    for p in k + 1..read.first {
+      if b.insts[p].result != value {
+        insts = insts.append(b.insts[p]);
+      }
+    }
+    let at_read = insts.len();
+    insts = util.append_all(insts.append(ssa.SInst { ...call, result: value }), after(b.insts, read.first - 1));
+    g = with_block(g, bi, ssa.SBlock { ...b, insts: insts });
+    return InPlace { f: branched_selects(dispatched(at, bi, at_read, sh, Captured { ...tested, f: g, insts: [] }, callee)), next: called.len() };
+  }
   let insts = util.append_all(util.append_all(head.append(ssa.SInst { ...call, result: element }), tuple), after(b.insts, k));
   let g = with_block(made.b.f, bi, ssa.SBlock { ...b, insts: insts });
-  branched_selects(dispatched(at, bi, head.len(), sh, Captured { f: g, insts: l.insts, tag: tag, w: -1, words: [], lanes: [], area: a.value }, callee))
+  let out = branched_selects(dispatched(at, bi, head.len(), sh, Captured { ...tested, f: g }, callee));
+  InPlace { f: out, next: out.graph.blocks[bi].insts.len() }
+}
+
+// The read of a tuple element in the block of the call: its value, or -1 when
+// nothing reads the element, and the position of the first use of that value,
+// or the end of the block. A word of the result of the function is set just
+// before the return, in its block, so the position is not after such a set.
+struct ElementRead { value: i32, first: i32 }
+
+// The read of element `j` of the tuple that call `k` of block `bi` gives. None
+// when the tuple has a use that is not the read of an element, or when the
+// element has a second read or a read in a different block.
+function element_read(f: ssasem.Func, bi: i32, k: i32, j: i32): Option[ElementRead] {
+  let v = f.graph.blocks[bi].insts[k].result;
+  let value = -1;
+  for i in 0..f.graph.blocks.len() {
+    let b = f.graph.blocks[i];
+    if term_uses(b.term, v) {
+      return None;
+    }
+    for ins in b.insts {
+      if !util.has_i32(ins.args, v) {
+        continue;
+      }
+      if ins.kind_tag != ssa.TupleGetSem || ins.imm == j && (value >= 0 || i != bi) {
+        return None;
+      }
+      if ins.imm == j {
+        value = ins.result;
+      }
+    }
+  }
+  let insts = f.graph.blocks[bi].insts;
+  let first = k + 1;
+  let defined = value < 0;
+  for p in k + 1..insts.len() {
+    if sets_result_word(insts[p]) || util.has_i32(insts[p].args, value) {
+      break;
+    }
+    defined = defined || insts[p].result == value;
+    first = p + 1;
+  }
+  if !defined {
+    return None;
+  }
+  Some(ElementRead { value: value, first: first })
 }
 
 // Each select that `semscalarreturn.area_part_build` makes of an Option, on its
@@ -1670,17 +1759,20 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
     if k >= 0 {
       let at = paired_callee(f, f.graph.blocks[bi].insts[k], ix, pg.ok);
       let nblocks = f.graph.blocks.len();
+      // The rest of the block moves to the join of the variants.
       if let Some(sh) = areas[at] {
-        // The rest of the block moves to the join of the variants.
         if sh.elem >= 0 {
-          f = rebuild_area_tuple(f, places, bi, k, funcs[at], sh);
+          let done = rebuild_area_tuple(f, places, bi, k, funcs[at], sh);
+          f = done.f;
+          from = done.next;
         } else {
           f = rebuild_area_enum(f, places, bi, k, funcs[at], sh);
+          from = f.graph.blocks[bi].insts.len();
         }
       } else {
         f = rebuild_at(f, places, bi, k, funcs[at], pg.split[at], pg.wide[at]);
+        from = f.graph.blocks[bi].insts.len();
       }
-      from = f.graph.blocks[bi].insts.len();
       places = placed_from(places, f.graph, nblocks);
     } else {
       bi += 1;
@@ -2149,6 +2241,11 @@ function pair_set_prefix(slot: i32): string {
     return "__pair_set1:";
   }
   "__pair_set:"
+}
+
+// Whether `ins` sets a word or a lane of the result of its function.
+pub function sets_result_word(ins: ssa.SInst): bool {
+  ins.kind_tag == ssa.CallSem && (pair_set_slot(ins.str) >= 0 || ins.str.starts_with(semscalarreturn.set_prefix()))
 }
 
 // The pair word a callee's set names, or -1.
