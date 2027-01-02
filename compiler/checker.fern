@@ -31850,24 +31850,17 @@ function orphan_impl_diags(mod: ast.Module): util.Diag[] {
 
 function impl_type_is_local(mod: ast.Module, im: ast.ImplInfo): bool {
   let base = util.base_type_name(im.impl_type);
-  if reserved.is_reserved_struct_name(base) || reserved.is_reserved_enum_name(base) || !declares_nominal(mod, base) {
+  if reserved.is_reserved_struct_name(base) || reserved.is_reserved_enum_name(base) {
     return false;
   }
-  if im.module.len() == 0 {
-    return !util.is_mangled(base);
-  }
-  util.has_mangled_head(base, im.module)
-}
-
-function declares_nominal(mod: ast.Module, name: string): bool {
   for sd in mod.structs {
-    if sd.name == name && sd.enum_owner.len() == 0 {
-      return true;
+    if sd.name == base && sd.enum_owner.len() == 0 {
+      return sd.module == im.module;
     }
   }
   for ed in mod.enums {
-    if ed.name == name {
-      return true;
+    if ed.name == base {
+      return ed.module == im.module;
     }
   }
   false
@@ -53452,7 +53445,7 @@ function imported_decl_names(mod: ast.Module): string[] {
 }
 
 function with_mangled(out: string[], name: string, prefix: string): string[] {
-  if name.starts_with(util.ENTRY_SHADOW_PREFIX) {
+  if name.starts_with(util.ENTRY_SHADOW_PREFIX) || name.starts_with(util.IMPORT_SHADOW_PREFIX) {
     return out.append(name);
   }
   if prefix.len() == 0 || !util.has_mangled_head(name, prefix) {

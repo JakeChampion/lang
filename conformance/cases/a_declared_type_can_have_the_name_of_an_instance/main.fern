@@ -1,0 +1,65 @@
+// A program can declare a type with the name that the compiler gives an
+// instance of a generic type. The two types stay different.
+import "core/cmp";
+import "./shapes";
+
+enum E[T] { A(T), B }
+
+@derive(cmp.Eq)
+enum E__i64 { C(i32), D }
+
+enum E__arr__i64 { F, G }
+
+struct S[T] { v: T }
+
+struct S__i64 { a: i32, next: Option[E__i64] }
+
+struct S__tag[T] { w: T }
+
+struct tag { n: i32 }
+
+impl cmp.Eq for S__i64 {
+  function (self: S__i64) eq(other: S__i64): bool {
+    self.a == other.a
+  }
+}
+
+function (s: S__i64) sum(): i32 {
+  s.a + match s.next { Some(E__i64.C(n)) => n, _ => 0 }
+}
+
+function count(xs: E__i64[], k: (E__i64) => bool): i32 {
+  let n = 0;
+  for x in xs {
+    if k(x) {
+      n += 1;
+    }
+  }
+  n
+}
+
+function main(): i32 {
+  let e: E[i64] = A(7);
+  let list: E[i64[]] = A([8, 9]);
+  let s: S[i64] = S { v: 10 };
+  let nested: S[tag] = S { v: tag { n: 11 } };
+  let other: S__tag[i32] = S__tag { w: 12 };
+  print(match e { A(x) => x, B => 0 });
+  print(match list { A(xs) => xs[1], B => 0 });
+  print(s.v);
+  print(nested.v.n + other.w);
+  let u = S__i64 { a: 1, next: Some(E__i64.C(4)) };
+  let w = S__i64 { ...u, a: 2 };
+  print(u.sum() + w.sum());
+  print(u == w);
+  print(count([C(1), D, E__i64.D], (x: E__i64): bool => match x { D => true, E__i64.C(_) => false }));
+  print(D == E__i64.C(5));
+  print(match G { F => "F", G => "G" });
+  let far: shapes.E[i64] = shapes.E.A(13);
+  print(match far { A(x) => x, B => 0 });
+  let shown: dyn shapes.Show = shapes.E__i64.D;
+  print(shown.show());
+  print(shapes.wrapped(14).v);
+  print(shapes.total([shapes.S__i64 { a: 7, b: 8 }]));
+  0
+}

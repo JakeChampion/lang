@@ -1,0 +1,29 @@
+pub enum E[T] { A(T), B }
+
+pub enum E__i64 { C, D }
+
+pub struct S[T] { v: T }
+
+pub struct S__i64 { a: i32, b: i32 }
+
+pub trait Show {
+  function (self: Self) show(): string;
+}
+
+impl Show for E__i64 {
+  function (self: E__i64) show(): string {
+    match self { C => "C", D => "D" }
+  }
+}
+
+pub function wrapped(n: i64): S[i64] {
+  S { v: n }
+}
+
+pub function total(xs: S__i64[]): i32 {
+  let n = 0;
+  for x in xs {
+    n += x.a + x.b;
+  }
+  n
+}

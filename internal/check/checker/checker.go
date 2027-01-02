@@ -10785,7 +10785,7 @@ func (c *checker) errUnknownMember(pos, namePos ast.Position, structName, noun, 
 		c.errfCode(pos, "E043", "%s", c.unknownMethodMessage(structName, field, ast.StructType{Name: structName}))
 		return
 	}
-	msg := fmt.Sprintf("struct %s has no %s %q", demangle(structName), noun, field)
+	msg := fmt.Sprintf("struct %s has no %s %q", structName, noun, field)
 	if module, ok := c.privateMethodModule(structName, field); ok {
 		msg += fmt.Sprintf(" — %q is declared without `pub` in module %q, so only that module can call it", field, moduleBaseName(module))
 	}

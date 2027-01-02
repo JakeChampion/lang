@@ -1,0 +1,17 @@
+import "./shapes";
+
+struct S[T] {
+  v: T,
+}
+
+struct S__i64 {
+  a: i32,
+}
+
+function main(): i32 {
+  let a: S__i64 = 1;
+  let b: S[i64] = S__i64 { a: 2 };
+  let c: shapes.E__i64 = 3;
+  let d: shapes.E__i64[] = [shapes.E.A(4)];
+  return S__i64 { a: 5 }.b;
+}

@@ -862,9 +862,9 @@ function rewrite_type_parsed(tn: string, tref: typeref.TypeRef, ctx: RewriteCtx)
   if br < 0 {
     return bare_type(tn, ctx);
   }
-  let base = slice_unchecked(tn, 0, br);
-  if ctx.declnames.has(base.to_owned()) {
-    return util.mangled(ctx.prefix, base) + slice_unchecked(tn, br, tn.len());
+  let base = slice_unchecked(tn, 0, br).to_owned();
+  if ctx.declnames.has(base) {
+    return mangle_bare(base, ctx) + slice_unchecked(tn, br, tn.len());
   }
   tn
 }
@@ -1530,9 +1530,81 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
   if shadows.len() == 0 {
     return mod;
   }
+  rewrite_module_bodies(mod, shadow_ctx(shadows, entry_shadow_names(shadows), [], function_names(mod)))
+}
+
+// The context that renames only the declarations `shadows`, each to its name
+// in `bundled`. `enums` holds the enums that qualify a variant.
+function shadow_ctx(shadows: string[], bundled: string[], enums: string[], functions: util.NameIndex): RewriteCtx {
   let empty: string[] = [];
-  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, functions: function_names(mod), paths: no_member_paths(), consts: util.name_index(empty), shared: sharednodes.shared_nodes() };
-  rewrite_module_bodies(mod, ctx)
+  RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: bundled, locals: util.name_layers(empty), enumnames: enums, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, functions: functions, paths: no_member_paths(), consts: util.name_index(empty), shared: sharednodes.shared_nodes() }
+}
+
+// The declared types of `mod` that can have the name of an instance of a
+// generic type, such as `E__i64` beside `E[T]`.
+function instance_shadows(mod: ast.Module): string[] {
+  let generic: string[] = [];
+  let mangled: string[] = [];
+  for sd in mod.structs {
+    if sd.enum_owner.len() == 0 {
+      if sd.type_params.len() > 0 {
+        generic = generic.append(sd.name);
+      }
+      if util.is_mangled(sd.name) {
+        mangled = mangled.append(sd.name);
+      }
+    }
+  }
+  for ed in mod.enums {
+    if ed.type_params.len() > 0 {
+      generic = generic.append(ed.name);
+    }
+    if util.is_mangled(ed.name) {
+      mangled = mangled.append(ed.name);
+    }
+  }
+  let heads = util.name_index(generic);
+  mangled.filter((name: string): bool => has_head_in(name, heads))
+}
+
+function has_head_in(name: string, heads: util.NameIndex): bool {
+  let at = util.index_of_sub(name, util.NAME_SEP);
+  while at > 0 {
+    if heads.has(slice_unchecked(name, 0, at).to_owned()) {
+      return true;
+    }
+    at = util.index_of_sub_from(name, util.NAME_SEP, at + 1);
+  }
+  false
+}
+
+// `mod` with a different name for each declared type that can have the name
+// of an instance. The instances are then the only types with such names.
+function apart_from_instances(mod: ast.Module): ast.Module {
+  let shadows = instance_shadows(mod);
+  if shadows.len() == 0 {
+    return mod;
+  }
+  let imported: string[] = [];
+  for sd in mod.structs {
+    if sd.module.len() > 0 {
+      imported = imported.append(sd.name);
+    }
+  }
+  for ed in mod.enums {
+    if ed.module.len() > 0 {
+      imported = imported.append(ed.name);
+    }
+  }
+  let bundled = shadows.map((name: string): string => (if util.has_str(imported, name) { util.IMPORT_SHADOW_PREFIX } else { util.ENTRY_SHADOW_PREFIX }) + name);
+  let out = rewrite_module_bodies(mod, shadow_ctx(shadows, bundled, shadows, function_names(mod)));
+  ast.Module {
+    ...out,
+    funcs: out.funcs.enumerate().map((p: (i32, ast.FuncDecl)) => ast.FuncDecl { ...p.1, module: mod.funcs[p.0].module, bound_modules: mod.funcs[p.0].bound_modules }),
+    structs: out.structs.enumerate().map((p: (i32, ast.StructDecl)) => ast.StructDecl { ...p.1, module: mod.structs[p.0].module }),
+    enums: out.enums.enumerate().map((p: (i32, ast.EnumDecl)) => ast.EnumDecl { ...p.1, module: mod.enums[p.0].module }),
+    impls: out.impls.enumerate().map((p: (i32, ast.ImplInfo)) => ast.ImplInfo { ...p.1, module: mod.impls[p.0].module, trait_module: mod.impls[p.0].trait_module }),
+  }
 }
 
 function collect_decl_names(mod: ast.Module): string[] {
@@ -1907,6 +1979,7 @@ pub function bundle_with_prefixes(entry0: ast.Module, imports0: LoadedModule[], 
     todo_sites: e.todo_sites,
     sights: module_sights(entry, imports, graph, ids, pfxs, rx),
   };
+  merged = apart_from_instances(merged);
   let received = typevars.restore_receiver_consts(merged, merged, typevars.type_names(merged));
   let read = consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(received, merged_const_table(funcs, inferred)), []);
   let settled = ast.Module { ...read, funcs: settle.settle_funcs(read.funcs, read.structs) };
