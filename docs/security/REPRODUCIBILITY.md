@@ -73,7 +73,7 @@ These inputs change the image, and a reproducible build must hold them fixed:
 - The locale. The compiler does not read `LANG` or `LC_*`, and its output of numbers and text does not use the locale.
 - The hash seed of a string-keyed map. Each process takes a random seed.
 But a map iterates in the order of its storage, not in the order of its hash buckets. Each compile in the test is a separate process with its own seed.
-- `HOME`, `XDG_CACHE_HOME` and `FERN_CACHE_DIR`. They select the package store. The package sources go into the image, but the store path goes in only under `-g`, where `-remap-path-prefix` maps it.
+- `HOME`, `XDG_CACHE_HOME` and `FERN_CACHE_DIR`. They select the package store, and the cache of runtime units. An entry of that cache gives the same code as a compile without it. The package sources go into the image, but the store path goes in only under `-g`, where `-remap-path-prefix` maps it.
 - `NO_COLOR`, `FERN_DIAG_FORMAT`, `TMPDIR` and `PATH`. They change diagnostics, temporary files and `-run` only.
 
 ## Remaining limits

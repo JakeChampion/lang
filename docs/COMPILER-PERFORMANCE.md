@@ -75,6 +75,7 @@ The peak RSS includes the pages of the compiler image, and their number changes 
 The bench counts one compile for each phase, and the cost of a phase is the difference between two counts.
 The environment and the cache of a host change the counts.
 Thus the bench gives each compile a fixed environment and a warm cache.
+The warm cache has the stdlib and the runtime units of each workload.
 
 ```sh
 make bin/fern

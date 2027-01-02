@@ -3,6 +3,7 @@ import "./sourcepos";
 import "./ast";
 import "./aborts";
 import "./asmcore";
+import "./rtcache";
 import "./rtprofile";
 import "./cfikind";
 import "./rtmodule";
@@ -9015,24 +9016,58 @@ function emit_proc_leaf_runtime(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
+  let held = s.runtime_units.part_roots.find(roots);
+  if held >= 0 && !s.rt_owned_allocs && rtcache.fits(s, s.runtime_units.parts[held]) {
+    return place_runtime_unit(s.runtime_units.parts[held], s);
+  }
   let at = s.runtime_units.roots.find(roots);
   if at >= 0 {
-    return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+    return emit_runtime_unit(roots, s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+  }
+  if held < 0 {
+    if let Some(p) = rtcache.find(s, roots) {
+      if rtcache.fits(s, p) {
+        return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+      }
+    }
   }
   let m = rtmodule.load(asmcore.runtime_files(s, s.kernel), roots);
   let lowered = s.lower_runtime(m);
-  emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
+  emit_runtime_unit(roots, m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
 }
 
 pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  for fd in m.funcs {
+    asmcore.refuse_runtime_name(s, fd.name);
+  }
+  let stubs = s.cfi_stubs.len();
+  emit_cfi_stubs_from(emit_runtime_fns(m, lowered, s), stubs)
+}
+
+function place_runtime_unit(p: asmcore.RuntimePart, s: asmcore.EmitState): asmcore.EmitState {
+  let stubs = s.cfi_stubs.len();
+  emit_cfi_stubs_from(asmcore.with_placed_unit(s, p), stubs)
+}
+
+// Emits a unit as a part when it can be one, and keeps the part.
+function emit_runtime_unit(roots: string, m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  if rtcache.divides(s, m, lowered) {
+    let t = emit_runtime_fns(m, lowered, asmcore.runtime_part_state(s));
+    if let Some(p) = asmcore.runtime_part(t, m.funcs.len(), lowered.bodies.map((b: irtables.Lowered): string => b.name)) {
+      rtcache.keep(s, roots, p);
+      return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+    }
+  }
+  emit_runtime_module(m, lowered, s)
+}
+
+function emit_runtime_fns(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let fns = m.funcs;
-  asmcore.refuse_runtime_name(s, fns);
   let bodies = irtables.lowered_results(lowered.bodies);
   let physical = physicalbody.collection(lowered);
   let previous_regs = s.reg_entries;
   let previous_leaves = s.leaves;
   let previous_float = asmcore.FloatAbi { names: s.float_abi, masks: s.float_abi_masks };
-  let cf0 = s.cfi_stubs.len();
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies, ssa_nargs());
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
@@ -9046,7 +9081,6 @@ pub function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s
   }
   s = emit_named_bodies(bodies, physical, unit.pre, fns.len(), s, vgate);
   irverifygate.report_census(vgate);
-  s = emit_cfi_stubs_from(s, cf0);
   asmcore.EmitState { ...s, reg_entries: previous_regs, leaves: previous_leaves, float_abi: previous_float.names, float_abi_masks: previous_float.masks }
 }
 
@@ -16599,6 +16633,7 @@ function emit_profile_trampoline(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_ir_runtime_settled(s0: asmcore.EmitState, darwin: bool): asmcore.EmitState {
+  s0 = rtcache.opened(s0, s0.kernel);
   let s = s0;
   let settled = false;
   let out = s0;
