@@ -1398,6 +1398,18 @@ with the Go interpreter. Two benchmarks measure the loops on x86-64:
 | `bench/dot_f32.fern`, a sum of products | 180.7 million instructions | 82.3 million |
 | `bench/max_f32.fern`, compares and a square root | 325.2 million | 211.9 million |
 
+### The locals and the addresses of a wasm function
+
+`wasmlocals.coalesce` gives the slots of a function their locals. A slot that
+only the load after its store reads gets no local, and its value stays on the
+stack. A copy gets the local of its source when the source has no later use, and
+the copy goes away. A store and a load of one local become a `local.tee`.
+
+A field access has its offset in the instruction, as `i32.load offset=16`. An
+array access has the 8 bytes of the header there. Under `-sanitize`, the check of
+an element needs the full address, so that access adds the header first.
+`TestSelfHostWasmAccessHasItsOffset` pins these forms.
+
 ### The functions of a wasm module
 
 The runtime of a wasm module comes in by group, and a group has functions that

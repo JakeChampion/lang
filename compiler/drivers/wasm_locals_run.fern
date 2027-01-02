@@ -60,28 +60,35 @@ function add(): ir.Op {
 function main(): i32 {
   let out = "";
 
-  let temps: ir.Op[] = [k(1), st(1), ld(1), st(0), k(2), st(2), ld(2), st(0), k(3), st(3), ld(3), ld(0), add(), ir.op_return()];
+  let temps: ir.Op[] = [k(1), st(1), ld(1), ld(1), add(), st(0), k(2), st(2), ld(2), ld(2), add(), st(0), k(3), st(3), ld(3), ld(3), add(), ld(0), add(), ir.op_return()];
   out += show("straight_line", temps, 1, 6, [], [], []);
 
-  let zero: ir.Op[] = [k(1), st(1), ld(1), ir.op_drop(), ld(2), k(5), add(), st(2), ld(2), ir.op_return()];
+  let zero: ir.Op[] = [k(1), st(1), ld(1), ld(1), add(), ir.op_drop(), ld(2), k(5), add(), st(2), ld(2), ld(2), add(), ir.op_return()];
   out += show("read_before_store", zero, 0, 3, [], [], []);
 
-  let cond: ir.Op[] = [k(1), st(1), ld(1), ir.op_if(0), k(7), st(2), ir.op_end(), ld(2), ir.op_return()];
+  let cond: ir.Op[] = [k(1), st(1), ld(1), ld(1), add(), ir.op_if(0), k(7), st(2), ir.op_end(), ld(2), ir.op_return()];
   out += show("store_in_if_read_after", cond, 0, 3, [], [], []);
 
-  let body: ir.Op[] = [ld(1), k(1), add(), st(2), ld(2), ir.op_drop(), k(0), ir.op_brif(0)];
-  let looped = cat(cat([k(4), st(1), ir.op_block(0), ir.op_loop(0)], body), [ir.op_end(), ir.op_end(), k(9), st(3), ld(3), ir.op_return()]);
+  let body: ir.Op[] = [ld(1), k(1), add(), st(2), ld(2), ld(2), add(), ir.op_drop(), k(0), ir.op_brif(0)];
+  let looped = cat(cat([k(4), st(1), ir.op_block(0), ir.op_loop(0)], body), [ir.op_end(), ir.op_end(), k(9), st(3), ld(3), ld(3), add(), ir.op_return()]);
   out += show("live_around_back_edge", looped, 0, 4, [], [], []);
 
-  let fresh: ir.Op[] = [ir.op_block(0), ir.op_loop(0), k(1), st(1), ld(1), ir.op_drop(), k(2), st(2), ld(2), ir.op_brif(0), ir.op_end(), ir.op_end(), k(0), ir.op_return()];
+  let fresh: ir.Op[] = [ir.op_block(0), ir.op_loop(0), k(1), st(1), ld(1), ld(1), add(), ir.op_drop(), k(2), st(2), ld(2), ld(2), add(), ir.op_brif(0), ir.op_end(), ir.op_end(), k(0), ir.op_return()];
   out += show("stored_each_iteration", fresh, 0, 3, [], [], []);
 
-  let typed: ir.Op[] = [k(1), st(1), ld(1), ir.op_drop(), k(2), st(2), ld(2), ir.op_drop(), k(3), st(3), ld(3), ir.op_drop(), k(4), st(4), ld(4), ir.op_return()];
+  let typed: ir.Op[] = [k(1), st(1), ld(1), ld(1), add(), ir.op_drop(), k(2), st(2), ld(2), ld(2), add(), ir.op_drop(), k(3), st(3), ld(3), ld(3), add(), ir.op_drop(), k(4), st(4), ld(4), ld(4), add(), ir.op_return()];
   out += show("types_apart", typed, 0, 5, [2], [3], []);
   out += show("single_apart", typed, 0, 5, [], [3], [2, 4]);
 
-  let dispatch: ir.Op[] = [k(1), st(1), ld(1), st(0), k(5), st(3), k(6), st(4), ir.op_dyn_dispatch(["Sq.area"], 3, 2), st(2), ld(2), ir.op_return()];
+  let dispatch: ir.Op[] = [k(1), st(1), ld(1), ld(1), add(), st(0), k(5), st(3), k(6), st(4), ir.op_dyn_dispatch(["Sq.area"], 3, 2), st(2), ld(2), ld(2), add(), ir.op_return()];
   out += show("dyn_dispatch_run", dispatch, 1, 5, [], [], []);
+
+  out += show("one_read_stays_on_the_stack", [k(1), st(0), ld(0), k(2), st(1), ld(1), add(), ir.op_return()], 0, 2, [], [], []);
+
+  let pair: ir.Op[] = [k(4), st(0), ld(0), ld(0), add(), ir.op_drop()];
+  let copy: ir.Op[] = [ld(0), st(1), ld(1), ld(1), add()];
+  out += show("copy_of_a_dead_source", cat(cat(pair, copy), [ir.op_return()]), 0, 2, [], [], []);
+  out += show("copy_of_a_live_source", cat(cat(pair, copy), [ld(0), add(), ir.op_return()]), 0, 2, [], [], []);
 
   print(out);
   0

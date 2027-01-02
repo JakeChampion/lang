@@ -1219,13 +1219,27 @@ function narrow_elem(o: ir.Op): NarrowElem {
   NarrowElem { size: 4, load: "i32.load", store: "i32.store" }
 }
 
-// The address of element `index` on the stack: the scaled index plus the
-// array and its 8-byte header.
-function elem_offset(size: i32): string {
-  if size == 1 {
-    return "    i32.const 8\n    i32.add\n    i32.add\n";
+// A load or a store at a constant distance from the address on the stack.
+function mem_at(op: string, offset: i32): string {
+  if offset == 0 {
+    return "    " + op + "\n";
   }
-  "    i32.const " + util.i32_to_string(size) + "\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n"
+  "    " + op + " offset=" + util.i32_to_string(offset) + "\n"
+}
+
+// The address of an element, from an array and an index on the stack. `check`
+// is the call that examines the address under -sanitize. With no call, the
+// access adds the header of the array (`elem_access`).
+function elem_addr(size: i32, check: string): string {
+  let scale = if size == 1 { "" } else { "    i32.const " + util.i32_to_string(size) + "\n    i32.mul\n" };
+  if check == "" {
+    return scale + "    i32.add\n";
+  }
+  scale + "    i32.const 8\n    i32.add\n    i32.add\n" + check
+}
+
+function elem_access(op: string, check: string): string {
+  mem_at(op, if check == "" { 8 } else { 0 })
 }
 
 pub function module_uses_frame_window(cache: irtables.LowerResult[]): bool {
@@ -4700,7 +4714,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       parts = parts.append("    if (result " + drt + ")\n");
       for dk in 0..dargc {
         if dk == 0 && dprim {
-          parts = parts.append("    local.get " + util.i32_to_string(dbase) + "\n    i32.const 8\n    i32.add\n    " + dyn_prim_valtype(dbn) + ".load\n");
+          parts = parts.append("    local.get " + util.i32_to_string(dbase) + "\n" + mem_at(dyn_prim_valtype(dbn) + ".load", 8));
         } else {
           parts = parts.append("    local.get " + util.i32_to_string(dbase + dk) + "\n");
         }
@@ -4726,7 +4740,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       for dek in 0..dargc {
         parts = parts.append("    local.get " + util.i32_to_string(dbase + dek) + "\n");
         if dek == 0 && irtables.enum_immediate(structs, funcs, dbn) {
-          parts = parts.append("    i32.const 8\n    i32.add\n    i32.load\n");
+          parts = parts.append("    i32.load offset=8\n");
         }
       }
       parts = parts.append("    call $" + dbn + "." + funcs[dfi].name + "\n");
@@ -5540,27 +5554,16 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
     parts = parts.append("    i32.const 8\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(o.i32_imm) + "\n    i32.store\n");
-    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
+    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store offset=4\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n");
   } else if o.kind_tag == ir.OptTagKind {
     parts = parts.append("    i32.load\n");
   } else if o.kind_tag == ir.OptPayloadKind && o.width == 64 {
-    parts = parts.append("    i32.const 8\n    i32.add\n");
-    if o.unsigned {
-      parts = parts.append("    i64.load\n");
-    } else {
-      parts = parts.append("    f64.load\n");
-    }
+    parts = parts.append(mem_at(if o.unsigned { "i64.load" } else { "f64.load" }, 8));
   } else if o.kind_tag == ir.OptPayloadKind {
-    parts = parts.append("    i32.const 4\n    i32.add\n    i32.load\n");
-  } else if o.kind_tag == ir.OptSetPayloadKind && o.width == 64 {
-    if o.unsigned {
-      parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
-    } else {
-      parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
-    }
+    parts = parts.append("    i32.load offset=4\n");
   } else if o.kind_tag == ir.OptSetPayloadKind {
-    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.const 4\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
+    parts = parts.append(mem_at(field_store(o), if o.width == 64 { 8 } else { 4 }));
   } else if is_host_op_kind(o.kind_tag) {
     parts = parts.append(emit_host_op_wat(o));
   } else if o.kind_tag == ir.PutcharKind {
@@ -5572,11 +5575,11 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if o.kind_tag == ir.ConstStructKind {
     parts = emit_wasm_const_struct(caggs, ns, o, parts);
   } else if o.kind_tag == ir.StructGetKind {
-    parts = emit_wasm_struct_get(o, parts);
+    parts = parts.append(mem_at(field_load(o), 8 + o.i32_imm * 8));
   } else if o.kind_tag == ir.StructSetKind {
-    parts = emit_wasm_struct_set(eltmp, f64tmp, i64tmp, o, parts);
+    parts = parts.append(mem_at(field_store(o), 8 + o.i32_imm * 8));
   } else if o.kind_tag == ir.TupleSetKind {
-    parts = emit_wasm_tuple_set(eltmp, f64tmp, i64tmp, o, parts);
+    parts = parts.append(mem_at(field_store(o), o.i32_imm * 8));
   } else if o.kind_tag == ir.StructSetShapeKind {
     parts = parts.append("    local.tee " + util.i32_to_string(arrtmp) + "\n");
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(cx.san, arrtmp, o.str));
@@ -5589,14 +5592,7 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if o.kind_tag == ir.TupleMakeKind {
     parts = emit_wasm_tuple_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
   } else if o.kind_tag == ir.TupleGetKind {
-    parts = parts.append("    i32.const " + util.i32_to_string(o.i32_imm * 8) + "\n    i32.add\n");
-    if o.width == 64 && o.unsigned {
-      parts = parts.append("    i64.load\n");
-    } else if o.width == 64 {
-      parts = parts.append("    f64.load\n");
-    } else {
-      parts = parts.append("    i32.load\n");
-    }
+    parts = parts.append(mem_at(field_load(o), o.i32_imm * 8));
   } else if o.kind_tag == ir.CallDirectKind && o.str == "__fern_arr_share_inc" {
     parts = emit_wasm_call_direct(parts);
   } else if o.kind_tag == ir.CallDirectKind && o.str == "__fern_arr_share_dec" {
@@ -5926,7 +5922,7 @@ function frame_window_wat(cx: WasmOpCtx, data: i32, len: i32, at: i32): string {
   "    local.set " + l + "\n    local.set " + d + "\n"
     + "    global.get $__fern_shadow_sp\n    i32.const " + util.i32_to_string(cx.window) + "\n    i32.add\n"
     + "    local.tee " + w + "\n    local.get " + d + "\n    i32.store\n"
-    + "    local.get " + w + "\n    i32.const 4\n    i32.add\n    local.get " + l + "\n    i32.store\n"
+    + "    local.get " + w + "\n    local.get " + l + "\n    i32.store offset=4\n"
     + "    local.get " + w + "\n    i32.const 1\n    i32.add\n"
 }
 
@@ -7338,7 +7334,7 @@ pub function temp_dir_func(): string {
 // str_index_stack takes a string and an index and leaves that byte. It keeps
 // the index in local `tmp`.
 function str_len_stack(): string {
-  "    i32.const 4\n    i32.add\n    i32.load\n"
+  "    i32.load offset=4\n"
 }
 
 function str_data_stack(): string {
@@ -14454,7 +14450,7 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   parts = parts.append("    else\n");
   parts = parts.append(n + "    i32.const " + util.i32_to_string(stride) + "\n    call $__fern_arr_elems\n    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + n + "    i32.store\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n" + n + "    i32.store\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + n + "    i32.store offset=4\n");
   if o.kind_tag != ir.AllocUninitKind {
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n    i32.const 0\n" + bytes + "    memory.fill\n");
   } else if san {
@@ -14490,18 +14486,18 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
   let box = if ir.frame_box(o) { wasm_frame_box(window) } else { "    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_arr_box\n" };
   parts = parts.append(box + "    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(n) + "\n    i32.store\n");
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 4\n    i32.add\n    i32.const " + util.i32_to_string(cap) + "\n    i32.store\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(cap) + "\n    i32.store offset=4\n");
   let em = n - 1;
   while em >= 0 {
     if o.width == 64 && o.unsigned {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(8 + em * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(i64tmp) + "\n" + mem_at("i64.store", 8 + em * 8));
     } else if o.width == 64 {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(8 + em * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(f64tmp) + "\n" + mem_at("f64.store", 8 + em * 8));
     } else {
       parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(8 + em * esz) + "\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    " + narrow_elem(o).store + "\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(eltmp) + "\n" + mem_at(narrow_elem(o).store, 8 + em * esz));
     }
     em -= 1;
   }
@@ -14511,7 +14507,9 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
 }
 
 function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], san: bool): string[] {
-  parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
+  if o.i32_imm != 1 {
+    parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
+  }
   if o.i32_imm == 2 || o.i32_imm == 3 {
     parts = parts.append(if o.i32_imm == 3 { wasm_index_sign_trap(bctmp, "arr") } else { wasm_arr_index_trap(arrtmp, bctmp, "arr", san) });
     if o.width == 64 && o.unsigned {
@@ -14522,18 +14520,16 @@ function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], s
     }
     return parts.append("    i32.const 0\n");
   }
-  if o.i32_imm == 1 {
-    parts = parts.append("    local.get " + util.i32_to_string(bctmp) + "\n");
-  } else {
+  if o.i32_imm != 1 {
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
   }
   if o.width == 64 && o.unsigned {
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_rd(san) + "    i64.load\n");
+    parts = parts.append(elem_addr(8, san_rd(san)) + elem_access("i64.load", san_rd(san)));
   } else if o.width == 64 {
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_rd(san) + "    f64.load\n");
+    parts = parts.append(elem_addr(8, san_rd(san)) + elem_access("f64.load", san_rd(san)));
   } else {
     let el = narrow_elem(o);
-    parts = parts.append(elem_offset(el.size) + san_rd(san) + "    " + el.load + "\n");
+    parts = parts.append(elem_addr(el.size, san_rd(san)) + elem_access(el.load, san_rd(san)));
   }
 
   parts
@@ -14557,18 +14553,18 @@ function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64
     parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
+    parts = parts.append(elem_addr(8, san_wr_top(san)) + "    local.get " + util.i32_to_string(i64tmp) + "\n" + elem_access("i64.store", san_wr_top(san)));
   } else if o.width == 64 {
     parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
+    parts = parts.append(elem_addr(8, san_wr_top(san)) + "    local.get " + util.i32_to_string(f64tmp) + "\n" + elem_access("f64.store", san_wr_top(san)));
   } else {
     let el = narrow_elem(o);
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
-    parts = parts.append(elem_offset(el.size) + san_wr_top(san) + "    local.get " + util.i32_to_string(eltmp) + "\n    " + el.store + "\n");
+    parts = parts.append(elem_addr(el.size, san_wr_top(san)) + "    local.get " + util.i32_to_string(eltmp) + "\n" + elem_access(el.store, san_wr_top(san)));
   }
 
   parts
@@ -14605,13 +14601,13 @@ function emit_wasm_struct_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32
     let emft = irtables.decl_at_field_type(structs, o.decl, em);
     if typeinfo.is_wide_int_type_name(emft) {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(emoff) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(i64tmp) + "\n" + mem_at("i64.store", emoff));
     } else if emft == "f64" || emft == "f32" {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(emoff) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(f64tmp) + "\n" + mem_at("f64.store", emoff));
     } else {
       parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(emoff) + "\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(eltmp) + "\n" + mem_at("i32.store", emoff));
     }
     em -= 1;
   }
@@ -14627,43 +14623,12 @@ function emit_wasm_const_struct(caggs: Placed, ns: string, o: ir.Op, parts: stri
   parts
 }
 
-function emit_wasm_struct_get(o: ir.Op, parts: string[]): string[] {
-  parts = parts.append("    i32.const " + util.i32_to_string(8 + o.i32_imm * 8) + "\n    i32.add\n");
-  if o.width == 64 && o.unsigned {
-    parts = parts.append("    i64.load\n");
-  } else if o.width == 64 {
-    parts = parts.append("    f64.load\n");
-  } else {
-    parts = parts.append("    i32.load\n");
-  }
-
-  parts
+function field_store(o: ir.Op): string {
+  if o.width != 64 { "i32.store" } else if o.unsigned { "i64.store" } else { "f64.store" }
 }
 
-function emit_wasm_struct_set(eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
-  let soff = 8 + o.i32_imm * 8;
-  if o.width == 64 && o.unsigned {
-    parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n    i32.const " + util.i32_to_string(soff) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
-  } else if o.width == 64 {
-    parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n    i32.const " + util.i32_to_string(soff) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
-  } else {
-    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.const " + util.i32_to_string(soff) + "\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
-  }
-
-  parts
-}
-
-function emit_wasm_tuple_set(eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
-  let toff = o.i32_imm * 8;
-  if o.width == 64 && o.unsigned {
-    parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n    i32.const " + util.i32_to_string(toff) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
-  } else if o.width == 64 {
-    parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n    i32.const " + util.i32_to_string(toff) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
-  } else {
-    parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n    i32.const " + util.i32_to_string(toff) + "\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
-  }
-
-  parts
+function field_load(o: ir.Op): string {
+  if o.width != 64 { "i32.load" } else if o.unsigned { "i64.load" } else { "f64.load" }
 }
 
 function emit_wasm_tuple_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
@@ -14674,13 +14639,13 @@ function emit_wasm_tuple_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32,
     let tk = irtables.csv_nth(o.str, tem);
     if tk == "i64" {
       parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(i64tmp) + "\n" + mem_at("i64.store", tem * 8));
     } else if typeinfo.is_float_type_name(tk) {
       parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(f64tmp) + "\n" + mem_at("f64.store", tem * 8));
     } else {
       parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
-      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const " + util.i32_to_string(tem * 8) + "\n    i32.add\n    local.get " + util.i32_to_string(eltmp) + "\n    i32.store\n");
+      parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(eltmp) + "\n" + mem_at("i32.store", tem * 8));
     }
     tem -= 1;
   }
@@ -14707,7 +14672,7 @@ function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o:
   parts = parts.append("    local.set " + util.i32_to_string(tmp) + "\n");
   parts = parts.append("    i32.const 16\n    call $__fern_str_box\n    local.set " + util.i32_to_string(arrtmp) + "\n");
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n" + tid_get(o.str) + "    i32.store\n" + san_shape_op(san, arrtmp, o.str));
-  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n    local.get " + util.i32_to_string(tmp) + "\n    " + vt + ".store\n");
+  parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    local.get " + util.i32_to_string(tmp) + "\n" + mem_at(vt + ".store", 8));
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n");
 
   parts
