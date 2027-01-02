@@ -1,8 +1,0 @@
-./bootstrap/bootstrap.sh build
-stage0: stage0-20261229-d75d3dc for x86-64-linux (sha256 1b36709b774c9692d3f5ef273e6b08e885acc937498ee5ccb1c4804dda6ce688)
-stage1: 64 s, 3000 MB peak RSS, 28266448 bytes
-smoke: /tmp/claude-0/s/507282267653/scratchpad/dyn.N2tv/build/bootstrap/stage1 compiles a program and coreutils/tr, and both run
-installed bin/fern-selfhost (x86-64-linux, sha256 743684bf161afbf88c7b6e5d31d96a6b7d3d0756463a11db58e408c06370b349)
-./scripts/fern-embed-stage build/embed
-./bin/fern-selfhost -target x86-64-linux -embed build/embed -o bin/fern compiler/fern_main.fern internal/stdlib
-cp bin/fern-selfhost bin/fern build/ci-compiler-cache/
