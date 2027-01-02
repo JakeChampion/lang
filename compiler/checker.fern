@@ -8438,6 +8438,9 @@ function arg_takes(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 }
 
 function part_takes(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if typeinfo.is_array_view(want) && typeinfo.is_owned_array(check_expr(e, s)) {
+    return false;
+  }
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(at) = want {
       return a.elements.all((el: ast.Expr): bool => part_takes(el, at.elem, s));
