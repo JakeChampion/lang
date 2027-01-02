@@ -11,9 +11,10 @@ import "./guide";
 import "./journey";
 import "./modes";
 import "./units";
+import "./wishes";
 
 // The messages of the buttons.
-pub struct Acts[M] { go: M, begin: M, steps: M, stops: M, end: M, start: M, by: (i32) => M, pick: (i32) => M }
+pub struct Acts[M] { go: M, begin: M, steps: M, stops: M, options: M, end: M, start: M, by: (i32) => M, pick: (i32) => M }
 
 // The angle of the arrow for a step, and whether it has a ring.
 // fern-lint: allow cyclomatic-complexity
@@ -70,22 +71,47 @@ pub function trip_part[M](j: journey.Journey, a: Acts[M], keep: ui.El[M]): ui.El
     journey.Waiting => [note("The app waits for the place of the phone.")],
     journey.Looking => [note("The app looks for the way. With no network, the first time with a map file can take a minute.")],
     journey.There => [note(if j.from.is_some() { "The start and the end are the same place." } else { "You are at this place." })],
-    journey.Failed(why) => [ui.row([note(why), ui.text_button("Try again", a.go)]).aligned(ui.Center).spaced(8.0).wide()],
-    journey.Ready(plans, i) => choices(plans, i, j.starts(), a, j.units),
+    journey.Failed(why) => [note(why), ui.row([ui.text_button("Options", a.options), ui.space[M]().grow(1.0), ui.text_button("Try again", a.go)]).aligned(ui.Center).spaced(8.0).wide()],
+    journey.Ready(plans, i) => choices(j, plans, i, a),
     _ => [],
   })).spaced(8.0).wide()
 }
 
 // The plans, the buttons for the one at `at`, and the makers of them.
-function choices[M](plans: guide.Plan[], at: i32, starts: bool, a: Acts[M], u: units.Units): ui.El[M][] {
+function choices[M](j: journey.Journey, plans: guide.Plan[], at: i32, a: Acts[M]): ui.El[M][] {
   let out: ui.El[M][] = [];
   for i in 0..plans.len() {
-    out = out.append(choice(plans[i], i == at, a.pick(i), u));
+    out = out.append(choice(plans[i], i == at, a.pick(i), j.units));
   }
-  let buttons: ui.El[M][] = [ui.space[M]().grow(1.0), ui.text_button("Steps", a.steps)];
-  out = out.append(ui.row(if starts { buttons.append(ui.button("Start", a.begin)) } else { buttons }).aligned(ui.Center).spaced(8.0).wide());
+  let words = wish_words(j.wishes, j.mode, plans[at]);
+  if words != "" {
+    out = out.append(ui.text[M](words).sized(13.0).wrapped().colored(ui.Muted));
+  }
+  let options = if j.mode == modes.Transit { [] } else { [ui.text_button("Options", a.options)] };
+  let buttons: ui.El[M][] = options.append(ui.space[M]().grow(1.0)).append(ui.text_button("Steps", a.steps));
+  out = out.append(ui.row(if j.starts() { buttons.append(ui.button("Start", a.begin)) } else { buttons }).aligned(ui.Center).spaced(8.0).wide());
   let source = plans[at].source;
   if source == "" { out } else { out.append(ui.text[M](source).sized(11.0).wrapped().colored(ui.Muted)) }
+}
+
+// What the wishes do to a plan: the time that they cost, or a part of the way that the
+// person wanted to avoid.
+function wish_words(w: wishes.Wishes, m: modes.Mode, p: guide.Plan): string {
+  if p.source == "" {
+    return if w.special(m) { "The roads on the phone do not use your options." } else { "" };
+  }
+  let bad = p.has.filter((x: wishes.Wish): bool => w.active(m).contains(x));
+  if bad.len() > 0 {
+    return "This way still has " + bad.map((x: wishes.Wish): string => match x {
+      wishes.Tolls => "a toll",
+      wishes.Motorways => "a motorway",
+      _ => "a ferry",
+    }).join(" and ") + ".";
+  }
+  match p.fastest {
+    Some(s) => w.words(m) + (if p.trip.seconds - s >= 60 { ", " + drive.time(p.trip.seconds - s) + " longer" } else { ", with no more time" }),
+    None => w.words(m),
+  }
 }
 
 // One plan: its time, its length and the note that tells it from the others.

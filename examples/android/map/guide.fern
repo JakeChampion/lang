@@ -11,6 +11,7 @@ import "./graph";
 import "./modes";
 import "./roads";
 import "./trip";
+import "./wishes";
 
 // What the person does at the start of a step. `Round` has the number of the
 // exit of a roundabout. `Foot` is a walk between two stops, and `Board` and
@@ -102,8 +103,10 @@ function (a: Trip) with_part(s: Stop, b: Trip): Trip {
 }
 
 // A trip that the person can choose. `note` tells it from the others, and
-// `source` names the service that found it, or is "" for the phone.
-pub struct Plan { trip: Trip, note: string, source: string }
+// `source` names the service that found it, or is "" for the phone. `has` are the parts that
+// a person can wish to avoid, and `fastest` is the seconds of the best way with no
+// wishes, when the app knows them.
+pub struct Plan { trip: Trip, note: string, source: string, fastest: Option[i32], has: wishes.Wish[] }
 
 // The road of the longest part of a trip, such as "via Main Street", or "".
 pub function via(t: Trip): string {

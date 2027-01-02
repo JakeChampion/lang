@@ -146,7 +146,7 @@ function rides(text: string, u: units.Units): Ride[] {
 }
 
 function (r: Ride) plan(): guide.Plan {
-  guide.Plan { trip: r.trip, note: r.begin + " – " + r.end + " · " + r.lines.join(", "), source: SOURCE }
+  guide.Plan { trip: r.trip, note: r.begin + " – " + r.end + " · " + r.lines.join(", "), source: SOURCE, fastest: None, has: [] }
 }
 
 pub function plans(text: string, u: units.Units): guide.Plan[] {

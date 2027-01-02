@@ -40,6 +40,7 @@ import "./relief";
 import "./server";
 import "./transit";
 import "./units";
+import "./wishes";
 
 const PORT: i32 = 24249;
 
@@ -90,12 +91,22 @@ function latitudes(question: string, key: string): f64[] {
 }
 
 // The answer for the roads through the places of a question. The server takes ten of
-// them, and tells other ways for two.
+// them, and tells other ways for two. Each way has a motorway, and a way with no toll takes
+// three minutes more.
 function roads_for(question: string): HttpResponse {
   let name = if question.contains("bicycle") { "Bike Way" } else { "Long Road" };
   let n = latitudes(question, "locations").len();
   if question.contains("pedestrian") || n < 2 || n > 10 || n > 2 && question.contains("alternates") {
     return http.text(400, "{}");
+  }
+  if question.contains("exclude_highways") {
+    return http.text(400, "{}");
+  }
+  if question.contains("use_tolls") {
+    return http.text(200, "{\"trip\":" + trip_text(480, name, false, n - 1) + "}");
+  }
+  if question.contains("use_highways") {
+    return http.text(200, "{\"trip\":" + trip_text(300, name, false, n - 1).replace("\"has_toll\"", "\"has_highway\":true,\"has_toll\"") + "}");
   }
   http.text(200, if n == 2 { road_answer(name) } else { "{\"trip\":" + trip_text(300, name, false, n - 1) + "}" })
 }
@@ -115,6 +126,10 @@ function some_stops(latitudes: f64[]): guide.Stop[] {
     let (x, y) = camera.place_of(0.006, latitude);
     guide.Stop { name: f"{latitude}", x: x, y: y, stay: 0 }
   })
+}
+
+function asker(path: string, pace: i64): online.Asker {
+  online.Asker { base: HOME + path, pace: pace, mode: modes.Drive, wishes: wishes.NONE }
 }
 
 const END: guide.Stop = guide.Stop { name: "End", x: 0.5, y: 0.5, stay: 0 };
@@ -165,7 +180,7 @@ function test_legs(): test.TestOutcome {
   let t = p.trip;
   let text = t.steps.take(4).enumerate().map((s: (i32, guide.Step)): string => f"{t.times[s.0].round() as i32} {t.metres[s.1.point].round() as i32} {drive.action(s.1)}").join(", ");
   let from = online.Place { x: 1.0, y: 1.0, heading: None };
-  let count = (n: i32): string => match online.ask(HOME + "/route", 0i64, modes.Drive, from, some_stops(iter.range(1, n + 1).map((i: i32): f64 => i as f64 / 100.0).collect())) {
+  let count = (n: i32): string => match asker("/route", 0i64).ask(from, some_stops(iter.range(1, n + 1).map((i: i32): f64 => i as f64 / 100.0).collect())) {
     Ok(ps) => f"{ps.len()} {ps[0].trip.steps.count_where((s: guide.Step): bool => s.turn.stops())} {ps[0].trip.seconds}",
     Err(_) => "error",
   };
@@ -176,13 +191,13 @@ function test_legs(): test.TestOutcome {
 function test_times(): test.TestOutcome {
   let places = some_stops(iter.range(0, 23).map((i: i32): f64 => i as f64 / 1000.0).collect()).map(online.place_of);
   let began = clock.monotonic_nanos();
-  let Some(all) = online.times(HOME + "/times", 20i64, modes.Drive, places) else {
+  let Some(all) = asker("/times", 20i64).times(places) else {
     return test.fail("no times");
   };
   let slow = clock.monotonic_nanos() - began >= 180000000i64;
   let good = iter.range(0, 23 * 23).all((k: i32): bool => (all[k] - ((k / 23 - k % 23).abs() * 1000) as f64).abs() < 2.0);
   let none = online.times_in("{\"sources_to_targets\":{\"durations\":[[0,null],[5,0]]}}");
-  test.assert_eq(f"{good} {slow} {none.len()} {none[0][1] == order.NEVER} {online.times(HOME + "/none", 0i64, modes.Drive, places).is_none()}", "true true 2 true true")
+  test.assert_eq(f"{good} {slow} {none.len()} {none[0][1] == order.NEVER} {asker("/none", 0i64).times(places).is_none()}", "true true 2 true true")
 }
 
 // A trip by public transport over a stop: the next connection is after the stay, and it
@@ -229,7 +244,7 @@ function test_transit(): test.TestOutcome {
 
 function test_address(): test.TestOutcome {
   let e = online.Place { x: 67108864.0, y: 67108864.0, heading: Some(0.0) };
-  let a = online.address("http://s/route", modes.Cycle, [e, e]);
+  let a = online.Asker { base: "http://s/route", pace: 0i64, mode: modes.Cycle, wishes: wishes.NONE }.address([e, e], false);
   let b = transit.address("http://s/plan", e, e, None);
   let c = lookup.address(lookup.Question { text: " a & b ", latitude: 51.50101, longitude: -0.14156, servers: lookup.Servers { places: "http://s/geocode", postcodes: "" } });
   if c != "http://s/geocode?text=a+%26+b&language=en&place=51.50%2C-0.14&placeBias=5" && c != "http://s/geocode?text=a%20%26%20b&language=en&place=51.50%2C-0.14&placeBias=5" {
@@ -539,9 +554,18 @@ function test_tidy(): test.TestOutcome {
   test.assert_eq(f"{names.len()} {names.contains("source.json")} {names.contains("1-1-0.mvt")}", "2 true true")
 }
 
+// The app after the answers of its workers. An answer can start one more worker.
+function done(p: phone.Phone, own s: sim.Sim[map.Model, map.Msg]): own sim.Sim[map.Model, map.Msg] {
+  phone.rest(sim.jobs_done(phone.rest(sim.jobs_done(s), p)), p)
+}
+
 // The card of a place near the phone, in an app with the servers.
 function card(p: phone.Phone): sim.Sim[map.Model, map.Msg] {
-  let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "0.006, 0.006");
+  asked(phone.app(p), p)
+}
+
+function asked(own app: sim.Sim[map.Model, map.Msg], p: phone.Phone): own sim.Sim[map.Model, map.Msg] {
+  let s = sim.type_in(sim.tap(app, "Search"), "search", "0.006, 0.006");
   let fix = map.Moved(journey.Fix { latitude: 0.001, longitude: 0.001, metres: 5.0, speed: 0.0, heading: 0.0, ms: 0i64 });
   phone.rest(sim.jobs_done(sim.send(sim.tap(phone.rest(sim.enter(s), p), "Route"), fix)), p)
 }
@@ -779,6 +803,75 @@ function test_app(): test.TestOutcome {
   if bad.len() == 0 { test.pass() } else { test.fail(bad.join("") + all(s)) }
 }
 
+// The part of a question with the wishes, for each mode.
+function test_wishes(): test.TestOutcome {
+  let with = (es: wishes.Edit[]): wishes.Wishes => {
+    let w = wishes.NONE;
+    for e in es {
+      w = w.edited(e);
+    }
+    w
+  };
+  let all = with([wishes.Flip(wishes.Motorways), wishes.Flip(wishes.Tolls), wishes.Flip(wishes.Ferries), wishes.Flip(wishes.Rough), wishes.Flip(wishes.Quiet), wishes.Flip(wishes.Steps), wishes.Flip(wishes.Light)]);
+  let truck = with([wishes.Take(wishes.Truck), wishes.Size(0, 1), wishes.Size(0, -1), wishes.Size(3, 1), wishes.Size(1, -1)]);
+  let show = (w: wishes.Wishes, m: modes.Mode): string => w.costing(m) + " " + w.options(m, false);
+  let same = [wishes.NONE, all, truck, with([wishes.Ride(wishes.Road), wishes.Take(wishes.Caravan)])].all((w: wishes.Wishes): bool => wishes.read_kept(wishes.kept(w)) == w);
+  let out = [
+    show(wishes.NONE, modes.Drive),
+    show(all, modes.Drive),
+    all.options(modes.Drive, true),
+    show(all, modes.Cycle),
+    show(all, modes.Walk),
+    show(truck, modes.Drive),
+    show(with([wishes.Take(wishes.Caravan)]), modes.Drive),
+    show(with([wishes.Ride(wishes.Road)]), modes.Cycle),
+    show(truck, modes.Walk),
+    all.words(modes.Drive),
+    f"{same} {wishes.read_kept("x") == wishes.NONE} {with([wishes.Flip(wishes.Tolls), wishes.Flip(wishes.Tolls)]) == wishes.NONE}",
+  ];
+  let want = [
+    "auto {}",
+    "auto {\"use_tolls\":0,\"exclude_highways\":true,\"use_ferry\":0,\"exclude_unpaved\":true}",
+    "{\"use_tolls\":0,\"use_highways\":0,\"use_ferry\":0,\"exclude_unpaved\":true}",
+    "bicycle {\"use_ferry\":0,\"use_roads\":0,\"bicycle_type\":\"Hybrid\"}",
+    "pedestrian {\"use_ferry\":0,\"step_penalty\":43200,\"use_lit\":1}",
+    "truck {\"height\":4.0,\"width\":2.4,\"length\":16.5,\"weight\":40.5}",
+    "auto {\"height\":2.6,\"width\":2.3,\"length\":12.0,\"weight\":3.5,\"top_speed\":96}",
+    "bicycle {\"bicycle_type\":\"Road\"}",
+    "pedestrian {}",
+    "No tolls, no motorways, no ferries, hard surfaces",
+    "true true true",
+  ];
+  test.assert_eq(out.join("\n"), want.join("\n"))
+}
+
+// The page of the options in the app: the time that a wish costs, a way that cannot do
+// what the person wants, and the options after a new start of the app.
+function test_app_wishes(): test.TestOutcome {
+  let p = online_phone();
+  let out: string[] = [];
+  let need = (what: string, ok: bool, s: sim.Sim[map.Model, map.Msg]): string => if ok { "" } else { what + ": " + all(s) + "; " };
+  let s = sim.tap(card(p), "Options");
+  out = out.append(need("the page of a car", all(s).contains("Avoid tolls | Avoid motorways | Avoid ferries") && sim.shows(s, "Truck") && !sim.shows(s, "Height"), s));
+  // The page closes with no change, and the trip stays.
+  s = phone.rest(sim.back(s), p);
+  out = out.append(need("no change", sim.shows(s, "Start") && !s.shell.app.journey.ask, s));
+  s = done(p, sim.back(sim.tap(sim.tap(s, "Options"), "Avoid tolls, off")));
+  out = out.append(need("the cost of a wish", all(s).contains("8 min") && all(s).contains("No tolls, 3 min longer"), s));
+  // The server has no way without a motorway.
+  s = sim.tap(sim.tap(s, "Options"), "Avoid tolls, on");
+  s = done(p, sim.back(sim.tap(s, "Avoid motorways, off")));
+  out = out.append(need("a motorway", all(s).contains("This way still has a motorway.") && sim.shows(s, "Start"), s));
+  s = sim.tap(sim.tap(s, "Options"), "Truck");
+  out = out.append(need("the sizes of a truck", sim.shows(s, "Height") && sim.shows(s, "4.0 m"), s));
+  s = sim.back(sim.tap(s, "More height"));
+  // The next start of the app has the same options.
+  let again = sim.tap(done(p, asked(sim.relaunch(sim.event(s, android.Pause), map.start(phone.device(p))), p)), "Options");
+  out = out.append(need("the next start", sim.shows(again, "4.1 m") && sim.says(again, "Avoid motorways, on") && sim.says(again, "Avoid tolls, off"), again));
+  let bad = out.join("");
+  if bad == "" { test.pass() } else { test.fail(bad) }
+}
+
 // A drive in a country with miles: the speed, its limit, the lanes, the step after the
 // next one, and the clock time at the end.
 function test_drive(): test.TestOutcome {
@@ -915,6 +1008,8 @@ function main(): i32 {
   r = r.it("a server with no sharp photos", (): test.TestOutcome => with_server(test_shut));
   r = r.it("the photos of a server", (): test.TestOutcome => with_server(test_photos));
   r = r.it("the old tiles go away", test_tidy);
+  r = r.it("the wishes in a question", test_wishes);
+  r = r.it("the options of a trip in the app", (): test.TestOutcome => with_server(test_app_wishes));
   r = r.it("the ways of each mode in the app", (): test.TestOutcome => with_server(test_app));
   r = r.it("a phone that does not use the internet", test_offline);
   r = r.it("the app gets the tiles that the map needs", (): test.TestOutcome => with_server(test_app_tiles));

@@ -22,6 +22,7 @@ import "./track";
 import "./transit";
 import "./trip";
 import "./units";
+import "./wishes";
 
 // `Waiting` needs the place of the phone. `Looking` has a worker that looks for
 // a way. `There` has no way, because the start is the place at the end. `Ready` has the plans and the index of the one that the map shows.
@@ -42,8 +43,9 @@ pub enum Stage {
 // a worker. `ask` is true in the step that must start that worker, and `again`
 // when the drive goes on after its answer. `kept` has the plans of the modes that
 // the person looked at. `rules` is true in the step that must ask for the speed limits
-// of the drive. `speed` is that of the last fix, in metres each second.
-pub struct Journey { units: units.Units, rules: bool, speed: f64, stage: Stage, mode: modes.Mode, stops: guide.Stop[], best: bool, from: Option[guide.Stop], recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool, kept: (modes.Mode, guide.Plan[])[] }
+// of the drive, and `compare` in the one that must ask for the time with no wishes.
+// `speed` is that of the last fix, in metres each second.
+pub struct Journey { units: units.Units, rules: bool, speed: f64, stage: Stage, mode: modes.Mode, stops: guide.Stop[], best: bool, from: Option[guide.Stop], recent: track.Fix[], ms: i64, turn: i32, ask: bool, again: bool, kept: (modes.Mode, guide.Plan[])[], wishes: wishes.Wishes, compare: bool }
 
 // A fix of the phone. `speed` is in metres each second, and `heading` is the
 // direction in degrees from the north.
@@ -62,10 +64,10 @@ pub struct Servers { roads: string, transit: string, limits: string, times: stri
 pub const OFFLINE: Servers = Servers { roads: "", transit: "", limits: "", times: "", pace: 0i64 };
 
 // What a worker needs to look for a way.
-pub struct Question { mode: modes.Mode, recent: track.Fix[], stops: guide.Stop[], best: bool, maps: string[], servers: Servers, units: units.Units }
+pub struct Question { mode: modes.Mode, recent: track.Fix[], stops: guide.Stop[], best: bool, wishes: wishes.Wishes, maps: string[], servers: Servers, units: units.Units }
 
 pub function none(u: units.Units): Journey {
-  Journey { units: u, rules: false, speed: 0.0, stage: Still, mode: modes.Drive, stops: [], best: false, from: None, recent: [], ms: 0i64, turn: 0, ask: false, again: false, kept: [] }
+  Journey { units: u, rules: false, speed: 0.0, stage: Still, mode: modes.Drive, stops: [], best: false, from: None, recent: [], ms: 0i64, turn: 0, ask: false, again: false, kept: [], wishes: wishes.NONE, compare: false }
 }
 
 // The speed from which a fix has a true direction.
@@ -95,6 +97,31 @@ pub function (j: Journey) ahead(): guide.Stop[] {
   match j.stage {
     Driving(d) => j.stops.drop(d.leg()),
     _ => j.stops,
+  }
+}
+
+// The journey with new wishes. A trip on the screen looks for its way again.
+pub function (j: Journey) wished(w: wishes.Wishes): Journey {
+  if w == j.wishes {
+    return j;
+  }
+  let next = Journey { ...j, wishes: w, kept: [] };
+  match j.stage {
+    Still => next,
+    _ => if j.drives() { next.looking(true) } else { next.search() },
+  }
+}
+
+// The plans of the question `turn` with the seconds of the best way with no wishes.
+pub function (j: Journey) compared(turn: i32, seconds: Option[i32]): Journey {
+  match j.stage {
+    Ready(plans, i) => if turn != j.turn {
+      j
+    } else {
+      let all = plans.map((p: guide.Plan): guide.Plan => guide.Plan { ...p, fastest: seconds });
+      Journey { ...j, stage: Ready(all, i), kept: j.kept.filter((k: (modes.Mode, guide.Plan[])): bool => k.0 != j.mode).append((j.mode, all)) }
+    },
+    _ => j,
   }
 }
 
@@ -158,12 +185,12 @@ pub function (j: Journey) question(maps: string[], servers: Servers): Question {
     Some(p) => [track.Fix { x: p.x * graph.WORLD, y: p.y * graph.WORLD, metres: 10.0, heading: None }],
     None => j.recent,
   };
-  Question { mode: j.mode, recent: recent, stops: j.stops, best: j.best, maps: maps, servers: servers, units: j.units }
+  Question { mode: j.mode, recent: recent, stops: j.stops, best: j.best, wishes: j.wishes, maps: maps, servers: servers, units: j.units }
 }
 
 // The journey in the step after its question to a worker.
 pub function (j: Journey) asked(): Journey {
-  if j.ask || j.rules { Journey { ...j, ask: false, rules: false } } else { j }
+  if j.ask || j.rules || j.compare { Journey { ...j, ask: false, rules: false, compare: false } } else { j }
 }
 
 // The journey ends, and an answer that comes later has no effect.
@@ -203,7 +230,7 @@ pub function (j: Journey) answered(turn: i32, a: Answer): Journey {
   match a {
     Ways(stops, plans) => {
       let next = Journey { ...j, stops: stops, best: false };
-      if j.again { next.begun(plans[0].trip) } else { Journey { ...next, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)) } }
+      if j.again { next.begun(plans[0].trip) } else { Journey { ...next, stage: Ready(plans, 0), kept: j.kept.append((j.mode, plans)), compare: plans[0].source != "" && j.wishes.active(j.mode).len() > 0 } }
     },
     Nothing(why) => Journey { ...j, stage: Failed(why), again: false },
   }
@@ -402,13 +429,22 @@ function on_phone(q: Question, who: modes.Profile): Answer {
   }
   let stops = places.drop(1).map((i: i32): guide.Stop => q.stops[i - 1]);
   let way = guide.joined(parts, stops);
-  Ways(stops, [guide.Plan { trip: way, note: guide.via(way), source: "" }])
+  Ways(stops, [guide.Plan { trip: way, note: guide.via(way), source: "", fastest: None, has: [] }])
 }
 
 // The place of the person.
 function (q: Question) start(): online.Place {
   let f = q.recent[q.recent.len() - 1];
   online.Place { x: f.x, y: f.y, heading: f.heading }
+}
+
+function (q: Question) asker(base: string): online.Asker {
+  online.Asker { base: base, pace: q.servers.pace, mode: q.mode, wishes: q.wishes }
+}
+
+// The seconds of the best way with no wishes. It is the work of a worker.
+pub function fastest(q: Question): Option[i32] {
+  q.asker(q.servers.roads).fastest(q.start(), q.stops)
 }
 
 // The start and the stops.
@@ -426,8 +462,8 @@ pub function way(q: Question): Answer {
   if q.servers.roads == "" {
     return on_phone(q, who);
   }
-  let stops = if q.best { sorted(q.stops, online.times(q.servers.times, q.servers.pace, q.mode, q.places()).unwrap_or(lines_between(q.places()))) } else { q.stops };
-  match online.ask(q.servers.roads, q.servers.pace, q.mode, q.start(), stops) {
+  let stops = if q.best { sorted(q.stops, q.asker(q.servers.times).times(q.places()).unwrap_or(lines_between(q.places()))) } else { q.stops };
+  match q.asker(q.servers.roads).ask(q.start(), stops) {
     Ok(plans) => Ways(stops, plans),
     Err(fault) => match on_phone(q, who) {
       Ways(kept, plans) => Ways(kept, plans),

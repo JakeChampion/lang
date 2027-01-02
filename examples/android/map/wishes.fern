@@ -1,0 +1,243 @@
+// What the person wants of a way: what it must avoid, the vehicle and the bicycle.
+import "core/cmp";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/string";
+import "./modes";
+import "./units";
+
+// `Rough` is a road with no hard surface. `Quiet` is for a bicycle, and `Steps` and
+// `Light` are for a person on foot.
+@derive(cmp.Eq)
+pub enum Wish { Tolls, Motorways, Ferries, Rough, Quiet, Steps, Light }
+
+const ALL: Wish[] = [Tolls, Motorways, Ferries, Rough, Quiet, Steps, Light];
+
+@derive(cmp.Eq)
+pub enum Vehicle { Car, Motorcycle, Van, Caravan, Truck }
+
+const VEHICLES: Vehicle[] = [Car, Motorcycle, Van, Caravan, Truck];
+
+@derive(cmp.Eq)
+pub enum Bicycle { City, Road, Mountain }
+
+const BICYCLES: Bicycle[] = [City, Road, Mountain];
+
+// `on` has the wishes of the person in the order of `ALL`. `sizes` has the height, the width and the length of
+// the vehicle in tenths of a metre, and its weight in tenths of a tonne.
+@derive(cmp.Eq)
+pub struct Wishes { on: Wish[], vehicle: Vehicle, sizes: i32[], bicycle: Bicycle }
+
+pub const NONE: Wishes = Wishes { on: [], vehicle: Car, sizes: [], bicycle: City };
+
+pub function (w: Wish) label(): string {
+  match w {
+    Tolls => "Avoid tolls",
+    Motorways => "Avoid motorways",
+    Ferries => "Avoid ferries",
+    Rough => "Avoid roads with no hard surface",
+    Quiet => "Use quiet streets",
+    Steps => "Avoid steps",
+    Light => "Use streets with light",
+  }
+}
+
+// The wish on the card of a trip.
+function (w: Wish) short(): string {
+  match w {
+    Tolls => "No tolls",
+    Motorways => "No motorways",
+    Ferries => "No ferries",
+    Rough => "Hard surfaces",
+    Quiet => "Quiet streets",
+    Steps => "No steps",
+    Light => "Streets with light",
+  }
+}
+
+pub function (v: Vehicle) label(): string {
+  match v {
+    Car => "Car",
+    Motorcycle => "Motorcycle",
+    Van => "Van",
+    Caravan => "Car with a caravan",
+    Truck => "Truck",
+  }
+}
+
+pub function (b: Bicycle) label(): string {
+  match b {
+    City => "City bicycle",
+    Road => "Road bicycle",
+    Mountain => "Mountain bicycle",
+  }
+}
+
+// The usual sizes of a vehicle, or none for one that goes on each road.
+function (v: Vehicle) usual(): i32[] {
+  match v {
+    Car | Motorcycle => [],
+    Van => [26, 21, 60, 35],
+    Caravan => [26, 23, 120, 35],
+    Truck => [40, 25, 165, 400],
+  }
+}
+
+// The name of each size, its smallest and its largest value, and the step of its buttons.
+const SIZES: (string, i32, i32, i32)[] = [("Height", 15, 45, 1), ("Width", 15, 30, 1), ("Length", 30, 250, 5), ("Weight", 10, 600, 5)];
+
+// The wishes that a mode can have.
+function possible(m: modes.Mode): Wish[] {
+  match m {
+    modes.Drive => [Tolls, Motorways, Ferries, Rough],
+    modes.Cycle => [Ferries, Quiet],
+    modes.Walk => [Ferries, Steps, Light],
+    modes.Transit => [],
+  }
+}
+
+// The wishes for a mode that are on.
+pub function (w: Wishes) active(m: modes.Mode): Wish[] {
+  possible(m).filter((x: Wish): bool => w.on.contains(x))
+}
+
+// True when the roads of the phone do not give the way that the person wants.
+pub function (w: Wishes) special(m: modes.Mode): bool {
+  w.active(m).len() > 0 || m == modes.Drive && w.vehicle != Car || m == modes.Cycle && w.bicycle != City
+}
+
+// The active wishes as a text, such as "No tolls, no ferries".
+pub function (w: Wishes) words(m: modes.Mode): string {
+  let all = w.active(m).map((x: Wish): string => x.short()).join(", ");
+  all.take(1) + all.drop(1).to_lower()
+}
+
+// The name that Valhalla has for a way to travel.
+pub function (w: Wishes) costing(m: modes.Mode): string {
+  match m {
+    modes.Walk => "pedestrian",
+    modes.Cycle => "bicycle",
+    modes.Drive | modes.Transit => match w.vehicle {
+      Motorcycle => "motorcycle",
+      Truck => "truck",
+      Car | Van | Caravan => "auto",
+    },
+  }
+}
+
+function tenths(n: i32): string {
+  f"{n / 10}.{n % 10}"
+}
+
+// The options of Valhalla for the wishes, as the text of an object. With `soft`, a way on
+// a motorway is possible when there is no other one.
+pub function (w: Wishes) options(m: modes.Mode, soft: bool): string {
+  let out = w.active(m).map((x: Wish): string => match x {
+    Tolls => "\"use_tolls\":0",
+    Motorways => if soft { "\"use_highways\":0" } else { "\"exclude_highways\":true" },
+    Ferries => "\"use_ferry\":0",
+    Rough => "\"exclude_unpaved\":true",
+    Quiet => "\"use_roads\":0",
+    Steps => "\"step_penalty\":43200",
+    Light => "\"use_lit\":1",
+  });
+  if m == modes.Drive && w.sizes.len() == SIZES.len() {
+    for i in 0..SIZES.len() {
+      out = out.append("\"" + SIZES[i].0.to_lower() + "\":" + tenths(w.sizes[i]));
+    }
+  }
+  if m == modes.Drive && w.vehicle == Caravan {
+    out = out.append("\"top_speed\":96");
+  }
+  if m == modes.Cycle {
+    out = out.append("\"bicycle_type\":\"" + match w.bicycle {
+      City => "Hybrid",
+      Road => "Road",
+      Mountain => "Mountain",
+    } + "\"");
+  }
+  "{" + out.join(",") + "}"
+}
+
+// The same vehicle with no wishes, to compare the times.
+pub function (w: Wishes) plain(): Wishes {
+  Wishes { ...w, on: [] }
+}
+
+// A change on the page. `Size` has the index of a size, and 1 or -1.
+pub enum Edit { Flip(Wish), Take(Vehicle), Ride(Bicycle), Size(i32, i32) }
+
+pub function (w: Wishes) edited(e: Edit): Wishes {
+  match e {
+    Flip(x) => Wishes { ...w, on: ALL.filter((y: Wish): bool => w.on.contains(y) != (y == x)) },
+    Take(v) => Wishes { ...w, vehicle: v, sizes: v.usual() },
+    Ride(b) => Wishes { ...w, bicycle: b },
+    Size(i, way) => if i < w.sizes.len() { Wishes { ...w, sizes: w.sizes.with(i, (w.sizes[i] + way * SIZES[i].3).max(SIZES[i].1).min(SIZES[i].2)) } } else { w },
+  }
+}
+
+// The wishes as a text in the state of the app, and the wishes of such a text.
+pub function kept(w: Wishes): string {
+  [w.on.map((x: Wish): string => x.label()).join(","), w.vehicle.label(), w.sizes.map((n: i32): string => f"{n}").join(","), w.bicycle.label()].join(";")
+}
+
+pub function read_kept(text: string): Wishes {
+  let parts = text.split(";");
+  if parts.len() != 4 {
+    return NONE;
+  }
+  let on = parts[0].split(",");
+  let vehicle = VEHICLES.find((v: Vehicle): bool => v.label() == parts[1]).unwrap_or(Car);
+  let sizes = vehicle.usual();
+  let old = parts[2].split(",");
+  for i in 0..sizes.len().min(old.len()) {
+    if let Ok(n) = old[i].parse[i32]() {
+      sizes = sizes.with(i, n.max(SIZES[i].1).min(SIZES[i].2));
+    }
+  }
+  Wishes { on: ALL.filter((x: Wish): bool => on.contains(x.label())), vehicle: vehicle, sizes: sizes, bicycle: BICYCLES.find((b: Bicycle): bool => b.label() == parts[3]).unwrap_or(City) }
+}
+
+// A size for the person. A sign in a country with miles can have feet and inches.
+function size_words(i: i32, n: i32, u: units.Units): string {
+  if i == 3 {
+    return tenths(n) + " t";
+  }
+  let inches = (n as f64 * 3.93701).round() as i32;
+  tenths(n) + " m" + (if u == units.Metres { "" } else { f" ({inches / 12} ft {inches % 12} in)" })
+}
+
+function pick[M](on: bool, label: string, m: M): ui.El[M] {
+  ui.row([ui.radio(on, label, m), ui.text[M](label).wide()]).aligned(ui.Center).padding_xy(8.0, 0.0).wide().on_tap(m)
+}
+
+function head[M](words: string): ui.El[M] {
+  ui.text[M](words).sized(14.0).weighted(500).colored(ui.Primary).padding_xy(20.0, 12.0)
+}
+
+function size_row[M](w: Wishes, i: i32, u: units.Units, edit: (Edit) => M): ui.El[M] {
+  let name = SIZES[i].0;
+  let sign = (label: string, words: string, way: i32): ui.El[M] => ui.column([ui.text[M](label).sized(26.0).colored(ui.Primary)]).centered().width(48.0).height(48.0).on_tap(edit(Size(i, way))).described(words + " " + name.to_lower());
+  ui.row([ui.text[M](name).wide(), ui.text[M](size_words(i, w.sizes[i], u)).colored(ui.Muted), sign("−", "Less", -1), sign("+", "More", 1)]).aligned(ui.Center).spaced(4.0).padding_xy(20.0, 0.0).wide()
+}
+
+// The page of the wishes for the mode `m`.
+pub function page[M](w: Wishes, m: modes.Mode, u: units.Units, back: M, edit: (Edit) => M): ui.El[M] {
+  let rows = possible(m).map((x: Wish): ui.El[M] => ui.row([ui.text[M](x.label()).wrapped().wide(), ui.toggle(w.on.contains(x), x.label(), edit(Flip(x)))]).aligned(ui.Center).padding_xy(20.0, 10.0).wide());
+  if m == modes.Drive {
+    rows = rows.append(head("Vehicle")).concat(VEHICLES.map((v: Vehicle): ui.El[M] => pick(v == w.vehicle, v.label(), edit(Take(v)))));
+    for i in 0..w.sizes.len() {
+      rows = rows.append(size_row(w, i, u, edit));
+    }
+    if w.sizes.len() > 0 {
+      rows = rows.append(ui.text[M]("The map does not have each low bridge and each narrow road. Obey the signs.").sized(13.0).wrapped().colored(ui.Muted).padding(20.0));
+    }
+  }
+  if m == modes.Cycle {
+    rows = rows.append(head("Bicycle")).concat(BICYCLES.map((b: Bicycle): ui.El[M] => pick(b == w.bicycle, b.label(), edit(Ride(b)))));
+  }
+  ui.column([ui.app_bar("Route options", Some(back), []), ui.column(rows).wide().scroll("wishes").grow(1.0)]).background(ui.Background).wide().tall()
+}

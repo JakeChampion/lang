@@ -62,6 +62,7 @@ The app needs Android 8 or later.
 | `guide.fern` | The steps of a route: the turns, the exits and the roundabouts. It also joins the trips from stop to stop. |
 | `order.fern` | The order of the stops with the shortest time. |
 | `stops.fern` | The page of the stops. |
+| `wishes.fern` | The options of a trip: what it must avoid, the vehicle and the bicycle. |
 | `roadfile.fern` | The files with the graph of a map file. |
 | `units.fern` | The distances and the speeds in the units of the country. |
 | `track.fern` | The road that a person is on, from its last fixes. |
@@ -274,6 +275,26 @@ The screen of a drive shows this:
 
 The distances are in miles and yards for a phone with the language `en-GB`, and in miles
 and feet for the United States and Liberia. All other phones show kilometres.
+
+### Options
+
+`Options` on the card opens the page for the way to travel that you look at:
+
+| Way to travel | Options |
+|---|---|
+| By car | Avoid tolls, motorways, ferries and roads with no hard surface. The vehicle is a car, a motorcycle, a van, a car with a caravan or a truck. |
+| On foot | Avoid ferries and steps, and use streets with light. |
+| By bicycle | Avoid ferries, and use quiet streets. The bicycle is for the city, for the road or for the mountains. |
+
+A van, a caravan and a truck have a height, a width, a length and a weight. The buttons
+`+` and `−` change them. The map does not have each low bridge, so the driver must obey
+the signs.
+
+The card tells how much longer the way is, for example `No motorways, 54 min longer`. The
+app asks Valhalla one more time for this, with no options. When each way has a toll, a
+motorway or a ferry that you want to avoid, the card says so. The app keeps the options
+for its next start. The roads on the phone do not use the options, and the card says that
+too.
 
 ### Stops
 

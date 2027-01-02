@@ -39,6 +39,7 @@ import "./stops";
 import "./store";
 import "./units";
 import "./views";
+import "./wishes";
 
 // What the app needs of the phone. `now` is a clock in ns. `dir` is the
 // directory of the map files. `places` gives the text of places.txt. `locate`
@@ -86,7 +87,7 @@ pub struct Region { path: string, file: archive.MapFile }
 pub struct Chosen { name: string, note: string, x: f64, y: f64 }
 
 @derive(cmp.Eq)
-pub enum Page { Map, Search, Maps, Steps, Stops, Download, Name }
+pub enum Page { Map, Search, Maps, Steps, Stops, Options, Download, Name }
 
 // What a search is for: a place on the map, the start of a trip, or one more stop.
 @derive(cmp.Eq)
@@ -96,7 +97,8 @@ pub enum Choice { Place, Start, Stop }
 @derive(cmp.Eq)
 pub enum Fixes { Silent, Asked, Running }
 
-// `choosing` tells what the search is for, and `stops` has those of the page of the stops. `online` is the
+// `choosing` tells what the search is for, and `stops` has those of the page of the stops. `wishes`
+// has the options on their page, which the trip gets when it closes. `online` is the
 // permission of the person to use the internet, and `crew` has the workers that
 // get the tiles. `saved` has the places that the person saved, and `name` is the text
 // of the field for the name of one. `views` is true while the sheet with the views of
@@ -124,6 +126,7 @@ pub struct Model {
   get: getting.Get,
   choosing: Choice,
   stops: stops.List,
+  wishes: wishes.Wishes,
   online: bool,
   crew: Option[cloud.Crew],
   ground: look.Ground,
@@ -170,6 +173,11 @@ pub enum Msg {
   Edited(stops.Edit),
   ChooseStop,
   Through(bool),
+  // The page of the options, a change there, and its end.
+  EditWishes,
+  Wished(wishes.Edit),
+  Wanted,
+  Compared(i32, Option[i32]),
   Online,
   // The sheet with the views of the map, and the view to show.
   Views(bool),
@@ -205,7 +213,7 @@ pub function start(dev: Device): Model {
     Some(c) => Some(cloud.crew(c)),
     None => None,
   };
-  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: Place, stops: stops.list([]), online: true, crew: crew, ground: look.Plain, views: false }
+  Model { cam: camera.Camera { x: x, y: y, zoom: 1.0, turn: 0.0, lean: 0.0 }, window: None, hand: hand.hand(), flight: None, page: Map, query: "", places: [], found: [], search: lookup.none(), saved: [], name: "", chosen: None, me: None, fixes: Silent, follow: false, regions: regions(dev), note: "", journey: journey.none(units.of(dev.languages)), address: "", get: getting.start(dev.dir), choosing: Place, stops: stops.list([]), wishes: wishes.NONE, online: true, crew: crew, ground: look.Plain, views: false }
 }
 
 function regions(dev: Device): Region[] {
@@ -826,6 +834,10 @@ function updated(own m: Model, msg: Msg, dev: Device): own Model {
     Edited(e) => Model { ...m, stops: m.stops.edited(e) },
     ChooseStop => Model { ...m.opened(dev, Search), choosing: Stop },
     Through(best) => m.through(dev, best),
+    EditWishes => Model { ...m, page: Options, wishes: m.journey.wishes },
+    Wished(e) => Model { ...m, wishes: m.wishes.edited(e) },
+    Wanted => Model { ...m, page: Map, journey: m.journey.wished(m.wishes) }.placed(dev),
+    Compared(turn, seconds) => Model { ...m, journey: m.journey.compared(turn, seconds) },
     FromMe => m.from_me(dev),
     Online => {
       let on = !m.online;
@@ -878,11 +890,14 @@ function jobs(m: Model, msg: Msg, dev: Device): own worker.Worker[Msg][] {
       return [worker.spawn((): Msg => Limited(turn, at, online.limits(url, shape)))];
     }
   }
-  if !j.ask {
+  if !j.ask && !j.compare {
     return [];
   }
   let maps = m.regions.map((r: Region): string => r.path);
   let (turn, q) = (j.turn, j.question(maps, if m.online { dev.servers } else { journey.OFFLINE }));
+  if j.compare {
+    return [worker.spawn((): Msg => Compared(turn, journey.fastest(q)))];
+  }
   [worker.spawn((): Msg => Answered(turn, journey.way(q)))]
 }
 
@@ -977,7 +992,7 @@ function tools(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 function acts(): panel.Acts[Msg] {
-  panel.Acts { go: Route, begin: Begin, steps: Open(Steps), stops: EditStops, end: End, start: ChooseStart, by: (i: i32): Msg => By(i), pick: (i: i32): Msg => Plan(i) }
+  panel.Acts { go: Route, begin: Begin, steps: Open(Steps), stops: EditStops, options: EditWishes, end: End, start: ChooseStart, by: (i: i32): Msg => By(i), pick: (i: i32): Msg => Plan(i) }
 }
 
 // The page for the name of a place that the person saves.
@@ -1138,6 +1153,7 @@ pub function view(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
     Search => search_page(m, dev),
     Maps => maps_page(m),
     Steps => steps_page(m, s),
+    Options => wishes.page(m.wishes, m.journey.mode, m.journey.units, Wanted, (e: wishes.Edit): Msg => Wished(e)),
     Stops => stops.page(m.stops, stops.Acts { add: ChooseStop, go: (best: bool): Msg => Through(best), edit: (e: stops.Edit): Msg => Edited(e) }),
     Download => download_page(m),
     Name => name_page(m),
@@ -1176,6 +1192,9 @@ function back(m: Model): Option[Msg] {
   if m.page == Stops {
     return Some(Through(false));
   }
+  if m.page == Options {
+    return Some(Wanted);
+  }
   if m.page != Map {
     return Some(Open(if m.page == Download { Maps } else if m.choosing == Stop { Stops } else { Map }));
   }
@@ -1190,7 +1209,7 @@ function back(m: Model): Option[Msg] {
 
 function save(m: Model, k: kv.Store): kv.Store {
   let c = m.cam;
-  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online).set("saved", places.kept(m.saved)).set("view", views.kept(m.ground))
+  k.set("camera", f"{c.x} {c.y} {c.zoom} {c.turn} {c.lean}").set("address", m.address).set_flag("online", m.online).set("saved", places.kept(m.saved)).set("view", views.kept(m.ground)).set("wishes", wishes.kept(m.journey.wishes))
 }
 
 function restore(own m: Model, k: kv.Store, dev: Device): own Model {
@@ -1203,7 +1222,8 @@ function restore(own m: Model, k: kv.Store, dev: Device): own Model {
     }
   }
   let on = k.flag("online", true);
-  let old = Model { ...m.online(dev, on), address: k.text("address", ""), saved: places.read_kept(k.text("saved", "")), ground: views.read_kept(k.text("view", "")) };
+  let wanted = m.journey.wished(wishes.read_kept(k.text("wishes", "")));
+  let old = Model { ...m.online(dev, on), journey: wanted, address: k.text("address", ""), saved: places.read_kept(k.text("saved", "")), ground: views.read_kept(k.text("view", "")) };
   if ns.len() != 5 { old } else { Model { ...old, cam: camera.Camera { x: ns[0], y: ns[1], zoom: ns[2], turn: ns[3], lean: ns[4] } } }
 }
 
