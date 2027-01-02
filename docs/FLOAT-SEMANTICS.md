@@ -33,12 +33,14 @@ finite value, halfway cases and the limits of each integer type.
 
 `TestSelfHostFloatIEEE754` runs the programs on x86-64, arm64 and WebAssembly.
 `TestSelfHostInterpFloatIEEE754` runs them in the two interpreters. There are
-four kinds of program:
+five kinds of program:
 
 - `code`: each operation on values that the compiler does not know.
 - `constants`: each operation on literals, which the compiler can fold.
 - `patterns`: expressions that an optimizer can rewrite, such as `x * 2.0`.
 - `loops`: loops over arrays, which can use the lanes of a vector.
+- `lanes`: the methods of `f32x4` and `f64x2` in `std/simd`. Each lane must give
+  the bits that the scalar operation gives.
 
 `TestSelfHostFloatUnary` checks each operation on `f32` that has one operand:
 the square root, the sign, the roundings, and the conversions to and from

@@ -1,0 +1,9 @@
+struct Buf[const N: i32] { v: i32 }
+
+function size[T](): i32 {
+  1
+}
+
+function main(): i32 {
+  size[Buf[i32]]()
+}

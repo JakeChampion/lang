@@ -1,0 +1,34 @@
+// A type argument of a call can hold an integer or a const parameter.
+struct Buf[const N: i32] { v: i32 }
+
+struct Wrap[T] { v: T }
+
+trait Size {
+  function of(): i32;
+}
+
+impl[const N: i32] Size for Buf[N] {
+  function of(): i32 {
+    N
+  }
+}
+
+impl[T: Size] Size for Wrap[T] {
+  function of(): i32 {
+    T.of() + 100
+  }
+}
+
+function size[T: Size](): i32 {
+  T.of()
+}
+
+function twice[const N: i32](): i32 {
+  size[Buf[N]]() * 2
+}
+
+function main(): i32 {
+  print(f"{size[Buf[5]]()} {twice[3]()} {twice[4]()}");
+  print(f"{size[Wrap[Buf[6]]]()}");
+  0
+}

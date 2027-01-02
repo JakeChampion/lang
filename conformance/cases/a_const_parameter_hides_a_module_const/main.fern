@@ -1,0 +1,59 @@
+// A const parameter hides a module const of the same name. An associated
+// const does not replace a const parameter or a module const.
+import "./lib";
+
+const N: i32 = 9;
+
+struct Buf[const N: i32] { v: i32 }
+
+trait Count {
+  const N: i32;
+  function read(): i32;
+}
+
+impl Count for i32 {
+  const N: i32 = 1;
+  function read(): i32 {
+    N
+  }
+}
+
+function inner[const N: i32](): i32 {
+  N
+}
+
+function plain(): i32 {
+  N
+}
+
+function of[T: Count](): i32 {
+  T.N
+}
+
+function (b: Buf[N]) len(): i32 {
+  N
+}
+
+function (r: lib.Buf[N]) twice(): i32 {
+  2 * N
+}
+
+impl[const N: i32] Count for Buf[N] {
+  const N: i32 = 30;
+  function read(): i32 {
+    N
+  }
+}
+
+function read[T: Count](x: T): i32 {
+  T.read()
+}
+
+function main(): i32 {
+  let b = Buf[4] { v: 0 };
+  let other: lib.Buf[5] = lib.make();
+  print(f"{inner[4]()} {b.len()} {read(b)} {plain()} {N}");
+  print(f"{of[i32]()} {read(1)}");
+  print(f"{other.len()} {other.twice()} {lib.of[6]()} {lib.plain()} {lib.N}");
+  0
+}

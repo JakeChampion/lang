@@ -1,0 +1,19 @@
+pub const N: i32 = 7;
+
+pub struct Buf[const N: i32] { v: i32 }
+
+pub function make[const N: i32](): Buf[N] {
+  Buf { v: 0 }
+}
+
+pub function (b: Buf[N]) len(): i32 {
+  N
+}
+
+pub function of[const N: i32](): i32 {
+  N
+}
+
+pub function plain(): i32 {
+  N
+}

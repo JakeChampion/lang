@@ -1,0 +1,67 @@
+// A type with a const parameter implements a trait whose signature has Self.
+import "core/cmp";
+
+struct Buf[const N: i32] { v: i32 }
+
+struct Ring[const Size: i32, T] { v: T }
+
+enum Lane[const N: i32] { Empty, Full(i32) }
+
+trait Merge {
+  function (self: Self) merge(o: Self): Self;
+  function of(x: Self): i32;
+}
+
+impl[const N: i32] cmp.Eq for Buf[N] {
+  function (self: Self) eq(o: Self): bool {
+    self.v == o.v
+  }
+}
+
+impl[const N: i32] Merge for Buf[N] {
+  function (self: Self) merge(o: Self): Self {
+    Buf { v: self.v + o.v + N }
+  }
+  function of(x: Self): i32 {
+    N
+  }
+}
+
+impl[const Size: i32, T] Merge for Ring[Size, T] {
+  function (self: Self) merge(o: Self): Self {
+    o
+  }
+  function of(x: Ring[Size, T]): i32 {
+    Size
+  }
+}
+
+impl[const N: i32] Merge for Lane[N] {
+  function (self: Self) merge(o: Lane[N]): Lane[N] {
+    Full(N)
+  }
+  function of(x: Self): i32 {
+    N
+  }
+}
+
+function both[T: Merge](a: T, b: T): i32 {
+  T.of(a.merge(b)) + 1
+}
+
+function main(): i32 {
+  let a = Buf[4] { v: 1 };
+  let r = Ring[7, string] { v: "a" };
+  let l: Lane[3] = Empty;
+  print(f"{a == a} {a == a.merge(a)} {a.merge(a).v}");
+  print(f"{both(a, a)} {both(r, r)} {both(l, l)}");
+  match l.merge(l) {
+    Full(n) => {
+      print(f"{n}");
+    },
+    Empty => {
+      print("empty");
+    }
+  }
+  0
+}

@@ -15006,8 +15006,12 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 		if !ok {
 			return nil, false
 		}
-		arg, ok := c.indexAsType(x.Idx, params, s)
-		if !ok {
+		var arg ast.Type
+		if n, number := x.Idx.(*ast.NumberLit); number && isConstArgLit(n) {
+			arg = constArgOf(n)
+		} else if id, named := x.Idx.(*ast.Ident); named && c.isConstParam(id.Name, s) {
+			arg = ast.ParamType{Name: id.Name}
+		} else if arg, ok = c.indexAsType(x.Idx, params, s); !ok {
 			return nil, false
 		}
 		st, nominal := head.(ast.StructType)
@@ -18022,6 +18026,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if prev != nil {
 			synth.SourceModule = prev.SourceModule
+			synth.TraitDefault, synth.MethodRecv = prev.TraitDefault, prev.MethodRecv
 		}
 		n.Synthetic = synth
 		c.current = synth

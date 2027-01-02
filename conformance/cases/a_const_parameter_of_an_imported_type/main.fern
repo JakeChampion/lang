@@ -1,0 +1,37 @@
+// A receiver or an impl names the const parameter of a type of another module.
+import "./lib";
+
+const N: i32 = 9;
+
+trait Tell {
+  function (self: Self) tell(o: Self): i32;
+  function size(): i32;
+}
+
+impl[const N: i32] Tell for lib.Buf[N] {
+  function (self: Self) tell(o: Self): i32 {
+    N
+  }
+  function size(): i32 {
+    N
+  }
+}
+
+function (r: lib.Buf[N]) twice(): i32 {
+  2 * N
+}
+
+function (r: lib.Buf[N]) same(o: lib.Buf[N]): lib.Buf[N] {
+  let k: lib.Buf[N] = o;
+  k
+}
+
+function size[T: Tell](x: T): i32 {
+  T.size() + 1
+}
+
+function main(): i32 {
+  let o: lib.Buf[5] = lib.make();
+  print(f"{o.twice()} {o.tell(o)} {size(o)} {o.same(o).len()} {N}");
+  0
+}

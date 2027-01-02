@@ -1967,8 +1967,10 @@ function (e: Env) bind(name: string, v: Value): Env {
   e.bind_decl(name, v, "")
 }
 
-// Binds a type parameter or a const parameter to its argument.
-function (e: Env) bind_type(name: string, v: Value): Env {
+// Binds a type parameter or a const parameter to its argument as it is
+// spelled. An integer is the value of a const parameter.
+function (e: Env) bind_type(name: string, spelling: string): Env {
+  let v = if typeref.is_const_arg(spelling) { v_int(util.digits_to_i32(spelling)) } else { v_type(spelling) };
   Env { ...e.bind(name, v), tynames: true }
 }
 
@@ -8974,13 +8976,13 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
       for tp in tps {
         let arg = tyarg_match_refs(pattern, tp, actual);
         if arg.len() > 0 {
-          env = env.bind_type(tp, v_type(arg));
+          env = env.bind_type(tp, arg);
         }
       }
     } else {
       let t = 0;
       while t < tps.len() && t < targs.len() {
-        env = env.bind_type(tps[t], v_type(targs[t]));
+        env = env.bind_type(tps[t], targs[t]);
         t += 1;
       }
     }
@@ -9110,7 +9112,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: bool, recv: Value, ar
       concrete = type_args[at];
     }
     if typeref.is_const_arg(concrete) {
-      e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
+      e = e.bind_type(tp, concrete);
       t += 1;
       continue;
     }
@@ -9127,10 +9129,8 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: bool, recv: Value, ar
     if concrete.len() == 0 && expect.len() > 0 {
       concrete = match_call_spelling(e.funcs, fd.ret_type, tp, expect);
     }
-    if typeref.is_const_arg(concrete) {
-      e = e.bind_type(tp, v_int(util.digits_to_i32(concrete)));
-    } else if concrete.len() > 0 && !util.has_str(fd.type_params, concrete) {
-      e = e.bind_type(tp, v_type(concrete));
+    if concrete.len() > 0 && !util.has_str(fd.type_params, concrete) {
+      e = e.bind_type(tp, concrete);
     }
     t += 1;
   }
@@ -9175,7 +9175,7 @@ function bind_receiver_consts(env: Env, receiver: typeref.TypeRef, recv_type: st
   for name in names {
     let concrete = tyarg_match_refs(receiver, name, actual);
     if typeref.is_const_arg(concrete) {
-      e = e.bind_type(name, v_int(util.digits_to_i32(concrete)));
+      e = e.bind_type(name, concrete);
     }
   }
   e
