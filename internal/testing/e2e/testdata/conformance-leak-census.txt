@@ -17,6 +17,7 @@
 # that starts to leak, or leaks more, fails. A row that goes down also
 # fails, so that the change records the improvement.
 
+a_bare_enum_converts_to_each_instance               0
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
