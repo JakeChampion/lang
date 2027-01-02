@@ -1,0 +1,56 @@
+// A literal that no use settles has its default type. A generic function, a
+// method and an associated function then take their type arguments from it.
+import "core/ops";
+import "std/option";
+
+struct Box[T] { v: T }
+
+struct Maker { k: i32 }
+
+trait Build {
+  function built[U](u: U): Box[U] {
+    Box { v: u }
+  }
+}
+
+impl Build for Maker {}
+
+impl[T: ops.Add] ops.Add for Box[T] {
+  function (self: Box[T]) add(o: Box[T]): Box[T] {
+    Box { v: self.v + o.v }
+  }
+}
+
+function of[T](x: T): Box[T] {
+  Box { v: x }
+}
+
+function (m: Maker) make[T](x: T): Box[T] {
+  Box { v: x }
+}
+
+function (b: Box[T]) put[U](u: U): Box[U] {
+  Box { v: u }
+}
+
+function (xs: T[]) pack[U](u: U): Box[U] {
+  Box { v: u }
+}
+
+function main(): i32 {
+  let sum = of(1.5) + of(2.0);
+  print(sum.v.to_string());
+  let made = Maker { k: 1 }.make(1.5) + Maker { k: 1 }.make(1.0);
+  print(made.v.to_string());
+  let put = of("s").put(3.5);
+  print(put.v.to_string());
+  let packed = [[1].pack(4.5), [1].pack(5.5)];
+  print(packed[1].v.to_string());
+  let built = Some(Maker.built(6.5));
+  print(built.unwrap_or(of(0.0)).v.to_string());
+  let nested = of(Maker.built(7.5));
+  print(nested.v.v.to_string());
+  let whole = of(1) + Maker.built(2);
+  print(whole.v.to_string());
+  0
+}

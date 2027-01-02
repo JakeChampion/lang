@@ -2191,6 +2191,9 @@ function (s: Scope) overload_ret(method: string, t: typeinfo.Type): typeinfo.Typ
   if method == "" {
     return t_unknown("operator has no overload form");
   }
+  if let Some(bound) = bound_method(s, tp_receiver(t, s), method) {
+    return bound.ret_type;
+  }
   let recv = cmp_method_receiver(t);
   if recv == "" {
     return t_unknown("operand is not a nominal type");
@@ -23614,7 +23617,7 @@ function assoc_bound_params(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAcc
   let (names, types) = call_type_bindings(sig, c, s);
   let (bn, bt) = bindings_from_result(sig, dest, s, names, types);
   let diags = call_bound_diags(sig.type_params, sig.type_bounds, sig.module, mfa.field, bn, bt, s, c.line, c.col);
-  for tp in sig.type_params {
+  for tp in own_assoc_params(sig, s) {
     if !util.has_str(bn, tp) {
       diags = diags.append(dg_at("E040", "could not infer type parameter " + tp + " for " + mfa.field, c.line, c.col));
     }
@@ -23648,8 +23651,8 @@ function bare_receiver_bindings(sig: FuncSig, vars: string[], c: ast.ExprCall, d
 
 // The instance of the generic type that the call c names with no type
 // arguments, as `Buf[4]` for `Buf.size(b)`. It is "" for any other call, and
-// when the arguments of the call leave a part of the type open.
-function bare_owner_instance(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): string {
+// when the arguments and the type dest leave a part of the type open.
+function bare_owner_instance(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): string {
   let ast.ExprIdent(owner) = fa.obj else {
     return "";
   };
@@ -23663,7 +23666,7 @@ function bare_owner_instance(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope)
     return "";
   }
   let vars = util.append_all(ref_type_vars(typeref.parse_type_ref(sig.receiver), sig.type_params, s, []), receiver_const_vars(s, sig.receiver));
-  let (bn, bt) = bare_receiver_bindings(sig, vars, c, t_unknown("no destination"), s);
+  let (bn, bt) = bare_receiver_bindings(sig, vars, c, dest, s);
   if vars.any((v: string): bool => !bn.contains(v)) {
     return "";
   }
@@ -23690,6 +23693,44 @@ function bare_receiver_diags(sig: FuncSig, c: ast.ExprCall, mfa: ast.ExprFieldAc
   out
 }
 
+// The signature that the trait of h declares for a call through self_name, when
+// it has type parameters.
+function trait_assoc_sig(h: AssocHit, self_name: string, s: Scope): Option[FuncSig] {
+  let Some(fd) = h.generic_decl else {
+    return None;
+  };
+  let spellings = h.params.map((ps: string): string => typesubst.subst_self(ps, self_name));
+  Some(declared_func_sig(fd, s.type_names(), spellings.map((ps: string): typeinfo.Type => s.resolve_type(ps)), spellings))
+}
+
+// The type parameters that the associated function sig declares. The owner gives
+// the other ones, which the receiver of the impl writes.
+function own_assoc_params(sig: FuncSig, s: Scope): string[] {
+  let given = ref_type_vars(typeref.parse_type_ref(sig.receiver), sig.type_params, s, []);
+  sig.type_params.filter((tp: string): bool => !given.contains(tp))
+}
+
+// The type arguments of the associated call c for the type parameters that the
+// function declares. The type dest of the result gives the ones that the
+// arguments leave open.
+function associated_type_args_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
+  let h = assoc_call_req(fa.obj, fa.field, s, false);
+  let owner = assoc_base_name(fa.obj);
+  if !h.found || s.other_impl_sig_for_call(owner, fa.field, c).is_some() {
+    return [];
+  }
+  let Some(sig) = if h.owner.len() > 0 { trait_assoc_sig(h, owner, s) } else { s.lookup_assoc_sig(owner, fa.field) } else {
+    return [];
+  };
+  let own = own_assoc_params(sig, s);
+  if own.len() == 0 || c.args.len() != sig.param_types.len() {
+    return [];
+  }
+  let (bn, bt) = call_type_bindings(sig, c, s);
+  let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
+  spelled_type_args(FuncSig { ...sig, all_type_params: own }, names, caller_params_named(c, fix(sig, names, types), s))
+}
+
 function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope): util.Diag[] {
   let self_name = "";
   if let ast.ExprIdent(oid) = mfa.obj {
@@ -23702,19 +23743,12 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
     pts = other.param_types;
     owns = other.param_own;
   } else if h.owner.len() > 0 {
-    let spellings: string[] = [];
-    for ps in h.params {
-      let spelling = typesubst.subst_self(ps, self_name);
-      pts = pts.append(s.resolve_type(spelling));
-      if let Some(_) = h.generic_decl {
-        spellings = spellings.append(spelling);
-      }
-    }
-    if let Some(fd) = h.generic_decl {
-      let sig = declared_func_sig(fd, s.type_names(), pts, spellings);
+    if let Some(sig) = trait_assoc_sig(h, self_name, s) {
       let (params, diags) = assoc_bound_params(sig, c, mfa, dest, s);
       pts = params;
       out = diags;
+    } else {
+      pts = h.params.map((ps: string): typeinfo.Type => s.resolve_type(typesubst.subst_self(ps, self_name)));
     }
   } else {
     let Some(asig) = s.lookup_assoc_sig(self_name, mfa.field) else {
@@ -55990,8 +56024,15 @@ function annotate_read(e: ast.Expr, s: Scope): Typed {
   read_result(e, annotate_typed(e, s), s)
 }
 
-// read_result is what annotate_read gives for e, where out is e annotated.
+// read_result is what annotate_read gives for e, where out is e annotated. A
+// `?` reads its operand.
 function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
+  if let ast.ExprUnary(tried) = out.e {
+    if let Some(operand) = tried_operand(e) {
+      let read = read_result(operand, Typed { ...out, e: tried.operand }, s);
+      return Typed { ...out, e: ast.ExprUnary(ast.ExprUnary { ...tried, operand: read.e }) };
+    }
+  }
   let out = settle_read_receiver(e, out, s);
   if let ast.ExprCall(c) = out.e {
     if c.type_args.len() == 0 {
@@ -56050,7 +56091,7 @@ function method_type_args_with(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scop
 function method_type_args_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typeinfo.Type, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
   let recv = check_expr(fa.obj, s);
   let Some(msig) = called_method(fa.field, recv, s) else {
-    return [];
+    return associated_type_args_at(c, fa, dest, s, fix);
   };
   if msig.all_type_params.len() == 0 || c.args.len() != msig.param_types.len() {
     return [];
@@ -56175,7 +56216,8 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   }
   if let ast.ExprStructLit(sl) = e {
     let written = if generic_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
-    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
+    let base = sl.base.map((b: ast.Expr): ast.Expr => stamped_at_dest(b, dest, s));
+    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), base: base, written: written });
   }
   if let ast.ExprUnary(u) = e {
     return ast.ExprUnary(ast.rebuild_unary(u, stamped_at_dest(u.operand, operand_dest(u, dest, s), s), u.line, u.col, u.ty));
@@ -56216,7 +56258,9 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     }
     if c.type_args.len() == 0 {
       let given = method_type_args_at(c, fa, dest, s, (_: FuncSig, _: string[], types: typeinfo.Type[]) => own_params_named(types, s));
-      return ast.ExprCall(ast.ExprCall { ...c, type_args: given });
+      let owner = bare_owner_instance(c, fa, dest, s);
+      let callee: ast.Expr = if owner.len() > 0 { ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj_ty: owner }) } else { c.callee };
+      return ast.ExprCall(ast.ExprCall { ...c, callee: callee, type_args: given });
     }
     return e;
   }
@@ -56225,18 +56269,17 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   };
   if open_type_argument(c, s) {
     c = ast.ExprCall { ...c, type_args: [] };
-  } else if !literals_give_instance(c, dest, s) && !held_open_call_type(e, s).1 {
+  } else if c.type_args.len() > 0 && !literals_give_instance(c, dest, s) && !held_open_call_type(e, s).1 {
     return e;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
   let (names, types) = bindings_from_result(sig, dest, s, bn, bt);
-  if literals_give_instance(c, dest, s) {
-    let (dn, dt) = bindings_from_result(sig, dest, s, [], []);
-    for k in 0..dn.len() {
-      let at = util.index_of_str(names, dn[k]);
-      if at >= 0 {
-        types = types.with(at, dt[k]);
-      }
+  let given = literals_give_instance(c, dest, s);
+  let (dn, dt) = bindings_from_result(sig, dest, s, [], []);
+  for k in 0..dn.len() {
+    let at = util.index_of_str(names, dn[k]);
+    if at >= 0 && (given || width_open(types[at])) {
+      types = types.with(at, dt[k]);
     }
   }
   let spelled = spelled_type_args(sig, names, own_params_named(types, s));
@@ -56268,13 +56311,14 @@ function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
   sig.type_params.len() > 0 && struct_lit_args(sl, sig, s).any((arg: typeinfo.Type) => holds_open_enum(arg, s))
 }
 
-// with_literal_instances gives each literal of a generic struct in body that
-// has no type arguments yet the ones that its fields give. Each number literal
-// has its type by then, or takes its default type.
+// with_literal_instances gives each literal of a generic struct and each call
+// of a generic function in body that has no type arguments yet the ones that
+// its parts give. Each number literal has its type by then, or takes its
+// default type.
 function with_literal_instances(body: ast.Stmt[], s: Scope): ast.Stmt[] {
   let open = (e: ast.Expr): bool => {
     if let ast.ExprCall(c) = e {
-      return c.type_args.len() == 0 && generic_ctor_call(c, s);
+      return c.type_args.len() == 0 && (generic_ctor_call(c, s) || calls_generic_function(c, s) || may_call_generic_method(c, s));
     }
     if let ast.ExprStructLit(sl) = e { sl.written.len() == 0 && generic_struct_lit(sl, s) } else { false }
   };
@@ -56302,6 +56346,32 @@ function with_literal_instance(e: ast.Expr, s: Scope): ast.Expr {
   ast.ExprStructLit(ast.ExprStructLit { ...sl, written: literal_spelling(own, s) })
 }
 
+function calls_generic_function(c: ast.ExprCall, s: Scope): bool {
+  if let Some(sig) = free_generic_sig(c, s) { sig.all_type_params.len() > 0 } else { false }
+}
+
+// may_call_generic_method is true when a method with the name that c calls
+// declares a type parameter that its receiver does not give, or when c calls an
+// associated function that declares one.
+function may_call_generic_method(c: ast.ExprCall, s: Scope): bool {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return false;
+  };
+  let i = s.methods.names.chain(fa.field);
+  while i >= 0 {
+    let m = s.methods.methods[i];
+    if m.name == fa.field && m.all_type_params.len() > 0 {
+      let given = ref_type_vars(typeref.parse_type_ref(m.receiver_type), m.all_type_params, s, []);
+      if m.all_type_params.any((tp: string): bool => !given.contains(tp)) {
+        return true;
+      }
+    }
+    i = s.methods.names.next[i];
+  }
+  let h = assoc_call_req(fa.obj, fa.field, s, false);
+  h.found && (h.generic_decl.is_some() || s.lookup_assoc_sig(assoc_base_name(fa.obj), fa.field).is_some_and((sig: FuncSig): bool => sig.type_params.len() > 0))
+}
+
 // A value block gives its type to the literals that it yields, and a generic
 // call gives its type arguments to the literals in its arguments.
 function with_call_instances(c: ast.ExprCall, s: Scope): ast.Expr {
@@ -56316,15 +56386,17 @@ function with_call_instances(c: ast.ExprCall, s: Scope): ast.Expr {
     }
     return ast.ExprCall(ast.ExprCall { ...c, type_args: constructor_instance(settled_literal_parts(check_expr(e, s)), s) });
   }
-  if !c.args.any((arg: ast.Expr): bool => holds_instance(arg, s)) {
-    return e;
+  if c.type_args.len() == 0 && (calls_generic_function(c, s) || may_call_generic_method(c, s)) {
+    c = ast.ExprCall { ...c, type_args: type_args_with(c, s, (_: FuncSig, _: string[], types: typeinfo.Type[]) => types.map(settled_literal_parts)) };
   }
-  let generic = if let Some(sig) = free_generic_sig(c, s) { sig.all_type_params.len() > 0 } else { false };
-  if !generic {
+  let holds = c.args.any((arg: ast.Expr): bool => holds_instance(arg, s));
+  if !holds {
+    return ast.ExprCall(c);
+  }
+  if !calls_generic_function(c, s) {
     return ast.ExprCall(ast.ExprCall { ...c, args: instance_args_to(c.args, settled_param_types(c, s), s) });
   }
-  let targs = if c.type_args.len() > 0 { c.type_args } else { type_args_with(c, s, (_: FuncSig, _: string[], types: typeinfo.Type[]) => types.map(settled_literal_parts)) };
-  ast.ExprCall(ast.ExprCall { ...c, type_args: targs, args: instance_args_at(c, c.args, targs, s) })
+  ast.ExprCall(ast.ExprCall { ...c, args: instance_args_at(c, c.args, c.type_args, s) })
 }
 
 // settled_param_types is the parameter types of the call c. The receiver and
@@ -56643,13 +56715,10 @@ function stamped_args(c: ast.ExprCall, args: ast.Expr[], s: Scope): ast.Expr[] {
   }
   let dests = bound_argument_dests(c, t_unknown("no destination"), s, call_param_types(c, s));
   if let Some(sig) = free_generic_sig(c, s) {
-    if c.type_args.len() == sig.all_type_params.len() {
-      // A written type argument can name a type parameter of the body.
-      let written: typeinfo.Type[] = [];
-      for ta in c.type_args {
-        written = written.append(s.resolve_type(ta));
-      }
-      dests = bound_param_types(sig, c, s, dests, sig.all_type_params, written);
+    let targs = stamped_type_args(c, s);
+    if targs.len() == sig.all_type_params.len() {
+      // A type argument can name a type parameter of the body.
+      dests = bound_param_types(sig, c, s, dests, sig.all_type_params, targs.map((ta: string): typeinfo.Type => s.resolve_type(ta)));
     }
   }
   if dests.len() != args.len() {
@@ -56815,7 +56884,7 @@ function annotate_callee(c: ast.ExprCall, ct: typeinfo.Type, s: Scope): ast.Expr
   }
   let typed = annotate_typed(c.callee, s);
   if let ast.ExprFieldAccess(fa) = typed.e {
-    let owner = bare_owner_instance(c, fa, s);
+    let owner = bare_owner_instance(c, fa, t_unknown("no destination"), s);
     if owner.len() > 0 {
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj_ty: owner });
     }

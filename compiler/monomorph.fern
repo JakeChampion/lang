@@ -42,29 +42,13 @@ function checked_or_inferred(ty: string, e: ast.Expr, env: typeinfer.MEnv, funcs
   typeinfer.mono_infer(e, env, funcs)
 }
 
-function infer_folded_inst(fd: ast.FuncDecl, args: ast.Expr[], type_args: string[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if fd.type_params.len() == 0 {
-    return "";
-  }
-  let binds = typeinfer.full_ret_binds(fd, args, env, funcs, fd.type_params);
-  typeinfer.binds_to_key(fd.type_params, bound_type_args(fd, type_args, binds, funcs))
-}
-
 // method_inst is the instance key of a call of the method fd, whose first
 // parameter is the receiver. The type of the receiver and the type arguments
-// of the call give it. args, the receiver and the arguments, give it when a
-// literal with no settled width leaves a type parameter open.
-function method_inst(fd: ast.FuncDecl, receiver: string, args: ast.Expr[], type_args: string[], env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if fd.type_params.len() == 0 {
-    return "";
-  }
+// of the call give it.
+function method_inst(fd: ast.FuncDecl, receiver: string, type_args: string[], funcs: monofns.MFns): string {
   let none = typeinfer.MEnv { mnames: [], mtypes: [] };
   let binds = typeinfer.bind_unify(fd.params[0].type_name, receiver, fd.type_params, none, funcs);
-  let key = typeinfer.binds_to_key(fd.type_params, bound_type_args(fd, type_args, binds, funcs));
-  if key.len() > 0 {
-    return key;
-  }
-  infer_folded_inst(fd, args, type_args, env, funcs)
+  typeinfer.binds_to_key(fd.type_params, bound_type_args(fd, type_args, binds, funcs))
 }
 
 // binds with the last type parameters of fd bound to type_args.
@@ -78,50 +62,6 @@ function bound_type_args(fd: ast.FuncDecl, type_args: string[], binds: typeinfer
     j += 1;
   }
   binds
-}
-
-function infer_inst_ret(fd: ast.FuncDecl, args: ast.Expr[], expected_ret: string, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if fd.type_params.len() == 0 {
-    return "";
-  }
-  let binds = typeinfer.full_ret_binds(fd, args, env, funcs, fd.type_params);
-  if expected_ret.len() > 0 {
-    binds = typeinfer.bind_unify(fd.ret_type, expected_ret, fd.type_params, binds, funcs);
-  }
-  typeinfer.binds_to_key(fd.type_params, binds)
-}
-
-// checked_result_inst is the instance key of the call c when its arguments
-// do not give one. The type that the checker gives c binds the result type of
-// fd, with the default width for each literal that no destination settles.
-function checked_result_inst(fd: ast.FuncDecl, c: ast.ExprCall, env: typeinfer.MEnv, funcs: monofns.MFns): string {
-  if !whole_spelling(c.ty, funcs) {
-    return "";
-  }
-  infer_inst_ret(fd, c.args, c.ty, env, funcs)
-}
-
-// whole_spelling is true when t gives the arguments of each generic type in
-// it, and holds no type variable and no function type.
-function whole_spelling(t: string, funcs: monofns.MFns): bool {
-  if t.len() == 0 || t == "fn" || typeref.type_str_vars(t, []).len() > 0 {
-    return false;
-  }
-  if typeref.type_ends_arr(t) {
-    return whole_spelling(typeref.elem_spelling(t), funcs);
-  }
-  let parts = typeref.type_args_of(t);
-  if util.is_tuple_type_name(t) && t.ends_with(")") {
-    parts = typeref.split_top_commas(slice_unchecked(t, 1, t.len() - 1));
-  } else if parts.len() == 0 {
-    return !typeinfer.has_open_part(t, funcs.enums) && mono_struct_tparams(funcs, t).len() == 0;
-  }
-  for p in parts {
-    if !whole_spelling(p.trim(), funcs) {
-      return false;
-    }
-  }
-  true
 }
 
 function mono_fn_value(e: ast.Expr, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
@@ -144,7 +84,7 @@ function mono_fn_value(e: ast.Expr, expected: string, env: typeinfer.MEnv, funcs
   RExpr { rexpr: e, rins: ins }
 }
 
-function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
+function call_param_spellings(c: ast.ExprCall, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
   let none: string[] = [];
   let name = "";
   // The checker gives the function type of an element or of a result as its ty.
@@ -168,13 +108,9 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
       name = m.name + "." + fa.field;
     }
     if !has_free_decl(funcs, name) {
-      let spelled = method_param_spellings(c, fa, env, funcs);
+      let spelled = method_param_spellings(c, fa, funcs);
       if spelled.len() > 0 {
         return spelled;
-      }
-      let folded = folded_method_spellings(c, fa, env, funcs);
-      if folded.len() > 0 {
-        return folded;
       }
       // A field or a tuple element that holds a function.
       let held = typeinfer.callable_param_spellings(fa.ty);
@@ -186,42 +122,20 @@ function call_param_spellings(c: ast.ExprCall, expected: string, env: typeinfer.
   }
   for fd in funcs.decls {
     if fd.name == name && fd.receiver_type.len() == 0 {
-      return call_bound_params(fd, 0, [], [], c, expected, env, funcs);
+      return call_bound_params(fd, [], [], c);
     }
   }
   none
 }
 
-// The parameters of fd from the index `from`, with the type variables that
-// the arguments of the call c bind. A fold of a method does not list the type
-// parameters that stay erased, so the spelled parameters give the variables.
-// `rvars` and `rcts` are the type arguments of the receiver. The result type
-// `expected` binds the variables that the arguments leave open.
-function call_bound_params(fd: ast.FuncDecl, from: i32, rvars: string[], rcts: string[], c: ast.ExprCall, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let vars = fd.all_type_params;
-  for p in fd.params {
-    vars = typeref.type_str_vars(typeinfer.param_spelling(p), vars);
-  }
-  let binds = typeinfer.MEnv { mnames: fd.all_type_params, mtypes: c.type_args };
-  if vars.len() > 0 && !gives_type_args(c, fd) {
-    binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, vars);
-    if expected.len() > 0 {
-      binds = typeinfer.bind_unify(fd.ret_type, expected, vars, binds, funcs);
-    }
-  }
-  let cts: string[] = [];
-  for v in vars {
-    if binds.elook(v).len() > 0 {
-      cts = cts.append(binds.elook(v));
-    } else {
-      cts = cts.append(v);
-    }
-  }
-  let out: string[] = [];
-  for i in from..fd.params.len() {
-    out = out.append(typeref.subst_ty(typeref.subst_ty(typeinfer.param_spelling(fd.params[i]), rvars, rcts), vars, cts));
-  }
-  out
+// The parameters of fd with the type arguments of the call c. rvars and rcts
+// are the type arguments of the receiver.
+function call_bound_params(fd: ast.FuncDecl, rvars: string[], rcts: string[], c: ast.ExprCall): string[] {
+  let given = gives_type_args(c, fd);
+  fd.params.map((p: ast.ParamDecl): string => {
+    let spelled = typeref.subst_ty(typeinfer.param_spelling(p), rvars, rcts);
+    if given { typeref.subst_ty(spelled, fd.all_type_params, c.type_args) } else { spelled }
+  })
 }
 
 function has_free_decl(funcs: monofns.MFns, name: string): bool {
@@ -233,7 +147,7 @@ function has_free_decl(funcs: monofns.MFns, name: string): bool {
   false
 }
 
-function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
+function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, funcs: monofns.MFns): string[] {
   let none: string[] = [];
   let rt = fa.obj_ty;
   if rt.len() == 0 {
@@ -260,46 +174,10 @@ function method_param_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: t
           rcts = rcts.append(rb.elook(v));
         }
       }
-      return call_bound_params(fd, 0, rvars, rcts, c, "", env, funcs);
+      return call_bound_params(fd, rvars, rcts, c);
     }
   }
   none
-}
-
-// The free function that holds the body of the method `field` for a receiver
-// of the type `rt`, or -1. Its first parameter is the receiver.
-function folded_method_at(rt: string, field: string, funcs: monofns.MFns): i32 {
-  let concrete = typeinfer.concrete_array_method_at(funcs, rt, field);
-  if concrete >= 0 {
-    return concrete;
-  }
-  if typeinfer.array_method_element(rt).len() > 0 {
-    return typeinfer.bg_find(funcs, typeinfer.generic_array_method_name(rt, field));
-  }
-  if rt.starts_with("Map[") {
-    return typeinfer.bg_find(funcs, "__mapm_" + field);
-  }
-  if !typeinfer.smm_any(funcs, field) {
-    return -1;
-  }
-  let base = typeinfer.fold_base(rt, field, funcs);
-  if base.len() == 0 {
-    return -1;
-  }
-  typeinfer.bg_find(funcs, typeinfer.smm_name(base, field))
-}
-
-function folded_method_spellings(c: ast.ExprCall, fa: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns): string[] {
-  let at = folded_method_at(fa.obj_ty, fa.field, funcs);
-  if at < 0 {
-    return [];
-  }
-  let fd = funcs.decls[at];
-  let raw: ast.Expr[] = [fa.obj];
-  for arg in c.args {
-    raw = raw.append(arg);
-  }
-  call_bound_params(fd, 1, [], [], ast.ExprCall { ...c, args: raw }, "", env, funcs)
 }
 
 // The parameters of the builtin append, with and swap of an array. The stored
@@ -340,14 +218,14 @@ function written_inst(c: ast.ExprCall, funcs: monofns.MFns): (i32, string) {
   (at, typeinfer.explicit_inst_key(funcs.decls[at], c.type_args))
 }
 
-function mono_call_args(c: ast.ExprCall, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): (ast.Expr[], typeinfer.Insts) {
+function mono_call_args(c: ast.ExprCall, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): (ast.Expr[], typeinfer.Insts) {
   let (at, key) = written_inst(c, funcs);
   if key.len() > 0 {
     return mono_keyed_args(c, funcs.decls[at], key, env, funcs, ins);
   }
   let pspell: string[] = [];
   if call_args_want_expected(c, env, funcs) {
-    pspell = call_param_spellings(c, expected, env, funcs);
+    pspell = call_param_spellings(c, env, funcs);
   }
   mono_args_spelled(c, pspell, env, funcs, ins)
 }
@@ -357,8 +235,11 @@ function mono_call_args(c: ast.ExprCall, expected: string, env: typeinfer.MEnv, 
 function mono_keyed_args(c: ast.ExprCall, fd: ast.FuncDecl, key: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): (ast.Expr[], typeinfer.Insts) {
   let pspell: string[] = [];
   if call_args_want_expected(c, env, funcs) {
+    let skip = fd.all_type_params.len() - c.type_args.len();
+    let own = if skip >= 0 { fd.all_type_params.slice(skip, fd.all_type_params.len()) } else { [] };
     for p in fd.params {
-      pspell = pspell.append(typeref.subst_ty(typeinfer.param_spelling(p), fd.type_params, util.split_char(key, b';')));
+      let spelled = typeref.subst_ty(typeinfer.param_spelling(p), fd.type_params, util.split_char(key, b';'));
+      pspell = pspell.append(if own.len() > 0 { typeref.subst_ty(spelled, own, c.type_args) } else { spelled });
     }
   }
   mono_args_spelled(c, pspell, env, funcs, ins)
@@ -665,15 +546,9 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           let bi = typeinfer.bg_find(funcs, cid.name);
           if bi >= 0 {
             let ct = typeinfer.explicit_inst_key(funcs.decls[bi], c.type_args);
-            if ct.len() == 0 {
-              ct = typeinfer.infer_inst(funcs.decls[bi], c.args, env, funcs);
-            }
-            if ct.len() == 0 {
-              ct = checked_result_inst(funcs.decls[bi], c, env, funcs);
-            }
             if ct.len() > 0 {
               let mang = instkey.instance_name(cid.name, ct);
-              let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
+              let (nargs, cur) = mono_call_args(c, env, funcs, ins);
               cur = cur.iadd(cid.name, ct);
               return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { ...cid, name: mang }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
             }
@@ -682,21 +557,15 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
         ast.ExprFieldAccess(fac) => {
           match fac.obj {
             ast.ExprIdent(modid) => {
-              if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, "", env, funcs, ins) {
+              if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, env, funcs, ins) {
                 return call;
               }
               let qn = modid.name + "." + fac.field;
               let bi2 = typeinfer.bg_find(funcs, qn);
               if bi2 >= 0 {
                 let ct2 = typeinfer.explicit_inst_key(funcs.decls[bi2], c.type_args);
-                if ct2.len() == 0 {
-                  ct2 = typeinfer.infer_inst(funcs.decls[bi2], c.args, env, funcs);
-                }
-                if ct2.len() == 0 {
-                  ct2 = checked_result_inst(funcs.decls[bi2], c, env, funcs);
-                }
                 if ct2.len() > 0 {
-                  let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
+                  let (nargs, cur) = mono_call_args(c, env, funcs, ins);
                   cur = cur.iadd(qn, ct2);
                   return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, field: instkey.instance_name(fac.field, ct2) }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
                 }
@@ -707,30 +576,14 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           if funcs.array_concrete.len() > 0 {
             let concrete = typeinfer.concrete_array_method_at(funcs, fac.obj_ty, fac.field);
             if concrete >= 0 {
-              let name = funcs.decls[concrete].name;
               let key = "";
               let bound = funcs.decls[concrete].type_params.len() == 0;
               if !bound {
-                let raw: ast.Expr[] = [fac.obj];
-                for arg in c.args {
-                  raw = raw.append(arg);
-                }
-                key = method_inst(funcs.decls[concrete], fac.obj_ty, raw, c.type_args, env, funcs);
+                key = method_inst(funcs.decls[concrete], fac.obj_ty, c.type_args, funcs);
                 bound = key.len() > 0;
               }
               if bound {
-                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
-                let receiver = mono_expr(fac.obj, env, funcs, cur);
-                let args: ast.Expr[] = [receiver.rexpr];
-                for arg in nargs {
-                  args = args.append(arg);
-                }
-                let instances = receiver.rins;
-                if key.len() > 0 {
-                  instances = instances.iadd(name, key);
-                  name = instkey.instance_name(name, key);
-                }
-                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: name, line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: args }), rins: instances };
+                return folded_call(concrete, key, c, fac, env, funcs, ins);
               }
             }
           }
@@ -744,13 +597,9 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
               amg = vmg;
             }
             if amg >= 0 && typeinfer.array_method_element(rty).len() > 0 {
-              let raw: ast.Expr[] = [fac.obj];
-              for rk in 0..c.args.len() {
-                raw = raw.append(c.args[rk]);
-              }
-              let ct3 = method_inst(funcs.decls[amg], rty, raw, c.type_args, env, funcs);
+              let ct3 = method_inst(funcs.decls[amg], rty, c.type_args, funcs);
               if ct3.len() > 0 {
-                return folded_array_call(amn, ct3, c, fac, raw, env, funcs, ins);
+                return folded_array_call(amg, ct3, c, fac, env, funcs, ins);
               }
             }
           }
@@ -759,21 +608,9 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
           if mmg >= 0 {
             let mrty = fac.obj_ty;
             if mrty.len() >= 4 && mrty.starts_with("Map[") {
-              let mraw: ast.Expr[] = [fac.obj];
-              for mrk in 0..c.args.len() {
-                mraw = mraw.append(c.args[mrk]);
-              }
-              let mct = method_inst(funcs.decls[mmg], mrty, mraw, c.type_args, env, funcs);
+              let mct = method_inst(funcs.decls[mmg], mrty, c.type_args, funcs);
               if mct.len() > 0 {
-                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
-                let mro = mono_expr(fac.obj, env, funcs, cur);
-                cur = mro.rins;
-                let mfolded: ast.Expr[] = [mro.rexpr];
-                for mfk in 0..nargs.len() {
-                  mfolded = mfolded.append(nargs[mfk]);
-                }
-                cur = cur.iadd(mmn, mct);
-                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: instkey.instance_name(mmn, mct), line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: mfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: cur };
+                return folded_call(mmg, mct, c, fac, env, funcs, ins);
               }
             }
           }
@@ -785,28 +622,16 @@ function mono_expr(e: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns, ins: t
             let smn = typeinfer.smm_name(typeinfer.fold_base(srty, fac.field, funcs), fac.field);
             let smg = typeinfer.bg_find(funcs, smn);
             if smg >= 0 {
-              let sraw: ast.Expr[] = [fac.obj];
-              for srk in 0..c.args.len() {
-                sraw = sraw.append(c.args[srk]);
-              }
-              let sct = method_inst(funcs.decls[smg], srty, sraw, c.type_args, env, funcs);
+              let sct = method_inst(funcs.decls[smg], srty, c.type_args, funcs);
               if sct.len() > 0 {
-                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
-                let sro = mono_expr(fac.obj, env, funcs, cur);
-                cur = sro.rins;
-                let sfolded: ast.Expr[] = [sro.rexpr];
-                for sfk in 0..nargs.len() {
-                  sfolded = sfolded.append(nargs[sfk]);
-                }
-                cur = cur.iadd(smn, sct);
-                return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: instkey.instance_name(smn, sct), line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: sfolded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: cur };
+                return folded_call(smg, sct, c, fac, env, funcs, ins);
               }
             }
           }
         },
         _ => {}
       }
-      let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
+      let (nargs, cur) = mono_call_args(c, env, funcs, ins);
       let rc = mono_expr(c.callee, env, funcs, cur);
       return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: rc.rins };
     },
@@ -954,7 +779,7 @@ function associated_owner_type(id: ast.ExprIdent, fa: ast.ExprFieldAccess, env: 
   if typeref.first_bracket(fa.obj_ty) > 0 && typeinfer.strip_struct_base(fa.obj_ty) == id.name { fa.obj_ty } else { id.name }
 }
 
-function mono_associated_call(c: ast.ExprCall, owner: string, field: string, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
+function mono_associated_call(c: ast.ExprCall, owner: string, field: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
   if owner.len() == 0 {
     return None;
   }
@@ -962,28 +787,16 @@ function mono_associated_call(c: ast.ExprCall, owner: string, field: string, exp
     return None;
   };
   let fd = found.template;
-  let written = util.append_all(found.args, c.type_args);
-  if written.len() > fd.type_params.len() {
-    return None;
-  }
-  let name = fd.name;
   if fd.type_params.len() == 0 {
-    let (args, cur) = mono_call_args(c, "", env, funcs, ins);
-    return Some(RExpr { rexpr: assoc_call(c, name, args), rins: cur });
+    let (args, cur) = mono_call_args(c, env, funcs, ins);
+    return Some(RExpr { rexpr: assoc_call(c, fd.name, args), rins: cur });
   }
-  let binds = typeinfer.full_ret_binds(fd, c.args, env, funcs, fd.type_params);
-  for i in 0..written.len() {
-    binds = binds.ebind(fd.type_params[i], written[i]);
-  }
-  if expected.len() > 0 {
-    binds = typeinfer.bind_unify(fd.ret_type, expected, fd.type_params, binds, funcs);
-  }
-  let key = typeinfer.binds_to_key(fd.type_params, binds);
+  let key = typeinfer.explicit_inst_key(fd, util.append_all(found.args, c.type_args));
   if key.len() == 0 {
     return None;
   }
   let (values, cur) = mono_keyed_args(c, fd, key, env, funcs, ins);
-  Some(RExpr { rexpr: assoc_call(c, instkey.instance_name(name, key), values), rins: cur.iadd(name, key) })
+  Some(RExpr { rexpr: assoc_call(c, instkey.instance_name(fd.name, key), values), rins: cur.iadd(fd.name, key) })
 }
 
 function assoc_call(c: ast.ExprCall, name: string, args: ast.Expr[]): ast.Expr {
@@ -1003,9 +816,6 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
             let bi = typeinfer.bg_find(funcs, cid.name);
             if bi >= 0 {
               let key = typeinfer.explicit_inst_key(funcs.decls[bi], c.type_args);
-              if key.len() == 0 {
-                key = infer_inst_ret(funcs.decls[bi], c.args, expected, env, funcs);
-              }
               if key.len() > 0 {
                 let (nargs, cur) = mono_keyed_args(c, funcs.decls[bi], key, env, funcs, ins);
                 let mang = instkey.instance_name(cid.name, key);
@@ -1020,7 +830,7 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
                 return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: rc.rexpr, args: vargs }), rins: rc.rins };
               }
               // A call of an erased generic: expected binds what its arguments leave open.
-              let (pargs, pcur) = mono_call_args(c, expected, env, funcs, ins);
+              let (pargs, pcur) = mono_call_args(c, env, funcs, ins);
               let pc = mono_expr(c.callee, env, funcs, pcur);
               return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: pc.rexpr, args: pargs }), rins: pc.rins };
             }
@@ -1035,16 +845,13 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
           ast.ExprFieldAccess(fac) => {
             match fac.obj {
               ast.ExprIdent(modid) => {
-                if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, expected, env, funcs, ins) {
+                if let Some(call) = mono_associated_call(c, associated_owner_type(modid, fac, env), fac.field, env, funcs, ins) {
                   return call;
                 }
                 let qn = modid.name + "." + fac.field;
                 let bq = typeinfer.bg_find(funcs, qn);
                 if bq >= 0 {
                   let qkey = typeinfer.explicit_inst_key(funcs.decls[bq], c.type_args);
-                  if qkey.len() == 0 {
-                    qkey = infer_inst_ret(funcs.decls[bq], c.args, expected, env, funcs);
-                  }
                   if qkey.len() > 0 {
                     let (qargs, qcur) = mono_keyed_args(c, funcs.decls[bq], qkey, env, funcs, ins);
                     qcur = qcur.iadd(qn, qkey);
@@ -1057,9 +864,6 @@ function mono_call_expected(e: ast.Expr, expected: string, env: typeinfer.MEnv, 
                   return chained;
                 }
               }
-            }
-            if let Some(method) = mono_method_expected(c, fac, expected, env, funcs, ins) {
-              return method;
             }
           },
           _ => {}
@@ -1111,42 +915,6 @@ function mono_array_expected(a: ast.ExprArray, elem: string, env: typeinfer.MEnv
   RExpr { rexpr: ast.ExprArray(ast.ExprArray { ...a, elements: els }), rins: cur }
 }
 
-// A call of a method with its own type parameters, where only `expected`
-// binds a type parameter that the arguments leave open.
-function mono_method_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expected: string, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): Option[RExpr] {
-  if !typeinfer.smm_any(funcs, fac.field) {
-    return None;
-  }
-  let receiver = fac.obj_ty;
-  let base = typeinfer.fold_base(receiver, fac.field, funcs);
-  if base.len() == 0 {
-    return None;
-  }
-  let name = typeinfer.smm_name(base, fac.field);
-  let at = typeinfer.bg_find(funcs, name);
-  if at < 0 {
-    return None;
-  }
-  let raw: ast.Expr[] = [fac.obj];
-  for arg in c.args {
-    raw = raw.append(arg);
-  }
-  if method_inst(funcs.decls[at], receiver, raw, c.type_args, env, funcs).len() > 0 {
-    return None;
-  }
-  let key = infer_inst_ret(funcs.decls[at], raw, expected, env, funcs);
-  if key.len() == 0 {
-    return None;
-  }
-  let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
-  let object = mono_expr(fac.obj, env, funcs, cur);
-  let folded: ast.Expr[] = [object.rexpr];
-  for arg in nargs {
-    folded = folded.append(arg);
-  }
-  Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: instkey.instance_name(name, key), line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: object.rins.iadd(name, key) })
-}
-
 // A method call whose receiver is a call that needs an expected type. The
 // result type of the method binds the type variables of its receiver against
 // `expected`, and they give the type of the receiver.
@@ -1159,7 +927,7 @@ function mono_receiver_expected(c: ast.ExprCall, fac: ast.ExprFieldAccess, expec
     return None;
   }
   let recv = mono_call_expected(fac.obj, wanted, env, funcs, ins);
-  let (nargs, cur) = mono_call_args(c, "", env, funcs, recv.rins);
+  let (nargs, cur) = mono_call_args(c, env, funcs, recv.rins);
   Some(RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, obj: recv.rexpr }), args: nargs }), rins: cur })
 }
 
@@ -1455,7 +1223,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
         params: nparams,
         ret_own: fd.ret_own, ret_type: fd.ret_type,
         body: fd.body, line: fd.line, col: fd.col,
-        import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bounds, fip: false, fbip: false, fip_allowance: 0, async: false,
+        import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: fold_written_params(fd, [typeinfer.array_method_var(fd.receiver_type)]), bound_traits: bounds, fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
         is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false, never: fd.never,
       });
@@ -1464,6 +1232,12 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
     }
   }
   ast.Module { ...mod, funcs: out }
+}
+
+// The type parameters of the function that holds the body of the method fd.
+// Those of the receiver come first, then those that fd declares, in order.
+function fold_written_params(fd: ast.FuncDecl, receiver: string[]): string[] {
+  util.append_all(receiver, fd.all_type_params.filter((tp: string): bool => !receiver.contains(tp)))
 }
 
 function map_receiver_typevars(recv: string): string[] {
@@ -1528,7 +1302,7 @@ pub function register_map_method_generics(mod: ast.Module): ast.Module {
         params: nparams,
         ret_own: fd.ret_own, ret_type: fd.ret_type,
         body: fd.body, line: fd.line, col: fd.col,
-        import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
+        import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: fold_written_params(fd, map_receiver_typevars(fd.receiver_type)), bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
         is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false, never: fd.never,
       });
@@ -2247,18 +2021,29 @@ function monomorphize_module(marked: Marked, erased: string[]): Marked {
   Marked { ...marked, mod: ast.Module { ...mod, funcs: util.append_all(rewritten, lane_map_decls(done)) } }
 }
 
-function folded_array_call(amn: string, key: string, c: ast.ExprCall, fac: ast.ExprFieldAccess, raw: ast.Expr[], env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
-  let lkey = lane_map_key(amn, key, c, env, funcs);
+function folded_array_call(at: i32, key: string, c: ast.ExprCall, fac: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
+  let lkey = lane_map_key(funcs.decls[at].name, key, c, env, funcs);
   if lkey.len() > 0 {
     let lr = mono_expr(fac.obj, env, funcs, ins);
     let kernel = util.split_char(lkey, b';')[0];
     let lins = lr.rins.iadd("__lanes_map", lkey).iadd(kernel, lane_type_of(key)).iadd(kernel, key);
     return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__lanes_map__" + instkey.sanitize_key(lkey), line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: [lr.rexpr], line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: lins };
   }
-  // The fold lists the type parameters of the receiver, not those of the method.
-  let fcall = ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: amn, line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: raw, line: c.line, col: c.col, type_args: [], ty: c.ty };
-  let (folded, fins) = mono_call_args(fcall, "", env, funcs, ins);
-  RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: instkey.instance_name(amn, key), line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: folded, line: c.line, col: c.col, type_args: [], ty: c.ty }), rins: fins.iadd(amn, key) }
+  folded_call(at, key, c, fac, env, funcs, ins)
+}
+
+// The call of the instance key of the function at the index at, which holds the body of
+// the method that c calls. A function with no type parameter has no key.
+function folded_call(at: i32, key: string, c: ast.ExprCall, fac: ast.ExprFieldAccess, env: typeinfer.MEnv, funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
+  let fd = funcs.decls[at];
+  let (args, cur) = mono_keyed_args(ast.ExprCall { ...c, args: util.append_all([fac.obj], c.args) }, fd, key, env, funcs, ins);
+  let called = fd.name;
+  if key.len() > 0 {
+    called = instkey.instance_name(fd.name, key);
+    cur = cur.iadd(fd.name, key);
+  }
+  let callee = ast.ExprIdent(ast.ExprIdent { name: called, line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 });
+  RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: callee, args: args, type_args: [] }), rins: cur }
 }
 
 function lane_bound_spellings(mod: ast.Module): string[] {

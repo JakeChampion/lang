@@ -55,6 +55,7 @@ a_call_of_a_lambda_leaves_its_literal_open           0
 a_call_of_a_local_picks_the_instance_of_a_generic_function 0
 a_call_of_a_wide_literal_gives_its_type_to_an_array 0
 a_call_of_a_wide_literal_takes_the_type_of_the_other_branch 0
+a_call_of_literals_takes_their_default_types_last 0
 a_call_on_literals_in_a_lambda_takes_its_place 0
 a_call_passes_the_type_of_an_argument_to_its_literals 0
 a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
@@ -103,6 +104,7 @@ a_dyn_value_keeps_the_variant_of_an_enum_with_no_fields 0
 a_string_in_a_dyn_value_takes_the_impl_for_str       0
 a_local_of_a_call_beside_a_settled_type 0
 a_string_starts_or_ends_with_a_literal_of_each_length 0
+a_method_gives_a_generic_function_value_its_type_arguments 0
 a_value_block_holds_each_statement                   0
 a_value_block_takes_an_assert_a_todo_and_a_loop 0
 a_let_else_block_in_a_let_else_block_keeps_its_type  0
@@ -401,6 +403,7 @@ an_argument_of_a_built_in_method_gives_a_generic_call_its_type 0
 an_associated_function_of_an_enum_of_another_module 0
 an_open_call_beside_a_plain_error_type               0
 an_open_call_takes_the_type_of_the_operand_beside_it 0
+an_operator_on_a_type_parameter_has_its_type         0
 derive_default_of_a_type_of_another_module 0
 an_append_receiver_of_literals_takes_the_type_of_its_place 0
 an_element_of_an_append_result_takes_the_type_of_its_place 0
@@ -408,6 +411,7 @@ local_named_like_a_builtin 0
 nested_ranges_step_their_own_counter                 0
 receiver_literal_updates_a_field 0
 loop_with_no_end_reads_a_value 0
+the_checker_gives_each_type_argument_of_an_associated_call 0
 the_literals_in_the_result_of_a_lambda_take_the_type_of_the_call 0
 the_place_of_a_method_call_settles_its_constructor 0
 a_later_use_settles_the_local_that_a_lambda_returns 0

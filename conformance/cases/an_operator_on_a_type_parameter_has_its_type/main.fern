@@ -1,0 +1,68 @@
+// An operator on a type parameter gives the result type that its bound
+// declares. A generic call then takes its type argument from the operator.
+import "core/ops";
+
+trait Ln: ops.Num + ops.Neg {
+  function base(): Self;
+}
+
+impl Ln for f64 {
+  function base(): f64 {
+    1.0
+  }
+}
+
+struct DD[T] { hi: T, lo: T }
+
+impl[T: Ln] ops.Num for DD[T] {}
+
+function of[T: Ln](x: T): DD[T] {
+  DD { hi: x, lo: x }
+}
+
+function two[T: Ln](x: T, y: T): DD[T] {
+  DD { hi: x, lo: y }
+}
+
+impl[T: Ln] ops.Add for DD[T] {
+  function (self: DD[T]) add(o: DD[T]): DD[T] {
+    two(self.hi + o.hi, self.lo)
+  }
+}
+
+impl[T: Ln] ops.Sub for DD[T] {
+  function (self: DD[T]) sub(o: DD[T]): DD[T] {
+    self + -o
+  }
+}
+
+impl[T: Ln] ops.Neg for DD[T] {
+  function (self: DD[T]) neg(): DD[T] {
+    two(-self.hi, -self.lo)
+  }
+}
+
+impl[T: Ln] ops.Mul for DD[T] {
+  function (self: DD[T]) mul(o: DD[T]): DD[T] {
+    two(self.hi * o.hi, self.lo)
+  }
+}
+
+impl[T: Ln] ops.Div for DD[T] {
+  function (self: DD[T]) div(o: DD[T]): DD[T] {
+    let q1 = self.hi / o.hi;
+    let r = self - o * of(q1);
+    let q2 = r.hi / o.hi;
+    r = r - o * of(q2);
+    let q = two(q1, q2);
+    q + of(r.hi)
+  }
+}
+
+function main(): i32 {
+  let p: DD[f64] = of(4.0);
+  let q: DD[f64] = of(2.0);
+  let a: DD[f64] = p / q;
+  print(a.hi.to_string());
+  0
+}
