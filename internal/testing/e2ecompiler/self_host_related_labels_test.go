@@ -24,11 +24,11 @@ func TestSelfHostRelatedLabelSerialization(t *testing.T) {
 import "./util";
 function main(): i32 {
   let r: util.Related = util.Related { line: 2, col: 7, length: 2, message: "context" };
-  let d: util.Diag = util.Diag { code: "E013", message: "duplicate", line: 1, col: 4, length: 0, fix: Some(util.Fix { line: 2, col: 5, old: "x", new_text: "y", title: "rename" }), related: [r, util.Related { ...r, line: 3 }] };
+  let d: util.Diag = util.Diag { code: "E013", message: "duplicate", line: 1, col: 4, length: 0, fix: Some(util.Fix { title: "rename", safe: false, edits: [util.Edit { line: 2, col: 5, place: util.Exact("x"), text: "y" }] }), related: [r, util.Related { ...r, line: 3 }] };
   let mapped: util.Diag = util.doc_diag([util.LineMap { doc: "doc.fern.md", lits: [7, 9], shifts: [2, 4] }], d);
   if (mapped.line != 7 || mapped.col != 2 || mapped.related.len() != 1 || mapped.related[0].line != 9 || mapped.related[0].col != 3 || mapped.related[0].length != 2) { return 1; }
   let Some(fix) = mapped.fix else { return 2; };
-  if (fix.line != 9 || fix.col != 1) { return 3; }
+  if (fix.edits.len() != 1 || fix.edits[0].line != 9 || fix.edits[0].col != 1) { return 3; }
   if (!util.contains(util.format_diags([mapped]), "note: context (9:3)")) { return 4; }
   let text: lsp.Text = lsp.text_of("🙂ab");
   let a: string = lsp.related_information("file:///a.fern", text, util.Related { line: 1, col: 5, length: 1, message: "first \"label\"" });
