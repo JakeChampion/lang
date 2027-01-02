@@ -939,7 +939,11 @@ pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out:
 // of descriptors that `async.wait_any` takes can hold it.
 pub struct MailId { number: i32 }
 
-pub struct Mail { id: MailId, fd: i32, stream: Option[frame.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
+// What a slot waits for: the connection to the origin of a key, or the answer
+// on a stream of a connection that is open.
+pub enum Awaits { Connection(string), Stream(i32, frame.StreamId) }
+
+pub struct Mail { id: MailId, awaits: Awaits, answer: Option[Result[Answer, FetchError]] }
 
 pub struct Answer { status: i32, headers: HeaderMap, body: u8[], trailers: HeaderMap }
 
@@ -987,7 +991,7 @@ pub function (sh: Shared) submit(fd: i32, out: http.Outgoing, max_body: i32): Op
   };
   sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn.with_body_limit(stream, max_body), out: d.out.concat(sent.output), streams: d.streams + 1 }));
   let id = sh.next_mail();
-  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
+  sh.mail.set(sh.mail.get().append(Mail { id: id, awaits: Stream(fd, stream), answer: None }));
   Some(id)
 }
 
@@ -1018,7 +1022,7 @@ pub function (sh: Shared) dialed(key: string): () {
   let mail = sh.mail.get();
   let i = 0;
   while i < mail.len() {
-    if mail[i].fd < 0 && mail[i].key == key {
+    if mail[i].awaits.connection(key) {
       mail = mail.with(i, Mail { ...mail[i], answer: Some(Ok(Answer { status: 0, headers: headers.new(), body: [], trailers: headers.new() })) });
     }
     i += 1;
@@ -1026,9 +1030,23 @@ pub function (sh: Shared) dialed(key: string): () {
   sh.mail.set(mail);
 }
 
+function (a: Awaits) connection(key: string): bool {
+  match a {
+    Connection(wanted) => wanted == key,
+    Stream(_, _) => false,
+  }
+}
+
+function (a: Awaits) on(fd: i32): bool {
+  match a {
+    Connection(_) => false,
+    Stream(at, _) => at == fd,
+  }
+}
+
 pub function (sh: Shared) await_connection(key: string): MailId {
   let id = sh.next_mail();
-  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: 0 - 1, stream: None, key: key, answer: None }));
+  sh.mail.set(sh.mail.get().append(Mail { id: id, awaits: Connection(key), answer: None }));
   id
 }
 
@@ -1055,11 +1073,11 @@ pub function (sh: Shared) abandon(id: MailId): () {
   };
   let m = mail[at];
   sh.mail.set(__mail_without(mail, at));
-  let Some(stream) = m.stream else {
+  let Stream(fd, stream) = m.awaits else {
     return;
   };
   let rows = sh.rows.get();
-  let Some(row) = __driven_at(rows, m.fd) else {
+  let Some(row) = __driven_at(rows, fd) else {
     return;
   };
   let d = rows[row];
@@ -1341,9 +1359,11 @@ function __mail_deliver(sh: Shared, fd: i32, stream: frame.StreamId, answer: Res
   let mail = sh.mail.get();
   let i = 0;
   while i < mail.len() {
-    if mail[i].fd == fd && mail[i].stream.is_some_and((s: frame.StreamId): bool => s.number == stream.number) {
-      sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
-      return 1;
+    if let Stream(at, s) = mail[i].awaits {
+      if at == fd && s.number == stream.number {
+        sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
+        return 1;
+      }
     }
     i += 1;
   }
@@ -1358,7 +1378,7 @@ function __driven_failed(sh: Shared, fd: i32, e: FetchError): () {
   let mail = sh.mail.get();
   let i = 0;
   while i < mail.len() {
-    if mail[i].fd == fd {
+    if mail[i].awaits.on(fd) {
       match mail[i].answer {
         Some(_) => {},
         None => {
@@ -1786,7 +1806,20 @@ function main(): i32 {
 <<31 pub struct Lookup>>=
 pub struct Lookup { dial: net.IpAddr[], named: net.IpAddr[], judged: net.IpAddr[] }
 
-pub struct Sockets { pool: Idle, cancel: i32 }
+pub struct Sockets { pool: Idle, cancel: Canceller }
+
+// The descriptor that cancels a wait when it becomes readable, or
+// NO_CANCELLER. It is one integer, so a transport that holds it needs no box.
+pub struct Canceller { fd: i32 }
+
+const NO_CANCELLER: Canceller = Canceller { fd: -1 };
+
+function (c: Canceller) at(): Option[i32] {
+  if c.fd < 0 {
+    return None;
+  }
+  Some(c.fd)
+}
 ```
 
 ### `32 pub function sockets(): Sockets`
@@ -1798,7 +1831,7 @@ pub function sockets(): Sockets {
 }
 
 pub function sockets_with(pool: Idle): Sockets {
-  Sockets { pool: pool, cancel: -1 }
+  Sockets { pool: pool, cancel: NO_CANCELLER }
 }
 ```
 
@@ -1859,7 +1892,7 @@ impl Transport for Sockets {
   function (self: Sockets) read(conn: i32, max: i32, wait: time.Duration): Result[net.Recv, net.NetError] {
     match __sock_at(self.pool.socks, conn) {
       Some(sock) => {
-        return net.read_watched_until(sock, max, wait, self.pool.read_interest(conn), self.cancel);
+        return net.read_watched_until(sock, max, wait, self.pool.read_interest(conn), self.cancel.at());
       },
       None => {}
     }
@@ -1912,7 +1945,7 @@ impl Transport for Sockets {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
       return Err(net.Other(9));
     };
-    __datagram_watched(sock, max, wait, self.cancel)
+    __datagram_watched(sock, max, wait, self.cancel.at())
   }
 }
 
@@ -1934,11 +1967,14 @@ function __datagram_peer(sock: Socket, peer: net.SocketAddr): Result[(), net.Net
 }
 
 // __datagram_watched is one datagram, or Elapsed once `wait` has passed.
-function __datagram_watched(sock: Socket, max: i32, wait: time.Duration, cancel: i32): Result[net.Recv, net.NetError] {
+function __datagram_watched(sock: Socket, max: i32, wait: time.Duration, cancel: Option[i32]): Result[net.Recv, net.NetError] {
   let until = monotonic_ns() + wait.as_nanos();
   let buf = __alloc_u8(max);
   let read = [sock.fd, async.counted(sock.fd, 1)];
-  let set = if cancel >= 0 { [cancel, 1].concat(read) } else { read };
+  let set = match cancel {
+    Some(fd) => [fd, 1].concat(read),
+    None => read,
+  };
   while true {
     let at = until;
     if at - monotonic_ns() < 1000000i64 {
@@ -1946,7 +1982,7 @@ function __datagram_watched(sock: Socket, max: i32, wait: time.Duration, cancel:
     }
     match async.wait_any(set, Some(time.instant_from_nanos(at))) {
       async.Woke(at) => {
-        if cancel >= 0 && at == 0 {
+        if cancel.is_some() && at == 0 {
           return Ok(net.Abandoned);
         }
       },
@@ -1990,9 +2026,10 @@ pub function send_public(req: Request): Result[HttpResponse, FetchError] {
   __send_closing(public_policy(), req)
 }
 
-// A readable cancellation descriptor ends the wait for the response.
-pub function send_public_until(req: Request, cancel: i32): Result[HttpResponse, FetchError] {
-  let tr = Sockets { ...sockets(), cancel: cancel };
+// A `cancel` descriptor that becomes readable ends the wait for the response.
+pub function send_public_until(req: Request, cancel: Option[i32]): Result[HttpResponse, FetchError] {
+  let canceller = cancel.map((fd: i32): Canceller => Canceller { fd: fd }).unwrap_or(NO_CANCELLER);
+  let tr = Sockets { ...sockets(), cancel: canceller };
   let answer = send_on(tr, req, public_policy());
   close_idle(tr);
   answer

@@ -1777,7 +1777,7 @@ function test_artwork_read_cancellation(): test.TestOutcome {
     return test.fail("no signal peer");
   };
   let closed = net.close(ending).is_ok();
-  let result = net.read_watched_until(client, 16, time.duration_seconds(2i64), 1, signal.fd);
+  let result = net.read_watched_until(client, 16, time.duration_seconds(2i64), 1, Some(signal.fd));
   let remaining = [net.close(client), net.close(peer), net.close(signal), net.close(server)].all((r: Result[(), net.NetError]) => r.is_ok());
   if let Ok(net.Abandoned) = result {
     return test.assert_eq(closed && remaining, true);
