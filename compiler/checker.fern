@@ -7248,6 +7248,13 @@ function callable_slot_matches(a: typeinfo.Type, b: typeinfo.Type, unions: Union
       return true;
     }
   }
+  // One walk answers for the two directions, because the match of the parts is
+  // symmetric. Two walks for each level are 2^n walks for n nested functions.
+  if let typeinfo.TypeFunc(fa) = a {
+    if let typeinfo.TypeFunc(fb) = b {
+      return fa.ret_own == fb.ret_own && fa.once == fb.once && callable_assignable(fa, fb, unions);
+    }
+  }
   type_assignable(a, b, unions) && type_assignable(b, a, unions)
 }
 
