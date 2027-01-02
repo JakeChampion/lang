@@ -910,6 +910,26 @@ func TestLiteralReadFollowsItsDestination(t *testing.T) {
 
 // A read of a composite literal follows each use that a literal follows: an
 // argument, a field, an element, a binary operand and a local (#20312).
+func TestPlaceTypeGoesThroughNestedReads(t *testing.T) {
+	const decls = "struct Box[T] { v: T } function same[T](a: T): T { return a; } " +
+		"function wrap[T](a: T): Box[T] { return Box { v: a }; } "
+	for _, src := range []string{
+		`let a: (Box[f32], i32) = [[(Box { v: 6 }, 1)][0]][0];`,
+		`let a: i32[] = [same([1])][0];`,
+		`let a: u8[] = [wrap([1]).v][0];`,
+		`let a: (f32, i32) = (same((6, 1)), 16).0;`,
+		`let a: u8[] = wrap((same([7]), 16).0).v;`,
+	} {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+	src := `let n = 1; let a: f32[] = (same([n]), 1).0;`
+	if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err == nil {
+		t.Errorf("%s: accepted, want an integer local to stay an integer", src)
+	}
+}
+
 func TestLiteralReadFollowsItsUse(t *testing.T) {
 	const decls = "struct Box[T] { v: T } struct Q { a: u8 } function g(a: u8): u8 { return a; } "
 	accepted := []string{

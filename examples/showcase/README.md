@@ -92,6 +92,14 @@ Its build script verifies the repository bootstrap pin and builds the current co
 The build disables the default Netlify directory filter. Compiler, stdlib, and sibling application changes also need a new build.
 The current compiler builds the showcase and browser Wasm module. The script then prepares assets and the container function archive.
 
+## Fern Map
+
+`/map/photos.json` gives the source of the sharp photos to the Android application in `examples/android/map`.
+Set `FERN_MAP_PHOTO_KEY` to an API key of Esri with the privilege for basemaps. Without the key, the answer is the HTTP status 404.
+The application asks Esri for each photo directly. No photo passes through this server.
+
+On Netlify, add the variable in `Project configuration`, `Environment variables`. Then start a new deploy.
+
 ## State and measurements
 
 Each server process owns its rooms and notes. A restart clears temporary state.

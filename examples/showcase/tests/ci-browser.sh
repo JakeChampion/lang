@@ -17,8 +17,10 @@ echo "==> compiling the server and the browser assets"
 "$fern" -target x86-64-linux -O -o "$out/showcase" examples/showcase/server.fern.md
 examples/showcase/build-assets.sh "$fern"
 
-"$fern" -target x86-64-linux -O -o "$out/uxn-test" examples/showcase/tests/uxn.fern
-"$out/uxn-test"
+for suite in core uxn; do
+  "$fern" -target x86-64-linux -O -o "$out/$suite-test" "examples/showcase/tests/$suite.fern"
+  "$out/$suite-test"
+done
 node examples/showcase/tests/uxn-kernels.test.mjs
 
 echo "==> preparing assets"

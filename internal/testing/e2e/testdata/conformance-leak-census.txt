@@ -17,6 +17,7 @@
 # that starts to leak, or leaks more, fails. A row that goes down also
 # fails, so that the change records the improvement.
 
+a_bare_enum_converts_to_each_instance               0
 a_bare_pattern_beside_a_struct_of_the_name_in_a_module 0
 a_bare_unit_variant_name_takes_the_instance_of_another_part 0
 a_binding_arm_can_follow_a_literal_arm               0
@@ -1567,6 +1568,7 @@ payload_of_either_variant_read_after_the_take        0
 payload_struct_patterns                              0
 pbkdf2_parameter_errors                              0
 pipe_hole_named_argument                             0
+place_type_reaches_nested_call                       0
 prim_recv_array_method                               0
 primitive_byte_receiver_identity                     0
 primitive_char_usize_associated_functions            0

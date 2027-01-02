@@ -606,7 +606,24 @@ function __wait_for(d: __Due, now: i64): Option[time.Duration] {
   Some(time.duration_millis(if ms > 2147483647i64 { 2147483647i64 } else { ms }))
 }
 
-struct __Conns { open: i32, free: i32, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: __Due[], due: __Due, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: i64[], rate_base: i32[], send_since: i64[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: i32, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: reactor.Interest, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
+// When a request began, or that none has.
+struct __Began { ns: i64 }
+
+const NOT_BEGUN: __Began = __Began { ns: -1i64 };
+
+function (b: __Began) at(): Option[i64] {
+  if b.ns < 0i64 { None } else { Some(b.ns) }
+}
+
+// The index of a connection in the table, or no connection.
+@derive(cmp.Eq)
+struct __Row { at: i32 }
+
+const NO_ROW: __Row = __Row { at: -1 };
+
+// `free` is the first of the closed rows, and `offs` of each one holds the
+// next. `lent` is the row whose buffer is the shared read buffer.
+struct __Conns { open: i32, free: __Row, fds: i32[], socks: Socket[], slots: u8[], bufs: u8[][], offs: i32[], pending: u8[][], deadlines: __Due[], due: __Due, keep: bool[], served: i32[], backlog: bool[], queued: i32[], continued: bool[], rate_since: __Began[], rate_base: i32[], send_since: __Began[], send_base: i32[], peers: i32[], addresses: Option[net.SocketAddr][], tails: __Tail[], tls: __Tls[], framing: __Framing[], last: http.HttpFramed, out: builder.Builder, lent: __Row, parked: __Flight[], later: (() => ())[], metrics: metrics.ServerMetrics, pulls: __H2Pull[], producers: __H2Producer[], tls_reads: reactor.Interest, zc_bytes: i32, zc_held: u8[][], zc_slots: i32[], zc_free: bool[], quic: __Quic, date: string, peer_counts: __PeerCounts }
 
 // The open connections of each peer key, in an open-addressing table whose
 // size is a power of two. A zero key marks an empty slot, and no peer key is 0.
@@ -1087,7 +1104,7 @@ function __flight_filler[D: async.Driver](drv: D, own c: __Conns, fls: __Flights
 function __tail_park[D: async.Driver](drv: D, own c: __Conns, at: i32, producer: ChunkProducer, index: i32, end: string, t: async.Task[Option[u8[]]], w: async.Wait): __Conns {
   let none: i32[] = [];
   let now: i64 = monotonic_ns();
-  let fl: __Flight = __flight_watch(drv, __Flight { job: Producer(t), wait: w, fd: c.fds[at], set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: __pulling(c, at), idle: __idle_due(producer, now), ends: NEVER, carrier: Alone, since: 0 - 1 as i64, grpc: false });
+  let fl: __Flight = __flight_watch(drv, __Flight { job: Producer(t), wait: w, fd: c.fds[at], set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: __pulling(c, at), idle: __idle_due(producer, now), ends: NEVER, carrier: Alone, since: NOT_BEGUN, grpc: false });
   match c.framing[at] {
     Pulling(b) => {},
     _ => {
@@ -1161,7 +1178,7 @@ function __background_start[D: async.Driver](drv: D, fls: __Flights, work: () =>
     Suspended(w) => {
       let none: i32[] = [];
       let now = monotonic_ns();
-      return __flights_add(fls, __flight_watch(drv, __Flight { job: Background(t), wait: w, fd: -1, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: __bound_ends(opts.background_deadline, now), carrier: Alone, since: -1i64, grpc: false }));
+      return __flights_add(fls, __flight_watch(drv, __Flight { job: Background(t), wait: w, fd: -1, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: __bound_ends(opts.background_deadline, now), carrier: Alone, since: NOT_BEGUN, grpc: false }));
     },
     Done(v) => {}
   }
@@ -1178,9 +1195,10 @@ function __serve_count(own c: __Conns, at: i32, method: string, status: i32): ow
   __serve_count_from(c, method, status, since)
 }
 
-function __serve_count_from(own c: __Conns, method: string, status: i32, since: i64): own __Conns {
+function __serve_count_from(own c: __Conns, method: string, status: i32, since: __Began): own __Conns {
   let m = c.metrics;
-  let grown = m.request(method, status, time.duration_nanos(monotonic_ns() - since));
+  let took = match since.at() { Some(ns) => time.duration_nanos(monotonic_ns() - ns), None => time.DURATION_ZERO };
+  let grown = m.request(method, status, took);
   if grown.methods.len() == m.methods.len() {
     return c;
   }
@@ -1282,12 +1300,12 @@ function __conns_add(own c: __Conns, own sock: Socket, deadline: __Due, peer: i3
     },
     _ => {}
   }
-  let k: i32 = c.free;
-  if k >= 0 {
-    let next: i32 = c.offs[k];
-    return __Conns { ...c, open: c.open + 1, free: next, fds: c.fds.with(k, fd), socks: c.socks.with(k, sock), slots: __slot_set(c.slots, fd, k + 1), bufs: c.bufs.with(k, empty), offs: c.offs.with(k, 0), pending: c.pending.with(k, empty), deadlines: c.deadlines.with(k, deadline), due: __sooner(c.due, deadline), keep: c.keep.with(k, keep), served: c.served.with(k, 0), backlog: c.backlog.with(k, false), continued: c.continued.with(k, false), rate_since: c.rate_since.with(k, 0 - 1 as i64), rate_base: c.rate_base.with(k, 0), send_since: c.send_since.with(k, 0 - 1 as i64), send_base: c.send_base.with(k, 0), peers: c.peers.with(k, peer), addresses: c.addresses.with(k, addr), tails: c.tails.with(k, NoTail), tls: c.tls.with(k, tls), framing: c.framing.with(k, Http1), peer_counts: __peer_raise(c.peer_counts, peer) };
+  if c.free != NO_ROW {
+    let k = c.free.at;
+    let next = __Row { at: c.offs[k] };
+    return __Conns { ...c, open: c.open + 1, free: next, fds: c.fds.with(k, fd), socks: c.socks.with(k, sock), slots: __slot_set(c.slots, fd, k + 1), bufs: c.bufs.with(k, empty), offs: c.offs.with(k, 0), pending: c.pending.with(k, empty), deadlines: c.deadlines.with(k, deadline), due: __sooner(c.due, deadline), keep: c.keep.with(k, keep), served: c.served.with(k, 0), backlog: c.backlog.with(k, false), continued: c.continued.with(k, false), rate_since: c.rate_since.with(k, NOT_BEGUN), rate_base: c.rate_base.with(k, 0), send_since: c.send_since.with(k, NOT_BEGUN), send_base: c.send_base.with(k, 0), peers: c.peers.with(k, peer), addresses: c.addresses.with(k, addr), tails: c.tails.with(k, NoTail), tls: c.tls.with(k, tls), framing: c.framing.with(k, Http1), peer_counts: __peer_raise(c.peer_counts, peer) };
   }
-  __Conns { open: c.open + 1, free: c.free, fds: c.fds.append(fd), socks: c.socks.append(sock), slots: __slot_set(c.slots, fd, c.fds.len() + 1), bufs: c.bufs.append(empty), offs: c.offs.append(0), pending: c.pending.append(empty), deadlines: c.deadlines.append(deadline), due: __sooner(c.due, deadline), keep: c.keep.append(keep), served: c.served.append(0), backlog: c.backlog.append(false), queued: c.queued, continued: c.continued.append(false), rate_since: c.rate_since.append(0 - 1 as i64), rate_base: c.rate_base.append(0), send_since: c.send_since.append(0 - 1 as i64), send_base: c.send_base.append(0), peers: c.peers.append(peer), addresses: c.addresses.append(addr), tails: c.tails.append(NoTail), tls: c.tls.append(tls), framing: c.framing.append(Http1), last: c.last, out: c.out, lent: c.lent, parked: c.parked, later: c.later, metrics: c.metrics, pulls: c.pulls, producers: c.producers, tls_reads: c.tls_reads, zc_bytes: c.zc_bytes, zc_held: c.zc_held, zc_slots: c.zc_slots, zc_free: c.zc_free, quic: c.quic, date: c.date, peer_counts: __peer_raise(c.peer_counts, peer) }
+  __Conns { open: c.open + 1, free: c.free, fds: c.fds.append(fd), socks: c.socks.append(sock), slots: __slot_set(c.slots, fd, c.fds.len() + 1), bufs: c.bufs.append(empty), offs: c.offs.append(0), pending: c.pending.append(empty), deadlines: c.deadlines.append(deadline), due: __sooner(c.due, deadline), keep: c.keep.append(keep), served: c.served.append(0), backlog: c.backlog.append(false), queued: c.queued, continued: c.continued.append(false), rate_since: c.rate_since.append(NOT_BEGUN), rate_base: c.rate_base.append(0), send_since: c.send_since.append(NOT_BEGUN), send_base: c.send_base.append(0), peers: c.peers.append(peer), addresses: c.addresses.append(addr), tails: c.tails.append(NoTail), tls: c.tls.append(tls), framing: c.framing.append(Http1), last: c.last, out: c.out, lent: c.lent, parked: c.parked, later: c.later, metrics: c.metrics, pulls: c.pulls, producers: c.producers, tls_reads: c.tls_reads, zc_bytes: c.zc_bytes, zc_held: c.zc_held, zc_slots: c.zc_slots, zc_free: c.zc_free, quic: c.quic, date: c.date, peer_counts: __peer_raise(c.peer_counts, peer) }
 }
 
 function __peer_home(peer: i32, size: i32): i32 {
@@ -1389,11 +1407,11 @@ function __conns_remove(own c: __Conns, at: i32): __Conns {
   let was = c.backlog[at];
   let next = c.free;
   let lent = c.lent;
-  if lent == at {
-    lent = -1;
+  if lent.at == at {
+    lent = NO_ROW;
   }
   let empty: u8[] = [];
-  let r = __Conns { ...c, open: c.open - 1, free: at, fds: c.fds.with(at, -1), slots: __slot_set(c.slots, fd, 0), addresses: c.addresses.with(at, None), bufs: c.bufs.with(at, empty), offs: c.offs.with(at, next), pending: c.pending.with(at, empty), backlog: c.backlog.with(at, false), tails: c.tails.with(at, NoTail), tls: c.tls.with(at, Plain), framing: c.framing.with(at, Http1), lent: lent, peer_counts: __peer_lower(c.peer_counts, peer) };
+  let r = __Conns { ...c, open: c.open - 1, free: __Row { at: at }, fds: c.fds.with(at, -1), slots: __slot_set(c.slots, fd, 0), addresses: c.addresses.with(at, None), bufs: c.bufs.with(at, empty), offs: c.offs.with(at, next.at), pending: c.pending.with(at, empty), backlog: c.backlog.with(at, false), tails: c.tails.with(at, NoTail), tls: c.tls.with(at, Plain), framing: c.framing.with(at, Http1), lent: lent, peer_counts: __peer_lower(c.peer_counts, peer) };
   __Conns { ...r, queued: __unqueued(r.queued, fd, was), pulls: __pulls_without(r.pulls, fd), producers: __producers_without(r.producers, fd) }
 }
 
@@ -1574,9 +1592,9 @@ function __serve_read_proxy[D: async.Driver](drv: D, own c: __Conns, at: i32, ne
   let read: (__Conns, bool) = __serve_read_plain(drv, c, at, scratch, opts);
   let bytes: u8[] = head.concat(read.0.bufs[at]);
   let empty: u8[] = [];
-  let lent: i32 = read.0.lent;
-  if lent == at {
-    lent = 0 - 1;
+  let lent = read.0.lent;
+  if lent.at == at {
+    lent = NO_ROW;
   }
   c = __Conns { ...read.0, bufs: read.0.bufs.with(at, empty), lent: lent, deadlines: read.0.deadlines.with(at, deadline), due: __sooner(read.0.due, deadline) };
   match forwarded.proxy_header(bytes, 0) {
@@ -1618,9 +1636,9 @@ function __serve_read_plain[D: async.Driver](drv: D, c: __Conns, at: i32, scratc
     let done = false;
     let more = true;
     while more {
-      if lent == at {
+      if lent.at == at {
         buf = __bytes_from(buf, 0);
-        lent = -1;
+        lent = NO_ROW;
       }
       __arr_set_len(scratch, __recv_room());
       let n = drv.recv_into(c.socks[at], scratch);
@@ -1635,7 +1653,7 @@ function __serve_read_plain[D: async.Driver](drv: D, c: __Conns, at: i32, scratc
         __arr_set_len(scratch, n);
         if buf.len() == 0 {
           buf = scratch;
-          lent = at;
+          lent = __Row { at: at };
         } else {
           buf = buf.concat(scratch);
         }
@@ -1893,8 +1911,8 @@ function __serve_took(c: __Conns, at: i32, f: http.HttpFramed, opts: Config, eof
 }
 
 function __serve_compact(own c: __Conns, at: i32): own __Conns {
-  if c.lent == at {
-    return __Conns { ...c, bufs: c.bufs.with(at, __bytes_from(c.bufs[at], c.offs[at])), offs: c.offs.with(at, 0), lent: -1 };
+  if c.lent.at == at {
+    return __Conns { ...c, bufs: c.bufs.with(at, __bytes_from(c.bufs[at], c.offs[at])), offs: c.offs.with(at, 0), lent: NO_ROW };
   }
   if c.offs[at] == 0 {
     return c;
@@ -1913,19 +1931,20 @@ function __serve_next(own c: __Conns, at: i32, opts: Config): own __Conns {
     span = opts.recv_deadline;
   }
   let deadline = __due_in(now, span);
-  c = __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), rate_since: c.rate_since.with(at, -1i64) };
+  c = __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), rate_since: c.rate_since.with(at, NOT_BEGUN) };
   __body_deadline(c, at, opts, now)
 }
 
 function __body_deadline(own c: __Conns, at: i32, opts: Config, now: i64): own __Conns {
-  let since = c.rate_since[at];
   let base = c.rate_base[at];
   let buf = c.bufs[at];
-  if since < 0 as i64 {
+  let since = now;
+  if let Some(ns) = c.rate_since[at].at() {
+    since = ns;
+  } else {
     if buf.len() <= c.offs[at] || !http.header_block_complete(buf, c.offs[at], opts.limits) {
       return c;
     }
-    since = now;
     base = buf.len();
   }
   let earned = since + opts.data_rate_grace.as_nanos();
@@ -1936,7 +1955,7 @@ function __body_deadline(own c: __Conns, at: i32, opts: Config, now: i64): own _
   if earned > deadline.ns {
     deadline = __Due { ns: earned };
   }
-  __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), rate_since: c.rate_since.with(at, since), rate_base: c.rate_base.with(at, base) }
+  __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), rate_since: c.rate_since.with(at, __Began { ns: since }), rate_base: c.rate_base.with(at, base) }
 }
 
 function __serve_ready[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: Config, behind: __Behind, clk: __Clock): own (__Conns, bool) {
@@ -2302,9 +2321,9 @@ function __h2_fed(c: __Conns, at: i32): h2.Step {
 }
 
 function __h2_taken(own c: __Conns, at: i32): own __Conns {
-  let lent: i32 = c.lent;
-  if lent == at {
-    lent = 0 - 1;
+  let lent = c.lent;
+  if lent.at == at {
+    lent = NO_ROW;
   }
   __Conns { ...c, bufs: c.bufs.with(at, []), offs: c.offs.with(at, 0), lent: lent }
 }
@@ -2670,7 +2689,7 @@ function __h2_produce[D: async.Driver](drv: D, own a: __H2Answered, at: i32, sid
       Suspended(w) => {
         let running = __H2Producer { ...p, running: true };
         let none: i32[] = [];
-        let fl = __flight_watch(drv, __Flight { job: Producer(t), wait: w, fd: fd, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: NEVER, carrier: OnH2(sid), since: -1i64, grpc: false });
+        let fl = __flight_watch(drv, __Flight { job: Producer(t), wait: w, fd: fd, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: NEVER, carrier: OnH2(sid), since: NOT_BEGUN, grpc: false });
         return __H2Answered { conn: a.conn, conns: __Conns { ...a.conns, producers: a.conns.producers.with(pi, running) }, fls: __flights_add(a.fls, fl), out: a.out };
       }
     }
@@ -3351,7 +3370,7 @@ function __sent_range[D: async.Driver](drv: D, c: __Conns, at: i32, next: Option
 
 function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: bool): own __Conns {
   let now = monotonic_ns();
-  let since = c.send_since[at];
+  let since = c.send_since[at].at().unwrap_or(now);
   let base = c.send_base[at];
   let queued = tcp_socket_ctl(c.socks[at], 6, 0);
   if queued < 0 {
@@ -3366,7 +3385,7 @@ function __drain_deadline(own c: __Conns, at: i32, opts: Config, first: bool): o
   if opts.response_min_data_rate > 0 {
     deadline = __Due { ns: since + opts.response_data_rate_grace.as_nanos() + (base - outstanding) as i64 * (1000000000 as i64) / (opts.response_min_data_rate as i64) };
   }
-  __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), send_since: c.send_since.with(at, since), send_base: c.send_base.with(at, base) }
+  __Conns { ...c, deadlines: c.deadlines.with(at, deadline), due: __sooner(c.due, deadline), send_since: c.send_since.with(at, __Began { ns: since }), send_base: c.send_base.with(at, base) }
 }
 ```
 
@@ -3993,7 +4012,7 @@ function __serve_stream[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, f
 // of that connection, or a stream of the QUIC connection with this serial.
 enum __Carrier { Alone, OnH2(frame.StreamId), OnH3(i32, frames.StreamId) }
 
-struct __Flight { job: __Job, wait: async.Wait, fd: i32, set: i32[], due: __Due, method: string, version: string, kept: bool, behind: __Behind, body: Option[__Body], idle: __Due, ends: __Due, carrier: __Carrier, since: i64, grpc: bool }
+struct __Flight { job: __Job, wait: async.Wait, fd: i32, set: i32[], due: __Due, method: string, version: string, kept: bool, behind: __Behind, body: Option[__Body], idle: __Due, ends: __Due, carrier: __Carrier, since: __Began, grpc: bool }
 
 // keys counts the flights that wait on a key or run on a connection. A spot
 // names one such flight, and a lookup trusts it only when the count is 1.
@@ -4033,7 +4052,7 @@ function __serve_start(handler: (HttpRequest, platform.Host) => HttpResponse, pl
     },
     Parked(call, w) => {
       let none: i32[] = [];
-      return HandlerParked(__Flight { job: Handler(call), wait: w, fd: 0, set: none, due: NEVER, method: req.method, version: version, kept: kept, behind: behind, body: None, idle: NEVER, ends: ends, carrier: Alone, since: -1i64, grpc: grpc.is_grpc(req) });
+      return HandlerParked(__Flight { job: Handler(call), wait: w, fd: 0, set: none, due: NEVER, method: req.method, version: version, kept: kept, behind: behind, body: None, idle: NEVER, ends: ends, carrier: Alone, since: NOT_BEGUN, grpc: grpc.is_grpc(req) });
     }
   }
 }
@@ -4066,10 +4085,10 @@ function __serve_step[S](handler: (S, HttpRequest, platform.Host) => (S, HttpRes
 }
 
 function __serve_started(own c: __Conns, at: i32): own __Conns {
-  if c.rate_since[at] >= 0 as i64 {
+  if c.rate_since[at].at().is_some() {
     return c;
   }
-  __Conns { ...c, rate_since: c.rate_since.with(at, monotonic_ns()), rate_base: c.rate_base.with(at, c.bufs[at].len()) }
+  __Conns { ...c, rate_since: c.rate_since.with(at, __Began { ns: monotonic_ns() }), rate_base: c.rate_base.with(at, c.bufs[at].len()) }
 }
 
 function __request_ends(req: HttpRequest, opts: Config, now: i64): __Due {
@@ -4789,7 +4808,7 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
   let accepting = true;
   let stop = __serve_stop_sources(drv, opts);
   let lent = __Lent { host: __host_platform(drv.handle(), opts, true) };
-  let conns = __Conns { open: 0, free: -1, fds: [], socks: [], slots: [], bufs: [], offs: [], pending: [], deadlines: [], due: NEVER, keep: [], served: [], backlog: [], queued: [], continued: [], rate_since: [], rate_base: [], send_since: [], send_base: [], peers: [], addresses: [], tails: [], tls: [], framing: [], last: http.framed_none(), out: __out_new(), lent: -1, parked: [], later: [], metrics: metrics.server_metrics(), pulls: [], producers: [], tls_reads: __tls_reads(opts), zc_bytes: opts.io_uring_zc_bytes, zc_held: [], zc_slots: [], zc_free: [], quic: __quic_none(), date: "", peer_counts: __PeerCounts { keys: [], counts: [], used: 0 } };
+  let conns = __Conns { open: 0, free: NO_ROW, fds: [], socks: [], slots: [], bufs: [], offs: [], pending: [], deadlines: [], due: NEVER, keep: [], served: [], backlog: [], queued: [], continued: [], rate_since: [], rate_base: [], send_since: [], send_base: [], peers: [], addresses: [], tails: [], tls: [], framing: [], last: http.framed_none(), out: __out_new(), lent: NO_ROW, parked: [], later: [], metrics: metrics.server_metrics(), pulls: [], producers: [], tls_reads: __tls_reads(opts), zc_bytes: opts.io_uring_zc_bytes, zc_held: [], zc_slots: [], zc_free: [], quic: __quic_none(), date: "", peer_counts: __PeerCounts { keys: [], counts: [], used: 0 } };
   let flights = __flights_none();
   let scratch = __recv_scratch();
   let clk = __Clock { sec: 0 as i64, date: "", line: "" };
@@ -4993,7 +5012,7 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
   let accepting = true;
   let stop = __serve_stop_sources(drv, opts);
   let lent = __Lent { host: __host_platform(drv.handle(), opts, false) };
-  let conns = __Conns { open: 0, free: -1, fds: [], socks: [], slots: [], bufs: [], offs: [], pending: [], deadlines: [], due: NEVER, keep: [], served: [], backlog: [], queued: [], continued: [], rate_since: [], rate_base: [], send_since: [], send_base: [], peers: [], addresses: [], tails: [], tls: [], framing: [], last: http.framed_none(), out: __out_new(), lent: -1, parked: [], later: [], metrics: metrics.server_metrics(), pulls: [], producers: [], tls_reads: __tls_reads(opts), zc_bytes: opts.io_uring_zc_bytes, zc_held: [], zc_slots: [], zc_free: [], quic: __quic_none(), date: "", peer_counts: __PeerCounts { keys: [], counts: [], used: 0 } };
+  let conns = __Conns { open: 0, free: NO_ROW, fds: [], socks: [], slots: [], bufs: [], offs: [], pending: [], deadlines: [], due: NEVER, keep: [], served: [], backlog: [], queued: [], continued: [], rate_since: [], rate_base: [], send_since: [], send_base: [], peers: [], addresses: [], tails: [], tls: [], framing: [], last: http.framed_none(), out: __out_new(), lent: NO_ROW, parked: [], later: [], metrics: metrics.server_metrics(), pulls: [], producers: [], tls_reads: __tls_reads(opts), zc_bytes: opts.io_uring_zc_bytes, zc_held: [], zc_slots: [], zc_free: [], quic: __quic_none(), date: "", peer_counts: __PeerCounts { keys: [], counts: [], used: 0 } };
   let flights = __flights_none();
   let scratch = __recv_scratch();
   let clk = __Clock { sec: 0 as i64, date: "", line: "" };
@@ -6231,11 +6250,11 @@ function __h3_request[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, s
   let now = monotonic_ns();
   match started {
     HandlerDone(resp) => {
-      let counted = __serve_count_from(c, req.method, resp.status, now);
+      let counted = __serve_count_from(c, req.method, resp.status, __Began { ns: now });
       return __h3_respond(drv, counted, fls, serial, id, req.method, resp);
     },
     HandlerParked(fl) => {
-      let parked = __Flight { ...fl, fd: -1, carrier: OnH3(serial, id), since: now };
+      let parked = __Flight { ...fl, fd: -1, carrier: OnH3(serial, id), since: __Began { ns: now } };
       return (c, __flights_add(fls, __flight_watch(drv, parked)));
     }
   }
@@ -6302,7 +6321,7 @@ function __h3_produce[D: async.Driver](drv: D, c: __Conns, fls: __Flights, pi: i
       Suspended(w) => {
         let q: __Quic = cur.quic;
         let none: i32[] = [];
-        let fl: __Flight = __Flight { job: Producer(t), wait: w, fd: 0 - 1, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: NEVER, carrier: OnH3(p.serial, p.stream), since: 0 - 1 as i64, grpc: false };
+        let fl: __Flight = __Flight { job: Producer(t), wait: w, fd: 0 - 1, set: none, due: NEVER, method: "", version: "", kept: false, behind: Idle, body: None, idle: NEVER, ends: NEVER, carrier: OnH3(p.serial, p.stream), since: NOT_BEGUN, grpc: false };
         let running: __Conns = __Conns { ...cur, quic: __Quic { ...q, producers: q.producers.with(k, __H3Producer { ...p, running: true }) } };
         return (running, __flights_add(fls, __flight_watch(drv, fl)));
       }
