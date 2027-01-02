@@ -9062,6 +9062,18 @@ function (w: ArgWalk) literals_at_dest(sig: FuncSig, dest: typeinfo.Type, names:
   types
 }
 
+// typed_over is types, the types that a destination gives names, where a
+// typed argument of c gives the type of each number that it binds.
+function (w: ArgWalk) typed_over(c: ast.ExprCall, sig: FuncSig, names: string[], types: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  for k in 0..names.len() {
+    let wi = util.index_of_str(w.names, names[k]);
+    if wi >= 0 && w.tiers[wi] == 0 && settled_type(w.types[wi]) && number_parts_only(w.types[wi], types[k]) && typed_arg_gives(c, sig, names[k], s) {
+      types = types.with(k, w.types[wi]);
+    }
+  }
+  types
+}
+
 function (w: ArgWalk) label_of(ai: i32): string {
   if ai < w.labels.len() {
     return w.labels[ai];
@@ -28284,7 +28296,8 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
   if !is_unknown(elem) && !is_primitive_type(elem) {
     if let ast.ExprArray(a) = e {
       let out: util.Diag[] = [];
-      if !unchecked_join_dest(dest) {
+      // Elements that can each have the known type do not join with each other.
+      if !unchecked_join_dest(dest) && (type_contains_unknown(elem) || !arg_takes(e, dest, s)) {
         out = joined_element_diags(a, elem, t_unknown("no element destination"), s, out);
       }
       if out.len() == 0 && !init_fits(e, type_at(e, dest, s), dest, s) {
@@ -67603,6 +67616,12 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let hi = util.index_of_str(hn, bn[i]);
       bt = bt.append(if hi >= 0 { gcall_given_number(c, sig, bn[i], from_dest[i], s, st) } else { from_dest[i] });
     }
+    if let ast.ExprIdent(_) = c.callee {
+      let own = walk_call_bindings(sig, c, s).typed_over(c, sig, bn, bt, s);
+      if typed_args_bind(c, sig, bn, own, lifted, s) {
+        bt = own;
+      }
+    }
     // The destination gives each type parameter that no typed argument gives.
     let names: string[] = [];
     let types: typeinfo.Type[] = [];
@@ -67666,9 +67685,8 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let w = bt[i];
       if giver == ByDest && receiver >= 0 {
         // The destination refuses a float literal in the receiver of a method.
-        let (rn, rt) = gc_bind_param(sig_param_ref(sig, receiver), check_expr(c.args[receiver], s), [bn[i]], s.type_names(), [], []);
-        if rn.len() > 0 {
-          w = float_parts_kept(rt[0], w).0;
+        if let Some(own) = typevar_part(sig_param_ref(sig, receiver), check_expr(c.args[receiver], s), bn[i]) {
+          w = float_parts_kept(own, w).0;
         }
       }
       let (lit, refused) = gcall_refused_binding(c, sig, bn[i], w, s);
@@ -67720,6 +67738,53 @@ function float_call_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typeinfo.
   None
 }
 
+// typed_value is true when the type of e does not come from a literal or from
+// an open call.
+function typed_value(e: ast.Expr, s: Scope): bool {
+  if lit_holds_int_literal(e) || lit_func_group(e, s) >= 0 || gcall_open(signed_operand(e), s) {
+    return false;
+  }
+  let t = check_expr(e, s);
+  !type_contains_unknown(t) && !holds_open_enum(t, s)
+}
+
+// open_arg is true when literals give a part of the type of the argument e, as
+// in `3`, or in `apply(() => 3)` where no typed argument gives the result.
+function open_arg(e: ast.Expr, s: Scope): bool {
+  if lit_open_arg(e, s) || lit_reads_open_call(e, s) {
+    return true;
+  }
+  let (ce, _, ok) = gcall_of(e, t_unknown("open"), s);
+  if ok {
+    if let ast.ExprCall(c) = ce {
+      if let Some(sig) = gcall_sig(c, s) {
+        let ret = sig_ret_ref(sig);
+        return sig_type_params(sig).any((tp: string): bool => type_ref_names_any(ret, [tp]) && !typed_arg_gives(c, sig, tp, s));
+      }
+    }
+  }
+  false
+}
+
+// typed_arg_gives is true when a typed argument of the call c gives the type
+// parameter tp. A lambda gives it with the written type of a parameter.
+function typed_arg_gives(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): bool {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let r = sig_param_ref(sig, k);
+    if type_ref_names_any(r, [tp]) {
+      let gives = if let ast.ExprLambda(_) = c.args[k] {
+        typeref.ref_fn_param_spellings(r).any((p: string): bool => util.has_str(typeref.type_str_vars(p, []), tp))
+      } else {
+        typed_value(c.args[k], s) && !open_arg(c.args[k], s)
+      };
+      if gives {
+        return true;
+      }
+    }
+  }
+  false
+}
+
 // What gives the binding of a type parameter: the destination of the call, a
 // typed argument, or a literal argument.
 @derive(cmp.Eq)
@@ -67737,7 +67802,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if join_failed_arg(sig, c, k, s) {
         failed = true;
       } else if !binds_nothing(c.args[k], s) {
-        if !lit_holds_int_literal(c.args[k]) && lit_func_group(c.args[k], s) < 0 && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s)) && !holds_open_enum(check_expr(c.args[k], s), s) {
+        if typed_value(c.args[k], s) {
           return ByTyped;
         }
         bound = true;
@@ -67787,6 +67852,18 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
     }
   }
   st
+}
+
+// typed_args_bind is true when the types that typed arguments give stay at
+// the destination dest: each other argument can have its parameter type, and
+// the destination does not give the call its type arguments.
+function typed_args_bind(c: ast.ExprCall, sig: FuncSig, names: string[], types: typeinfo.Type[], dest: typeinfo.Type, s: Scope): bool {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if dest_value_diags(c.args[k], type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names()), s).len() > 0 {
+      return false;
+    }
+  }
+  dest_given_call(c, call_result_type_once(c, dest, s), dest, s).is_none()
 }
 
 // others_take is true when each argument of c that is not a lambda can take

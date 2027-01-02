@@ -158,3 +158,60 @@ func (c *checker) valueTakes(e ast.Expr, have, want ast.Type, given []givenCall)
 	}
 	return given, c.assignable(want, have) || (isInteger(want) || isFloat(want)) && c.intLiteralTree(e)
 }
+
+// typedArgRefuses reports whether argument i is a composite literal for a bare
+// type parameter, and a later typed argument gives that type parameter a type
+// that is not its type in hints.
+func (c *checker) typedArgRefuses(args []ast.Expr, params []ast.Type, i int, hints map[string]ast.Type, s *scope) bool {
+	tp, bare := params[i].(ast.ParamType)
+	want := hints[tp.Name]
+	if !bare || !isCompositeType(want) || containsParamType(want) {
+		return false
+	}
+	switch args[i].(type) {
+	case *ast.ArrayLit, *ast.TupleLit, *ast.StructLit:
+	default:
+		return false
+	}
+	for j := i + 1; j < len(args) && j < len(params); j++ {
+		given := map[string]ast.Type{}
+		c.unifyTypedArg(params[j], args[j], given, s)
+		if t := given[tp.Name]; t != nil && !containsParamType(t) && !holdsPolymorphicNumeric(t) && !c.assignable(want, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// unifyTypedArg binds in sub the type parameters of param that e gives with
+// the type of a local or with the written parameter types of a lambda.
+func (c *checker) unifyTypedArg(param ast.Type, e ast.Expr, sub map[string]ast.Type, s *scope) {
+	switch x := e.(type) {
+	case *ast.Ident:
+		if t, ok := s.lookup(x.Name); ok && !c.openLocal(c.lookupLitDecl(x.Name, s)) {
+			c.unifyType(param, t, sub)
+		}
+	case *ast.ArrayLit:
+		if at, ok := param.(ast.ArrayType); ok {
+			for _, el := range x.Elems {
+				c.unifyTypedArg(at.Elem, el, sub, s)
+			}
+		}
+	case *ast.Lambda:
+		ft, ok := param.(*ast.FuncType)
+		if !ok {
+			return
+		}
+		for i, p := range x.Params {
+			if i < len(ft.Params) && p.Type != nil {
+				c.unifyType(ft.Params[i], p.Type, sub)
+			}
+		}
+	}
+}
+
+// openLocal reports whether a later use can still give the local decl a part
+// of its type.
+func (c *checker) openLocal(decl *ast.Var) bool {
+	return c.litLocalOf[decl] != nil || c.litCompositeOf[decl] != nil || c.litNestedOf[decl] != nil || c.openEnumLocals[decl] != nil
+}

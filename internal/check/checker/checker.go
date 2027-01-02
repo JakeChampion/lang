@@ -17045,8 +17045,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			at := recvType
 			// A literal argument that cannot take the type that the destination
 			// gives it keeps its literal type, and the destination refuses the call.
+			// So does one beside a typed argument that cannot take it.
 			argSub := hintSub
-			if i < len(ft.Params) && c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) {
+			if i < len(ft.Params) && (c.literalRefuses(n.Args[i], c.argHint(ft.Params[i], genericFn, hintSub), s) ||
+				genericFn != nil && c.typedArgRefuses(n.Args, ft.Params, i, hintSub, s)) {
 				argSub = sub
 			}
 			if !(recvIsArg0 && i == 0) {
@@ -20880,6 +20882,10 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		}
 		if t := c.litCompositeType(x); t != nil {
 			return t
+		}
+		// A place gives a unit variant its type arguments.
+		if unit, ok := c.info.EnumConstructions[x]; ok && len(unit.Type.Args) > 0 && !slices.Contains(unit.Type.Args, nil) && c.closedHere(unit.Type) {
+			return unit.Type
 		}
 	case *ast.Index:
 		if t := c.settledReads[x]; t != nil && readTakes(prior, t) {
