@@ -3303,8 +3303,21 @@ function can_join(r: LiveRanges, shape: SlotShape, web: i32[], v: i32): bool {
 // One register can hold a and b: they are never live at one position, except
 // where the instruction that makes one of them has the last read of the other.
 function can_share(r: LiveRanges, shape: SlotShape, a: i32, b: i32): bool {
+  if r.start[a + 1] - r.start[a] > r.start[b + 1] - r.start[b] {
+    return can_share(r, shape, b, a);
+  }
+  let end = r.start[b + 1];
+  let from = r.start[b];
+  // The shorter list is a, so both lists have a range when a has one.
+  if r.start[a] == r.start[a + 1] || r.hi[end - 1] < r.lo[r.start[a]] || r.hi[r.start[a + 1] - 1] < r.lo[from] {
+    return true;
+  }
   for i in r.start[a]..r.start[a + 1] {
-    for k in range_from(r, r.start[b], r.start[b + 1], r.lo[i])..r.start[b + 1] {
+    from = range_from(r, from, end, r.lo[i]);
+    if from == end {
+      return true;
+    }
+    for k in from..end {
       if r.lo[k] > r.hi[i] {
         break;
       }
