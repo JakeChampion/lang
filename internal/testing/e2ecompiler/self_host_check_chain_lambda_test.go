@@ -2,18 +2,21 @@ package e2ecompiler
 
 import "testing"
 
-// The place of a chain of method calls gives its type to the literal result of
-// a lambda in the chain (#22767).
-func TestSelfHostCheckChainGivesItsPlaceToALambdaAgreesWithGo(t *testing.T) {
-	before := `import "std/option";
+const chainLambdaBefore = `import "std/option";
 struct Bx[T] { v: T }
 function (b: Bx[T]) mp[U](f: (T) => U): Bx[U] { Bx { v: f(b.v) } }
 function (b: Bx[T]) get(): T { b.v }
 function (b: Bx[T]) alt(x: T): T { if false { x } else { b.v } }
 function mo[A, B](a: A, f: (A) => B): Option[B] { Some(f(a)) }
+function idd[T](x: T): T { x }
+function mb[T](x: T): Bx[T] { Bx { v: x } }
 function main(): i32 {
   `
-	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+
+// The place of a chain of method calls gives its type to the literal result of
+// a lambda in the chain (#22767).
+func TestSelfHostCheckChainGivesItsPlaceToALambdaAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, chainLambdaBefore, "\n  return 0;\n}\n", []string{
 		`let q: u8 = Some(3).map((v: i32) => 5).unwrap_or(4);`,
 		`let q: u8 = Some(3).map((v: i32) => 500).unwrap_or(4);`,
 		`let q: u64 = Some(3).map((v: i32) => 5000000000).unwrap_or(4);`,
@@ -70,5 +73,123 @@ function main(): i32 {
 		`let b: Bx[i32] = Bx { v: 3 }; let q: u8 = b.mp((v: i32) => 5).get();`,
 		`let b = Bx { v: 3 }; let q: u8 = b.mp((v: u8) => 5).get();`,
 		`let b = Bx { v: 3 }; let q: u8 = b.get();`,
+	})
+}
+
+// A lambda can return a literal beside a typed value. The literal takes the
+// type of the place, and the typed value must have it (#22802).
+func TestSelfHostCheckLambdaLiteralBesideATypedValueAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, chainLambdaBefore, "\n  return 0;\n}\n", []string{
+		`let q: (u8, i32) = (5, "ab".len());`,
+		`let q: Option[(u8, i32)] = Some((5, "ab".len()));`,
+		`let q: Option[(u8, i32)] = mo("a", (v: string) => (5, v.len()));`,
+		`let q: Option[(u8, i32)] = Some("a").map((v: string) => (5, v.len()));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => (5, v));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => (500, v));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => (5, 7));`,
+		`let q: (u8, string) = Some("a").map((v: string) => (5, v)).unwrap_or((4, "b"));`,
+		`let q: Option[u8[]] = Some(3 as u8).map((v: u8) => [5, v]);`,
+		`let q: Option[Bx[(u8, string)]] = Some("a").map((v: string) => Bx { v: (5, v) });`,
+		`let q: Option[(f32, string)] = Some("a").map((v: string) => (1.5, v));`,
+		`let q: Option[(u8, i32)] = Some(3).map((v: i32) => (5, v));`,
+		`let q: Option[(u8, i32)] = Some(3).map((v: i32) => { let k = v + 1; (5, k) });`,
+		`let q: Option[(u8, i32)] = Some(3).map((v: i32) => if v > 1 { (5, v) } else { (6, 1) });`,
+		`let q: Option[(u8, u8)] = Some(3).map((v: i32) => (5, v));`,
+		`let q: Option[(Option[u8], i32)] = Some(3).map((v: i32) => (Some(5), v));`,
+		`let f: (i32) => (u8, i32) = (v: i32) => (5, v);`,
+		`let f: (i32) => (u8, i32) = (v: i32): (u8, i32) => (5, v);`,
+		`let q: Option[(u8, i32)] = mo(3, (v: i32): (i32, i32) => (5, v));`,
+		`let q: Option[(u64, i32)] = mo(3, (v: i32) => (5000000000, v));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => { if v.len() > 3 { return (5, v); } (6, "b") });`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => { let k = 5; (k, v) });`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => match v.len() { 1 => (5, v), _ => (6, "b") });`,
+		`let q: Option[(u8, i32)] = Some(3).map((v: i32) => (v, v));`,
+		`let q: Option[(u8, i32)] = Some(3).map((v: i32) => (v + 5, 1));`,
+		`let q: Option[(u8, u8)] = Some(3).map((v: i32) => (v as u8 + 5, 1));`,
+		`let w: (u8, i32) = (1, 2); let q: Option[(u8, i32)] = Some(3).map((v: i32) => if v > 1 { w } else { (6, 1) });`,
+		`let w: (i32, i32) = (1, 2); let q: Option[(u8, i32)] = Some(3).map((v: i32) => if v > 1 { w } else { (6, 1) });`,
+		`let q: Option[(u8, (f32, string))] = Some("a").map((v: string) => (5, (1.5, v)));`,
+		`let q: Option[(u8, (f32, string))] = Some("a").map((v: string) => (5, (1, v)));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => (1.5, v));`,
+		`let q: Option[((u8, string))[]] = Some("a").map((v: string) => [(5, v), (6, "b")]);`,
+		`let q: (u8, string) = Bx { v: "a" }.mp((v: string) => (5, v)).get();`,
+		`let q: Option[(u8, string)] = Some("a").and_then((v: string) => Some((5, v)));`,
+		`let q: (u8, string) = Some("a").map_or((1, "z"), (v: string) => (5, v));`,
+		`let q = Some("a").map((v: string) => (5, v)); let p: Option[(u8, string)] = q;`,
+		`let q: Option[(u8, Option[string])] = Some("a").map((v: string) => (5, Some(v)));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => (-5, v));`,
+		`let q: Option[(i16, string)] = Some("a").map((v: string) => (-5, v));`,
+		`let q: Option[(u8, string, i32)] = Some("a").map((v: string) => (5, v));`,
+		`let n: u8 = 7; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n));`,
+		`let q: Option[(u8, (i32) => i32)] = Some("a").map((v: string) => (5, (x: i32) => x + 1));`,
+		`let q: Option[(u8, string)] = Some("a").map((v: string) => { for i in 0..3 { if i > 1 { return (7, v); } } (6, v) });`,
+		`let q: Option[(u8, i32)] = Some("a").map((v: string) => { for i in 0..3 { if i > 1 { return (7, i); } } (6, 1) });`,
+		`let q: Option[(u8, Option[i32])] = Some("a").map((v: string) => (5, Some(v).map((w: string) => 7)));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, Some(v).map((w: string) => 7)));`,
+		`let q: Option[(i32, Option[u8])] = Some("a").map((v: string) => (5, Some(v).map((w: string) => 7)));`,
+		`let q: Option[Option[u8]] = Some("a").map((v: string) => Some(v).map((w: string) => 7));`,
+		`let q: (u8, Option[u8]) = (5, Some("a").map((w: string) => 7));`,
+		`let q: Option[(u8, Bx[u8])] = Some("a").map((v: string) => (5, Bx { v: 7 }));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string): (u8, Option[u8]) => (5, Some(v).map((w: string) => 7)));`,
+		`let q: Option[Option[u8]] = Some("a").map((v: string): Option[u8] => Some(v).map((w: string) => 7));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, mo(3, (w: i32) => 7)));`,
+		`let q: Option[(u8, Option[i32])] = Some("a").map((v: string) => (5, mo(3, (w: i32) => 7)));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, mo(3, (w: i32) => 700)));`,
+		`let q: Option[(u8, Bx[u8])] = Some("a").map((v: string) => (5, mb(7)));`,
+		`let q: Option[(u8, Bx[i32])] = Some("a").map((v: string) => (5, mb(7)));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, idd(7)));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, Bx { v: 7 }.get()));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, [7, 8][0]));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, (7, v).0));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, Some(3).unwrap_or(4)));`,
+		`let q: Option[(u8, u8[])] = Some("a").map((v: string) => (5, [1, 2].append(3)));`,
+		`let q: Option[(u8, Option[string])] = Some("a").map((v: string) => (5, None));`,
+		`let q: Option[(u8, string[])] = Some("a").map((v: string) => (5, []));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, if v == "a" { 1 } else { 2 }));`,
+		`let q: Option[(u8, Bx[u8])] = Some("a").map((v: string) => (5, mb(idd(7))));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, mo(v, (w: string) => 7)));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, Some("b").map((w: string) => 7)));`,
+		`let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, Some(3).map((w: i32) => 7)));`,
+		`let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, Some(v).map((w: string) => 7).unwrap_or(3)));`,
+		`let q: Option[(u8, Bx[u8])] = Some("a").map((v: string) => (5, Bx { v: v }.mp((w: string) => 7)));`,
+		`let q: (u8, u8[]) = (5, [1, 2].append(3));`,
+		`let q: Option[u8[]] = Some("a").map((v: string) => [1, 2].append(3));`,
+		`let q: Option[(u8, u8[])] = Some("a").map((v: string): (u8, u8[]) => (5, [1, 2].append(3)));`,
+		`let q: (u8, u8[]) = if 1 > 2 { (5, [1, 2].append(3)) } else { (5, [1]) };`,
+		`let q: Option[(string, u8[])] = Some("a").map((v: string) => (v, [1, 2].append(3)));`,
+		`let q: Option[(string, u8)] = Some("a").map((v: string) => (v, idd(7)));`,
+		`let q: Option[Bx[u8]] = Some("a").map((v: string) => mb(7));`,
+		`let q: Option[(u8, u8[])] = Some("a").map((v: string) => (5, [1, 2].append(300)));`,
+		`let n = [1, 2]; let q: Option[(u8, u8[])] = Some("a").map((v: string) => (5, n.append(3)));`,
+		`let q: Option[(u8, u8[])] = Some(1).map((v: i32) => (5, [1, 2].append(v)));`,
+		`let q: u8[] = [1, 2].append(3);`,
+		`let q: f64[] = [1, 2].append(3);`,
+		`let q: Option[(u8, f64[])] = Some("a").map((v: string) => (5, [1, 2].append(3)));`,
+		`let q: Option[(u8, u8[])] = Some("a").map((v: string) => (5, [1, 2].append(3).append(4)));`,
+		`let n = [1, 2]; let q: Option[(u8, u8[])] = Some("a").map((v: string) => (5, n));`,
+		`let n = 7; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n));`,
+		`let n = (7, "b"); let q: Option[(u8, (u8, string))] = Some("a").map((v: string) => (5, n));`,
+		`let n = Some(7); let q: Option[(u8, Option[u8])] = Some("a").map((v: string) => (5, n));`,
+		`let n = [1, 2]; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n[0]));`,
+		`let n = [1, 2]; let q: Option[(u8, u8[])] = Some("a").map((v: string): (u8, u8[]) => (5, n.append(3)));`,
+		`let n = [1, 2]; let q: Option[(u8, u8[])] = Some("a").map((v: string): (u8, u8[]) => (5, n));`,
+		`let n = 7; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n + 1));`,
+		`let n = 1.5; let q: Option[(u8, f32)] = Some("a").map((v: string) => (5, n));`,
+		`let n = 1.5; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n));`,
+		`let n = 7; let q: Option[(u8, string)] = Some("a").map((v: string) => (5, n));`,
+		`let n = 700; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n));`,
+		`let n = 7; let m: i32 = n; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n));`,
+		`let n = 7; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n)); let m: i32 = n;`,
+		`let n = 7; let q: Option[(u8, f64)] = Some("a").map((v: string) => (5, n));`,
+		`let n = [1, 2]; let q: Option[(u8, f64[])] = Some("a").map((v: string) => (5, n));`,
+		`let n = 7; let q: Option[(u8, f64)] = Some("a").map((v: string) => (5, n + 1));`,
+		`let n = 1.5; let q: Option[(u8, f32)] = Some("a").map((v: string) => (5, n * 2.0));`,
+		`let n = 7; let w: i32 = 3; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n + w));`,
+		`let q: Option[(u8, u8)] = Some(1).map((v: i32) => (5, v + 1));`,
+		`let n = 7; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, -n));`,
+		`let d: (i32, string) = (1, "z"); let q: (u8, string) = Some("a").map_or(d, (v: string) => (5, v));`,
+		`let d: (u8, string) = (1, "z"); let q: (u8, string) = Some("a").map_or(d, (v: string) => (5, v));`,
+		`let n = 7; let q: (u8, u8) = Some("a").map_or((1, 2), (v: string) => (5, n + 1));`,
+		`let n = 300; let q: Option[(u8, u8)] = Some("a").map((v: string) => (5, n + 1));`,
 	})
 }
