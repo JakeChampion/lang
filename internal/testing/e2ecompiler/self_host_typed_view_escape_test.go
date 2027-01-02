@@ -25,7 +25,7 @@ function main(): i32 {
   let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(args()[1]))));
   let built = semsource.build_module(mod);
   if (args().len() > 2) {
-    for d in semsource.check_bodies(mod) {
+    for d in semsource.check_bodies(mod, util.name_index([])) {
       print(d.code + ":" + util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col));
     }
     return 0;
