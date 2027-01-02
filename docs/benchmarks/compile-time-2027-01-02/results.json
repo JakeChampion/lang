@@ -1,0 +1,1741 @@
+{
+ "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+ "versions": {
+  "Fern": "fern 1af30f2e30fc",
+  "GCC": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+  "Clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "Rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "Go": "go version go1.27.5 linux/amd64",
+  "Zig": "0.17.1"
+ },
+ "rows": [
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    41.0,
+    30.3,
+    30.0
+   ],
+   "peak_kb": [
+    21124,
+    21112,
+    21120
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    60.3,
+    51.1,
+    50.8
+   ],
+   "peak_kb": [
+    28560,
+    28548,
+    28552
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    49.9,
+    47.2,
+    47.0
+   ],
+   "peak_kb": [
+    31132,
+    31128,
+    31140
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    16.6,
+    11.5,
+    11.4
+   ],
+   "peak_kb": [
+    14392,
+    14428,
+    14496
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    89.8,
+    85.8,
+    86.3
+   ],
+   "peak_kb": [
+    27924,
+    27524,
+    27652
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    178.7,
+    167.7,
+    169.8
+   ],
+   "peak_kb": [
+    33852,
+    33728,
+    33724
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    26.6,
+    25.5,
+    26.2
+   ],
+   "peak_kb": [
+    79036,
+    79148,
+    79052
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    69.4,
+    72.2,
+    67.7
+   ],
+   "peak_kb": [
+    88344,
+    88456,
+    88312
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    225.2,
+    218.3,
+    221.8
+   ],
+   "peak_kb": [
+    94444,
+    94428,
+    94444
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    46.6,
+    43.3,
+    45.3
+   ],
+   "peak_kb": [
+    83188,
+    83316,
+    83264
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    101.3,
+    96.2,
+    97.8
+   ],
+   "peak_kb": [
+    109328,
+    109920,
+    109332
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    246.0,
+    231.5,
+    239.6
+   ],
+   "peak_kb": [
+    115092,
+    115136,
+    115096
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    114.2,
+    104.8,
+    110.6
+   ],
+   "peak_kb": [
+    23524,
+    23908,
+    23568
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    191.1,
+    183.0,
+    191.4
+   ],
+   "peak_kb": [
+    61520,
+    61456,
+    61292
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    233.2,
+    211.2,
+    219.9
+   ],
+   "peak_kb": [
+    61200,
+    61652,
+    61716
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    201.2,
+    201.3,
+    203.4
+   ],
+   "peak_kb": [
+    101212,
+    101216,
+    101216
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    600.4,
+    580.7,
+    597.5
+   ],
+   "peak_kb": [
+    132388,
+    132388,
+    132376
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    12989.0,
+    12287.5,
+    14173.9
+   ],
+   "peak_kb": [
+    342656,
+    342776,
+    342676
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    30.2,
+    29.7,
+    30.5
+   ],
+   "peak_kb": [
+    21108,
+    21108,
+    21108
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    53.4,
+    50.8,
+    53.3
+   ],
+   "peak_kb": [
+    28564,
+    28548,
+    28560
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    69.0,
+    46.9,
+    48.8
+   ],
+   "peak_kb": [
+    31128,
+    31128,
+    31128
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    18.0,
+    14.0,
+    18.8
+   ],
+   "peak_kb": [
+    14184,
+    14184,
+    14184
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    69.0,
+    60.2,
+    61.6
+   ],
+   "peak_kb": [
+    24696,
+    24652,
+    24772
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    104.0,
+    71.4,
+    101.6
+   ],
+   "peak_kb": [
+    28252,
+    28300,
+    28404
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    30.8,
+    22.7,
+    30.9
+   ],
+   "peak_kb": [
+    78800,
+    78924,
+    78916
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    64.9,
+    54.1,
+    58.8
+   ],
+   "peak_kb": [
+    88320,
+    88368,
+    88344
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    102.0,
+    100.2,
+    134.1
+   ],
+   "peak_kb": [
+    94504,
+    94176,
+    94468
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    46.2,
+    44.3,
+    47.2
+   ],
+   "peak_kb": [
+    83356,
+    83336,
+    83296
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    101.2,
+    98.0,
+    101.2
+   ],
+   "peak_kb": [
+    101276,
+    101240,
+    102280
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    242.2,
+    234.2,
+    280.4
+   ],
+   "peak_kb": [
+    101364,
+    101152,
+    101512
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    89.6,
+    80.9,
+    94.6
+   ],
+   "peak_kb": [
+    24544,
+    24308,
+    23984
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    161.7,
+    149.9,
+    175.4
+   ],
+   "peak_kb": [
+    62364,
+    62732,
+    62280
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    175.7,
+    154.7,
+    168.9
+   ],
+   "peak_kb": [
+    62648,
+    62300,
+    62412
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    272.9,
+    251.5,
+    257.8
+   ],
+   "peak_kb": [
+    102388,
+    101580,
+    102188
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    460.0,
+    308.0,
+    426.7
+   ],
+   "peak_kb": [
+    135112,
+    135076,
+    135800
+   ]
+  },
+  {
+   "lines": 1000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    12682.2,
+    13669.1,
+    13681.9
+   ],
+   "peak_kb": [
+    369892,
+    379464,
+    364816
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    175.1,
+    167.3,
+    179.6
+   ],
+   "peak_kb": [
+    43508,
+    43508,
+    43512
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    416.3,
+    406.9,
+    424.3
+   ],
+   "peak_kb": [
+    69536,
+    69520,
+    69528
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    452.4,
+    363.3,
+    393.1
+   ],
+   "peak_kb": [
+    67960,
+    67960,
+    67972
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    28.8,
+    29.5,
+    30.5
+   ],
+   "peak_kb": [
+    19584,
+    19524,
+    19500
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    670.2,
+    662.3,
+    672.6
+   ],
+   "peak_kb": [
+    66892,
+    66824,
+    66644
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    1639.8,
+    1552.4,
+    1547.5
+   ],
+   "peak_kb": [
+    104416,
+    104268,
+    104272
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    93.7,
+    64.0,
+    65.2
+   ],
+   "peak_kb": [
+    81920,
+    81956,
+    81912
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    253.3,
+    256.2,
+    254.6
+   ],
+   "peak_kb": [
+    98584,
+    98680,
+    98704
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    1937.0,
+    1925.1,
+    1929.2
+   ],
+   "peak_kb": [
+    106612,
+    106680,
+    106664
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    264.5,
+    255.9,
+    257.4
+   ],
+   "peak_kb": [
+    119740,
+    119612,
+    119672
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    508.7,
+    493.1,
+    499.2
+   ],
+   "peak_kb": [
+    175584,
+    175604,
+    175648
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    2259.7,
+    2212.7,
+    2229.6
+   ],
+   "peak_kb": [
+    163392,
+    163364,
+    163160
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    172.0,
+    173.7,
+    165.8
+   ],
+   "peak_kb": [
+    47244,
+    43528,
+    46708
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    523.8,
+    503.9,
+    509.8
+   ],
+   "peak_kb": [
+    65340,
+    65500,
+    65540
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    929.2,
+    851.4,
+    876.5
+   ],
+   "peak_kb": [
+    72008,
+    73180,
+    75336
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    225.1,
+    228.5,
+    226.0
+   ],
+   "peak_kb": [
+    105940,
+    105940,
+    105940
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    732.6,
+    720.5,
+    708.2
+   ],
+   "peak_kb": [
+    142536,
+    142540,
+    142540
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    17557.3,
+    18451.2,
+    18771.1
+   ],
+   "peak_kb": [
+    394668,
+    394640,
+    394664
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    175.3,
+    184.8,
+    172.3
+   ],
+   "peak_kb": [
+    43520,
+    43508,
+    43524
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    412.5,
+    417.9,
+    378.4
+   ],
+   "peak_kb": [
+    70768,
+    70768,
+    70768
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    413.7,
+    405.5,
+    347.7
+   ],
+   "peak_kb": [
+    69428,
+    69416,
+    69416
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    28.4,
+    32.7,
+    25.3
+   ],
+   "peak_kb": [
+    16016,
+    15904,
+    15960
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    322.1,
+    332.5,
+    254.4
+   ],
+   "peak_kb": [
+    38608,
+    38732,
+    38788
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    753.8,
+    648.6,
+    728.6
+   ],
+   "peak_kb": [
+    56592,
+    56508,
+    56348
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    47.6,
+    55.2,
+    52.2
+   ],
+   "peak_kb": [
+    79844,
+    79904,
+    79756
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    143.1,
+    169.9,
+    122.9
+   ],
+   "peak_kb": [
+    91624,
+    91468,
+    91412
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    903.7,
+    742.3,
+    673.3
+   ],
+   "peak_kb": [
+    101280,
+    101152,
+    101060
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    269.7,
+    284.0,
+    258.6
+   ],
+   "peak_kb": [
+    119764,
+    119800,
+    119696
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    467.4,
+    477.1,
+    447.1
+   ],
+   "peak_kb": [
+    168544,
+    165972,
+    171100
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    1210.3,
+    1273.2,
+    1199.9
+   ],
+   "peak_kb": [
+    185216,
+    185816,
+    190476
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    142.4,
+    139.5,
+    145.7
+   ],
+   "peak_kb": [
+    42668,
+    42512,
+    41856
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    332.6,
+    338.0,
+    309.4
+   ],
+   "peak_kb": [
+    89844,
+    89476,
+    90460
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    413.5,
+    434.9,
+    437.8
+   ],
+   "peak_kb": [
+    108784,
+    109392,
+    108024
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    290.5,
+    288.6,
+    299.3
+   ],
+   "peak_kb": [
+    106916,
+    107232,
+    106604
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    369.3,
+    407.5,
+    388.2
+   ],
+   "peak_kb": [
+    147280,
+    146364,
+    146120
+   ]
+  },
+  {
+   "lines": 10000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    16691.2,
+    16221.4,
+    18265.5
+   ],
+   "peak_kb": [
+    423288,
+    423924,
+    445856
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    2309.1,
+    2364.6,
+    2474.5
+   ],
+   "peak_kb": [
+    262368,
+    262372,
+    262368
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    5661.4,
+    6775.7,
+    5950.4
+   ],
+   "peak_kb": [
+    454124,
+    454128,
+    454124
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    5386.5,
+    7699.0,
+    5648.4
+   ],
+   "peak_kb": [
+    446448,
+    446448,
+    446464
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    221.7,
+    221.8,
+    228.2
+   ],
+   "peak_kb": [
+    73968,
+    73880,
+    74024
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    6973.4,
+    7035.7,
+    6999.6
+   ],
+   "peak_kb": [
+    322180,
+    322072,
+    322172
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    16930.5,
+    18609.2,
+    20201.5
+   ],
+   "peak_kb": [
+    363272,
+    363256,
+    363324
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    433.4,
+    413.6,
+    415.5
+   ],
+   "peak_kb": [
+    110908,
+    110840,
+    110924
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    2179.2,
+    2221.4,
+    2212.9
+   ],
+   "peak_kb": [
+    215920,
+    216028,
+    215992
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    24149.6,
+    27604.9,
+    29001.7
+   ],
+   "peak_kb": [
+    219576,
+    219636,
+    219644
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    2587.9,
+    3485.4,
+    2986.4
+   ],
+   "peak_kb": [
+    464224,
+    464388,
+    464132
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    4895.0,
+    5309.9,
+    4968.9
+   ],
+   "peak_kb": [
+    828940,
+    829036,
+    829056
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    25340.4,
+    27181.7,
+    24441.9
+   ],
+   "peak_kb": [
+    615296,
+    615904,
+    616040
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    1017.1,
+    1094.0,
+    1115.0
+   ],
+   "peak_kb": [
+    299388,
+    301220,
+    299804
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    4425.6,
+    4661.3,
+    4589.7
+   ],
+   "peak_kb": [
+    322184,
+    302016,
+    316564
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    8246.1,
+    9045.0,
+    8364.8
+   ],
+   "peak_kb": [
+    508072,
+    505232,
+    509280
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    463.2,
+    564.1,
+    531.1
+   ],
+   "peak_kb": [
+    142548,
+    142532,
+    142556
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    1990.4,
+    2308.7,
+    2104.2
+   ],
+   "peak_kb": [
+    228056,
+    228020,
+    228056
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 1,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    89142.9,
+    84346.6,
+    78177.9
+   ],
+   "peak_kb": [
+    1694120,
+    1694112,
+    1694108
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Fern",
+   "ms": [
+    2056.8,
+    2092.9,
+    2081.9
+   ],
+   "peak_kb": [
+    263356,
+    263340,
+    263344
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Fern",
+   "ms": [
+    6200.3,
+    5664.5,
+    5441.7
+   ],
+   "peak_kb": [
+    470364,
+    471996,
+    471960
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Fern",
+   "ms": [
+    5119.6,
+    5966.4,
+    5568.4
+   ],
+   "peak_kb": [
+    462272,
+    462260,
+    462272
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "GCC",
+   "ms": [
+    106.4,
+    101.4,
+    106.2
+   ],
+   "peak_kb": [
+    28956,
+    29092,
+    29128
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "GCC",
+   "ms": [
+    2406.3,
+    2356.3,
+    2319.2
+   ],
+   "peak_kb": [
+    135420,
+    135292,
+    135212
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "GCC",
+   "ms": [
+    6441.7,
+    6310.3,
+    6171.7
+   ],
+   "peak_kb": [
+    216292,
+    216136,
+    216156
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Clang",
+   "ms": [
+    231.6,
+    232.8,
+    227.7
+   ],
+   "peak_kb": [
+    86940,
+    87140,
+    86720
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Clang",
+   "ms": [
+    1242.0,
+    587.4,
+    1029.1
+   ],
+   "peak_kb": [
+    120296,
+    120284,
+    120244
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Clang",
+   "ms": [
+    9544.9,
+    8058.9,
+    8007.5
+   ],
+   "peak_kb": [
+    125024,
+    124964,
+    125216
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Rust",
+   "ms": [
+    2756.2,
+    2724.7,
+    3414.5
+   ],
+   "peak_kb": [
+    463428,
+    463620,
+    463496
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Rust",
+   "ms": [
+    4464.1,
+    4283.0,
+    5278.6
+   ],
+   "peak_kb": [
+    649176,
+    654760,
+    721516
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Rust",
+   "ms": [
+    11060.3,
+    11288.4,
+    13282.9
+   ],
+   "peak_kb": [
+    643704,
+    637108,
+    643360
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Go",
+   "ms": [
+    844.8,
+    801.2,
+    1069.1
+   ],
+   "peak_kb": [
+    286176,
+    285248,
+    285476
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Go",
+   "ms": [
+    2644.6,
+    2636.4,
+    2882.3
+   ],
+   "peak_kb": [
+    283932,
+    303028,
+    294752
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Go",
+   "ms": [
+    4437.1,
+    3762.7,
+    4689.0
+   ],
+   "peak_kb": [
+    520888,
+    503652,
+    483648
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "check",
+   "compiler": "Zig",
+   "ms": [
+    717.8,
+    712.7,
+    906.3
+   ],
+   "peak_kb": [
+    143760,
+    144020,
+    144540
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "no optimization",
+   "compiler": "Zig",
+   "ms": [
+    1115.0,
+    1059.6,
+    1595.8
+   ],
+   "peak_kb": [
+    233256,
+    234428,
+    235836
+   ]
+  },
+  {
+   "lines": 100000,
+   "jobs": 4,
+   "build": "optimization",
+   "compiler": "Zig",
+   "ms": [
+    81121.8,
+    89767.4,
+    89881.7
+   ],
+   "peak_kb": [
+    1772336,
+    1770232,
+    1798680
+   ]
+  }
+ ]
+}

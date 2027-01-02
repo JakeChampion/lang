@@ -52,6 +52,17 @@ The compiler of that commit runs on one core, so the processor time is almost eq
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
 
+## Other compilers
+
+`scripts/compile-bench` compares the time and the peak memory of a compile with GCC, Clang, Rust, Go and Zig.
+It writes one program in each language, with 1,000, 10,000 and 100,000 lines.
+It makes a check, a build with no optimization and a build with optimization.
+The [comparison of 2027-01-02](benchmarks/compile-time-2027-01-02/README.md) has the results:
+
+- With one job, Fern makes an optimized build faster than each of the others, at each size.
+- With four jobs, Go is faster at 100,000 lines, because the `plan` phase of Fern uses one job.
+- A check of 100,000 lines takes 2.3 s, which is 10 times the time of GCC.
+
 ## The cost gate
 
 `scripts/phase-bench --cost` counts the instructions of a compile with `-jobs 1` under valgrind.
