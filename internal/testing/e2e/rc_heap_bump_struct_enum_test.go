@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -58,6 +59,7 @@ function main(): i32 {
 }`
 
 func TestX86_64StructEnumHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
 		small := heapWorkingSet(t, compileAndRunX86_64FreeOn, src("50"))
 		large := heapWorkingSet(t, compileAndRunX86_64FreeOn, src("5000"))
@@ -74,6 +76,7 @@ func TestX86_64StructEnumHeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64StructEnumHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
 		small := heapWorkingSet(t, compileAndRunArm64FreeOn, src("50"))
 		large := heapWorkingSet(t, compileAndRunArm64FreeOn, src("5000"))
@@ -90,6 +93,7 @@ func TestArm64StructEnumHeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMStructEnumHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	for _, src := range []func(string) string{structFieldBumpSrc, enumPayloadBumpSrc} {
 		small := heapWorkingSet(t, runWasmOutput, src("50"))
 		large := heapWorkingSet(t, runWasmOutput, src("5000"))

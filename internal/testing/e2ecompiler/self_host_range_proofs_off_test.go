@@ -93,7 +93,7 @@ func TestSelfHostRangeProofsOff(t *testing.T) {
 			t.Parallel()
 			src := write(t, tw.proven)
 			traps := func(env ...string) int {
-				asm, err := os.ReadFile(cli.emit(t, src, "x86-64-linux", env...))
+				asm, err := os.ReadFile(cli.emit(t, src, "x86-64-linux", append(env, "FERN_BACKTRACE=0")...))
 				if err != nil {
 					t.Fatal(err)
 				}

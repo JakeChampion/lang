@@ -58,8 +58,7 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
   }
   let impls: ast.ImplInfo[] = [];
   for im in mod.impls {
-    let none: string[] = [];
-    let ivars = add_tvars(add_tvars(none, im.all_type_params), im.type_params);
+    let ivars = type_vars(add_tvars(im.all_type_params, im.type_params), receiver_const_names(im.impl_type, mod, types));
     impls = impls.append(rename_impl_type_vars(im, ivars, tvar_respellings(ivars, written)));
   }
   let traits: ast.TraitDecl[] = [];
@@ -75,7 +74,8 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
   ast.Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits }
 }
 
-function module_value_names(mod: ast.Module): string[] {
+// The names of the consts and the functions of mod.
+pub function module_value_names(mod: ast.Module): string[] {
   let out: string[] = [];
   for fd in mod.funcs {
     if fd.receiver_type.len() == 0 {
@@ -179,6 +179,36 @@ function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respe
     }
   }
   out
+}
+
+// The names that a receiver of mod gives to parameters of its type, where mod
+// also has a const or a function of that name: N in `function (b: Buf[N]) len()`.
+pub function receiver_names_over_values(receiver_type: string, values: util.NameIndex, types: TypeNames): string[] {
+  let out: string[] = [];
+  for arg in typeref.parse_type_ref(receiver_type).args {
+    if arg.args.len() == 0 && values.has(arg.base) && !types.has(arg.base) {
+      out = out.append(arg.base);
+    }
+  }
+  out
+}
+
+// The parser respells a letter that a receiver writes at a const parameter of
+// an imported type, because it does not see the type. This gives each such
+// name its written spelling. `decls` holds the types of every module.
+pub function restore_receiver_consts(mod: ast.Module, decls: ast.Module, types: TypeNames): ast.Module {
+  let none = util.name_index([]);
+  let funcs: ast.FuncDecl[] = [];
+  for fd in mod.funcs {
+    let respelled = receiver_const_names(fd.receiver_type, decls, types).filter((name: string): bool => typeref.looks_type_var(name));
+    funcs = funcs.append(rename_fn_type_vars(fd, respelled, tvar_respellings(respelled, true), none));
+  }
+  let impls: ast.ImplInfo[] = [];
+  for im in mod.impls {
+    let respelled = receiver_const_names(im.impl_type, decls, types).filter((name: string): bool => typeref.looks_type_var(name));
+    impls = impls.append(rename_impl_type_vars(im, respelled, tvar_respellings(respelled, true)));
+  }
+  ast.Module { ...mod, funcs: funcs, impls: impls }
 }
 
 // receiver_const_names is the names a receiver spelling gives to the const

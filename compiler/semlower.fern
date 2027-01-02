@@ -256,6 +256,9 @@ function rows_planned(mod: ast.Module, built: semsource.Built, lend: bool): Plan
       if held {
         grows = ssaunits.grow_table(parts, funcs, plans);
       }
+      if util.debug_flag("FERN_DEBUG_NO_FRAME_BOXES", "FERN_NO_FRAME_BOXES") {
+        plans = plans.map(ssaunits.without_frame_boxes);
+      }
       out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views };
       settled = true;
     }

@@ -124,6 +124,7 @@ var vblockClosureReleaseCases = []struct {
 }
 
 func TestSelfHostVblockClosureReleaseX86_64(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	for _, tc := range vblockClosureReleaseCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -141,10 +142,12 @@ func TestSelfHostVblockClosureReleaseX86_64(t *testing.T) {
 }
 
 func TestSelfHostVblockClosureReleaseArm64(t *testing.T) {
+	heapBoxes(t)
 	checkVblockClosureRelease(t, "arm64-linux")
 }
 
 func TestSelfHostVblockClosureReleaseWasm(t *testing.T) {
+	heapBoxes(t)
 	checkVblockClosureRelease(t, "wasm32-wasi")
 }
 

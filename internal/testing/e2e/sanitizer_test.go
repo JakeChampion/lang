@@ -121,6 +121,7 @@ const sanStaleTouchSrc = `function main(): i32 {
 var sanLeakVerdictRe = regexp.MustCompile(`fern-sanitizer: leak (\d+) bytes in (\d+) blocks\n`)
 
 func TestX86_64SanitizeCleanRunIsSilent(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	stdout, stderr, code := runSanitizeX86_64(t, sanCleanSrc)
 	if code != 0 || stdout != "" {
 		t.Fatalf("exit=%d stdout=%q, want 0 / empty", code, stdout)
@@ -186,6 +187,7 @@ func TestX86_64SanitizeUseAfterFreeReported(t *testing.T) {
 }
 
 func TestX86_64SanitizeQuarantinesFreedBlocks(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	var sanErr string
 	sanKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
 		out, stderr, code := runSanitizeX86_64(t, src)
@@ -210,6 +212,7 @@ func TestX86_64SanitizeQuarantinesFreedBlocks(t *testing.T) {
 }
 
 func TestArm64SanitizeCleanRunIsSilent(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	stdout, stderr, code := runSanitizeArm64(t, sanCleanSrc)
 	if code != 0 || stdout != "" {
 		t.Fatalf("exit=%d stdout=%q, want 0 / empty", code, stdout)
@@ -240,6 +243,7 @@ func TestArm64SanitizeLeakVerdict(t *testing.T) {
 }
 
 func TestArm64SanitizeQuarantinesFreedBlocks(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	var sanErr string
 	sanKiB := heapWorkingSet(t, func(t *testing.T, src string) (string, int) {
 		out, stderr, code := runSanitizeArm64(t, src)

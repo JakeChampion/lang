@@ -1,0 +1,27 @@
+// Each type of `simd.Lanes` gives the same minimum and maximum: a NaN stays a
+// NaN, and two zeros give the second operand.
+import "std/simd";
+import "std/f32";
+import "std/f64";
+
+function row[T: simd.Lanes](a: f64, b: f64): string {
+  let x = T.splat(a);
+  let y = T.splat(b);
+  f"{1.0 / x.min(y).lane(0)} {1.0 / x.max(y).lane(0)}"
+}
+
+function main(): i32 {
+  let nan = 0.0 / 0.0;
+  for (a, b) in [(1.0, nan), (nan, 1.0), (nan, nan), (1.0, 2.0), (2.0, 1.0), (4.0, 4.0), (-2.0, 1.0)] {
+    print(row[f32](a, b));
+    for other in [row[f64](a, b), row[f32x4](a, b), row[f64x2](a, b), row[simd.DoubleDouble[f64]](a, b)] {
+      if other != row[f32](a, b) {
+        print(f"different: {other}");
+      }
+    }
+  }
+  for (a, b) in [(0.0, -0.0), (-0.0, 0.0)] {
+    print(f"{row[f32](a, b)} | {row[f64](a, b)} | {row[f32x4](a, b)} | {row[f64x2](a, b)}");
+  }
+  0
+}

@@ -729,7 +729,11 @@ Neither word is reserved.
 ## Assertions and stubs — `assert` and `todo`
 
 Both are recognised in statement position only, so neither name is
-reserved anywhere else.
+reserved anywhere else. The statements of a block that gives a value count:
+
+```fern
+let half = if n > 0 { assert(n % 2 == 0); n / 2 } else { todo; };
+```
 
 `assert(cond)` — optionally `assert(cond, msg)` — prints `assertion
 failed: msg` to stderr and exits `1`. It desugars to a plain `if` plus

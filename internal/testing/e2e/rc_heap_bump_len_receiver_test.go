@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"testing"
 )
 
@@ -150,13 +151,16 @@ func runLenCallReceiverChecks(t *testing.T, run func(*testing.T, string) (string
 }
 
 func TestX86_64LenCallReceiverReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	runLenCallReceiverChecks(t, compileAndRunX86_64FreeOn, "50", "5000", lenCallRecvNativeTail)
 }
 
 func TestArm64LenCallReceiverReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	runLenCallReceiverChecks(t, compileAndRunArm64FreeOn, "50", "5000", lenCallRecvNativeTail)
 }
 
 func TestWASMLenCallReceiverReclaim(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	runLenCallReceiverChecks(t, runWasmOutput, "5000", "50000", lenCallRecvRawTail)
 }

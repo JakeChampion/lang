@@ -63,7 +63,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 pub function decode_name(msg: u8[], pos: i32): Result[NameAt, DnsError]>>
 
-<<16 function first_of(next: i32, at: i32): i32>>
+<<16 function pointer_target(msg: u8[], p: i32, hops: i32): Result[i32, DnsError]>>
 
 <<17 struct QuestionAt>>
 
@@ -227,6 +227,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "std/net";
+import "std/option";
 import "std/time";
 import "std/async";
 import "std/number_parse";
@@ -732,15 +733,15 @@ pub function decode_name(msg: u8[], pos: i32): Result[NameAt, DnsError] {
   let out = "";
   let total = 0;
   let p = pos;
-  let next = -1;
+  let next: Option[i32] = None;
   let hops = 0;
   while p < msg.len() {
     let l = msg[p] as i32;
     if l == 0 {
-      return Ok(NameAt { name: out, next: first_of(next, p + 1) });
+      return Ok(NameAt { name: out, next: next.unwrap_or(p + 1) });
     }
     if (l & 192) == 192 {
-      next = first_of(next, p + 2);
+      next = Some(next.unwrap_or(p + 2));
       hops += 1;
       p = pointer_target(msg, p, hops)?;
       continue;
@@ -756,17 +757,10 @@ pub function decode_name(msg: u8[], pos: i32): Result[NameAt, DnsError] {
 }
 ```
 
-### `16 function first_of(next: i32, at: i32): i32`
+### `16 function pointer_target(msg: u8[], p: i32, hops: i32): Result[i32, DnsError]`
 
 ```fern
-<<16 function first_of(next: i32, at: i32): i32>>=
-function first_of(next: i32, at: i32): i32 {
-  if next < 0 {
-    return at;
-  }
-  next
-}
-
+<<16 function pointer_target(msg: u8[], p: i32, hops: i32): Result[i32, DnsError]>>=
 function pointer_target(msg: u8[], p: i32, hops: i32): Result[i32, DnsError] {
   if p + 1 >= msg.len() {
     return Err(Malformed);
@@ -1512,17 +1506,7 @@ struct Slot { q: Message, sock: Option[Socket], reply: Option[Message], err: Dns
 ```fern
 <<42 function waiting(s: Slot): bool>>=
 function waiting(s: Slot): bool {
-  if slot_fd(s) < 0 {
-    return false;
-  }
-  match s.reply {
-    Some(_) => {
-      return false;
-    },
-    None => {
-      return true;
-    }
-  }
+  s.sock.is_some() && s.reply.is_none()
 }
 
 function opened_slot(ns: net.SocketAddr, q: Message): Slot {
@@ -1578,16 +1562,6 @@ function send_udp(ns: net.SocketAddr, bytes: u8[]): Result[Socket, DnsError] {
   }
 }
 
-function slot_fd(s: Slot): i32 {
-  match s.sock {
-    Some(sock) => {
-      return sock.fd;
-    },
-    None => {}
-  }
-  return -1;
-}
-
 function closed(own s: Slot): Slot {
   match s.sock {
     Some(sock) => {
@@ -1615,11 +1589,10 @@ function await_udp_replies(own slots: Slot[], deadline: i64): Slot[] {
   let pending = pending_slots(out);
   let left = (deadline - now_ms()) as i32;
   while pending.len() > 0 && left > 0 {
-    let ready = first_readable(out, pending, left);
-    if ready < 0 {
+    let Some(ready) = first_readable(out, pending, left) else {
       return out;
-    }
-    out = taken(out, pending[ready]);
+    };
+    out = taken(out, ready);
     pending = pending_slots(out);
     left = (deadline - now_ms()) as i32;
   }
@@ -1655,18 +1628,21 @@ function taken(own slots: Slot[], k: i32): Slot[] {
   rest.with(k, Slot { q: q, sock: None, reply: reply, err: err })
 }
 
-function first_readable(slots: Slot[], pending: i32[], wait_ms: i32): i32 {
+// The first slot of `pending` whose socket can be read.
+function first_readable(slots: Slot[], pending: i32[], wait_ms: i32): Option[i32] {
   let set: i32[] = [];
-  let i = 0;
-  while i < pending.len() {
-    set = set.append(slot_fd(slots[pending[i]]));
-    set = set.append(1);
-    i += 1;
+  let watched: i32[] = [];
+  for k in pending {
+    if let Some(sock) = slots[k].sock {
+      set = set.append(sock.fd);
+      set = set.append(1);
+      watched = watched.append(k);
+    }
   }
   if let Woke(i) = async.wait_any(set, within(wait_ms)) {
-    return i;
+    return Some(watched[i]);
   }
-  -1
+  None
 }
 ```
 
@@ -1770,18 +1746,19 @@ function sent_all(own sock: Socket, framed: u8[]): Result[Socket, DnsError] {
 
 function read_framed(sock: Socket, deadline: i64): Result[u8[], DnsError] {
   let buf: u8[] = [];
-  let want = -1;
-  while want < 0 || buf.len() < want {
+  while true {
+    if buf.len() >= 2 {
+      let want = 2 + binary.u16_be_at(buf, 0) as i32;
+      if buf.len() >= want {
+        return Ok(buf.drop(2).take(want - 2));
+      }
+    }
     let left = (deadline - now_ms()) as i32;
     if left <= 0 || !readable_within(sock.fd, left) {
       return Err(NoReply);
     }
     buf = buf.concat(read_some(sock)?);
-    if want < 0 && buf.len() >= 2 {
-      want = 2 + binary.u16_be_at(buf, 0) as i32;
-    }
   }
-  Ok(buf.drop(2).take(want - 2))
 }
 
 function read_some(sock: Socket): Result[u8[], DnsError] {
@@ -2979,7 +2956,8 @@ function reachable(conf: ResolvConf, addrs: net.IpAddr[]): net.IpAddr[] {
 <<83 pub struct Resolver>>=
 pub struct Resolver { seen: Cell[Seen] }
 
-pub struct Seen { at: i64, conf: ResolvConf, hosts: HostsEntry[], nat64: Option[Nat64Prefix[]], routes: Route[] }
+// at is when the configuration was read. None before the first read.
+pub struct Seen { at: Option[i64], conf: ResolvConf, hosts: HostsEntry[], nat64: Option[Nat64Prefix[]], routes: Route[] }
 
 pub struct Route { dst: net.IpAddr, src: Option[net.IpAddr] }
 
@@ -2995,7 +2973,7 @@ const ROUTES_KEPT: i32 = 64;
 pub function resolver(): Resolver {
   let routes: Route[] = [];
   let hosts: HostsEntry[] = [];
-  Resolver { seen: cell_new(Seen { at: 0 - 1 as i64, conf: parse_resolv_conf("", ""), hosts: hosts, nat64: None, routes: routes }) }
+  Resolver { seen: cell_new(Seen { at: None, conf: parse_resolv_conf("", ""), hosts: hosts, nat64: None, routes: routes }) }
 }
 ```
 
@@ -3006,11 +2984,13 @@ pub function resolver(): Resolver {
 function (r: Resolver) fresh(): Seen {
   let s = r.seen.get();
   let now = monotonic_ns();
-  if s.at >= 0 as i64 && now - s.at < RECHECK_NS {
-    return s;
+  if let Some(at) = s.at {
+    if now - at < RECHECK_NS {
+      return s;
+    }
   }
   let routes: Route[] = [];
-  let read = Seen { at: now, conf: system_conf(), hosts: system_hosts(), nat64: None, routes: routes };
+  let read = Seen { at: Some(now), conf: system_conf(), hosts: system_hosts(), nat64: None, routes: routes };
   r.seen.set(read);
   read
 }
@@ -3205,18 +3185,18 @@ pub enum NetdReply {
 }
 
 // The reply code in the first 4 bytes: 3 ASCII digits and a NUL byte.
-function netd_code(b: [u8]): i32 {
+function netd_code(b: [u8]): Option[i32] {
   if b[3] != 0u8 {
-    return -1;
+    return None;
   }
   let code: i32 = 0;
   for k in 0..3 {
     if b[k] < 48u8 || b[k] > 57u8 {
-      return -1;
+      return None;
     }
     code = code * 10 + (b[k] - 48u8) as i32;
   }
-  code
+  Some(code)
 }
 
 // The reply in the bytes that netd sent so far: NetdMore while it is not
@@ -3225,12 +3205,14 @@ pub function netd_reply(b: [u8]): NetdReply {
   if b.len() < 4 {
     return NetdMore;
   }
-  let code = netd_code(b);
-  if code == 222 {
-    return netd_records(b);
-  }
-  if code != 401 {
-    return NetdDone(Err(Malformed));
+  match netd_code(b) {
+    Some(222) => {
+      return netd_records(b);
+    },
+    Some(401) => {},
+    _ => {
+      return NetdDone(Err(Malformed));
+    }
   }
   if b.len() < 8 {
     return NetdMore;
@@ -3252,29 +3234,27 @@ function netd_error(code: i32): DnsError {
   ServerFailure
 }
 
-// One record at `at`: the offset after it and its address, or `more` when the
-// bytes stop inside it.
-struct NetdRecord { more: bool, bad: bool, next: i32, ip: Option[net.IpAddr] }
+// One record: the offset after it and its address, or why there is none.
+enum NetdRecord { RecordShort, RecordBad, RecordAt(i32, Option[net.IpAddr]) }
 
 function netd_record(b: [u8], at: i32): NetdRecord {
-  let more = NetdRecord { more: true, bad: false, next: at, ip: None };
   if b.len() < at + 24 {
-    return more;
+    return RecordShort;
   }
   let addr_len = binary.u32_be_at(b, at + 20) as i32;
   if addr_len < 0 || addr_len > 128 {
-    return NetdRecord { ...more, more: false, bad: true };
+    return RecordBad;
   }
   let addr = at + 24;
   if b.len() < addr + addr_len + 4 {
-    return more;
+    return RecordShort;
   }
   let name_len = binary.u32_be_at(b, addr + addr_len) as i32;
   if name_len < 0 || name_len > 1025 {
-    return NetdRecord { ...more, more: false, bad: true };
+    return RecordBad;
   }
   let ip = sockaddr_ip(b, addr, addr_len, binary.u32_be_at(b, at + 8) as i32);
-  NetdRecord { more: false, bad: false, next: addr + addr_len + 4 + name_len, ip: ip }
+  RecordAt(addr + addr_len + 4 + name_len, ip)
 }
 
 function netd_records(b: [u8]): NetdReply {
@@ -3287,14 +3267,20 @@ function netd_records(b: [u8]): NetdReply {
     if binary.u32_be_at(b, at) as i32 == 0 {
       return netd_found(found);
     }
-    let r = netd_record(b, at);
-    if r.more || r.bad {
-      return netd_partial(r);
+    match netd_record(b, at) {
+      RecordShort => {
+        return NetdMore;
+      },
+      RecordBad => {
+        return NetdDone(Err(Malformed));
+      },
+      RecordAt(next, ip) => {
+        if let Some(a) = ip {
+          found = found.append(a);
+        }
+        at = next;
+      }
     }
-    if let Some(ip) = r.ip {
-      found = found.append(ip);
-    }
-    at = r.next;
   }
   NetdDone(Err(Malformed))
 }
@@ -3304,13 +3290,6 @@ function netd_found(found: net.IpAddr[]): NetdReply {
     return NetdDone(Err(NoData));
   }
   NetdDone(Ok(found))
-}
-
-function netd_partial(r: NetdRecord): NetdReply {
-  if r.bad {
-    return NetdDone(Err(Malformed));
-  }
-  NetdMore
 }
 
 // The address in a sockaddr_in (family 2) or a sockaddr_in6 (family 10).

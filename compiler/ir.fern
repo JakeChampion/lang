@@ -999,8 +999,8 @@ pub function is_shared_dec(op: Op): bool {
   op.i64_imm == 10
 }
 
-// The release of a variant with no field, which is a static box with an
-// immortal count. The native emitters write no code for it.
+// The release of a box with an immortal count: a variant with no field, which
+// is a static box, or a box in the frame. The emitters write no code for it.
 pub function static_release(op: Op): Op {
   Op { ...op, i64_imm: 11 }
 }
@@ -2917,13 +2917,14 @@ pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): O
   Op { source: 0, decl: decl_index, kind_tag: StructMakeKind, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
-// A record in the frame of its function, with an immortal count.
-pub function op_struct_make_frame(type_name: string, nfields: i32, decl_index: i32): Op {
-  Op { ...op_struct_make(type_name, nfields, decl_index), width: 1 }
+// The construction `o` of a struct_make or an arr_make, with its box in the
+// frame of the function and an immortal count.
+pub function in_frame(o: Op): Op {
+  if o.kind_tag == ArrMakeKind { Op { ...o, str: "frame" } } else { Op { ...o, width: 1 } }
 }
 
-pub function frame_struct(o: Op): bool {
-  o.kind_tag == StructMakeKind && o.width == 1
+pub function frame_box(o: Op): bool {
+  o.kind_tag == StructMakeKind && o.width == 1 || o.kind_tag == ArrMakeKind && o.str == "frame"
 }
 
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
@@ -4865,6 +4866,29 @@ function append_folded(own out: Op[], o: Op): Op[] {
   out.append(o)
 }
 
+// The result of an integer compare that its operands decide, or -1: a local
+// with itself, or an unsigned compare of a local with zero.
+function known_compare(a: Op, b: Op, o: Op): i32 {
+  let k = o.kind_tag;
+  if !is_int_cmp_kind(k) {
+    return -1;
+  }
+  if a.kind_tag == LoadLocalKind && b.kind_tag == LoadLocalKind && a.i32_imm == b.i32_imm {
+    return if k == EqKind || k == LeSKind || k == GeSKind || k == LeUKind || k == GeUKind { 1 } else { 0 };
+  }
+  if a.kind_tag == LoadLocalKind && const_zero(b) {
+    return if k == LtUKind { 0 } else if k == GeUKind { 1 } else { -1 };
+  }
+  if b.kind_tag == LoadLocalKind && const_zero(a) {
+    return if k == GtUKind { 0 } else if k == LeUKind { 1 } else { -1 };
+  }
+  -1
+}
+
+function const_zero(o: Op): bool {
+  const_i32_readable(o) && const_i32_value(o) == 0 || const_i64_readable(o) && const_i64_value(o) == 0i64
+}
+
 pub function fold_const_binaries(ops: Op[]): Op[] {
   let k_i32 = ConstI32Kind;
   let k_i32_text = ConstI32TextKind;
@@ -4884,7 +4908,8 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
       let folded = false;
       let at = i;
       let kt = cur[i].kind_tag;
-      if kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64 {
+      let known = if i + 2 < cur.len() { known_compare(cur[i], cur[i + 1], cur[i + 2]) } else { -1 };
+      if known < 0 && kt != k_i32 && kt != k_i32_text && kt != k_i64 && kt != k_const_str && kt != k_const_f64 {
         if copying {
           out = out.append(cur[i]);
         }
@@ -4892,7 +4917,13 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
         continue;
       }
       let r32 = const_i32_readable(cur[i]);
-      if i + 1 < cur.len() {
+      if known >= 0 {
+        out = out.append(op_const_i32(known));
+        i += 3;
+        changed = true;
+        folded = true;
+      }
+      if !folded && i + 1 < cur.len() {
         if let Some(value) = fold_unary(cur[i], cur[i + 1]) {
           out = out.append(value);
           i += 2;
@@ -6734,7 +6765,7 @@ function render_op_part_1(o: Op): string {
     return "store w" + util.i32_to_string(o.width);
   }
   if o.kind_tag == ArrMakeKind {
-    return "arr_make " + util.i32_to_string(o.i32_imm);
+    return "arr_make " + util.i32_to_string(o.i32_imm) + (if frame_box(o) { " frame" } else { "" });
   }
   if o.kind_tag == StrLenKind {
     return "str_len";
@@ -6784,7 +6815,7 @@ function render_op_part_3(o: Op): string {
     return "opt_set_payload";
   }
   if o.kind_tag == StructMakeKind {
-    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_struct(o) { " frame" } else { "" });
+    return "struct_make " + o.str + "/" + util.i32_to_string(o.i32_imm) + (if frame_box(o) { " frame" } else { "" });
   }
   if o.kind_tag == StructGetKind {
     return "struct_get " + util.i32_to_string(o.i32_imm);

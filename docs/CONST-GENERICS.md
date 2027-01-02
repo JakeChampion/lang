@@ -54,6 +54,8 @@ In a body, `N` is a value of type `i32` and a constant. After
 monomorphisation it is the literal of its instance, so the existing constant
 folding sees it. `N` is not a place: an assignment to it is refused (E091).
 A binder of the same name in the body shadows `N`, as it shadows a parameter.
+`N` shadows a module `const` of the same name, also when a receiver writes it, as
+in `function (b: Buf[N]) len()`.
 A value parameter of the same name is a duplicate parameter (E018).
 
 ### 1.4 Inference and explicit arguments

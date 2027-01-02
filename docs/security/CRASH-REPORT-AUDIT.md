@@ -64,6 +64,13 @@ That call can signal other processes, and every program's seccomp allowlist then
 ## The backtrace walk
 
 `__fern_bt_exit` walks the frame-pointer chain from the current frame.
+On x86-64 `__fern_unwind_step` takes each step from the unwind table of the image, and uses the chain for code with no entry there.
+A step from the table obeys the same limits. The next frame must be above the frame before it, 8-byte aligned, and not above the top.
+The table is read-only data, and the helper reads the stack only between the current frame and the top.
+
+The startup code keeps the first stack pointer of the process in the word above the top.
+The helper finds the program headers from it, through the auxiliary vector.
+
 It stops after 64 frames.
 It also stops at a frame pointer below the stack pointer, or not 8-byte aligned, and at a return address below 64 KiB.
 It stops at a frame pointer at or above the application stack's top.
@@ -84,7 +91,8 @@ Under `-harden` on arm64 the walk strips the pointer authentication code from ea
 | Every abort cause line and exit status on x86-64 and arm64 | `TestSelfHostAbortReportsX86_64`, `TestSelfHostAbortReportsArm64` |
 | The frames of an abort name the caller chain | `TestSelfHostAbortBacktraceX86_64`, `TestSelfHostAbortBacktraceArm64`, `TestSelfHostAbortHelperFrameAgrees` |
 | The name of each frame agrees with the symbol table, and the switches that drop the names keep the report | `TestSelfHostAbortBacktraceX86_64`, `TestSelfHostAbortBacktraceArm64`, `TestSelfHostBacktraceNames` |
-| A frameless leaf still reports its caller first | `TestSelfHostAbortBareFrameX86_64` |
+| A frameless function is in the report, and so are its callers | `TestSelfHostAbortBareFrameX86_64` |
+| A function that makes its frame on one path only is in the report | `TestSelfHostBacktraceSplitFrameX86_64` |
 | The walk off leaves the cause line alone | `TestSelfHostAbortBacktraceOffX86_64`, `TestSelfHostAbortBacktraceOffArm64` |
 | Stack overflow, a deep control, and an unrelated fault | `TestSelfHostStackOverflow` |
 | A stack mapping or a guard the kernel refuses stops startup before `main` | `TestSelfHostStackMapDenial`, `TestSelfHostStackGuardDenial` (`docs/security/STACK-GUARD.md`) |

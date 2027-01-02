@@ -30,7 +30,7 @@ function token_line(t: lexer.Token): i32 {
   line
 }
 
-function token_place(t: lexer.Token): (i32, i32) {
+pub function token_place(t: lexer.Token): (i32, i32) {
   match t {
     lexer.TokEof(x) => {
       return (x.line, x.col);

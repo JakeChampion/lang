@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,6 +28,7 @@ const heapBumpZeroSrc = `function main(): i32 {
 }`
 
 func TestX86_64HeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	if got := heapWorkingSet(t, compileAndRunX86_64FreeOn, heapBumpZeroSrc); got != 0 {
 		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}
@@ -41,6 +43,7 @@ func TestX86_64HeapBumpBounded(t *testing.T) {
 }
 
 func TestArm64HeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	if got := heapWorkingSet(t, compileAndRunArm64FreeOn, heapBumpZeroSrc); got != 0 {
 		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}
@@ -55,6 +58,7 @@ func TestArm64HeapBumpBounded(t *testing.T) {
 }
 
 func TestWASMHeapBumpBounded(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	if got := heapWorkingSet(t, runWasmOutput, heapBumpZeroSrc); got != 0 {
 		t.Errorf("no-alloc program should report 0 bump bytes, got %d", got)
 	}

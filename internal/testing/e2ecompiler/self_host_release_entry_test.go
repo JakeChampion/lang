@@ -37,6 +37,7 @@ function main(): i32 {
 `
 
 func TestSelfHostReleaseEntry(t *testing.T) {
+	heapBoxes(t)
 	cli := buildSelfHostCLI(t)
 	source := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(source, []byte(releaseEntryProgram), 0o644); err != nil {

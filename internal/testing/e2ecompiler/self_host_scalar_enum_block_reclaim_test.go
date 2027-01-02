@@ -53,6 +53,7 @@ function main(): i32 {
 }`
 
 func TestSelfHostScalarEnumBlockReclaimX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()

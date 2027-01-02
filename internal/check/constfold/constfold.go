@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -161,8 +162,10 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 	}
 	foldFunc := func(fn *ast.FuncDecl) {
 		inModule(fn.BodyModule())
+		sub.generic = fn.GenericNames()
 		w := ast.ScopeWalker{Visit: sub.visit, AfterStmt: foldIfCond}
 		w.WalkFunc(fn)
+		sub.generic = nil
 	}
 	for _, fn := range prog.Funcs {
 		foldFunc(fn)
@@ -963,6 +966,8 @@ type substituter struct {
 	targetArch string
 	errs       []error
 	module     string
+	// generic is the GenericNames of the function, which hide a const.
+	generic []string
 }
 
 func foldIfCond(st ast.Stmt) {
@@ -1208,7 +1213,7 @@ func decided(cond ast.Expr) (value bool, before ast.Expr, ok bool) {
 func (s *substituter) visit(slot *ast.Expr, w *ast.ScopeWalker) bool {
 	switch x := (*slot).(type) {
 	case *ast.Ident:
-		if v, ok := s.values[x.Name]; ok && x.EnumName == "" && !w.IsBound(x.Name) {
+		if v, ok := s.values[x.Name]; ok && x.EnumName == "" && !w.IsBound(x.Name) && !slices.Contains(s.generic, x.Name) {
 			*slot = cloneLit(v, x.P)
 		}
 		return false
@@ -1244,7 +1249,7 @@ func (s *substituter) visit(slot *ast.Expr, w *ast.ScopeWalker) bool {
 		}
 	case *ast.Assign:
 		if id, ok := x.Target.(*ast.Ident); ok {
-			if _, isConst := s.values[id.Name]; isConst && !w.IsBound(id.Name) {
+			if _, isConst := s.values[id.Name]; isConst && !w.IsBound(id.Name) && !slices.Contains(s.generic, id.Name) {
 				s.errs = append(s.errs, &Error{Pos: id.P, Path: s.module, Msg: "cannot assign to const " + id.Name, ErrCode: "E091"})
 				w.WalkExpr(&x.Value)
 				return false

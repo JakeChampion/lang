@@ -1640,6 +1640,7 @@ function main(): i32 {
 }
 
 func TestSelfHostSSAWithChainSettlesOnce(t *testing.T) {
+	checksJumpToTraps(t)
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "with_chain.fern")

@@ -1990,21 +1990,9 @@ function san_report_exit(s: asmcore.EmitState): asmcore.EmitState {
   s.write("    movq $124, %rdi\n    movq $231, %rax\n").syscall(231)
 }
 
-function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
-  s = s.write("    .section .rodata\n");
-  s = s.write(".Lmsg_bt:\n    .ascii \"backtrace:\\n\"\n");
-  s = s.write("    .section .text\n");
-  s = s.write("    .globl __fern_bt_exit\n");
-  s = s.write("__fern_bt_exit:\n");
-  s = s.write("    andq $-16, %rsp\n");
-  s = s.write("    movq %rsp, %r13\n");
-  s = s.write("    leaq .Lmsg_bt(%rip), %rsi\n");
-  s = s.write("    movq $11, %rdx\n");
-  s = s.write("    movq $2, %rdi\n");
-  s = s.write("    movq $1, %rax\n");
-  s = s.syscall(1);
+// The walk of the frame records at %rbp.
+function bt_record_walk(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    movq %rbp, %rbx\n");
-  s = s.write("    movl $64, %r14d\n");
   s = s.write(".Lbt_loop:\n");
   s = s.write("    testl %r14d, %r14d\n");
   s = s.write("    jz .Lbt_done\n");
@@ -2022,13 +2010,43 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    testq %r13, %r13\n");
   s = s.write("    cmovzq %rax, %r13\n");
   s = s.write("    movq (%rbx), %rbx\n");
-  s = s.write("    decl %r14d\n");
+  s = s.write("    decl %r14d\n    movl $1, %r12d\n");
   s = s.write("    movq __fern_stack_top(%rip), %rax\n");
   s = s.write("    testq %rax, %rax\n");
   s = s.write("    jz .Lbt_loop\n");
   s = s.write("    cmpq %rax, %rbx\n");
   s = s.write("    jae .Lbt_done\n");
   s = s.write("    jmp .Lbt_loop\n");
+  s
+}
+
+// The walk of the unwind table. The state of __fern_unwind_step is at %rbx.
+function bt_unwind_walk(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    cmpq %r13, %rbp\n    jb .Lbt_done\n    testq $7, %rbp\n    jnz .Lbt_done\n    subq $160, %rsp\n    movq %rsp, %rbx\n");
+  s = s.write("    movq 8(%rbp), %rax\n    movq %rax, (%rbx)\n    movq (%rbp), %rax\n    movq %rax, 16(%rbx)\n");
+  s = s.write("    leaq 16(%rbp), %rcx\n    movq __fern_bt_floor(%rip), %rax\n    testq %rax, %rax\n    cmovzq %rcx, %rax\n    movq %rax, 8(%rbx)\n");
+  s = s.write(".Lbt_loop:\n    movq (%rbx), %rsi\n    cmpq $0x10000, %rsi\n    jb .Lbt_done\n    call .Lbt_hex\n");
+  s = s.write("    movq %rbx, %rax\n    movq (%rbx), %rsi\n    subq %r12, %rsi\n    movq __fern_stack_top(%rip), %rdi\n    call __fn___fern_unwind_step.r\n");
+  s.write("    movl $1, %r12d\n    testl %eax, %eax\n    jz .Lbt_done\n    decl %r14d\n    jnz .Lbt_loop\n")
+}
+
+function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    .section .rodata\n");
+  s = s.write(".Lmsg_bt:\n    .ascii \"backtrace:\\n\"\n");
+  s = s.write("    .section .text\n");
+  s = s.write("    .globl __fern_bt_exit\n");
+  s = s.write("__fern_bt_exit:\n");
+  s = s.write("    andq $-16, %rsp\n");
+  s = s.write("    movq %rsp, %r13\n");
+  s = s.write("    leaq .Lmsg_bt(%rip), %rsi\n");
+  s = s.write("    movq $11, %rdx\n");
+  s = s.write("    movq $2, %rdi\n");
+  s = s.write("    movq $1, %rax\n");
+  s = s.syscall(1);
+  // %r12 is what to take from an address to look it up: 0 for the address of
+  // a fault, and 1 for a return address, which can be past its function.
+  s = s.write("    movl $64, %r14d\n    xorl %r12d, %r12d\n    cmpq $0, __fern_bt_floor(%rip)\n    sete %r12b\n");
+  s = if asmcore.frame_names_on(s) { bt_unwind_walk(s) } else { bt_record_walk(s) };
   s = s.write(".Lbt_done:\n");
   s = emit_signal_resume_check(s);
   s = s.write("    movq %r15, %rdi\n");
@@ -2057,7 +2075,7 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   if s.frame_names == "" {
     s = s.write("    movq $21, %rdx\n");
   } else {
-    s = s.write("    movq 24(%rsp), %rax\n    decq %rax\n    leaq .Lframe_names(%rip), %rsi\n    leaq .Lframe_first(%rip), %rdi\n    leaq 20(%rsp), %r8\n    call __fn___fern_frame_name.r\n    leaq 20(%rax), %rdx\n");
+    s = s.write("    movq 24(%rsp), %rax\n    subq %r12, %rax\n    leaq .Lframe_names(%rip), %rsi\n    leaq .Lframe_first(%rip), %rdi\n    leaq 20(%rsp), %r8\n    call __fn___fern_frame_name.r\n    leaq 20(%rax), %rdx\n");
   }
   s = s.write("    movq $1, %rax\n");
   s = s.write("    movl $2, %edi\n");
@@ -2066,7 +2084,7 @@ function emit_bt_exit(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    addq $" + util.i32_to_string(asmcore.frame_line_bytes(s)) + ", %rsp\n");
   s = s.write("    ret\n");
   if s.frame_names != "" {
-    s = emit_runtime("__fern_frame_name", s.write(s.frame_names + "    .text\n"));
+    s = emit_runtime("__fern_unwind_step", emit_runtime("__fern_frame_name", s.write(s.frame_names + "    .text\n")));
   }
   s
 }
@@ -5243,46 +5261,36 @@ function emit_runtime_memset(s: asmcore.EmitState): asmcore.EmitState {
   s.write("    vmovdqu %ymm0, (%r8)\n    vmovdqu %ymm0, 32(%r8)\n    vzeroupper\n    ret\n")
 }
 
+// The traps of the bounds and size checks.
+function ssa_traps(): string[] {
+  ["__fern_oob_abort", "__fern_str_oob_abort", "__fern_slice_abort", "__fern_alloc_size_abort"]
+}
+
+// The label that a failed check jumps to. It is a call at the end of the
+// function, so that the walk starts in the function that fails. Without a
+// backtrace it is the trap.
 function ssa_trap(s: asmcore.EmitState, trap: string): string {
-  trap + s.ssa_trap_suffix
+  if s.ssa_trap_base == "" || !util.has_str(ssa_traps(), trap) { trap } else { s.ssa_trap_base + trap }
 }
 
 function ssa_trap_need(s: asmcore.EmitState, trap: string): asmcore.EmitState {
-  if s.ssa_trap_suffix == "" {
-    return s;
-  }
-  s.need(ssa_trap(s, trap))
+  if ssa_trap(s, trap) == trap || util.has_str(s.ssa_trap_calls, trap) { s } else { asmcore.EmitState { ...s, ssa_trap_calls: s.ssa_trap_calls.append(trap) } }
 }
 
 function ssa_trap_jump(s: asmcore.EmitState, c: Cond, trap: string): asmcore.EmitState {
   ssa_jump_sym(ssa_trap_need(s, trap), "j" + cond_text(c), ssa_trap(s, trap))
 }
 
-function ssa_jumped_traps(): string[] {
-  ["__fern_oob_abort", "__fern_str_oob_abort", "__fern_alloc_size_abort"]
-}
-
-function ssa_called_traps(): string[] {
-  ["__fern_oob_abort", "__fern_slice_abort", "__fern_alloc_size_abort"]
-}
-
-function leaf_trap(n: i32): string {
-  ".l" + util.i32_to_string(n)
+// The calls that the checks of the function jump to.
+function emit_trap_calls(s: asmcore.EmitState): asmcore.EmitState {
+  for trap in s.ssa_trap_calls {
+    s = ssa_call_sym(s.need(trap + ".c").write(ssa_trap(s, trap) + ":\n"), trap + ".c");
+  }
+  s
 }
 
 function emit_trap_stubs(s: asmcore.EmitState): asmcore.EmitState {
-  for trap in ssa_jumped_traps() {
-    for n in 0..=ssa_nsaved() {
-      if trap_stub_needed(s, trap + leaf_trap(n)) {
-        s = s.write(trap + leaf_trap(n) + ":\n");
-        s = s.write("    pushq " + util.i32_to_string(8 * n) + "(%rsp)\n");
-        s = s.write("    pushq %rbp\n");
-        s = s.write("    movq %rsp, %rbp\n");
-        s = s.write("    jmp " + trap + "\n");
-      }
-    }
-  }
-  for trap in ssa_called_traps() {
+  for trap in ssa_traps() {
     if trap_stub_needed(s, trap + ".c") {
       s = s.write(trap + ".c:\n    pushq %rbp\n    movq %rsp, %rbp\n    jmp " + trap + "\n");
     }
@@ -5295,14 +5303,7 @@ function trap_stub_needed(s: asmcore.EmitState, stub: string): bool {
 }
 
 function emit_trap_stub_globls(s: asmcore.EmitState): asmcore.EmitState {
-  for trap in ssa_jumped_traps() {
-    for n in 0..=ssa_nsaved() {
-      if trap_stub_needed(s, trap + leaf_trap(n)) {
-        s = s.write(".globl " + trap + leaf_trap(n) + "\n");
-      }
-    }
-  }
-  for trap in ssa_called_traps() {
+  for trap in ssa_traps() {
     if trap_stub_needed(s, trap + ".c") {
       s = s.write(".globl " + trap + ".c\n");
     }
@@ -11352,7 +11353,7 @@ function ssa_call(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitStat
   if (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size || ssa_box_release(ins, s) {
     return ssa_rc_dec(ins, reg_of, lp, SlowSaves { mask: 0i64, base: 0, save: 0 }, s);
   }
-  if s.ssa_trap_suffix != "" && ins.args.len() == 0 && util.has_str(ssa_called_traps(), ins.str) {
+  if s.ssa_trap_base != "" && ins.args.len() == 0 && util.has_str(ssa_traps(), ins.str) {
     return ssa_call_sym(helper_call_needs(ins.str, s.need(ins.str + ".c")), ins.str + ".c");
   }
   if ircore.is_runtime_helper_call(ins.str, s) && (ssa_reg_helper(ircore.ir_helper_symbol(ins.str), ins.args.len()) || ircore.register_helper(ins.str)) {
@@ -14428,7 +14429,8 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let ck = passcheck.passes();
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
-  let f = ck.after("lane-limits", if s.sanitize || s.size { formed.f } else { ssa.hoisted_lane_limits(formed.f) });
+  let f = ck.start(formed.f);
+  f = ck.after("lane-limits", if s.sanitize || s.size { f } else { ssa.hoisted_lane_limits(f) });
   f = ck.after("sum-offsets", ssa.shared_sum_offsets(f));
   f = ck.after("lane-counts", ssa.hoisted_lane_counts(f, false));
   f = ck.after("hoist-constants", ssa.hoisted_constants(f, true));
@@ -14542,9 +14544,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   if leaf {
     s = s.captured_in(builder.new(4096));
   } else if split.early.len() > 0 {
-    s = asmcore.EmitState { ...ssa_cfi(s, cfikind.RememberStateCfi, "", 0), ssa_trap_suffix: leaf_trap(saved.len()) };
+    s = ssa_cfi(s, cfikind.RememberStateCfi, "", 0);
   } else if bare {
-    s = asmcore.EmitState { ...ssa_leaf_save(s, saved), ssa_trap_suffix: leaf_trap(saved.len()) };
+    s = ssa_leaf_save(s, saved);
   } else {
     s = ssa_frame(s, saved, frame, canary);
   }
@@ -14570,6 +14572,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   }
   let skipped = if split.early.len() > 0 { __alloc_bool(f.blocks.len()) } else { ssa_skipped_blocks(f, fr, reg_of) };
   let pos = 0;
+  s = asmcore.EmitState { ...s, ssa_trap_base: if s.backtrace { lp } else { "" }, ssa_trap_calls: [] };
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     if skipped[bi] {
@@ -14668,6 +14671,10 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   }
   s = asmcore.close_inlines(asmcore.dbg_label(s, dbg, fn_label, pos)).cold_flush();
   if split.early.len() > 0 {
+    // No block that runs before the frame has a trap.
+    if s.ssa_trap_calls.len() > 0 {
+      s = emit_trap_calls(ssa_cfi_bare_frame(s, saved));
+    }
     s = ssa_cfi(s, cfikind.RestoreStateCfi, "", 0);
   }
   if leaf {
@@ -14679,19 +14686,13 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
       s = s.write(ssa_resolve_tails(ssa_replace_all(text, ssa_epilogue_mark(), ssa_epilogue_for(saved)), ssa_epilogue_for(saved)));
     } else {
       s = ssa_leaf_save(s, saved);
-      let leaf_text = text;
-      for trap in ssa_jumped_traps() {
-        let stub = trap + leaf_trap(saved.len());
-        let next = ssa_replace_all(leaf_text, " " + trap + "\n", " " + stub + "\n");
-        if next != leaf_text {
-          s = s.need(stub);
-          leaf_text = next;
-        }
-      }
-      s = s.write(ssa_resolve_tails(ssa_replace_all(leaf_text, ssa_epilogue_mark(), ssa_leaf_epilogue(saved)), ssa_leaf_epilogue(saved)));
+      s = s.write(ssa_resolve_tails(ssa_replace_all(text, ssa_epilogue_mark(), ssa_leaf_epilogue(saved)), ssa_leaf_epilogue(saved)));
     }
   }
-  s = asmcore.EmitState { ...s, ssa_save: 0, ssa_arg_homes: [], ssa_trap_suffix: "", ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
+  if split.early.len() == 0 {
+    s = emit_trap_calls(s);
+  }
+  s = asmcore.EmitState { ...s, ssa_save: 0, ssa_arg_homes: [], ssa_trap_base: "", ssa_trap_calls: [], ssa_lane_slots: [], ssa_konst: [], ssa_konst_value: [] };
   s = asmcore.dbg_rows(ssa_cfi(s, cfikind.EndProcCfi, "", 0), dbg);
   ssa_retain_allocation(s, prepared, label_name, context, entry, alloc, fr, frame, framed, homes, fusions)
 }
@@ -16157,6 +16158,9 @@ function emit_stack_switch(own s: asmcore.EmitState): asmcore.EmitState {
   s = emit_stack_map(s, asmcore.stack_size());
   s = s.write("    cmpq $-4096, %rax\n    ja .Lfern_stack_map_failed\n    movq %rax, %rbx\n    movq %rax, %rdi\n    movq $" + util.i32_to_string(asmcore.stack_guard()) + ", %rsi\n    xorl %edx, %edx\n    movl $10, %eax\n");
   s = s.syscall(10);
+  if asmcore.frame_names_on(s) {
+    s = s.write("    movq %rsp, " + util.i32_to_string(asmcore.stack_size() - 8) + "(%rbx)\n");
+  }
   s = s.write("    testq %rax, %rax\n    jnz .Lfern_stack_guard_failed\n    leaq " + util.i32_to_string(asmcore.stack_size() - 16) + "(%rbx), %rsp\n    movq %rsp, __fern_stack_top(%rip)\n");
   s = stack_huge_pages(s);
   s = emit_stack_map(s, 65536);
