@@ -9681,7 +9681,7 @@ func (c *checker) argOK(arg *ast.Expr, want, got ast.Type, own bool) bool {
 	}
 	c.settleNumeric(*arg, want)
 	got = c.postSettleType(*arg, got)
-	if !c.argAssignable(want, got, own) {
+	if !c.argAssignable(want, got, own) || c.keepsBarePart(*arg, want, got) {
 		return false
 	}
 	c.lendArrayAsView(arg, want, got, own)
@@ -12418,7 +12418,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 			c.lendArrayAsView(&n.Value, want, got, false)
 			got = want
 		}
-		if got != nil && !c.assignable(want, got) {
+		if got != nil && !c.valueFits(n.Value, want, got) {
 			c.errfCode(n.P, "E002", "return value: expected %s, got %s%s", want, got, assignHint(want, got))
 		}
 	case *ast.Defer:
@@ -12570,7 +12570,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 				got = n.Type
 			}
 			got = c.maybeCoerceToDyn(n.Type, &n.Init, got, s)
-			if got != nil && !c.assignable(n.Type, got) {
+			if got != nil && !c.valueFits(n.Init, n.Type, got) {
 				c.errfCode(n.P, "E003", "variable %q: expected %s, got %s%s", n.Name, n.Type, got, assignHint(n.Type, got))
 			}
 		}
@@ -14921,7 +14921,7 @@ func (c *checker) constructorArg(n *ast.Call, name string, want ast.Type, s *sco
 	c.stampStructTypeArgs(arg, want)
 	c.refineCallTypeArgsFromDest(arg, want)
 	at = c.maybeCoerceToDyn(want, &n.Args[0], at, s)
-	if at != nil && !c.assignable(want, at) {
+	if at != nil && !c.valueFits(arg, want, at) {
 		c.errfCode(arg.Pos(), "E038", "argument 1 to %q: expected %s, got %s", name, want, at)
 	}
 }
@@ -18141,7 +18141,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.stampStructTypeArgs(n.Value, lt)
 			c.refineCallTypeArgsFromDest(n.Value, lt)
 		}
-		if lt != nil && rt != nil && !ast.Equal(lt, rt) && !c.assignable(lt, rt) {
+		if lt != nil && rt != nil && !ast.Equal(lt, rt) && !c.valueFits(n.Value, lt, rt) {
 			what := "assignment"
 			if id, ok := n.Target.(*ast.Ident); ok {
 				what = fmt.Sprintf("variable %q", id.Name)
@@ -18669,7 +18669,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			} else if !ast.Equal(vt, expected) && !dynFieldOK {
 				c.stampStructTypeArgs(f.Value, expected)
-				if !c.assignable(expected, vt) {
+				if !c.valueFits(f.Value, expected, vt) {
 					c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, expected, vt, assignHint(expected, vt))
 				}
 			}
@@ -21931,13 +21931,66 @@ func isCellNew(call *ast.Call) bool {
 
 // holdsBareEnum reports a generic enum with no type argument in any part of t.
 func (c *checker) holdsBareEnum(t ast.Type) bool {
-	if et, ok := t.(ast.EnumType); ok && len(et.Args) == 0 {
-		ed := c.info.Enums[et.Name]
-		return ed != nil && len(ed.TypeParams) > 0
-	}
-	return slices.ContainsFunc(typeChildren(t), func(child ast.Type) bool {
+	return c.bareEnum(t) || slices.ContainsFunc(typeChildren(t), func(child ast.Type) bool {
 		return child != nil && c.holdsBareEnum(child)
 	})
+}
+
+// valueFits is assignable for the value e. A type with a bare enum in a part of
+// it, such as `E[]`, is a type of its own, so a value that has it does not fit
+// `E[i64][]`. A literal or a generic call takes its parts from the destination.
+func (c *checker) valueFits(e ast.Expr, want, got ast.Type) bool {
+	return c.assignable(want, got) && !c.keepsBarePart(e, want, got)
+}
+
+func (c *checker) keepsBarePart(e ast.Expr, want, got ast.Type) bool {
+	return c.fillsBarePart(want, got) && c.hasFixedType(e)
+}
+
+// fillsBarePart is true when want gives type arguments to a bare enum that is a
+// part of got.
+func (c *checker) fillsBarePart(want, got ast.Type) bool {
+	ws, gs := typeChildren(want), typeChildren(got)
+	if len(ws) != len(gs) {
+		return false
+	}
+	for i, g := range gs {
+		if g == nil || ws[i] == nil {
+			continue
+		}
+		_, enum := ws[i].(ast.EnumType)
+		if enum && c.bareEnum(g) && !c.bareEnum(ws[i]) || c.fillsBarePart(ws[i], g) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasFixedType is true when e reads a value whose type the source text gives.
+func (c *checker) hasFixedType(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Local && !c.openEnumReceiver(x)
+	case *ast.FieldAccess:
+		return c.hasFixedType(x.Target)
+	case *ast.Index:
+		return c.hasFixedType(x.Array)
+	case *ast.Call:
+		if id, ok := x.Callee.(*ast.Ident); ok && c.info.GenericFuncs[id.Name] == nil && !isCellNew(x) {
+			sig := c.info.FuncSigs[id.Name]
+			return sig != nil && !containsParamType(sig.Result)
+		}
+	}
+	return false
+}
+
+func (c *checker) bareEnum(t ast.Type) bool {
+	et, ok := t.(ast.EnumType)
+	if !ok || len(et.Args) > 0 {
+		return false
+	}
+	ed := c.info.Enums[et.Name]
+	return ed != nil && len(ed.TypeParams) > 0
 }
 
 // openTypeArgBinders gives the arguments of call that bind the type parameter tp of
