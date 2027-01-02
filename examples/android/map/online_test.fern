@@ -317,6 +317,24 @@ function online_phone(): phone.Phone {
 
 const HIGH: lookup.Address = lookup.Address { latitude: 51.5, longitude: -0.1, house: "18", street: "High Street", name: "18", town: "Alton", postcode: "SW1A 1AA", country: "United Kingdom" };
 
+// A trip to the place where the person is. The person then walks away, and the app
+// looks for the way back.
+function test_there(): test.TestOutcome {
+  let p = online_phone();
+  let at = (latitude: f64, metres: f64): map.Msg => map.Moved(journey.Fix { latitude: latitude, longitude: 0.006, metres: metres, speed: 0.0, heading: 0.0, ms: 0i64 });
+  let here = "You are at this place.";
+  let s = sim.type_in(sim.tap(phone.app(p), "Search"), "search", "0.006, 0.006");
+  s = phone.rest(sim.send(sim.tap(phone.rest(sim.enter(s), p), "Route"), at(0.0061, 5.0)), p);
+  let out = [f"{all(s).contains(here)} {sim.shows(s, "Try again")}"];
+  s = phone.rest(sim.tap(s, "Walk"), p);
+  out = out.append(f"{all(s).contains(here)}");
+  s = phone.rest(sim.send(s, at(0.0063, 5.0)), p);
+  out = out.append(f"{all(s).contains(here)}");
+  s = phone.rest(sim.jobs_done(sim.send(sim.tap(s, "Drive"), at(0.001, 5.0))), p);
+  out = out.append(f"{all(s).contains(here)} {sim.shows(s, "Start")}");
+  test.assert_eq(out.join(","), "true false,true,true,false true")
+}
+
 function test_phone_reply(): test.TestOutcome {
   let show = (all: lookup.Address[], text: string): string => {
     let r = lookup.reply(all, text);
@@ -590,6 +608,7 @@ function main(): i32 {
   r = r.it("the estimate for a house", test_estimate);
   r = r.it("the postcodes of the United Kingdom", test_postcodes);
   r = r.it("the search on the internet in the app", (): test.TestOutcome => with_server(test_search));
+  r = r.it("a trip to the place of the phone", (): test.TestOutcome => with_server(test_there));
   r = r.it("the addresses of the phone", test_phone_reply);
   r = r.it("the address service of the phone in the app", (): test.TestOutcome => with_server(test_phone_search));
   r = r.it("a place that the person saves", (): test.TestOutcome => with_server(test_saved));

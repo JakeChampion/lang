@@ -8,7 +8,7 @@ Android gives the question to a service of the phone. On most phones, this is a 
 
 `find` sends a text to the service, and returns the number of the question at once. The answer comes later as a `Posted` event, and `event` decodes it. An answer has the number of its question, so an app can drop the answer to an old one.
 
-An `Address` has the parts that the service knows. A part that it does not know is "". `house` is the house number, and `name` can be the name of a building.
+An `Address` has the parts that the service knows. A part that it does not know is "". `house` is the house number, and `name` can be the name of a building. Some countries, such as the United Kingdom, have a town for the post that Android gives only in the full line of the address. `town` then comes from that line.
 
 ## Contracts
 
@@ -154,13 +154,34 @@ function part(text: string): string {
   text.replace("\t", " ").replace("\n", " ")
 }
 
+// The town next to the postcode in the full line of an address, or "".
+function town_in(line: string, postcode: string): string {
+  if postcode != "" {
+    for s in line.split(",") {
+      if s.contains(postcode) {
+        return s.replace(postcode, "").trim().to_owned();
+      }
+    }
+  }
+  ""
+}
+
+function town_of(e: jni.Env, c: bindings.AddressClass, a: bindings.Address): Result[string, jni.JavaError] {
+  let town = c.get_locality(e, a)?;
+  if town != "" {
+    return Ok(town);
+  }
+  let near = town_in(c.get_address_line(e, a, 0)?, c.get_postal_code(e, a)?);
+  if near != "" { Ok(near) } else { c.get_sub_admin_area(e, a) }
+}
+
 // The line of an address, or "" for one with no place.
 function line_of(e: jni.Env, c: bindings.AddressClass, a: bindings.Address): Result[string, jni.JavaError] {
   if !c.has_latitude(e, a)? || !c.has_longitude(e, a)? {
     return Ok("");
   }
   let place = c.get_latitude(e, a)?.to_string_prec(7) + "\t" + c.get_longitude(e, a)?.to_string_prec(7);
-  let words = [c.get_sub_thoroughfare(e, a)?, c.get_thoroughfare(e, a)?, c.get_feature_name(e, a)?, c.get_locality(e, a)?, c.get_postal_code(e, a)?, c.get_country_name(e, a)?];
+  let words = [c.get_sub_thoroughfare(e, a)?, c.get_thoroughfare(e, a)?, c.get_feature_name(e, a)?, town_of(e, c, a)?, c.get_postal_code(e, a)?, c.get_country_name(e, a)?];
   Ok(place + "\t" + words.map(part).join("\t"))
 }
 

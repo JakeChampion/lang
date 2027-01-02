@@ -235,13 +235,15 @@ pub function (x: Address) as_object(): Object {
 }
 
 // The class android.location.Address and the IDs of its members.
-pub struct AddressClass { class: jni.GlobalClass, id_get_country_name: jni.MethodId, id_get_feature_name: jni.MethodId, id_get_latitude: jni.MethodId, id_get_locality: jni.MethodId, id_get_longitude: jni.MethodId, id_get_postal_code: jni.MethodId, id_get_sub_thoroughfare: jni.MethodId, id_get_thoroughfare: jni.MethodId, id_has_latitude: jni.MethodId, id_has_longitude: jni.MethodId }
+pub struct AddressClass { class: jni.GlobalClass, id_get_address_line: jni.MethodId, id_get_country_name: jni.MethodId, id_get_feature_name: jni.MethodId, id_get_latitude: jni.MethodId, id_get_locality: jni.MethodId, id_get_longitude: jni.MethodId, id_get_postal_code: jni.MethodId, id_get_sub_admin_area: jni.MethodId, id_get_sub_thoroughfare: jni.MethodId, id_get_thoroughfare: jni.MethodId, id_has_latitude: jni.MethodId, id_has_longitude: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function address_class(e: jni.Env): Result[AddressClass, jni.JavaError] {
   let held = jni.global_class(e, "android/location/Address")?;
   let class = held.borrow();
+  let id_get_address_line = jni.get_method_id(e, class, "getAddressLine", "(I)Ljava/lang/String;");
+  jni.check_lookup(e, held)?;
   let id_get_country_name = jni.get_method_id(e, class, "getCountryName", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
   let id_get_feature_name = jni.get_method_id(e, class, "getFeatureName", "()Ljava/lang/String;");
@@ -254,6 +256,8 @@ pub function address_class(e: jni.Env): Result[AddressClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_postal_code = jni.get_method_id(e, class, "getPostalCode", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
+  let id_get_sub_admin_area = jni.get_method_id(e, class, "getSubAdminArea", "()Ljava/lang/String;");
+  jni.check_lookup(e, held)?;
   let id_get_sub_thoroughfare = jni.get_method_id(e, class, "getSubThoroughfare", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
   let id_get_thoroughfare = jni.get_method_id(e, class, "getThoroughfare", "()Ljava/lang/String;");
@@ -262,12 +266,24 @@ pub function address_class(e: jni.Env): Result[AddressClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_has_longitude = jni.get_method_id(e, class, "hasLongitude", "()Z");
   jni.check_lookup(e, held)?;
-  Ok(AddressClass { class: held, id_get_country_name: id_get_country_name, id_get_feature_name: id_get_feature_name, id_get_latitude: id_get_latitude, id_get_locality: id_get_locality, id_get_longitude: id_get_longitude, id_get_postal_code: id_get_postal_code, id_get_sub_thoroughfare: id_get_sub_thoroughfare, id_get_thoroughfare: id_get_thoroughfare, id_has_latitude: id_has_latitude, id_has_longitude: id_has_longitude })
+  Ok(AddressClass { class: held, id_get_address_line: id_get_address_line, id_get_country_name: id_get_country_name, id_get_feature_name: id_get_feature_name, id_get_latitude: id_get_latitude, id_get_locality: id_get_locality, id_get_longitude: id_get_longitude, id_get_postal_code: id_get_postal_code, id_get_sub_admin_area: id_get_sub_admin_area, id_get_sub_thoroughfare: id_get_sub_thoroughfare, id_get_thoroughfare: id_get_thoroughfare, id_has_latitude: id_has_latitude, id_has_longitude: id_has_longitude })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AddressClass) release(e: jni.Env): () {
   jni.delete_global_class(e, c.class);
+}
+
+// android.location.Address.getAddressLine(I)Ljava/lang/String;
+pub function (c: AddressClass) get_address_line(e: jni.Env, self: Address, a0: i32): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_address_line, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
+  Ok(text)
 }
 
 // android.location.Address.getCountryName()Ljava/lang/String;
@@ -325,6 +341,17 @@ pub function (c: AddressClass) get_longitude(e: jni.Env, self: Address): Result[
 pub function (c: AddressClass) get_postal_code(e: jni.Env, self: Address): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_postal_code, args) };
+  jni.free_args(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
+  Ok(text)
+}
+
+// android.location.Address.getSubAdminArea()Ljava/lang/String;
+pub function (c: AddressClass) get_sub_admin_area(e: jni.Env, self: Address): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = unsafe { jni.invoke(e, 0, self.object(), c.id_get_sub_admin_area, args) };
   jni.free_args(args);
   jni.check(e)?;
   let text = jni.string_of(e, unsafe { jni.object_from_raw(got) });

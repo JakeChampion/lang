@@ -161,6 +161,9 @@ public transport shows its two times and its lines, in the time zone of the stop
 A line of dots shows each part of the way that is on no road: from the phone to the
 start of the trip, and from its end to the place.
 
+A person who is at the place gets `You are at this place`, with no way. The app looks for the
+way when that person leaves.
+
 A person can start in a house or on a parking place. The blue dot stays there, and the
 app says `Go to` with the name of the road. The arrow starts when the person comes to
 the road.

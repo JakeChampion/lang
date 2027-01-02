@@ -23,11 +23,12 @@ import "./trip";
 import "./units";
 
 // `Waiting` needs the place of the phone. `Looking` has a worker that looks for
-// a way. `Ready` has the plans and the index of the one that the map shows.
+// a way. `There` has no way, because the start is the place at the end. `Ready` has the plans and the index of the one that the map shows.
 pub enum Stage {
   Still,
   Waiting,
   Looking,
+  There,
   Failed(string),
   Ready(guide.Plan[], i32),
   Driving(drive.Drive),
@@ -114,7 +115,25 @@ pub function (j: Journey) picked(i: i32): Journey {
   }
 }
 
+// A start that is at most this far from the end is at the end, in metres. A fix with
+// a larger error makes that distance larger, up to `BLUR`.
+const THERE: f64 = 20.0;
+
+const BLUR: f64 = 50.0;
+
+// True when the start is at most `times` that distance from the end.
+function (j: Journey) there(times: f64): bool {
+  let (x, y, blur) = match j.from {
+    Some(p) => (p.x * graph.WORLD, p.y * graph.WORLD, 0.0),
+    None => (j.last().x, j.last().y, j.last().metres),
+  };
+  (x - j.to.0 * graph.WORLD).hypot(y - j.to.1 * graph.WORLD) * graph.metres(y as i32) <= times * THERE.max(blur.min(BLUR))
+}
+
 function (j: Journey) looking(again: bool): Journey {
+  if j.there(1.0) {
+    return Journey { ...j, stage: There, turn: j.turn + 1, ask: false, again: false };
+  }
   Journey { ...j, stage: Looking, turn: j.turn + 1, ask: true, again: again }
 }
 
@@ -227,6 +246,7 @@ pub function (j: Journey) moved(f: Fix): (Journey, Option[string]) {
   let next = Journey { ...j, recent: old.append(here), ms: f.ms, speed: f.speed };
   match next.stage {
     Waiting => (next.looking(false), None),
+    There => (if next.there(2.0) { next } else { next.looking(false) }, None),
     Driving(d) => next.driven(d.moved(here, (f.ms - j.ms) as f64 / 1000.0)),
     _ => (next, None),
   }

@@ -18,7 +18,7 @@ pub function ask(raw: usize, close: i32): i32 {
   geocoder.find(ctx, "10 Downing Street", 5, near).unwrap_or(-1)
 }
 
-const WANT: string = "77: 51.5034 -0.1276 10|Downing Street|10 x|London|SW1A 2AA|United Kingdom; 1.0000 2.0000 |||||Nowhere;";
+const WANT: string = "77: 51.5034 -0.1276 10|Downing Street|10 x|London|SW1A 2AA|United Kingdom; 1.0000 2.0000 |||Region||Nowhere;";
 
 // The number of the addresses of an answer, or -1 for a wrong one.
 pub function decode(kind: i32, arg: usize): i32 {
@@ -68,11 +68,13 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   if (is(id, "toString") || is(id, "getCause")) { require(obj == EXCEPTION, "the exception"); return 0; }
   require(obj >= FIRST && obj <= THIRD, names[id - 1]);
   if (is(id, "getCountryName")) return text(obj == FIRST ? "United Kingdom" : "Nowhere");
+  if (obj == THIRD && is(id, "getSubAdminArea")) return text("Region");
   if (obj != FIRST) return 0;
   if (is(id, "getSubThoroughfare")) return text("10");
   if (is(id, "getThoroughfare")) return text("Downing Street");
   if (is(id, "getFeatureName")) return text("10\tx");
-  if (is(id, "getLocality")) return text("London");
+  if (is(id, "getLocality")) return 0;
+  if (is(id, "getAddressLine")) { require((int32_t)args[0] == 0, "the first line"); return text("10 Downing St, London SW1A 2AA, UK"); }
   require(is(id, "getPostalCode"), names[id - 1]);
   return text("SW1A 2AA");
 }
