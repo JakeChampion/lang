@@ -877,12 +877,13 @@ function main(): i32 {
 }`
 
 const enumScalarNestedStructSrc = `struct H { o: Option[i32], n: i32 }
+@noinline function held(h: H): i32 { match h.o { Some(_) => h.n, None => 0 } }
 function main(): i32 {
     let t: i32 = 0;
     let k: i32 = 0;
     while (k < 100) {
         let h = H { o: Some(k), n: 1 };
-        t = t + h.n;
+        t = t + held(h);
         k = k + 1;
     }
     return t % 251;
