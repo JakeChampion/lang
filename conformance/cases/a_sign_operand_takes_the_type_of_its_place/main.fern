@@ -1,0 +1,64 @@
+// The operand of a sign takes the type of the place of the sign, as the
+// operand of `?` does.
+import "std/f64";
+import "std/i32";
+import "std/number_parse";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/u8";
+
+struct Pair { left: i32, right: f64 }
+
+function twice(n: i32): i32 {
+  n * 2
+}
+
+function filled[T](items: T[]): T {
+  items[0]
+}
+
+function places(text: string, on: bool): Result[string, number_parse.ParseNumberError] {
+  let half: f64 = -text.parse()?;
+  let back: i32 = -(-text.parse()?);
+  let bits: i32 = ~text.parse()?;
+  let low: u8 = -text.parse()?;
+  let n = 0;
+  n = -text.parse()?;
+  let pair = Pair { left: -text.parse()?, right: -text.parse()? };
+  let list: i32[] = [-text.parse()?, 4];
+  let grid: i32[][] = [[-text.parse()?], [5]];
+  let tuple: (i32, f64) = (-text.parse()?, -text.parse()?);
+  let branch: i32 = if on { -text.parse()? } else { 3 };
+  let held: Option[i32] = Some(-text.parse()?);
+  print(half.to_string() + " " + back.to_string() + " " + bits.to_string() + " " + low.to_string());
+  print(n.to_string() + " " + pair.left.to_string() + " " + pair.right.to_string());
+  print(list[0].to_string() + " " + grid[0][0].to_string() + " " + tuple.0.to_string() + " " + tuple.1.to_string());
+  print(branch.to_string() + " " + held.unwrap_or(0).to_string() + " " + twice(-text.parse()?).to_string());
+  Ok((-filled([8, 9])).to_string())
+}
+
+function negated(text: string): Result[i32, number_parse.ParseNumberError] {
+  return Ok(-text.parse()?);
+}
+
+function main(): i32 {
+  match places("7", true) {
+    Ok(s) => {
+      print(s);
+    },
+    Err(_) => {
+      print("bad");
+    }
+  }
+  match places("-", true) {
+    Ok(s) => {
+      print(s);
+    },
+    Err(_) => {
+      print("bad");
+    }
+  }
+  print(negated("12").unwrap_or(0).to_string());
+  0
+}

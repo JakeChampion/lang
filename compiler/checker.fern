@@ -6409,6 +6409,23 @@ function try_operand_dest(dest: typeinfo.Type, s: Scope): typeinfo.Type {
   t_unknown("no destination for the operand of `?`")
 }
 
+// keeps_type is true for a sign: its result has the type of its operand.
+function keeps_type(op: ast.UnaryOperator): bool {
+  op == ast.NegOp || op == ast.ComplementOp || op == ast.NotOp
+}
+
+// operand_dest is the type that u at dest expects of its operand. A sign gives
+// dest only to an operand that has an open type. It is unknown for a cast.
+function operand_dest(u: ast.ExprUnary, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if u.op == ast.TryOp {
+    return try_operand_dest(dest, s);
+  }
+  if keeps_type(u.op) && type_contains_unknown(check_expr(u.operand, s)) {
+    return dest;
+  }
+  t_unknown("no destination for the operand")
+}
+
 // tried_operand is the operand of e when e is a `?`.
 function tried_operand(e: ast.Expr): Option[ast.Expr] {
   if let ast.ExprUnary(u) = e {
@@ -7416,11 +7433,6 @@ function sibling_dest(types: typeinfo.Type[], exprs: ast.Expr[], dest: typeinfo.
 // open_join_value is true when e, a value of a join with the type t, is a
 // generic call that leaves a type parameter open.
 function open_join_value(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
-  if let ast.ExprUnary(u) = e {
-    if u.op == ast.TryOp {
-      return open_join_value(u.operand, check_expr(u.operand, s), s);
-    }
-  }
   if is_primitive_type(t) {
     // Only a call is an open value at a type with no open part.
     let ast.ExprCall(_) = e else {
@@ -11237,7 +11249,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
   if type_too_large(first) {
     return first;
   }
-  if !open_elements_typed(a, types, s) {
+  if !open_elements_typed(a, types, s) || a.elements.any((e: ast.Expr): bool => open_operand_element(e, s)) {
     return t_unknown(OPEN_CALL);
   }
   let gives = !reads_lit_local(ast.ExprArray(a), s);
@@ -26238,8 +26250,9 @@ function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
     return call_type_at(c, dest, s);
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == ast.TryOp {
-      return try_success_type(s, type_at(u.operand, try_operand_dest(dest, s), s));
+    let want = operand_dest(u, dest, s);
+    if !is_unknown(want) {
+      return unary_result_type(u, type_at(u.operand, want, s), s);
     }
   }
   if let ast.ExprStructLit(sl) = e {
@@ -27697,8 +27710,8 @@ function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
     }
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == ast.TryOp {
-      let want = try_operand_dest(dest, s);
+    let want = operand_dest(u, dest, s);
+    if !is_unknown(want) {
       return unary_operator_diags(u, type_at(u.operand, want, s), s, dest_call_diags(u.operand, want, s));
     }
   }
@@ -27852,20 +27865,36 @@ function dest_read_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[
   out
 }
 
+// open_operand_element is true for `?` or a sign on an open value. Only a typed
+// place of the array settles such an element.
+function open_operand_element(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprUnary(_) = e { open_element(e, s) } else { false }
+}
+
+// open_element is true when the element e of an array literal at a typed place
+// is an open value, or `?` or a sign on one.
+function open_element(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprUnary(u) = e {
+    return (u.op == ast.TryOp || keeps_type(u.op)) && open_element(u.operand, s);
+  }
+  let t = check_expr(e, s);
+  open_join_value(e, t, s) || type_contains_unknown(t) && generic_call_value(e, s)
+}
+
 // open_element_diags are the diagnostics of the array literal a at the
 // primitive element type elem. Each element that holds an open call takes elem
 // as its destination.
 function open_element_diags(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): util.Diag[] {
   let open = false;
   for element in a.elements {
-    open = open || open_join_value(element, check_expr(element, s), s);
+    open = open || open_element(element, s);
   }
   if !open {
     return array_literal_diags(a, elem, s);
   }
   let out: util.Diag[] = [];
   for element in a.elements {
-    if open_join_value(element, check_expr(element, s), s) {
+    if open_element(element, s) {
       out = util.append_diags(out, dest_call_diags(element, elem, s));
     } else {
       out = util.append_diags(out, call_diags(element, s));
@@ -52919,7 +52948,7 @@ function value_block_tail_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope):
     if int_literal_tree(r.value) {
       return unsettled_marked(t, r.value, bs.lit_locals, true);
     }
-    if !open_call(t) && !names_whole_type(t, bs) && !unsettled_array(t) {
+    if !open_call(t) && type_contains_unknown(t) && !unsettled_array(t) {
       return t_unknown("value block tail");
     }
     return t;
@@ -53571,6 +53600,11 @@ function settle_array_step(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: obj }), args: c.args.with(c.args.len() - 1, part) })
 }
 
+// open_sign is true when e is a sign on an operand that takes its type from t.
+function open_sign(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
+  if let ast.ExprUnary(u) = e { u.op != ast.TryOp && !is_unknown(operand_dest(u, t, s)) } else { false }
+}
+
 // A literal takes the type that its place declares. The field literals of a
 // generic struct literal take the field types of the declared instance. A
 // generic call that leaves a type parameter open takes the type arguments
@@ -53579,7 +53613,7 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if is_integer(t) && int_literal_side(e, s) {
     return settle_int_side(e, t, s);
   }
-  if is_float(t) && block_arithmetic_settles(e, t, s) {
+  if is_float(t) && !open_sign(e, t, s) && block_arithmetic_settles(e, t, s) {
     return settle_float_side(e, t, s);
   }
   if let ast.ExprCall(c) = e {
@@ -54410,10 +54444,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == ast.TryOp {
-      return ast.ExprUnary(ast.rebuild_unary(u, stamped_at_dest(u.operand, try_operand_dest(dest, s), s), u.line, u.col, u.ty));
-    }
-    return e;
+    return ast.ExprUnary(ast.rebuild_unary(u, stamped_at_dest(u.operand, operand_dest(u, dest, s), s), u.line, u.col, u.ty));
   }
   let ast.ExprCall(c) = e else {
     return e;
@@ -54510,7 +54541,7 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
 // block e gives is a call of a generic function or method with no type
 // arguments, or a method call on an open call, or an open_struct_lit. A part is
 // an element of an array or tuple literal, a field value of a struct literal, a
-// payload of a variant or the operand of `?`.
+// payload of a variant or the operand of `?` or of a sign.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return any_generic_call_value(a.elements, s);
@@ -54522,7 +54553,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     return open_struct_lit(sl, s) || any_generic_call_value(sl.field_values, s);
   }
   if let ast.ExprUnary(u) = e {
-    return u.op == ast.TryOp && generic_call_value(u.operand, s);
+    return (u.op == ast.TryOp || keeps_type(u.op)) && generic_call_value(u.operand, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
@@ -63499,7 +63530,7 @@ function any_open_call_value(es: ast.Expr[], s: Scope): bool {
 function open_values(es: ast.Expr[], s: Scope): (bool, bool) {
   let open = false;
   for e in es {
-    if open_call_type(e, s).1 || holds_open_operand(e, s) {
+    if open_call_type(e, s).1 || holds_open_operand(e, s) || open_operand_element(e, s) {
       if !direct_open_call(e, s) {
         return (true, false);
       }

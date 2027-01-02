@@ -107,15 +107,22 @@ type Info struct {
 }
 
 // constructsFailure is true when e is a constructor call of the failure variant
-// of the `?`-able enum t. Such a call gives no success type.
+// of the `?`-able enum t, or a value block with one in each branch. Such a value
+// gives no success type.
 func (c *checker) constructsFailure(e ast.Expr, t ast.EnumType) bool {
-	call, ok := e.(*ast.Call)
-	if !ok || !call.IsVariantCall {
-		return false
+	switch n := e.(type) {
+	case *ast.IfExpr:
+		return c.constructsFailure(n.Then, t) && c.constructsFailure(n.Else, t)
+	case *ast.MatchExpr:
+		return !slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return !c.constructsFailure(arm.Body, t) })
+	case *ast.BlockExpr:
+		return n.Tail != nil && c.constructsFailure(n.Tail, t)
+	case *ast.Call:
+		ed := c.info.Enums[t.Name]
+		id, ok := n.Callee.(*ast.Ident)
+		return ok && n.IsVariantCall && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
 	}
-	ed := c.info.Enums[t.Name]
-	id, ok := call.Callee.(*ast.Ident)
-	return ok && ed != nil && len(ed.Variants) == 2 && id.Name == ed.Variants[1].Name
+	return false
 }
 
 // tryOperandWant is the type that `e?` expects of e when want is the type that
@@ -17812,22 +17819,22 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					return rtt
 				}
 				c.errfCode(n.P, "E009", "unary `-` is not defined for %s — %s", t, opTraitHint(tn, "neg"))
-				return t
+				return nil
 			}
-			c.requireInteger(n.P, t, n.Op)
-			if nt, ok := t.(ast.NumberType); ok {
-				return nt
+			if _, ok := t.(ast.NumberType); !ok {
+				c.requireInteger(n.P, t, n.Op)
+				return nil
 			}
-			return ast.NumberType{}
+			return t
 		case "!":
 			c.requireBool(n.P, t, n.Op)
 			return ast.BoolType{}
 		case "~":
-			c.requireInteger(n.P, t, n.Op)
-			if nt, ok := t.(ast.NumberType); ok {
-				return nt
+			if _, ok := t.(ast.NumberType); !ok {
+				c.requireInteger(n.P, t, n.Op)
+				return nil
 			}
-			return ast.NumberType{}
+			return t
 		}
 		return nil
 	case *ast.Assign:
@@ -20840,6 +20847,9 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 			return ast.FloatType{Width: x.FloatWidth}
 		}
 	case *ast.Unary:
+		if prior == nil {
+			return nil
+		}
 		return c.postSettleType(x.Operand, prior)
 	case *ast.TryOp:
 		if payload := c.declaredPayload(c.postSettleType(x.Inner, x.SrcEnum)); payload != nil {
