@@ -27,6 +27,7 @@ const (
 	two     = "x34363131363836303138343237333837393034"
 	four    = "x34363136313839363138303534373538343030"
 	half    = "x34363032363738383139313732363436393132"
+	nan     = "x39323231313230323337303431303930353630"
 	// minusZero is the bits of -0.0 as a signed number.
 	minusZero = "x2d39323233333732303336383534373735383038"
 	markU16   = "x753136"
@@ -168,6 +169,16 @@ func TestProveSSA(t *testing.T) {
 			"const_float invalid 2 0 0 - " + two + "; binary fmul 3 64 0 0,2 x" + ret3, "binary fadd 3 64 0 0,0 x" + ret3, true, ""},
 		{"a_product_with_four",
 			"const_float invalid 2 0 0 - " + four + "; binary fmul 3 64 0 0,2 x" + ret3, "binary fadd 3 64 0 0,0 x" + ret3, false, ""},
+		{"a_constant_is_equal_to_itself",
+			"const_float invalid 2 0 0 - " + half + "; binary fne 3 64 0 2,2 x" + ret3, "const_int invalid 3 0 0 - x" + ret3, true, ""},
+		{"a_nan_is_not_equal_to_itself",
+			"const_float invalid 2 0 0 - " + nan + "; binary fne 3 64 0 2,2 x" + ret3, "const_int invalid 3 0 0 - x" + ret3, false, ""},
+		{"a_float_from_an_integer_is_not_below_itself",
+			"unary i32_to_f64 2 0 0 0 x6933325f746f5f6636343a3634; binary flt 3 64 0 2,2 x" + ret3, "const_int invalid 3 0 0 - x" + ret3, true, ""},
+		{"a_float_from_a_small_integer_is_equal_to_itself",
+			"unary i32_to_f64 2 0 0 0 x6933325f746f5f6636343a3332; binary feq 3 64 0 2,2 x" + ret3, "const_int invalid 3 1 0 - x" + ret3, true, ""},
+		{"a_float_can_be_a_nan",
+			"binary feq 3 64 0 0,0 x" + ret3, "const_int invalid 3 1 0 - x" + ret3, false, ""},
 		{"a_single_sum",
 			"unary f32_round 2 0 0 0 x; unary f32_round 4 0 0 1 x; binary fadd 5 64 0 2,4 x; unary f32_round 3 0 0 5 x" + ret3,
 			"unary fs_narrow 2 0 0 0 x; unary fs_narrow 4 0 0 1 x; binary fs_add 6 64 0 2,4 x; unary fs_widen 3 0 0 6 x" + ret3, true, ""},
