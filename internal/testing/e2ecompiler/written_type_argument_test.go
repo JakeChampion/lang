@@ -90,6 +90,52 @@ func TestArgumentKeepsADeclaredReceiverType(t *testing.T) {
 	}
 }
 
+const barePartDecls = `import "core/map";
+enum E[T] { A(T), B }
+struct Box[T] { v: T }
+struct Held { b: Box[E[i64]] }
+@noinline
+function boxed(): Box[E] { Box { v: B } }
+@noinline
+function list(): E[] { [B] }
+function take(b: Box[E[i64]]): i32 { 1 }
+function back(b: Box[E]): Box[E] { b }
+`
+
+// A bare enum in a part of a type makes a type of its own. A value with such a
+// type does not fit a destination that gives type arguments to the part.
+func TestBareEnumPartIsATypeOfItsOwn(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	const variable = `error[E003]: variable "t": expected `
+	for _, tc := range []struct{ stmt, want string }{
+		{`let b = boxed(); let t: Box[E[i64]] = b;`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: Box[E[i64]] = boxed();`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: Box[E[i64]] = Box { v: A(3) }; t = boxed();`, variable + `Box[E[i64]], got Box[E]`},
+		{`let t: E[i64][] = list();`, variable + `E[i64][], got E[]`},
+		{`let b: E[] = [B]; let t: E[i64][] = b;`, variable + `E[i64][], got E[]`},
+		{`let b: (E, i32) = (B, 1); let t: (E[i64], i32) = b;`, variable + `(E[i64], i32), got (E, i32)`},
+		{`let b: Option[E] = Some(B); let t: Option[E[i64]] = b;`, variable + `Option[E[i64]], got Option[E]`},
+		{`let b: Cell[E] = cell_new(B); let t: Cell[E[i64]] = b;`, variable + `Cell[E[i64]], got Cell[E]`},
+		{`let k = take(boxed());`, `error[E038]: argument 1 to "take": expected Box[E[i64]], got Box[E]`},
+		{`let h = Held { b: boxed() };`, `error[E043]: field "b": expected Box[E[i64]], got Box[E]`},
+		{`let b: E = B; let t: E[i64] = b;`, ``},
+		{`let b: E = B; let t: Box[E[i64]] = Box { v: b }; let u: E[i64][] = [b];`, ``},
+		{`let b = Box { v: B }; let t: Box[E[i64]] = b;`, ``},
+		{`let b = [B]; let t: E[i64][] = b;`, ``},
+		{`let t: Cell[Option[i32]] = cell_new(None); let u: Box[E] = back(boxed());`, ``},
+	} {
+		t.Run(tc.stmt, func(t *testing.T) {
+			checkBothAgree(t, cli, oracle, barePartDecls, tc.stmt, tc.want)
+			if tc.want == "" {
+				if stderr, code := cli.exitOf(t, barePartDecls+"function main(): i32 { "+tc.stmt+" 0 }\n", "x86-64-linux"); code != 0 {
+					t.Errorf("exit %d, want 0\n%s", code, stderr)
+				}
+			}
+		})
+	}
+}
+
 // checkBothAgree checks stmt in main with the two checkers. Each one gives the
 // diagnostic want, or accepts the program when want is empty.
 func checkBothAgree(t *testing.T, cli *selfHostCLI, oracle, decls, stmt, want string) {

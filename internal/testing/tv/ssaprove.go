@@ -47,6 +47,8 @@ type graph struct {
 	idom  []int
 	span  map[int]interval
 	typed map[int]interval
+	// single has the values that are an f32.
+	single map[int]bool
 	// middle has the result of between for each block.
 	middle map[int][]int
 	// fixed is whether a load keeps the place that it has in the graph.
@@ -86,6 +88,7 @@ func newGraph(f SSAFunc, name string, typed map[int]interval, fixed bool) (*grap
 	g.idom = blockDominators(g)
 	g.joinCopies()
 	g.spans()
+	g.singles()
 	g.castCopies()
 	g.sameValues()
 	g.joinCopies()
@@ -229,6 +232,8 @@ type ssaProver struct {
 	budgets []int
 	// params has the value of each parameter, by position.
 	params map[int]int
+	// scalar has the values that are a scalar in a float register.
+	scalar map[int]bool
 	calls  []selfCall
 	// flow is whether the two graphs have different blocks or branches. The
 	// proof then goes along the segments, from one shared block to the next.
@@ -239,7 +244,7 @@ type ssaProver struct {
 	// stuck is why the search for the segments stopped, or "".
 	stuck string
 	// first names the first value whose level went down.
-	first, firstOp string
+	first string
 }
 
 // selfCall is a call of the function itself in the two graphs.
@@ -276,7 +281,9 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 	if !flow {
 		a.acts = b
 	}
-	p := &ssaProver{z: z, b: b, a: a, flow: flow, level: map[int]int{}, params: map[int]int{}}
+	p := &ssaProver{z: z, b: b, a: a, flow: flow, level: map[int]int{}, params: map[int]int{}, scalar: map[int]bool{}}
+	b.scalars(p.scalar)
+	a.scalars(p.scalar)
 	for v, d := range b.def {
 		if d.Kind == "param" {
 			p.params[int(d.Imm)] = v
@@ -311,16 +318,12 @@ func ProveSSA(z *Solver, c SSAChange) (Outcome, error) {
 			return Outcome{Proved: detail == "", Queries: p.queries}, err
 		}
 	}
-	o := Outcome{Detail: detail + ", first " + p.first, Queries: p.queries}
-	if p.firstOp != "" && functions[p.firstOp] {
-		o.Outside = "a " + p.firstOp
-	}
-	return o, nil
+	return Outcome{Detail: detail + ", first " + p.first, Queries: p.queries}, nil
 }
 
 // start gives each value the highest level.
 func (p *ssaProver) start() {
-	p.first, p.firstOp = "", ""
+	p.first = ""
 	for v, d := range p.b.def {
 		if p.a.def[v] != nil || d.Kind == "param" {
 			p.level[v] = 64
@@ -426,7 +429,6 @@ func (p *ssaProver) settle() error {
 				}
 				if n < p.level[v] {
 					if p.first == "" {
-						p.firstOp = cmp.Or(p.b.def[v].Op, p.a.def[v].Op)
 						p.first = fmt.Sprintf("v%d is equal in %d bits: %s and %s", v, n, p.b.def[v], p.a.def[v])
 					}
 					p.level[v] = n
@@ -758,6 +760,9 @@ func (q *query) value(g *graph, v int) string {
 		}
 		q.assert("(and (bvsle " + word(s.lo) + " " + name + ") (bvsle " + name + " " + word(s.hi) + "))")
 	}
+	if g.single[v] || name[0] == 'c' && (q.p.b.single[v] || q.p.a.single[v]) {
+		q.fact("(= " + name + " " + q.round(name) + ")")
+	}
 	if both && n < 64 && n > 0 {
 		other := q.p.a
 		if g == q.p.a {
@@ -838,6 +843,9 @@ func (q *query) def(g *graph, v int) string {
 		return q.value(g, d.Args[i])
 	}
 	if s, ok := constant(d); ok {
+		if d.Kind == "const_float" {
+			q.number(s)
+		}
 		return word(s)
 	}
 	if classOf(*d) == load || d.Kind == "arr_at" || d.Kind == "str_at" {
@@ -862,10 +870,13 @@ func (q *query) def(g *graph, v int) string {
 			return truth("(bvult " + wide(arg(0)) + " (bvadd " + wide(arg(1)) + " " + wide(in) + "))")
 		}
 		return zero(1, "((_ extract 64 64) (bvadd "+wide(arg(0))+" "+wide(arg(1))+" "+wide(in)+"))")
-	case "binary":
-		if s := q.floatOrder(d, arg); s != "" {
+	case "binary", "unary", "ternary":
+		if s := cmp.Or(q.floatOrder(d, arg), q.floats(d, arg), q.lanes(g, d)); s != "" {
 			return s
 		}
+	}
+	switch d.Kind {
+	case "binary":
 		if s := q.binary(g, d, arg); s != "" {
 			return s
 		}
@@ -881,34 +892,6 @@ func (q *query) def(g *graph, v int) string {
 	return q.call(fmt.Sprint(d.Kind, " ", d.Op, " ", d.Imm, " ", d.Counted, " ", d.Text), 64, args...)
 }
 
-// floatOrders gives each order of two floats as one of two functions, and
-// whether its operands change places.
-var floatOrders = map[string]struct {
-	less string
-	swap bool
-}{
-	"flt": {"flt", false}, "fgt": {"flt", true}, "fle": {"fle", false}, "fge": {"fle", true},
-	"fs_lt": {"fs_lt", false}, "fs_gt": {"fs_lt", true}, "fs_le": {"fs_le", false}, "fs_ge": {"fs_le", true},
-	"flt_pick": {"flt", false}, "fgt_pick": {"flt", true}, "fs_lt_pick": {"fs_lt", false}, "fs_gt_pick": {"fs_lt", true},
-}
-
-// floatOrder is an order of two floats, or the pick that the order makes.
-func (q *query) floatOrder(d *SSAInst, arg func(int) string) string {
-	o, ok := floatOrders[d.Op]
-	if !ok {
-		return ""
-	}
-	x, y := arg(0), arg(1)
-	less := q.call(o.less, 1, x, y)
-	if o.swap {
-		less = q.call(o.less, 1, y, x)
-	}
-	if strings.HasSuffix(d.Op, "_pick") {
-		return "(ite (= " + less + " #b1) " + x + " " + y + ")"
-	}
-	return zero(1, less)
-}
-
 // constant is the number of an instruction that gives one.
 func constant(d *SSAInst) (int64, bool) {
 	switch d.Kind {
@@ -921,6 +904,9 @@ func constant(d *SSAInst) (int64, bool) {
 			return int64(u), err == nil
 		}
 		return n, true
+	case "const_float":
+		n, err := strconv.ParseInt(d.Text, 10, 64)
+		return n, err == nil
 	}
 	return 0, false
 }
@@ -1037,25 +1023,25 @@ func (q *query) unary(d *SSAInst, arg func(int) string) string {
 		}
 	case "bitfield":
 		return field(d.Imm, x)
-	case "visplat", "bswap", "clz", "ctz", "popcount":
-		n := int(d.Imm)
-		if d.Op != "visplat" {
-			n = 64
-			if strings.HasSuffix(d.Text, ":32") {
-				n = 32
-			}
-		}
-		if n == 8 || n == 16 || n == 32 {
-			return q.call(fmt.Sprint(d.Op, " ", d.Imm, " ", d.Text), 64, zero(n, low(n, x)))
+	case "bswap", "clz", "ctz", "popcount":
+		if strings.HasSuffix(d.Text, ":32") {
+			return q.call(fmt.Sprint(d.Op, " ", d.Imm, " ", d.Text), 64, zero(32, low(32, x)))
 		}
 	case "i32_to_f64", "i64_to_f64", "int_to_f32", "fs_from_int":
+		op := d.Op
+		if op == "fs_from_int" {
+			op = "int_to_f32"
+		}
+		if strings.HasSuffix(d.Text, ":64") {
+			return q.call(fmt.Sprint(op, " ", d.Imm), 64, x)
+		}
 		if strings.HasSuffix(d.Text, ":32") {
 			if d.Imm == 1 {
 				x = zero(32, low(32, x))
 			} else {
 				x = sign(32, low(32, x))
 			}
-			return q.call(d.Op, 64, x)
+			return q.call(op, 64, x)
 		}
 	}
 	return ""
@@ -1112,6 +1098,9 @@ func (q *query) load(g *graph, d *SSAInst, at place, arg func(int) string) strin
 		return q.word(g, addr, l, at)
 	}
 	r := low(n, q.half(g, addr, l, at))
+	if mark == "f32" {
+		return q.widen(r)
+	}
 	if mark[0] == 'i' {
 		return sign(n, r)
 	}
@@ -1248,7 +1237,13 @@ func (q *query) sameEffect(x, y *SSAInst, at place) string {
 		if x.Kind == "arr_st" {
 			q.assert("(bvult " + arg(b, x, 1) + " " + q.length(b, x.Args[0], false, at) + ")")
 		}
-		return "(and " + equalLow(64, address(b, x), address(a, y)) + " " + equalLow(n, arg(b, x, 2), arg(a, y, 2)) + ")"
+		stored := func(g *graph, d *SSAInst) string {
+			if d.Text == "f32" {
+				return zero(32, q.narrow(arg(g, d, 2)))
+			}
+			return arg(g, d, 2)
+		}
+		return "(and " + equalLow(64, address(b, x), address(a, y)) + " " + equalLow(n, stored(b, x), stored(a, y)) + ")"
 	case "bound", "check":
 		return "(= " + q.passes(b, x, at) + " " + q.passes(a, y, at) + ")"
 	case "arr_at", "str_at":

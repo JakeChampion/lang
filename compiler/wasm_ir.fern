@@ -164,7 +164,7 @@ pub function need_ops(): ir.OpKind[] {
     ir.ReadFileBytesKind, ir.MapFileKind, ir.ReaderCloseKind, ir.RemoveDirAllKind, ir.RemoveFileKind, ir.CreateDirAllKind, ir.CreateDirKind,
     ir.RemoveDirKind, ir.CreateLinkKind, ir.CreateSymlinkKind, ir.RenameKind, ir.ReadLinkKind, ir.SetFileTimesKind, ir.TruncateKind, ir.SleepMsKind,
     ir.SleepNsKind, ir.StatKind, ir.LstatKind, ir.StrBytesKind, ir.StrFromBytesKind, ir.StrFromBytesRangeKind, ir.StrSplitKind, ir.TcpAcceptKind,
-    ir.TcpAcceptWithKind, ir.TcpCloseKind, ir.TcpListenKind, ir.TcpListenWithKind, ir.TcpLocalPortKind, ir.TcpPollableKind, ir.TcpSendBytesKind,
+    ir.TcpAcceptWithKind, ir.TcpCloseKind, ir.TcpListenWithKind, ir.TcpLocalPortKind, ir.TcpPollableKind, ir.TcpSendBytesKind,
     ir.TcpSocketCtlKind, ir.TcpAddrIntoKind, ir.TempDirKind, ir.UdpBindKind, ir.UdpBindWithKind, ir.UdpConnectKind, ir.UdpRecvfromKind,
     ir.UdpSendtoKind, ir.UdpSendtoBytesKind, ir.UdpSendmmsgKind, ir.UdpRecvmmsgKind, ir.TcpConnectWithKind, ir.WasmBlockKind, ir.ReactorNewKind,
     ir.ReactorCtlKind, ir.ReactorWaitKind, ir.TcpRecvIntoKind, ir.TcpSendfileKind, ir.TcpSendBufKind, ir.WasmPollKind, ir.WasmPollableDropKind,
@@ -3394,14 +3394,6 @@ pub function wasi_sockets_remote_address_import(): string {
   "  (import \"wasi:sockets/tcp@0.2.0\" \"[method]tcp-socket.remote-address\" (func $__fern_wasi_tcp_remote_address (param i32 i32)))\n"
 }
 
-pub function tcp_listen_func(): string {
-  tcp_listen_wat("$__fern_tcp_listen", "(param $port i32)", false)
-}
-
-pub function tcp_listen_with_func(): string {
-  tcp_listen_wat("$__fern_tcp_listen_with", "(param $addr i32) (param $port i32) (param $backlog i32) (param $reuse i32)", true)
-}
-
 function tcp_listen_step(call: string): string {
   let o = "";
   o = o + "    " + call + "\n";
@@ -3413,38 +3405,21 @@ function tcp_listen_step(call: string): string {
   o
 }
 
-function tcp_listen_wat(name: string, params: string, with_backlog: bool): string {
+pub function tcp_listen_with_func(): string {
   let o = "";
-  o = o + "  (func " + name + " " + params + " (result i32)\n";
+  o += "  (func $__fern_tcp_listen_with (param $addr i32) (param $port i32) (param $backlog i32) (param $reuse i32) (result i32)\n";
   o += "    (local $sock i32) (local $ret i32) (local $st i32) (local $e i32) (local $flat i32) (local $tmp i32)\n";
-  if with_backlog {
-    o += ip_flat_prologue();
-  }
+  o += ip_flat_prologue();
   o += "    (local.set $ret (call $__fern_alloc (i32.const 20)))\n";
-  if with_backlog {
-    o += "    (call $__fern_wasi_create_tcp_socket (i32.load (local.get $flat)) (local.get $ret))\n";
-  } else {
-    o += "    (call $__fern_wasi_create_tcp_socket (i32.const 0) (local.get $ret))\n";
-  }
+  o += "    (call $__fern_wasi_create_tcp_socket (i32.load (local.get $flat)) (local.get $ret))\n";
   o += "    (if (i32.load8_u (local.get $ret)) (then\n";
   o += "      (local.set $e (i32.sub (i32.const 0) (call $__fern_wasi_socket_errno (i32.load8_u offset=4 (local.get $ret)))))\n";
   o += "      (call $__fern_raw_free (local.get $ret) (i32.const 20))\n";
   o += "      (return (local.get $e))))\n";
   o += "    (local.set $sock (i32.load offset=4 (local.get $ret)))\n";
-  if with_backlog {
-    o = o + "    (call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n" + ip_flat_words() + "      (local.get $ret))\n";
-    o += tcp_listen_step("");
-  } else {
-    o += tcp_listen_step("(call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n"
-      + "      (i32.const 0) (local.get $port)\n"
-      + "      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)\n"
-      + "      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)\n"
-      + "      (local.get $ret))");
-  }
+  o += tcp_listen_step("(call $__fern_wasi_tcp_start_bind (local.get $sock) (call $__fern_network_handle)\n" + ip_flat_words() + "      (local.get $ret))");
   o += tcp_listen_step("(call $__fern_wasi_tcp_finish_bind (local.get $sock) (local.get $ret))");
-  if with_backlog {
-    o += tcp_listen_step("(call $__fern_wasi_tcp_set_listen_backlog_size (local.get $sock) (i64.extend_i32_u (local.get $backlog)) (local.get $ret))");
-  }
+  o += tcp_listen_step("(call $__fern_wasi_tcp_set_listen_backlog_size (local.get $sock) (i64.extend_i32_u (local.get $backlog)) (local.get $ret))");
   o += tcp_listen_step("(call $__fern_wasi_tcp_start_listen (local.get $sock) (local.get $ret))");
   o += tcp_listen_step("(call $__fern_wasi_tcp_finish_listen (local.get $sock) (local.get $ret))");
   o += "    (local.set $st (local.get $ret))\n";
@@ -5289,8 +5264,6 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
     parts = emit_wasm_wasm_block(parts);
   } else if calls_same_name(o.kind_tag) {
     parts = parts.append("    call $__fern_" + ir.kind_name(o.kind_tag) + "\n");
-  } else if o.kind_tag == ir.TcpListenKind {
-    parts = parts.append("    call $__fern_tcp_listen\n");
   } else if o.kind_tag == ir.TcpListenWithKind {
     parts = parts.append("    call $__fern_tcp_listen_with\n");
   } else if o.kind_tag == ir.TcpSocketCtlKind {
@@ -10880,13 +10853,13 @@ function preview1_imports_part_5(needs: string[], lc: bool, parts: string[]): st
 
 function preview2_wasi_imports(needs: string[], sleep_p2: bool): string {
   let parts: string[] = [];
-  if need_any(needs, ["tcp_connect_with", "tcp_close", "tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_pollable", "wasm_name_lookup"]) || need_udp_socket(needs) {
+  if need_any(needs, ["tcp_connect_with", "tcp_close", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_pollable", "wasm_name_lookup"]) || need_udp_socket(needs) {
     parts = parts.append(wasi_instance_network_import());
   }
   if need(needs, "wasm_name_lookup") {
     parts = parts.append(wasi_ip_name_lookup_imports());
   }
-  if need_any(needs, ["tcp_connect_with", "tcp_close", "tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_pollable", "tcp_socket_ctl", "reactor_ctl"]) {
+  if need_any(needs, ["tcp_connect_with", "tcp_close", "tcp_listen_with", "tcp_accept", "tcp_accept_with", "tcp_pollable", "tcp_socket_ctl", "reactor_ctl"]) {
     parts = parts.append(wasi_sockets_imports());
   }
   parts = parts.append(wasi_stream_io_imports(needs));
@@ -10898,7 +10871,7 @@ function preview2_wasi_imports(needs: string[], sleep_p2: bool): string {
   if need(needs, "tcp_recv_into") {
     parts = parts.append(wasi_stream_read_import());
   }
-  if need_any(needs, ["tcp_listen", "tcp_listen_with", "tcp_accept", "tcp_accept_with"]) {
+  if need_any(needs, ["tcp_listen_with", "tcp_accept", "tcp_accept_with"]) {
     parts = parts.append(wasi_sockets_server_imports());
   }
   if need(needs, "tcp_listen_with") {
@@ -11350,7 +11323,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   let heaped = framing == wasmframing.HostFraming || module_extern_needs_heap(mod) || needs_fd_sync(needs) || need_open_file(needs) || need_any(needs, [
     "free", "@allocates", "@uses_i32_to_string", "@uses_i64_to_string", "@uses_u64_to_string", "@uses_u32_to_string", "@uses_buf",
     "env", "stat", "lstat", "remove_file", "create_dir_all", "read_dir", "read_dir_bytes", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "remove_dir_all", "temp_dir", "read_chunk", "read_chunk_bytes", "reader_close", "fd_stat", "reader_seek", "writer_truncate", "writer_set_times",
-    "writer_write", "write_some", "write_bytes", "write_some_bytes", "wasm_poll", "wasm_name_lookup", "tcp_connect_with", "tcp_send_bytes", "tcp_send_buf", "tcp_listen", "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "tcp_accept", "tcp_accept_with", "tcp_local_port", "udp_bind", "udp_connect", "udp_sendto", "udp_sendto_bytes", "udp_recvfrom", "poll", "reactor_new", "reactor_ctl", "reactor_wait", "tcp_recv_into",
+    "writer_write", "write_some", "write_bytes", "write_some_bytes", "wasm_poll", "wasm_name_lookup", "tcp_connect_with", "tcp_send_bytes", "tcp_send_buf", "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "tcp_accept", "tcp_accept_with", "tcp_local_port", "udp_bind", "udp_connect", "udp_sendto", "udp_sendto_bytes", "udp_recvfrom", "poll", "reactor_new", "reactor_ctl", "reactor_wait", "tcp_recv_into",
   ]);
   // The quarantine is a part of the heap runtime.
   let quar = san && heaped;
@@ -11449,10 +11422,10 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
   ]) || framing == wasmframing.HostFraming && (need_any(needs, ["env", "environ", "args"]) || need_preopen_p2(needs) || need_fd_read(needs)) {
     parts = parts.append(cabi_realloc_helper());
   }
-  if need_any(needs, ["tcp_connect_with", "tcp_listen", "tcp_listen_with", "udp_bind", "wasm_name_lookup"]) {
+  if need_any(needs, ["tcp_connect_with", "tcp_listen_with", "udp_bind", "wasm_name_lookup"]) {
     parts = parts.append(network_handle_func());
   }
-  if need_any(needs, ["tcp_connect_with", "tcp_listen", "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "tcp_accept", "tcp_accept_with", "tcp_local_port", "udp_bind", "udp_connect", "udp_sendto", "udp_sendto_bytes", "udp_recvfrom", "wasm_name_lookup"]) {
+  if need_any(needs, ["tcp_connect_with", "tcp_listen_with", "tcp_socket_ctl", "tcp_addr_into", "tcp_accept", "tcp_accept_with", "tcp_local_port", "udp_bind", "udp_connect", "udp_sendto", "udp_sendto_bytes", "udp_recvfrom", "wasm_name_lookup"]) {
     parts = parts.append(wasi_socket_errno_func());
   }
   if need(needs, "wasm_name_lookup") {
@@ -11471,9 +11444,6 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: ast.Module, needs: str
     parts = parts.append(tcp_close_func(need_udp_socket(needs), need(needs, "reactor_ctl"), need_tcp_send(needs)));
   }
   parts = parts.append(tcp_send_funcs(needs));
-  if need(needs, "tcp_listen") {
-    parts = parts.append(tcp_listen_func());
-  }
   if need(needs, "tcp_listen_with") {
     parts = parts.append(tcp_listen_with_func());
   }
@@ -14176,7 +14146,7 @@ function fs_builtins(): string[] {
 
 function socket_builtins(): string[] {
   [
-    "tcp_accept", "tcp_accept_with", "tcp_close", "__tcp_close_unchecked", "__fd_close", "tcp_connect_with", "tcp_listen", "tcp_listen_with",
+    "tcp_accept", "tcp_accept_with", "tcp_close", "__tcp_close_unchecked", "__fd_close", "tcp_connect_with", "tcp_listen_with",
     "tcp_local_port", "tcp_pollable", "tcp_recv_into", "tcp_send_bytes", "tcp_send_buf", "tcp_sendfile", "tcp_socket_ctl", "tcp_addr_into",
     "udp_bind", "udp_bind_with", "udp_connect", "udp_recvfrom", "udp_sendto", "udp_sendto_bytes", "udp_sendmmsg", "udp_recvmmsg",
     "wasm_name_lookup",

@@ -37,7 +37,7 @@ func TestSelfHostTcpServerIRX86_64(t *testing.T) {
 }
 
 function main(): i32 {
-    let fd: Socket = tcp_listen(0);
+    let fd: Socket = tcp_listen_with([0u8, 0u8, 0u8, 0u8], 0, 128, false);
     if (fd.fd < 0) { return 91; }
     let port: i32 = tcp_local_port(fd);
     if (port <= 0) { return 97; }
@@ -61,7 +61,7 @@ function main(): i32 {
 	if len(asm) == 0 {
 		t.Fatal("self-host compiler emitted 0 bytes for the TCP server program")
 	}
-	for _, helper := range []string{"tcp_listen", "tcp_local_port", "tcp_accept", "tcp_close"} {
+	for _, helper := range []string{"tcp_local_port", "tcp_accept", "tcp_close"} {
 		call := "call __fn___fern_" + helper
 		if !strings.Contains(string(asm), call+".r\n") || strings.Contains(string(asm), call+"\n") {
 			t.Errorf("%s must use the native register entry", helper)
@@ -92,7 +92,7 @@ function main(): i32 {
 	conn.Close()
 
 	if !strings.Contains(resp, "hello") {
-		t.Errorf("response = %q, want it to contain %q (self-host IR tcp_listen/accept serve path, #4371)", resp, "hello")
+		t.Errorf("response = %q, want it to contain %q (self-host IR listen/accept serve path, #4371)", resp, "hello")
 	}
 	_ = cmd.Wait()
 	if code := cmd.ProcessState.ExitCode(); code != 42 {

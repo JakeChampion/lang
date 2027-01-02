@@ -218,8 +218,8 @@ Each is a bound with a test that crosses it.
 
    Under load (#12513): once `Config.h3_retry_above` connections are still
    in their handshake, a new client's Initial is answered with a Retry and
-   no state is kept. The default is 32. A value of 0 asks every client, and
-   a negative value never asks. The Initial that echoes the token is
+   no state is kept. The default is `Some(32)`. `Some(0)` asks every client,
+   and `None` never asks. The Initial that echoes the token is
    accepted with the client's first connection ID as
    `original_destination_connection_id` and the Retry's as
    `retry_source_connection_id`. A token the server did not issue, or one

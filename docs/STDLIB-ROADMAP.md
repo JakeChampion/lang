@@ -38,7 +38,7 @@ What Fern's prelude / built-ins cover today, as a baseline:
   / `delete` / `iter` / `keys` / `values` / `len` / `clear`.
 - **i/o**: `read_file`, `write_file`, `open_reader/writer/appender`,
   `read_line`, `read_chunk`, `exit`, `env`, `args`, `random_bytes`.
-- **net**: `tcp_listen / accept / recv / send / close`,
+- **net**: `tcp_listen_with / accept / recv / send / close`,
   `http.parse_request`, `http.serialize_response`, `tcp_serve`.
 - **misc**: `format(fmt, args)`, f-string literals.
 

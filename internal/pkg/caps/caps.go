@@ -3,7 +3,6 @@ package caps
 var Capabilities = []string{"env", "fs", "mmio", "net", "privileged", "random", "subprocess", "time"}
 
 var BuiltinCaps = map[string]string{
-	"tcp_listen":            "net",
 	"tcp_accept":            "net",
 	"tcp_accept_with":       "net",
 	"tcp_local_port":        "net",

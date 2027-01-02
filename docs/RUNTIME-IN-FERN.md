@@ -21,7 +21,7 @@ opener, and the last leaf that had kept a register-ABI hand-asm
 `__fern_io_error` alive on arm64 (that copy is deleted; the bundle is the only
 one now), the two socket leaves that take only an fd (`tcp_close`,
 `tcp_accept`), `sleep_ms` + `poll` over the new `__syscall5`, and
-`proc_waitpid_status`, `timer_fd`, `tcp_listen`, `tcp_connect`, `tcp_recv`, and
+`proc_waitpid_status`, `timer_fd`, `tcp_connect`, `tcp_recv`, and
 `proc_exec_as`. Each is ONE source across all three native
 targets, with the syscall numbers, `AT_FDCWD`, open flag-sets and struct
 offsets coming from `asmcore.sysno` / `at_fdcwd` / `oflag` / `statoff` keyed
@@ -919,13 +919,12 @@ remainder splits three ways:
 - **Not builtins at all**: `_start`, `alloc`'s `mmap`, and the abort paths
   (`oob_abort`, `san_abort`, `hev_f`).
 
-`tcp_close`, `tcp_accept`, `tcp_local_port` and `tcp_listen` have since moved —
-the first three take only an fd, and `tcp_listen` builds its `sockaddr_in` a byte
-at a time, since the
+`tcp_close`, `tcp_accept` and `tcp_local_port` take only an fd, and have since
+moved. `tcp_connect` builds its `sockaddr_in` a byte at a time, since the
 floor has no 16- or 32-bit store and the port must be big-endian regardless of
 host. Its first two bytes are the struct's one per-target difference (XNU leads
 with a `sin_len` byte where Linux has a u16 `sin_family`), which `sockaddr_head`
-supplies. `tcp_connect` reuses that head, and migrating it **fixed
+supplies. The move of `tcp_connect` **fixed
 arm64-darwin**: its hand-asm emitted `mov x8, #203` (Linux `connect`) on both
 targets and relied on `darwinize` to remap it, but `darwin_sysno` has no 203
 row — so the Mach-O output issued a Linux syscall through the Linux trap.
