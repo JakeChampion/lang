@@ -18552,19 +18552,32 @@ function mx_arm_types(types: typeinfo.Type[], exprs: ast.Expr[], want: typeinfo.
     return settled;
   }
   let out: typeinfo.Type[] = [];
+  let others: typeinfo.Type[] = [];
   for i in 0..settled.len() {
     let t = settled[i];
     // A join does not build an array again, so a local read in it stays an integer.
     let s = join_scope(scopes, i);
     let built = array_reads_lit_local(exprs[i], s);
     if built || is_place(exprs[i]) {
-      for j in 0..settled.len() {
-        if j != i {
-          t = if built { ints_beside_floats(t, settled[j]) } else { array_ints_beside_floats(t, settled[j]) };
-        }
+      if others.len() == 0 {
+        others = distinct_types(settled);
+      }
+      for other in others {
+        t = if built { ints_beside_floats(t, other) } else { array_ints_beside_floats(t, other) };
       }
     }
     out = out.append(t);
+  }
+  out
+}
+
+// distinct_types is ts with one of each group of equal types.
+function distinct_types(ts: typeinfo.Type[]): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
+  for t in ts {
+    if !out.any((seen: typeinfo.Type): bool => semtypes.equal(seen, t)) {
+      out = out.append(t);
+    }
   }
   out
 }
