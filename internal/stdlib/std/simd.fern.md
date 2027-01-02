@@ -10,6 +10,10 @@ Lane traits express numeric operations for scalar and SIMD types. Dual numbers r
 
 Generic kernels use the lane trait contract. Approximation accuracy and exceptional-value behavior still depend on the selected operation and concrete lane type.
 
+Each method of `Lanes` gives the same bits for a lane as for a scalar of the same type. Only the bits of a NaN can be different.
+
+The builtins `__f32x4_min`, `__f32x4_max`, `__f64x2_min` and `__f64x2_max` are one instruction. Each gives its first operand, unless the second is less for a minimum or greater for a maximum. Thus a NaN in the second operand gives the first operand.
+
 ## Executable example
 
 ```fern test name=std-simd-example
@@ -116,7 +120,9 @@ pub trait Lanes: ops.Num + ops.Neg {
   function (self: Self) abs(): Self;
   function (self: Self) floor(): Self;
   function (self: Self) round(): Self;
+  // The smaller operand, or a NaN when an operand is a NaN. Two zeros give `o`.
   function (self: Self) min(o: Self): Self;
+  // The larger operand, or a NaN when an operand is a NaN. Two zeros give `o`.
   function (self: Self) max(o: Self): Self;
   function (self: Self) lt(o: Self): Self;
   function (self: Self) ne(o: Self): Self;
@@ -269,10 +275,10 @@ impl Lanes for f64x2 {
     __f64x2_round(self)
   }
   function (self: f64x2) min(o: f64x2): f64x2 {
-    __f64x2_min(self, o)
+    __f64x2_select(self, __f64x2_min(o, self), __f64x2_ne(self, self))
   }
   function (self: f64x2) max(o: f64x2): f64x2 {
-    __f64x2_max(self, o)
+    __f64x2_select(self, __f64x2_max(o, self), __f64x2_ne(self, self))
   }
   function (self: f64x2) lt(o: f64x2): f64x2 {
     __f64x2_select(__f64x2_splat(1.0), __f64x2_splat(0.0), __f64x2_lt(self, o))
@@ -345,10 +351,10 @@ impl Lanes for f32x4 {
     __f32x4_round(self)
   }
   function (self: f32x4) min(o: f32x4): f32x4 {
-    __f32x4_min(self, o)
+    __f32x4_select(self, __f32x4_min(o, self), __f32x4_ne(self, self))
   }
   function (self: f32x4) max(o: f32x4): f32x4 {
-    __f32x4_max(self, o)
+    __f32x4_select(self, __f32x4_max(o, self), __f32x4_ne(self, self))
   }
   function (self: f32x4) lt(o: f32x4): f32x4 {
     __f32x4_select(__f32x4_splat(1.0), __f32x4_splat(0.0), __f32x4_lt(self, o))
@@ -765,10 +771,10 @@ impl[T: Lanes] Lanes for DoubleDouble[T] {
     quick_two_sum(r, T.select(whole, self.lo.round(), T.splat(0.0)))
   }
   function (self: DoubleDouble[T]) min(o: DoubleDouble[T]): DoubleDouble[T] {
-    dd_select(o.lt(self).hi, o, self)
+    dd_select(self.lt(o).hi + self.hi.ne(self.hi), self, o)
   }
   function (self: DoubleDouble[T]) max(o: DoubleDouble[T]): DoubleDouble[T] {
-    dd_select(self.lt(o).hi, o, self)
+    dd_select(o.lt(self).hi + self.hi.ne(self.hi), self, o)
   }
   function (self: DoubleDouble[T]) lt(o: DoubleDouble[T]): DoubleDouble[T] {
     let m = self.hi.lt(o.hi) + eq(self.hi, o.hi) * self.lo.lt(o.lo);
