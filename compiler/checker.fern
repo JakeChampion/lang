@@ -64709,6 +64709,9 @@ function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo
 // lit_call_or_field_local takes. A literal that reads an open local is not
 // one of them, because a literal beside that local gives it no type.
 function lit_read_object(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
+  if lit_call_rooted(e, s) {
+    return lit_composite_part(e, s, st);
+  }
   let (joined, next, found) = lit_literal_join(e, s, st);
   if found {
     return (joined, next, true);
@@ -64869,7 +64872,7 @@ function lit_call_place_root(e: ast.Expr, s: Scope): bool {
     if ast.is_value_block(c) {
       return lit_literal_block(e, s);
     }
-    return !lit_variant_ctor(c, s) && (gcall_open(e, s) || lit_plain_whole_call(e, s));
+    return !lit_variant_ctor(c, s) && (gcall_open(e, s) || lit_plain_whole_call(e, s) || lit_call_rooted(e, s));
   }
   lit_call_place(e, s)
 }
