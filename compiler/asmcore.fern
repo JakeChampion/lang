@@ -1,3 +1,4 @@
+import "./debugtypes";
 import "./internalerror";
 import "./ast";
 import "./lexer";
@@ -666,7 +667,7 @@ pub struct UnitLeaves { leaves: ssa.Leaves, pre: Prelift[] }
 pub struct Prelift { lifted: Option[ssa_lift.Lifted], formed: Option[ssa.Formed] }
 
 pub function (s: EmitState) prelift(pre: Prelift[], i: i32, r: irtables.LowerResult): Prelift {
-  if i >= pre.len() || r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows {
+  if i >= pre.len() || r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_vars, r.dbg_pieces) && s.var_rows {
     return no_prelift();
   }
   pre[i]
@@ -680,7 +681,7 @@ pub function (s: EmitState) lift(pre: Prelift, label_name: string, r: irtables.L
   if let Some(l) = pre.lifted {
     return Ok(l);
   }
-  ssa_lift.lift_with_lanes(label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params)
+  ssa_lift.lift_with_lanes(label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_vars, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params)
 }
 
 pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted): ssaprepare.Body {
@@ -799,7 +800,7 @@ pub function new_state(): EmitState {
     var_rows: false,
     dw_first: false,
     dw_pos: 0,
-    inlines: InlineTab { names: util.name_index([]), rows: [], marks: [], base: 0, total: 0 },
+    inlines: InlineTab { names: util.name_index([]), rows: [], marks: [], base: 0, total: 0, calls: 0, blocks: [] },
     line_maps: [],
     debug_rows: [],
     rt_owned_allocs: false,
@@ -910,7 +911,7 @@ pub function leak_check_on(): bool {
   envflag.on("FERN_LEAKCHECK")
 }
 
-pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool }
+pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool, debug_types: string[] }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -932,7 +933,7 @@ pub function reclaim_map_bytes(heap_limit: i64): i64 {
 }
 
 pub function env_switches(): Switches {
-  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false }
+  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false, debug_types: [] }
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {
@@ -940,11 +941,15 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 }
 
 // A `.loc` row names the document line of a literate module, not its tangled line.
-// `inline` names the inlined call, for the assembler of this compiler only.
+// `inline` names the inlined call or the block, for the assembler of this compiler
+// only.
 pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
   let row = "    .loc " + place(s.line_maps, pos);
-  if s.var_rows && pos.scope > 0 {
-    return row + " inline " + number_text(s, "i", s.inlines.base + pos.scope);
+  if s.var_rows {
+    let at = scope_at(s.inlines, pos.scope, sourcepos.pack(sourcepos.SourcePos { ...pos, scope: 0 }));
+    if at > 0 {
+      return row + " inline " + scope_text(s, at);
+    }
   }
   row
 }
@@ -956,28 +961,98 @@ pub function place(maps: util.LineMap[], pos: sourcepos.SourcePos): string {
 }
 
 // The inlined calls of the functions emitted so far. Each call has a number
-// from 1, and the calls of the current function start at base + 1. `total` is
-// the last number in use. A profile keeps `rows`, the name and the
+// from 1, and the calls of the current function start at base + 1. The blocks of
+// variables that share a name come after them. `total` is the last number in
+// use. A profile keeps `rows`, the name and the
 // parent of each call, and `marks`, the call at each .Linl_ label.
-pub struct InlineTab { names: util.NameIndex, rows: InlineRow[], marks: i32[], base: i32, total: i32 }
+pub struct InlineTab { names: util.NameIndex, rows: InlineRow[], marks: i32[], base: i32, total: i32, calls: i32, blocks: sourcepos.DebugPlace[] }
 
 struct InlineRow { name: i32, parent: i32 }
 
-// Records the inlined calls of the next function.
-function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
+// The innermost scope in the inlined call `call` that has the statement at `at`:
+// a number in the current function, or 0 for the function itself.
+function scope_at(t: InlineTab, call: i32, at: i64): i32 {
+  innermost(t, call, (i: i32): bool => t.blocks[i].from < at && at <= t.blocks[i].to)
+}
+
+// The innermost scope around the block `i`. Of two blocks with the same
+// statements, the later one is the inner one.
+function scope_around(t: InlineTab, i: i32): i32 {
+  let b = t.blocks[i];
+  innermost(t, b.scope, (k: i32): bool => {
+    let c = t.blocks[k];
+    k != i && c.from <= b.from && b.to <= c.to && (c.from < b.from || b.to < c.to || k < i)
+  })
+}
+
+// The smallest block of the inlined call `call` that `holds`, or the call.
+function innermost(t: InlineTab, call: i32, holds: (i32) => bool): i32 {
+  let found = -1;
+  for i in 0..t.blocks.len() {
+    let b = t.blocks[i];
+    if b.scope == call && holds(i) && (found < 0 || b.from > t.blocks[found].from || b.from == t.blocks[found].from && b.to <= t.blocks[found].to) {
+      found = i;
+    }
+  }
+  if found < 0 { call } else { t.calls + found + 1 }
+}
+
+// The number in the output of a scope of the current function.
+function scope_text(s: EmitState, scope: i32): string {
+  if scope > 0 { number_text(s, "i", s.inlines.base + scope) } else { "0" }
+}
+
+// The scope of a variable.
+function variable_scope(t: InlineTab, place: sourcepos.DebugPlace): i32 {
+  let at = block_index(t.blocks, place);
+  if at < 0 { place.scope } else { t.calls + at + 1 }
+}
+
+function block_index(blocks: sourcepos.DebugPlace[], place: sourcepos.DebugPlace): i32 {
+  for i in 0..blocks.len() {
+    if blocks[i].scope == place.scope && blocks[i].from == place.from && blocks[i].to == place.to {
+      return i;
+    }
+  }
+  -1
+}
+
+// The blocks of the variables of `r`.
+function variable_blocks(r: irtables.Lowered): sourcepos.DebugPlace[] {
+  let out: sourcepos.DebugPlace[] = [];
+  for place in r.dbg_vars.map((v: irtables.DebugVar): sourcepos.DebugPlace => v.place).concat(r.dbg_pieces.map((p: irtables.DebugPieces): sourcepos.DebugPlace => p.place)) {
+    if place.to > place.from && block_index(out, place) < 0 {
+      out = out.append(place);
+    }
+  }
+  out
+}
+
+// Records the inlined calls and the blocks of the next function.
+function open_inlines(s: EmitState, r: irtables.Lowered): EmitState {
   let base = s.inlines.total;
-  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, base: base, total: base + inlined.len() } };
+  let inlined = r.source_positions.inlined;
+  let blocks = if s.var_rows { variable_blocks(r) } else { [] };
+  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, base: base, total: base + inlined.len() + blocks.len(), calls: inlined.len(), blocks: blocks } };
   for i in 0..inlined.len() {
     let row = inlined[i];
     let parent = if row.call.scope > 0 { base + row.call.scope } else { 0 };
     let symbol = "__fn_" + sanitize_label(row.name);
     if s.var_rows {
-      let above = if parent > 0 { number_text(s, "i", parent) } else { "0" };
+      let above = scope_text(s, scope_at(s.inlines, row.call.scope, sourcepos.pack(sourcepos.SourcePos { ...row.call, scope: 0 })));
       s = s.write("    .fern_inline " + above + " " + place(s.line_maps, row.call) + " " + symbol + "\n");
     }
     if rtprofile.on(s.profile) {
       let names = if s.inlines.names.has(symbol) { s.inlines.names } else { s.inlines.names.added(symbol) };
       s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(symbol), parent: parent }) } };
+    }
+  }
+  for i in 0..blocks.len() {
+    s = s.write("    .fern_inline " + scope_text(s, scope_around(s.inlines, i)) + "\n");
+    if rtprofile.on(s.profile) {
+      // No mark names a block, so its row has only the place that its number has.
+      let names = if s.inlines.names.has(r.name) { s.inlines.names } else { s.inlines.names.added(r.name) };
+      s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(r.name), parent: 0 }) } };
     }
   }
   s
@@ -4135,7 +4210,7 @@ function joined_inlines(s: InlineTab, p: InlineTab): InlineTab {
   for call in p.marks {
     marks = marks.append(if call > 0 { s.total + call } else { 0 });
   }
-  InlineTab { names: names, rows: rows, marks: marks, base: s.total, total: s.total + p.total }
+  InlineTab { names: names, rows: rows, marks: marks, base: s.total, total: s.total + p.total, calls: 0, blocks: [] }
 }
 
 // The number that the whole output gives to each table entry of a part.
@@ -5977,12 +6052,17 @@ pub function emit_runtime_globls(s: EmitState): EmitState {
 
 pub struct DbgVars { at: bool[], rows: string[] }
 
-function has_dbg_vars(slots: i32[], pieces: irtables.DebugPieces[]): bool {
-  slots.len() > 0 || pieces.len() > 0
+function has_dbg_vars(vars: irtables.DebugVar[], pieces: irtables.DebugPieces[]): bool {
+  vars.len() > 0 || pieces.len() > 0
 }
 
-pub function dbg_vars(on: bool, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
-  if !on || !has_dbg_vars(r.dbg_slots, r.dbg_pieces) {
+// The start of a row of a variable, to the range.
+function dbg_row(s: EmitState, fn_label: string, name: string, ty: string, place: sourcepos.DebugPlace): string {
+  fn_label + "|" + scope_text(s, variable_scope(s.inlines, place)) + "|" + name + "|" + ty + "|" + (if place.param { "1" } else { "0" }) + "|"
+}
+
+pub function dbg_vars(s: EmitState, fn_label: string, a: ssa.Alloc, r: irtables.Lowered, repl: i32[], seen_vals: i32[], seen_slots: i32[], locs: string[], npos: i32): DbgVars {
+  if !s.var_rows || !has_dbg_vars(r.dbg_vars, r.dbg_pieces) {
     return DbgVars { at: [], rows: [] };
   }
   let seen = dbg_seen_by_slot(seen_slots);
@@ -5990,15 +6070,10 @@ pub function dbg_vars(on: bool, fn_label: string, a: ssa.Alloc, r: irtables.Lowe
   let rows: string[] = [];
   // done[v] is the last variable that has a row for the value v.
   let done = util.minus_ones(a.def_pos.len());
-  for i in 0..r.dbg_slots.len() {
-    let param = "0";
-    if r.dbg_slots[i] < r.n_params {
-      param = "1";
-    }
-    let j: i32 = -1;
-    if r.dbg_slots[i] >= 0 && r.dbg_slots[i] < seen.head.len() {
-      j = seen.head[r.dbg_slots[i]];
-    }
+  for i in 0..r.dbg_vars.len() {
+    let b = r.dbg_vars[i];
+    let row = dbg_row(s, fn_label, b.name, b.ty, b.place);
+    let j = if b.slot >= 0 && b.slot < seen.head.len() { seen.head[b.slot] } else { -1 };
     while j >= 0 {
       let v = dbg_home(a, repl, locs, npos, seen_vals[j]);
       if v >= 0 && done[v] != i {
@@ -6006,14 +6081,14 @@ pub function dbg_vars(on: bool, fn_label: string, a: ssa.Alloc, r: irtables.Lowe
         let lo = a.def_pos[v] + 1;
         let hi = a.hi[v] + 1;
         at = at.with(lo, true).with(hi, true);
-        rows = rows.append(fn_label + "|" + r.dbg_names[i] + "|" + r.dbg_types[i] + "|" + param + "|" + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + locs[v]);
+        rows = rows.append(row + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + locs[v]);
       }
       j = seen.next[j];
     }
   }
   let d = DbgVars { at: at, rows: rows };
   for pieces in r.dbg_pieces {
-    d = dbg_pieces(d, fn_label, a, pieces, repl, seen, seen_vals, locs, npos);
+    d = dbg_pieces(d, dbg_row(s, fn_label, pieces.name, pieces.ty, pieces.place), fn_label, a, pieces, repl, seen, seen_vals, locs, npos);
   }
   d
 }
@@ -6022,7 +6097,7 @@ pub function dbg_vars(on: bool, fn_label: string, a: ssa.Alloc, r: irtables.Lowe
 // Each range between two such moves gets one DW_OP_piece composition. A part
 // with no home in the range is an empty piece. A constant part has its value in
 // the whole function, and a row of one part needs no composition.
-function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
+function dbg_pieces(d: DbgVars, row: string, fn_label: string, a: ssa.Alloc, pieces: irtables.DebugPieces, repl: i32[], seen: DbgSeen, seen_vals: i32[], locs: string[], npos: i32): DbgVars {
   // homes[k] holds the values that hold part k at some point.
   let homes: i32[][] = [];
   let points: i32[] = if pieces.known.len() > 0 { [0, npos] } else { [] };
@@ -6039,7 +6114,6 @@ function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, pieces: irtables
     }
     homes = homes.append(vs);
   }
-  let param = if pieces.param { "1" } else { "0" };
   for k in 1..points.len() {
     let lo = points[k - 1];
     let hi = points[k];
@@ -6064,7 +6138,7 @@ function dbg_pieces(d: DbgVars, fn_label: string, a: ssa.Alloc, pieces: irtables
     if available {
       d = DbgVars {
         at: d.at.with(lo, true).with(hi, true),
-        rows: d.rows.append(fn_label + "|" + pieces.name + "|" + pieces.ty + "|" + param + "|" + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + expr),
+        rows: d.rows.append(row + dbg_label_name(fn_label, lo) + "|" + dbg_label_name(fn_label, hi) + "|" + expr),
       };
     }
   }
@@ -6163,10 +6237,24 @@ pub function emit_debug_rows(s: EmitState): EmitState {
     return s;
   }
   let out = EmitState { ...s, debug_rows: [] };
+  for row in s.switches.debug_types {
+    out = emit_debug_type(out, row);
+  }
   for row in s.debug_rows {
     out = emit_debug_row(out, row);
   }
   out
+}
+
+// Writes a row of `debugtypes` with the tag of each shape that it names.
+function emit_debug_type(own s: EmitState, row: string): EmitState {
+  let parts = row.split("|");
+  for i in 0..parts.len() {
+    if i > 0 && parts[i].starts_with(debugtypes.SHAPE_TAG) {
+      parts = parts.with(i, util.i64_to_string(shape_tag(s, slice_unchecked(parts[i], debugtypes.SHAPE_TAG.len(), parts[i].len()).to_owned())));
+    }
+  }
+  s.write("    .fern_type " + parts.join("|") + "\n")
 }
 
 function emit_debug_row(own s: EmitState, row: string): EmitState {
@@ -6512,11 +6600,12 @@ pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
 
 // The row at the symbol start names the declaration, so a stop on the function's name
 // finds a row for every entry. The first row of the body still ends the prologue.
-pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitState {
+pub function ssa_entry_loc(r: irtables.Lowered, s: EmitState): EmitState {
+  let source = r.source_positions;
   if source.entry.line <= 0 {
     return s;
   }
-  s = open_inlines(EmitState { ...s, dw_pos: sourcepos.pack(source.entry) }, source.inlined);
+  s = open_inlines(EmitState { ...s, dw_pos: sourcepos.pack(source.entry) }, r);
   s.write(loc_row(s, source.entry) + "\n")
 }
 
