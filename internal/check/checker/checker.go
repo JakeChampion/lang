@@ -16063,7 +16063,6 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		var prefix litPrefixScan
 		var litLead ast.Type
 		var beside []int
-		taken := 0
 		for i, el := range n.Elems[1:] {
 			t := checkElem(el)
 			elemTypes = append(elemTypes, t)
@@ -16133,8 +16132,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				beside = nil
 				continue
 			}
-			if c.joinExpects(elemExpected) && isCompositeType(elemExpected) && c.elemsTake(n.Elems[taken:i+2], elemTypes[taken:], elemExpected) {
-				elemT, taken = elemExpected, i+2
+			if c.joinExpects(elemExpected) && c.elemsTake(n.Elems[:i+2], elemTypes, elemExpected) {
+				elemT = elemExpected
 				continue
 			}
 			invalid = true
@@ -16213,6 +16212,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if readsStep(n) {
 			c.keepStepsOpen(n.Array)
 			c.expectedType = stepReadHint(n, c.expectedType)
+		} else if isCompositeType(c.expectedType) {
+			c.expectedType = nil
 		}
 		at := c.checkExpr(n.Array, s)
 		it := c.settleIndexOperand(n.Idx, c.checkExpr(n.Idx, s))
@@ -19528,7 +19529,7 @@ func (c *checker) fillOpenReceiver(recv ast.Expr, t, want ast.Type, s *scope) {
 // It gives the types of e and from.
 func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) (ast.Type, ast.Type) {
 	call, _, _ := c.genericCallProjection(e)
-	if (composedLiteral(e) || call == e && isCompositeType(t) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
+	if (composedLiteral(e) || call == e && isCompositeType(t) && openPartsTake(t, other) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
 		given := other
@@ -22974,7 +22975,8 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 // of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
 func (c *checker) openCallPlace(e ast.Expr) bool {
 	if call, _, _ := c.genericCallProjection(e); call != nil {
-		return c.settledProjectionType(e) == nil
+		t := c.settledProjectionType(e)
+		return t == nil || holdsPolymorphicNumeric(t)
 	}
 	part := c.partOfWhole(e)
 	return part != nil && holdsPolymorphicNumeric(part)
