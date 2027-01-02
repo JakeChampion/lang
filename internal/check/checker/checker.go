@@ -16211,6 +16211,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if readsStep(n) {
 			c.keepStepsOpen(n.Array)
 			c.expectedType = stepReadHint(n, c.expectedType)
+		} else if isCompositeType(c.expectedType) {
+			c.expectedType = nil
 		}
 		at := c.checkExpr(n.Array, s)
 		it := c.settleIndexOperand(n.Idx, c.checkExpr(n.Idx, s))
@@ -22950,7 +22952,8 @@ func (c *checker) declaredFieldType(t ast.Type, field string) ast.Type {
 // of one, such as `of2([3, 1]).v`, whose type still holds an open literal.
 func (c *checker) openCallPlace(e ast.Expr) bool {
 	if call, _, _ := c.genericCallProjection(e); call != nil {
-		return c.settledProjectionType(e) == nil
+		t := c.settledProjectionType(e)
+		return t == nil || holdsPolymorphicNumeric(t)
 	}
 	part := c.partOfWhole(e)
 	return part != nil && holdsPolymorphicNumeric(part)
