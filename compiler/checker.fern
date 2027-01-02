@@ -3480,7 +3480,7 @@ function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
   // Read s before the bind, so that the bind is the last use of s and grows
   // its arrays in place.
   let unsettled = is_integer(t) && untyped_int_tree(v.init, s);
-  let held = s.held_lit_value(v.init);
+  let held = if unsettled { None } else { s.held_lit_value(v.init).map((init: ast.Expr): ast.Expr => s.detached(init, v.name)) };
   let until = s.lit_value_until(v.init);
   let b = s.bind(v.name, t);
   if unsettled {
@@ -3565,9 +3565,7 @@ function type_part_count(t: typeinfo.Type): i32 {
 function (s: Scope) bind_declared(v: ast.StmtVar, t: typeinfo.Type): Scope {
   let held: Option[ast.Expr] = None;
   if v.lit_until.any((u: i64): bool => u > 0) {
-    // An integer literal stands for an integer tree, which can read the
-    // local that it shadows.
-    held = if untyped_int_tree(v.init, s) { Some(astbuild.e_number("0", "", false)) } else { s.held_lit_value(v.init) };
+    held = s.held_for(v.name, v.init);
   }
   let b = s.bind(v.name, t);
   let Some(init) = held else {
@@ -3612,10 +3610,227 @@ function (s: Scope) held_lit_value(e: ast.Expr): Option[ast.Expr] {
     ast.ExprCall(c) => !ast.is_value_block(c),
     _ => false,
   };
-  if composite && untyped_number_value(e, s) {
+  if !composite {
+    return None;
+  }
+  let open = if mlit_is_desugared(e) { any_untyped_number_value(mlit_column(e, 0), s) || any_untyped_number_value(mlit_column(e, 1), s) } else { untyped_number_value(e, s) };
+  if open {
     return Some(e);
   }
   None
+}
+
+// held_number is held_lit_value, or the literal of an untyped number. An
+// integer literal stands for an integer tree, which can read a local that a
+// later binding hides.
+function (s: Scope) held_number(e: ast.Expr): Option[ast.Expr] {
+  if untyped_int_tree(e, s) {
+    return Some(astbuild.e_number("0", "", false));
+  }
+  if numeric_literal_kind(e) != NoLiteral {
+    return Some(e);
+  }
+  s.held_lit_value(e)
+}
+
+// can_hold_literal is false, without a walk of e, when e is no composite
+// literal and no read of a literal local. A bare literal that a pattern
+// matches takes its type from the match, so it is false for that too.
+function (s: Scope) can_hold_literal(e: ast.Expr): bool {
+  match e {
+    ast.ExprIdent(id) => s.lit_locals.has(id.name) || s.lit_values.find(id.name).is_some(),
+    ast.ExprFieldAccess(fa) => s.can_hold_literal(fa.obj),
+    ast.ExprIndex(ix) => s.can_hold_literal(ix.array),
+    ast.ExprCall(c) => mlit_is_desugared(e) || lit_variant_ctor(c, s),
+    ast.ExprTuple(_) | ast.ExprArray(_) | ast.ExprStructLit(_) => true,
+    ast.ExprBytes(_) | ast.ExprNumber(_) | ast.ExprBool(_) | ast.ExprString(_) | ast.ExprUnary(_) | ast.ExprBinary(_) | ast.ExprLambda(_) | ast.ExprMapLit(_) | ast.ExprSlice(_) | ast.ExprFString(_) | ast.ExprZero(_) | ast.ExprUnknown(_) => false,
+  }
+}
+
+// lit_source is the literal that a pattern takes apart when it matches the
+// value e of the type t. It is None when e has no part that is still a literal.
+function (s: Scope) lit_source(e: ast.Expr, t: typeinfo.Type): Option[LitValue] {
+  if let ast.ExprIdent(id) = e {
+    if !id.builtin {
+      if let Some(lv) = s.lit_values.find(id.name) {
+        return if s.lit_value_read(id).is_some() { Some(lv) } else { None };
+      }
+    }
+  }
+  let held = if s.can_hold_literal(e) { s.held_number(e) } else { None };
+  let Some(init) = held else {
+    return None;
+  };
+  Some(LitValue { name: "", init: init, untils: s.lit_value_until(e), ty: t })
+}
+
+// arg_untils is the settle positions of the parts at index k of the type of lv.
+function (lv: LitValue) arg_untils(k: i32): i64[] {
+  let parts = type_parts(lv.ty);
+  if k >= parts.len() || lv.untils.len() != type_part_count(lv.ty) {
+    return [lit_first_until(lv.untils)];
+  }
+  let first = 0;
+  for i in 0..k {
+    first += type_part_count(parts[i]);
+  }
+  lv.untils.slice(first, first + type_part_count(parts[k]))
+}
+
+// declared_untils is the settle positions of a part of lv that its struct or
+// enum declares with the type r. Only a type parameter in r gives a literal.
+function (lv: LitValue) declared_untils(r: typeref.TypeRef, params: string[]): i64[] {
+  if r.args.len() == 0 {
+    let k = util.index_of_str(params, r.base);
+    return if k >= 0 { lv.arg_untils(k) } else { [-1i64] };
+  }
+  let out: i64[] = [];
+  for arg in r.args {
+    out = out.concat(lv.declared_untils(arg, params));
+  }
+  out
+}
+
+function (lv: LitValue) part(init: ast.Expr, untils: i64[]): Option[LitValue] {
+  Some(LitValue { ...lv, init: init, untils: untils })
+}
+
+// with_lit_type is the part of a literal, with the type t of that part.
+function with_lit_type(part: Option[LitValue], t: typeinfo.Type): Option[LitValue] {
+  part.map((lv: LitValue): LitValue => LitValue { ...lv, ty: t })
+}
+
+function lit_tuple_part(source: Option[LitValue], k: i32): Option[LitValue] {
+  let Some(lv) = source else {
+    return None;
+  };
+  let ast.ExprTuple(t) = lv.init else {
+    return None;
+  };
+  if k >= t.elements.len() {
+    return None;
+  }
+  lv.part(t.elements[k], lv.arg_untils(k))
+}
+
+// lit_element_part is the element of an array literal that a loop reads.
+function lit_element_part(source: Option[LitValue], s: Scope): Option[LitValue] {
+  let Some(lv) = source else {
+    return None;
+  };
+  let ast.ExprArray(a) = lv.init else {
+    return None;
+  };
+  for element in a.elements {
+    if untyped_number_value(element, s) {
+      return lv.part(element, lv.untils);
+    }
+  }
+  None
+}
+
+// lit_entry_part is the key, when k is 0, or the value of a map literal that
+// a loop reads.
+function lit_entry_part(source: Option[LitValue], k: i32): Option[LitValue] {
+  let Some(lv) = source else {
+    return None;
+  };
+  let ast.ExprCall(c) = lv.init else {
+    return None;
+  };
+  if !literal_insert(c) || k >= c.args.len() {
+    return None;
+  }
+  lv.part(c.args[k], lv.arg_untils(k))
+}
+
+function lit_field_part(source: Option[LitValue], field: string, s: Scope): Option[LitValue] {
+  let Some(lv) = source else {
+    return None;
+  };
+  let ast.ExprStructLit(sl) = lv.init else {
+    return None;
+  };
+  let Some(value) = lit_value_field(lv.init, field, s) else {
+    return None;
+  };
+  let Some(sig) = s.literal_struct(sl) else {
+    return None;
+  };
+  lv.part(value, lv.declared_untils(typeref.parse_type_ref(sig.field_type_names[sig.field_at(field)]), sig.type_params))
+}
+
+// lit_payload_part is payload k of a literal of the variant that a pattern
+// names as name.
+function lit_payload_part(source: Option[LitValue], name: string, k: i32, s: Scope): Option[LitValue] {
+  let Some(lv) = source else {
+    return None;
+  };
+  let variant = variant_pattern_name(name);
+  let ast.ExprCall(c) = lv.init else {
+    return None;
+  };
+  if !lit_variant_ctor(c, s) || ctor_variant_name(c) != variant || k >= c.args.len() {
+    return None;
+  }
+  let typeinfo.TypeUnion(u) = lv.ty else {
+    return None;
+  };
+  if builtinenums.builtin_enum_of(variant) == u.name {
+    return lv.part(c.args[k], lv.arg_untils(if variant == "Err" { 1 } else { 0 }));
+  }
+  let Some(us) = s.lookup_union(u.name) else {
+    return None;
+  };
+  let Some(ss) = s.lookup_owned_struct(variant, u.name) else {
+    return None;
+  };
+  let at = ss.field_at(astbuild.variant_payload_name(k));
+  if at < 0 || at >= ss.field_type_names.len() {
+    return None;
+  }
+  lv.part(c.args[k], lv.declared_untils(typeref.parse_type_ref(ss.field_type_names[at]), us.type_params))
+}
+
+// held_for is the held_number of e for a local with the name given.
+function (s: Scope) held_for(name: string, e: ast.Expr): Option[ast.Expr] {
+  s.held_number(e).map((init: ast.Expr): ast.Expr => s.detached(init, name))
+}
+
+// detached is the literal init for a local that hides the local name. A read
+// of the hidden local in init becomes the literal that it holds, or a value of
+// its type.
+function (s: Scope) detached(init: ast.Expr, name: string): ast.Expr {
+  if astwalk.count_ident_expr(init, name) == 0 {
+    return init;
+  }
+  let t = s.lookup(name);
+  astwalk.map_expr(init, (e: ast.Expr): ast.Expr => {
+    let ast.ExprIdent(id) = e else {
+      return e;
+    };
+    if id.name != name {
+      return e;
+    }
+    match s.held_number(e) {
+      Some(held) => held,
+      None => ast.cast(astbuild.e_number("0", "", false), typeinfo.spelling(t), false, id.line, id.col, type_to_irtag(t)),
+    }
+  })
+}
+
+// bind_part binds name, which a pattern takes from a value, as a local of the
+// type t. part is the literal that the name holds.
+function (s: Scope) bind_part(name: string, t: typeinfo.Type, part: Option[LitValue]): Scope {
+  let Some(lv) = part else {
+    return s.bind(name, t);
+  };
+  let held = if lit_first_until(lv.untils) > 0 { s.held_for(name, lv.init) } else { None };
+  let b = s.bind(name, t);
+  let Some(init) = held else {
+    return b;
+  };
+  b.with_lit_value(LitValue { name: name, init: init, untils: lv.untils, ty: t })
 }
 
 function (s: Scope) lit_value_init(name: string): Option[ast.Expr] {
@@ -3747,17 +3962,34 @@ pub function destructure_whole(v: ast.StmtVar, s: Scope, t: typeinfo.Type): type
 pub function bind_destructure_names(s: Scope, v: ast.StmtVar, whole: typeinfo.Type): Scope {
   // The last read of s is before the binds, so that they grow it in place.
   let types: typeinfo.Type[] = if ast.record_destr(v.destr) { struct_destr_types(v, whole, s) } else { [] };
+  let source = destr_source(v, s, whole);
+  let parts = v.destr.fields.map((field: string): Option[LitValue] => lit_field_part(source, field, s));
   let out = s;
   if v.destr.at.len() > 0 {
     out = out.bind(v.destr.at, whole);
   }
   if !ast.record_destr(v.destr) {
-    return bind_tuple_destr(out, v.destr, whole);
+    return bind_tuple_destr(out, v.destr, whole, source);
   }
   for i in 0..types.len() {
-    out = out.bind(v.destr.binds[i].name, types[i]);
+    out = out.bind_part(v.destr.binds[i].name, types[i], if i < parts.len() { parts[i] } else { None });
   }
   out
+}
+
+// destr_source is the lit_source of the value that v takes apart. The literal
+// pass gives v the type of that value.
+function destr_source(v: ast.StmtVar, s: Scope, whole: typeinfo.Type): Option[LitValue] {
+  if v.type_name.len() == 0 {
+    return s.lit_source(v.init, whole);
+  }
+  if !v.lit_until.any((u: i64): bool => u > 0) {
+    return None;
+  }
+  let Some(init) = s.held_number(v.init) else {
+    return None;
+  };
+  Some(LitValue { name: "", init: init, untils: v.lit_until, ty: whole })
 }
 
 // struct_destr_types has the type of each bind of a record pattern.
@@ -3833,7 +4065,7 @@ function struct_destr_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): uti
   out
 }
 
-function bind_tuple_destr(out: Scope, d: ast.Destr, whole: typeinfo.Type): Scope {
+function bind_tuple_destr(out: Scope, d: ast.Destr, whole: typeinfo.Type, source: Option[LitValue]): Scope {
   let elems: typeinfo.Type[] = [];
   match whole {
     typeinfo.TypeTuple(tt) => {
@@ -3847,9 +4079,9 @@ function bind_tuple_destr(out: Scope, d: ast.Destr, whole: typeinfo.Type): Scope
       et = elems[i];
     }
     if d.binds[i].nested.len() > 0 {
-      out = bind_tuple_destr(out, d.binds[i].nested[0], et);
+      out = bind_tuple_destr(out, d.binds[i].nested[0], et, with_lit_type(lit_tuple_part(source, i), et));
     } else if d.binds[i].name.len() > 0 {
-      out = out.bind(d.binds[i].name, et);
+      out = out.bind_part(d.binds[i].name, et, lit_tuple_part(source, i));
     }
   }
   out
@@ -5616,26 +5848,26 @@ function bind_names_as(arm: Scope, pv: ast.PatVariant, t: typeinfo.Type): Scope 
 }
 
 // The names of a record pattern on a struct, with the types of its fields.
-function bind_struct_fields(arm: Scope, look: Scope, pv: ast.PatVariant, st: typeinfo.TypeStruct): Scope {
+function bind_struct_fields(arm: Scope, look: Scope, pv: ast.PatVariant, st: typeinfo.TypeStruct, source: Option[LitValue]): Scope {
   if pv.at_binding.len() > 0 && pv.at_binding != "_" {
     arm = arm.bind(pv.at_binding, typeinfo.TypeStruct(st));
   }
   for i in 0..pv.field_names.len() {
     let name = ast.payload_binder(pv, i);
     if name.len() > 0 && name != "_" {
-      arm = arm.bind(name, struct_field_type(st, pv.field_names[i], look));
+      arm = arm.bind_part(name, struct_field_type(st, pv.field_names[i], look), lit_field_part(source, pv.field_names[i], look));
     }
   }
   arm
 }
 
-function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, whole: typeinfo.Type): Scope {
+function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, whole: typeinfo.Type, source: Option[LitValue]): Scope {
   if open_value(whole) {
     return bind_names_as(arm, pvin0, whole);
   }
   let scalar_name = scalar_binding_name(pvin0, whole, look);
   if scalar_name.len() > 0 {
-    arm = arm.bind(scalar_name, whole);
+    arm = arm.bind_part(scalar_name, whole, source);
     if pvin0.at_binding.len() > 0 {
       arm = arm.bind(pvin0.at_binding, whole);
     }
@@ -5648,7 +5880,7 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
       return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
     }
     if ast.is_record_pattern(pvin0) {
-      return bind_struct_fields(arm, look, pvin0, st);
+      return bind_struct_fields(arm, look, pvin0, st, source);
     }
   } else if !is_unknown(whole) && !union_type(whole) {
     return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
@@ -5674,12 +5906,12 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
     sc = sc.bind(pv.at_binding, whole);
   }
   if pv.binding.len() > 0 && pv.binding != "_" {
-    sc = sc.bind(pv.binding, variant_pattern_payload_type(look, pv.type_name, whole, 0));
+    sc = sc.bind_part(pv.binding, variant_pattern_payload_type(look, pv.type_name, whole, 0), lit_payload_part(source, pv.type_name, 0, look));
   }
   for k in 0..pv.extra_bindings.len() {
     let nm = pv.extra_bindings[k];
     if nm.len() > 0 && nm != "_" {
-      sc = sc.bind(nm, variant_pattern_payload_type(look, pv.type_name, whole, k + 1));
+      sc = sc.bind_part(nm, variant_pattern_payload_type(look, pv.type_name, whole, k + 1), lit_payload_part(source, pv.type_name, k + 1, look));
     }
   }
   sc
@@ -12044,7 +12276,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
             if !open && !is_primitive_type(sct) {
               ok = false;
             }
-            armScope = annotate_arm_scope(arm, s, sct);
+            armScope = annotate_arm_scope(arm, s, sct, m.scrutinee);
           },
           ast.PatWildcard => {},
           ast.PatVariant(pv) => {
@@ -12052,7 +12284,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
             let found: bool = match s.lookup_variant(pvn) { Some(_) => true, None => false };
             let builtin_arm = union_name.len() > 0 && builtinenums.builtin_enum_of(pvn) == union_name;
             if open || scalar_binding_name(pv, sct, s).len() > 0 {
-              armScope = bind_variant_payloads(armScope, s, pv, sct);
+              armScope = bind_variant_payloads(armScope, s, pv, sct, s.lit_source(m.scrutinee, sct));
             } else if !found && !builtin_arm {
               ok = false;
             } else {
@@ -12065,7 +12297,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
                   ok = false;
                 }
               }
-              armScope = bind_variant_payloads(armScope, s, pv, sct);
+              armScope = bind_variant_payloads(armScope, s, pv, sct, s.lit_source(m.scrutinee, sct));
             }
           }
         }
@@ -13808,7 +14040,7 @@ function ret_diags(stmts: ast.Stmt[], s: Scope, ret_ty: typeinfo.Type, unions: U
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = util.append_diags(out, ret_diags(arm.body, annotate_arm_scope(arm, cur, whole), ret_ty, unions));
+          out = util.append_diags(out, ret_diags(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), ret_ty, unions));
         }
       },
       ast.StmtDefer(d) => {
@@ -13909,7 +14141,7 @@ function vb_ret_diags(body: ast.Stmt[], s: Scope, ret_ty: typeinfo.Type, unions:
       out = util.append_diags(out, ret_diags_in_exprs(body[i], cur, ret_ty, unions, is_void));
       let whole = check_expr(m.scrutinee, cur);
       for arm in m.arms {
-        out = util.append_diags(out, vb_ret_diags(arm.body, annotate_arm_scope(arm, cur, whole), ret_ty, unions, is_void));
+        out = util.append_diags(out, vb_ret_diags(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), ret_ty, unions, is_void));
       }
       return out;
     },
@@ -13966,7 +14198,7 @@ function void_ret_diags(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.D
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = util.append_diags(out, void_ret_diags(arm.body, annotate_arm_scope(arm, cur, whole), unions));
+          out = util.append_diags(out, void_ret_diags(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), unions));
         }
       },
       ast.StmtDefer(d) => {
@@ -14592,7 +14824,7 @@ function slc_walk(stmts: ast.Stmt[], fname: string, s: Scope, params: string[], 
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          let wa = slc_walk(arm.body, fname, annotate_arm_scope(arm, cur, whole), params, localarr, tainted, held, sums, vix, ret_is_view, dep.inside(cur));
+          let wa = slc_walk(arm.body, fname, annotate_arm_scope(arm, cur, whole, m.scrutinee), params, localarr, tainted, held, sums, vix, ret_is_view, dep.inside(cur));
           out = util.append_diags(out, wa.diags);
           viewed = merge_view_names(viewed, wa.viewed);
         }
@@ -15849,7 +16081,7 @@ function mc_walk_body(stmts: ast.Stmt[], s: Scope, ret: string, structs: ast.Str
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          let inner = annotate_arm_scope(arm, cur, whole);
+          let inner = annotate_arm_scope(arm, cur, whole, m.scrutinee);
           // A match on a marked value resolves it. A match on an array, a
           // tuple, an Option or a Result gives each part to its binding.
           let names = if mc_builtin_subject(whole) { astwalk.pattern_binders(arm.pattern, []) } else { [] };
@@ -16010,7 +16242,7 @@ function lambda_exits(body: ast.Stmt[], scope: Scope, own acc: LambdaExits): Lam
       ast.StmtMatch(m) => {
         let whole = expr_type(m.scrutinee, cur);
         for a in m.arms {
-          acc = lambda_exits(a.body, arm_scope(a, cur, whole), acc);
+          acc = lambda_exits(a.body, annotate_arm_scope(a, cur, whole, m.scrutinee), acc);
         }
       },
       _ => {}
@@ -17118,7 +17350,7 @@ function unsafe_stmts(stmts: ast.Stmt[], s: Scope, inside: bool): util.Diag[] {
         out = util.append_diags(out, unsafe_expr(m.scrutinee, cur, inside));
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          let asc = annotate_arm_scope(arm, cur, whole);
+          let asc = annotate_arm_scope(arm, cur, whole, m.scrutinee);
           if let Some(guard) = arm.guard {
             out = util.append_diags(out, unsafe_expr(guard, asc, inside));
           }
@@ -17170,7 +17402,7 @@ function lret_stmts(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.Diag[
         out = util.append_diags(out, lret_expr(m.scrutinee, cur, unions, ""));
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = util.append_diags(out, lret_stmts(arm.body, annotate_arm_scope(arm, cur, whole), unions));
+          out = util.append_diags(out, lret_stmts(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), unions));
         }
       },
       ast.StmtDefer(d) => {
@@ -18549,7 +18781,7 @@ function with_branch_types(own out: BranchValues, st: ast.Stmt, dest: typeinfo.T
     ast.StmtMatch(m) => {
       let whole = check_expr(m.scrutinee, s);
       for arm in m.arms {
-        out = with_body_types(out, arm.body, dest, annotate_arm_scope(arm, s, whole));
+        out = with_body_types(out, arm.body, dest, annotate_arm_scope(arm, s, whole, m.scrutinee));
       }
       return out;
     },
@@ -19012,7 +19244,7 @@ function mx_stmts(stmts: ast.Stmt[], s: Scope, unions: UnionSig[], enums: ast.En
           let armScope = cur;
           match arm.pattern {
             ast.PatVariant(pv) => {
-              armScope = bind_variant_payloads(armScope, cur, pv, check_expr(m.scrutinee, cur));
+              armScope = bind_variant_payloads(armScope, cur, pv, check_expr(m.scrutinee, cur), cur.lit_source(m.scrutinee, check_expr(m.scrutinee, cur)));
             },
             _ => {}
           }
@@ -22086,7 +22318,7 @@ function vb_settles(body: ast.Stmt[], want: typeinfo.Type, s: Scope): bool {
     ast.StmtMatch(m) => {
       let whole = check_expr(m.scrutinee, cur);
       for arm in m.arms {
-        if !vb_settles(arm.body, want, annotate_arm_scope(arm, cur, whole)) {
+        if !vb_settles(arm.body, want, annotate_arm_scope(arm, cur, whole, m.scrutinee)) {
           return false;
         }
       }
@@ -26138,6 +26370,19 @@ function block_scope(c: ast.ExprCall, s: Scope): Scope {
 // the destination of the block. A block with no destination that gives a
 // generic call returns to the type of the block, not to the type that the
 // parser guesses from its value.
+// joined_local is body, whose first statement declares the local that holds
+// the value of each arm, where that local has the type t of the block. The
+// placeholder of the parser gives it an i32.
+function joined_local(body: ast.Stmt[], t: typeinfo.Type, s: Scope): ast.Stmt[] {
+  if !is_unknown(t) {
+    return vb_local_typed(body, t, s);
+  }
+  let ast.StmtVar(v) = body[0] else {
+    return body;
+  };
+  body.with(0, ast.StmtVar(ast.StmtVar { ...v, init: astbuild.e_unknown(ast.REPORTED) }))
+}
+
 function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag[] {
   if let ast.ExprLambda(lm) = c.callee {
     if ast.is_value_block(c) && !is_unknown(dest) {
@@ -26145,6 +26390,9 @@ function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag
     }
     if ast.is_value_block(c) && generic_call_value(ast.ExprCall(c), s) && !vb_arms_differ(ast.ExprCall(c), s) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(check_call_expr(c, s)));
+    }
+    if ast.is_value_block(c) && vb_untyped_local(lm.body).len() > 0 {
+      return call_diags(ast.ExprLambda(ast.ExprLambda { ...lm, body: joined_local(lm.body, check_call_expr(c, s), s) }), s);
     }
   }
   call_diags(c.callee, s)
@@ -26352,7 +26600,7 @@ function type_at(e: ast.Expr, dest: typeinfo.Type, s: Scope): typeinfo.Type {
   if let ast.ExprTuple(tup) = e {
     if let typeinfo.TypeTuple(dt) = dest {
       let plain = check_expr(e, s);
-      if !open_call(plain) {
+      if !open_call(plain) && !(type_contains_unknown(plain) && holds_untyped_open(e, s)) {
         return plain;
       }
       let elems: typeinfo.Type[] = [];
@@ -26394,8 +26642,9 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     }
     return t_array(anchor);
   }
+  // A block with an open call and a literal has no type until elem gives one.
   let plain = check_expr(e, s);
-  if !open_call(plain) {
+  if !open_call(plain) && !(type_contains_unknown(plain) && holds_untyped_open(e, s)) {
     return plain;
   }
   let types: typeinfo.Type[] = [];
@@ -26406,7 +26655,8 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_unknown(OPEN_CALL);
   }
   if !any_open_call(types) {
-    return t_array(first_typed(types));
+    let first = first_typed(types);
+    return if open_call(plain) || !type_contains_unknown(first) { t_array(first) } else { plain };
   }
   // An open element at a structure over the type parameters of the call
   // shares them, so a typed element gives the type. A bare type parameter
@@ -27270,7 +27520,7 @@ function with_scoped_leaves(own out: ScopedLeaf[], body: ast.Stmt[], s: Scope): 
   if let ast.StmtMatch(m) = last {
     let whole = lit_place_at(lit_scrutinee_site(m.scrutinee), cur).unwrap_or(check_expr(m.scrutinee, cur));
     for arm in m.arms {
-      out = with_scoped_leaves(out, arm.body, annotate_arm_scope(arm, cur, whole));
+      out = with_scoped_leaves(out, arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee));
     }
   }
   out
@@ -29405,7 +29655,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
           let armScope = cur;
           match elem.pattern {
             ast.PatLiteral(_) => {
-              armScope = annotate_arm_scope(elem, cur, mst);
+              armScope = annotate_arm_scope(elem, cur, mst, m.scrutinee);
             },
             ast.PatVariant(apv) => {
               let foreign = false;
@@ -29413,7 +29663,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                 foreign = cur.has_union(amu.name) && !is_variant_of(variant_pattern_name(apv.type_name), amu.name, cur.unions);
               }
               if !foreign {
-                armScope = bind_variant_payloads(armScope, cur, apv, mst);
+                armScope = bind_variant_payloads(armScope, cur, apv, mst, cur.lit_source(m.scrutinee, mst));
                 out = util.append_diags(out, generic_binder_diags(apv, cur, mst, elem.line, elem.col));
                 out = util.append_diags(out, nested_binder_diags(elem.pattern, mst, cur, elem.line, elem.col));
               }
@@ -29600,7 +29850,7 @@ function assign_match_diags(m: ast.StmtMatch, cur: Scope, unions: UnionSig[]): u
   let whole = check_expr(m.scrutinee, cur);
   let out: util.Diag[] = [];
   for arm in m.arms {
-    let arm_scope = annotate_arm_scope(arm, cur, whole);
+    let arm_scope = annotate_arm_scope(arm, cur, whole, m.scrutinee);
     out = util.append_diags(out, stmts_assign_diags(arm.body, arm_scope, unions));
   }
   let subject: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: m.scrutinee, line: m.line, op: ast.NoOp });
@@ -29608,7 +29858,7 @@ function assign_match_diags(m: ast.StmtMatch, cur: Scope, unions: UnionSig[]): u
   for arm in m.arms {
     if let Some(written) = arm.guard {
       let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: written, line: arm.line, op: ast.NoOp });
-      out = util.append_diags(out, assign_stmt_own_lambdas(guard, annotate_arm_scope(arm, cur, whole), unions));
+      out = util.append_diags(out, assign_stmt_own_lambdas(guard, annotate_arm_scope(arm, cur, whole, m.scrutinee), unions));
     }
   }
   out
@@ -44462,7 +44712,7 @@ function ow_pattern_scope(pat: ast.Pattern, scope: Scope, whole: typeinfo.Type):
     return ow_tuple_scope(pv.elems, pv.at_binding, scope, whole);
   }
   let arm = ast.MatchArm { pattern: pat, body: [], guard: None, line: 0, col: 0, alt_cont: false };
-  let out = annotate_arm_scope(arm, scope, whole);
+  let out = arm_scope(arm, scope, whole);
   let payload = variant_pattern_payload_type(scope, pv.type_name, whole, 0);
   if pv.elems.len() > 0 {
     out = ow_tuple_scope(pv.elems, "", out, payload);
@@ -51798,7 +52048,7 @@ function inst_stmt(st: ast.Stmt, cur: Scope, gens: Templates, own acc: Inst[]): 
     ast.StmtMatch(m) => {
       let whole = check_expr(m.scrutinee, cur);
       for arm in m.arms {
-        out = inst_stmts(arm.body, annotate_arm_scope(arm, cur, whole), gens, out);
+        out = inst_stmts(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), gens, out);
       }
     },
     ast.StmtDefer(d) => {
@@ -53293,7 +53543,7 @@ pub function first_returned(body: ast.Stmt[], scope: Scope): (ast.Expr, Scope) {
       ast.StmtMatch(m) => {
         let whole = expr_type(m.scrutinee, scope);
         for a in m.arms {
-          let (v, vs) = first_returned(a.body, arm_scope(a, scope, whole));
+          let (v, vs) = first_returned(a.body, annotate_arm_scope(a, scope, whole, m.scrutinee));
           if !parser.bare_return(v) {
             return (v, vs);
           }
@@ -53310,8 +53560,10 @@ pub function first_returned(body: ast.Stmt[], scope: Scope): (ast.Expr, Scope) {
   (none, scope)
 }
 
+// arm_scope is the scope of arm when no check reads the literals that its
+// names hold.
 pub function arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): Scope {
-  annotate_arm_scope(arm, s, whole)
+  arm_scope_from(arm, s, whole, None)
 }
 
 pub function module_scopes(mod: ast.Module): Scope[] {
@@ -53434,7 +53686,7 @@ function unknown_site_within(st: ast.Stmt, s: Scope): UnknownSite {
     ast.StmtMatch(m) => {
       let whole = check_expr(m.scrutinee, s);
       for arm in m.arms {
-        let a = unknown_site(arm.body, annotate_arm_scope(arm, s, whole));
+        let a = unknown_site(arm.body, annotate_arm_scope(arm, s, whole, m.scrutinee));
         if a.found {
           return a;
         }
@@ -53978,7 +54230,7 @@ function settle_branches_at(body: ast.Stmt[], t: typeinfo.Type, s: Scope): ast.S
     let whole = lit_place_at(lit_scrutinee_site(m.scrutinee), s).unwrap_or(check_expr(m.scrutinee, s));
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: settle_branches_at(arm.body, t, annotate_arm_scope(arm, s, whole)) });
+      arms = arms.append(ast.MatchArm { ...arm, body: settle_branches_at(arm.body, t, annotate_arm_scope(arm, s, whole, m.scrutinee)) });
     }
     return body.with(at, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
   }
@@ -54281,10 +54533,11 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let lta = annotate_typed(operand_before_annotate(b.left, b.right, s), s);
       let lt = typed_type(lta, b.left, s);
       let placed = (b.op == ast.EqOp || b.op == ast.NeOp) && compares_open_call(b, lt, check_expr(b.right, s), s);
-      let rta = annotate_typed(if placed { settle_open_operand(b.right, settled_literal_parts(lt), s) } else { operand_before_annotate(b.right, b.left, s) }, s);
+      let operand = if placed { settle_open_operand(b.right, settled_literal_parts(lt), s) } else { operand_before_annotate(b.right, b.left, s) };
+      let rta = annotate_typed(operand, s);
       let left = lta.e;
       let right = rta.e;
-      let rt = typed_type(rta, b.right, s);
+      let rt = typed_type(rta, if placed { operand } else { b.right }, s);
       if is_integer(lt) && is_integer(rt) {
         if int_literal_side(b.left, s) && !int_literal_side(b.right, s) {
           left = annotated_int_side(b.left, left, rt, s);
@@ -54303,7 +54556,8 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         left = settle_number_side(left, rt, s);
         lt = rt;
       }
-      let (olt, ort) = literal_operands(b, lt, rt, s);
+      // A placed operand has its type already.
+      let (olt, ort) = if placed { (lt, rt) } else { literal_operands(b, lt, rt, s) };
       if !type_eq(lt, olt) {
         left = settle_at(left, olt, s);
       }
@@ -55214,7 +55468,7 @@ function stamped_results(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): ast.S
       let whole = check_expr(m.scrutinee, cur);
       let arms: ast.MatchArm[] = [];
       for arm in m.arms {
-        arms = arms.append(ast.MatchArm { ...arm, body: stamped_results(arm.body, dest, annotate_arm_scope(arm, cur, whole)) });
+        arms = arms.append(ast.MatchArm { ...arm, body: stamped_results(arm.body, dest, annotate_arm_scope(arm, cur, whole, m.scrutinee)) });
       }
       return body.with(last, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
     },
@@ -55249,7 +55503,7 @@ function stamped_store(st: ast.Stmt, name: string, dest: typeinfo.Type, s: Scope
     let whole = check_expr(m.scrutinee, s);
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: stamped_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole)) });
+      arms = arms.append(ast.MatchArm { ...arm, body: stamped_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole, m.scrutinee)) });
     }
     return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
   }
@@ -55582,7 +55836,9 @@ function range_bound_types(iter: ast.Expr, s: Scope): typeinfo.Type[] {
 
 function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
   let body = s.enter_loop();
-  let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
+  let t = range_var_type(fr.iter, s);
+  let part: Option[LitValue] = if range_bound_types(fr.iter, s).len() == 0 { Some(LitValue { name: "", init: astbuild.e_number("0", "", false), untils: [LIT_NEVER], ty: t }) } else { None };
+  let bound = bind_for_element(body, fr, t, part);
   if bound.bound_count() > body.bound_count() {
     let id = bound.step_id(StepRange, "", t_unknown(""));
     bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.bound_count() - 1), id: id };
@@ -55601,33 +55857,45 @@ function iterable_binding(fr: ast.StmtFor, it: typeinfo.Type, s: Scope): ForBind
   let body = s.enter_loop();
   match it {
     typeinfo.TypeString(_) => {
-      return ForBinding { scope: bind_for_element(body, fr, typeinfo.t_u8()), valid: fr.destr.binds.len() == 0 };
+      return ForBinding { scope: bind_for_element(body, fr, typeinfo.t_u8(), None), valid: fr.destr.binds.len() == 0 };
     },
     typeinfo.TypeArray(ta) => {
-      return ForBinding { scope: bind_for_element(body, fr, ta.elem), valid: true };
+      return ForBinding { scope: bind_for_element(body, fr, ta.elem, with_lit_type(lit_element_part(s.lit_source(fr.iter, it), s), ta.elem)), valid: true };
     },
     typeinfo.TypeMap(tm) => {
       let pattern = fr.destr;
       if pattern.binds.len() == 0 {
         pattern = ast.tuple_destr([fr.var_name]);
       }
-      return ForBinding { scope: bind_tuple_destr(body, pattern, t_tuple([tm.key, tm.value])), valid: pattern.binds.len() == 2 };
+      let source = s.lit_source(fr.iter, it);
+      let bound = body;
+      let entry = [tm.key, tm.value];
+      for k in 0..pattern.binds.len() {
+        let et = if k < entry.len() { entry[k] } else { t_unknown("binding") };
+        let part = with_lit_type(lit_entry_part(source, k), et);
+        if pattern.binds[k].nested.len() > 0 {
+          bound = bind_tuple_destr(bound, pattern.binds[k].nested[0], et, part);
+        } else if pattern.binds[k].name.len() > 0 {
+          bound = bound.bind_part(pattern.binds[k].name, et, part);
+        }
+      }
+      return ForBinding { scope: bound, valid: pattern.binds.len() == 2 };
     },
     _ => {
       let sub = iter_subject(it, s);
-      return ForBinding { scope: bind_for_element(body, fr, sub.elem), valid: sub.ok };
+      return ForBinding { scope: bind_for_element(body, fr, sub.elem, None), valid: sub.ok };
     }
   }
 }
 
-function bind_for_element(s: Scope, fr: ast.StmtFor, ty: typeinfo.Type): Scope {
+function bind_for_element(s: Scope, fr: ast.StmtFor, ty: typeinfo.Type, part: Option[LitValue]): Scope {
   if fr.destr.binds.len() > 0 {
-    return bind_tuple_destr(s, fr.destr, ty);
+    return bind_tuple_destr(s, fr.destr, ty, part);
   }
   if fr.var_name == "_" {
     return s;
   }
-  s.bind(fr.var_name, ty)
+  s.bind_part(fr.var_name, ty, part)
 }
 
 pub function for_body_scope(fr: ast.StmtFor, s: Scope): Scope {
@@ -55652,7 +55920,14 @@ function annotate_variant_struct(name: string, s: Scope): string {
   ""
 }
 
-function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): Scope {
+// annotate_arm_scope is the scope of arm, which matches scrutinee of the type
+// whole.
+function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type, scrutinee: ast.Expr): Scope {
+  let source = if let ast.PatVariant(_) = arm.pattern { s.lit_source(scrutinee, whole) } else { None };
+  arm_scope_from(arm, s, whole, source)
+}
+
+function arm_scope_from(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type, source: Option[LitValue]): Scope {
   match arm.pattern {
     ast.PatLiteral(literal) => {
       if literal.at_binding.len() > 0 {
@@ -55663,9 +55938,9 @@ function annotate_arm_scope(arm: ast.MatchArm, s: Scope, whole: typeinfo.Type): 
     ast.PatVariant(pv) => {
       let vn = annotate_variant_struct(pv.type_name, s);
       if vn.len() == 0 {
-        return bind_variant_payloads(s, s, pv, whole);
+        return bind_variant_payloads(s, s, pv, whole, source);
       }
-      return bind_variant_payloads(s, s, ast.PatVariant { ...pv, type_name: vn }, whole);
+      return bind_variant_payloads(s, s, ast.PatVariant { ...pv, type_name: vn }, whole, source);
     },
     ast.PatWildcard => {
       return s;
@@ -55693,7 +55968,7 @@ function annotate_match_stmt(m: ast.StmtMatch, s: Scope): ast.Stmt {
   let whole = typed_type(scrutinee, m.scrutinee, s);
   for arm in m.arms {
     let pattern = annotate_pattern(arm.pattern, whole, s);
-    let asc = annotate_arm_scope(arm, s, whole);
+    let asc = annotate_arm_scope(arm, s, whole, m.scrutinee);
     let g = arm.guard;
     if let Some(guard) = arm.guard {
       g = Some(annotate_expr(guard, asc));
@@ -56041,6 +56316,22 @@ function bound_call_param_types(c: ast.ExprCall, s: Scope): typeinfo.Type[] {
 // settle_open_operand is the operand e at the type t of the other operand. Each
 // open call in e has written type arguments, and each literal has its type.
 function settle_open_operand(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => settle_open_operand(el, at.elem, s)) });
+    }
+  }
+  if let ast.ExprTuple(te) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if te.elements.len() == tt.elements.len() {
+        let parts: ast.Expr[] = [];
+        for i in 0..te.elements.len() {
+          parts = parts.append(settle_open_operand(te.elements[i], tt.elements[i], s));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...te, elements: parts });
+      }
+    }
+  }
   settle_before_annotate(settle_at(stamped_at_dest(e, t, s), t, s), t, s)
 }
 
@@ -56356,7 +56647,7 @@ function vb_assigned_stores(stmts: ast.Stmt[], name: string, dest: typeinfo.Type
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = vb_assigned_stores(arm.body, name, dest, annotate_arm_scope(arm, cur, whole), out);
+          out = vb_assigned_stores(arm.body, name, dest, annotate_arm_scope(arm, cur, whole, m.scrutinee), out);
         }
       },
       ast.StmtDefer(d) => {
@@ -57028,7 +57319,7 @@ function vb_retype_tails(body: ast.Stmt[], dest: string, s: Scope): ast.Stmt[] {
     let whole = check_expr(m.scrutinee, cur);
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_tails(arm.body, dest, annotate_arm_scope(arm, cur, whole)) });
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_tails(arm.body, dest, annotate_arm_scope(arm, cur, whole, m.scrutinee)) });
     }
     return body.with(at, ast.StmtMatch(ast.StmtMatch { ...m, arms: arms }));
   }
@@ -57059,7 +57350,7 @@ function vb_retype_store(st: ast.Stmt, name: string, dest: string, s: Scope): as
     let whole = check_expr(m.scrutinee, s);
     let arms: ast.MatchArm[] = [];
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole)) });
+      arms = arms.append(ast.MatchArm { ...arm, body: vb_retype_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole, m.scrutinee)) });
     }
     return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
   }
@@ -57449,7 +57740,7 @@ function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
   let whole = check_expr(m.scrutinee, s);
   for arm0 in m.arms {
     let arm = ast.MatchArm { ...arm0, pattern: rescope_pattern(arm0.pattern, whole, s) };
-    let asc = annotate_arm_scope(arm, s, whole);
+    let asc = annotate_arm_scope(arm, s, whole, m.scrutinee);
     let g = arm.guard;
     if let Some(guard) = arm.guard {
       g = Some(pretype_expr(guard, asc));
@@ -57825,7 +58116,7 @@ function scoped_stmt(st: ast.Stmt, w: ScopedRewrite): ast.Stmt {
   if let ast.StmtMatch(m) = st {
     let whole = check_expr(m.scrutinee, w.s);
     let arms = m.arms.map((arm: ast.MatchArm): ast.MatchArm => {
-      let inner = ScopedRewrite { ...w, s: annotate_arm_scope(arm, w.s, whole) };
+      let inner = ScopedRewrite { ...w, s: annotate_arm_scope(arm, w.s, whole, m.scrutinee) };
       ast.MatchArm { ...arm, body: scoped_body(arm.body, inner), guard: arm.guard.map((g: ast.Expr): ast.Expr => scoped_expr(g, inner)) }
     });
     return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: scoped_expr(m.scrutinee, w), arms: arms });
@@ -58082,7 +58373,7 @@ function qualify_value_body(body: ast.Stmt[], s: Scope, want: typeinfo.Type, col
     let arms: ast.MatchArm[] = [];
     let scrut = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      arms = arms.append(ast.MatchArm { ...arm, body: qualify_value_body(arm.body, annotate_arm_scope(arm, cur, scrut), want, coll) });
+      arms = arms.append(ast.MatchArm { ...arm, body: qualify_value_body(arm.body, annotate_arm_scope(arm, cur, scrut, m.scrutinee), want, coll) });
     }
     return out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: qualify_expr(m.scrutinee, none, cur, coll), arms: arms }));
   }
@@ -59934,7 +60225,7 @@ function lit_call_literal_tails(body: ast.Stmt[], s: Scope, st: LitInfer, k: i32
   if let ast.StmtMatch(m) = last {
     let whole = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      st = lit_call_literal_tails(arm.body, annotate_arm_scope(arm, cur, whole), st, k);
+      st = lit_call_literal_tails(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), st, k);
     }
   }
   st
@@ -62185,7 +62476,7 @@ function lit_walk_arms(body: ast.Stmt[], opens: bool, s: Scope, st: LitInfer): L
     mst = mst.with_lit_place(LitPlace { site: lit_scrutinee_site(m.scrutinee), held: whole, settles: false });
   }
   for arm in m.arms {
-    let asc = annotate_arm_scope(arm, cur, whole);
+    let asc = annotate_arm_scope(arm, cur, whole, m.scrutinee);
     if let Some(guard) = arm.guard {
       mst = lit_expr(guard, asc, mst);
     }
@@ -62282,11 +62573,11 @@ function lit_walked_scrutinee(m: ast.StmtMatch, walked: bool, s: Scope, st: LitI
 }
 
 // A walked arm takes the scope of its tail from the walk.
-function lit_walked_arm_scope(arm: ast.MatchArm, walked: bool, s: Scope, whole: typeinfo.Type): Scope {
+function lit_walked_arm_scope(arm: ast.MatchArm, walked: bool, s: Scope, whole: typeinfo.Type, scrutinee: ast.Expr): Scope {
   if walked {
     return s;
   }
-  annotate_arm_scope(arm, s, whole)
+  annotate_arm_scope(arm, s, whole, scrutinee)
 }
 
 // lit_walk_first is the count of literal ids before the walk of the arms of
@@ -62349,7 +62640,7 @@ function lit_match_arms(m: ast.StmtMatch, s: Scope, ids: i32[], st: LitInfer): (
   let n = 0;
   let kids = ids;
   for arm in m.arms {
-    let asc = lit_walked_arm_scope(arm, walked, s, whole);
+    let asc = lit_walked_arm_scope(arm, walked, s, whole, m.scrutinee);
     if !walked {
       if let Some(guard) = arm.guard {
         out = lit_expr(guard, asc, out);
@@ -63898,7 +64189,8 @@ function lit_typed_value(e: ast.Expr, s: Scope): bool {
 
 function lit_any_typed_value(es: ast.Expr[], s: Scope): bool {
   for e in es {
-    if lit_typed_value(e, s) {
+    let (leaves, block) = scoped_leaves(e, s);
+    if if block { leaves.any((v: ScopedLeaf): bool => lit_typed_value(v.value, v.scope)) } else { lit_typed_value(e, s) } {
       return true;
     }
   }
@@ -67133,7 +67425,7 @@ function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
-          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole), out);
+          out = scoped_returned_values(arm.body, annotate_arm_scope(arm, cur, whole, m.scrutinee), out);
         }
       },
       ast.StmtVar(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {}
@@ -68675,7 +68967,7 @@ function lit_float_call_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope, s
   if let ast.StmtMatch(m) = last {
     let whole = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      st = lit_float_call_tails(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+      st = lit_float_call_tails(arm.body, want, annotate_arm_scope(arm, cur, whole, m.scrutinee), st);
     }
   }
   st
@@ -68723,7 +69015,7 @@ function lit_float_leaves(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: L
   if let ast.StmtMatch(m) = last {
     let whole = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      st = lit_float_leaves(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+      st = lit_float_leaves(arm.body, want, annotate_arm_scope(arm, cur, whole, m.scrutinee), st);
     }
   }
   st
@@ -68874,7 +69166,7 @@ function lit_stored_float_tails(body: ast.Stmt[], want: typeinfo.Type, s: Scope,
   if let ast.StmtMatch(m) = last {
     let whole = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      st = lit_stored_float_tails(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+      st = lit_stored_float_tails(arm.body, want, annotate_arm_scope(arm, cur, whole, m.scrutinee), st);
     }
   }
   st
@@ -68890,7 +69182,7 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.T
     let (whole, sst) = lit_walked_scrutinee(m, walked, s, st);
     st = sst;
     for arm in m.arms {
-      let cur = lit_walked_arm_scope(arm, walked, s, whole);
+      let cur = lit_walked_arm_scope(arm, walked, s, whole, m.scrutinee);
       if !walked {
         if let Some(guard) = arm.guard {
           st = lit_expr(guard, cur, st);
@@ -69078,7 +69370,7 @@ function lit_float_body(body: ast.Stmt[], want: typeinfo.Type, s: Scope, st: Lit
   if let ast.StmtMatch(m) = last {
     let whole = check_expr(m.scrutinee, cur);
     for arm in m.arms {
-      st = lit_float_body(arm.body, want, annotate_arm_scope(arm, cur, whole), st);
+      st = lit_float_body(arm.body, want, annotate_arm_scope(arm, cur, whole, m.scrutinee), st);
     }
   }
   st
@@ -71311,7 +71603,7 @@ function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], 
   let (whole, mst) = lit_walked_scrutinee(m, walked, cur, out);
   let acc = types;
   for arm in m.arms {
-    let asc = lit_walked_arm_scope(arm, walked, cur, whole);
+    let asc = lit_walked_arm_scope(arm, walked, cur, whole, m.scrutinee);
     if !walked {
       if let Some(guard) = arm.guard {
         mst = lit_expr(guard, asc, mst);
@@ -72529,7 +72821,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
     ast.StmtMatch(m) => {
       let (whole, out) = lit_scrutinee(m.scrutinee, s, st);
       for arm in m.arms {
-        let asc = annotate_arm_scope(arm, s, whole);
+        let asc = annotate_arm_scope(arm, s, whole, m.scrutinee);
         if let Some(guard) = arm.guard {
           out = lit_expr(guard, asc, out);
         }
