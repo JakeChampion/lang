@@ -6523,6 +6523,9 @@ type checker struct {
 	// lambdaPlaces holds the result type that its place gives each lambda
 	// argument with no written result type.
 	lambdaPlaces map[*ast.Lambda]ast.Type
+	// callPlaces holds the type that the place of such a lambda gives each
+	// call in its result.
+	callPlaces map[*ast.Call]ast.Type
 	// litFuncArgs holds the arguments at parameters of function type.
 	litFuncArgs map[ast.Expr]bool
 	// litFuncKeep holds the lambda values whose open literal result a let,
@@ -16085,6 +16088,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.sysregNameArg(n)
 		delete(c.info.IntrinsicCalls, n)
 		callExpected := c.expectedType
+		if callExpected == nil {
+			callExpected = c.callPlaces[n]
+		}
 		c.expectedType = nil
 		var writtenTypeArgs []ast.Type
 		recvTypeArgs := false
@@ -17026,7 +17032,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 				}
 				fh := c.funcHint(declaredFt, i, genericFn, hintSub, destSub)
-				c.giveLambdaResult(n.Args[i], fh, onlyParamNames(declaredFt, i), s)
+				c.giveLambdaResult(n.Args[i], fh, c.lambdaPlace(declaredFt, i, genericFn, sub, destSub), onlyParamNames(declaredFt, i), s)
 				at = c.checkExpr(n.Args[i], s)
 				c.settleLitFuncFloat(n.Args[i], fh)
 				c.openArrayArg, c.openArgLit = nil, nil

@@ -25290,10 +25290,9 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if float_value_side(e, s) {
     return is_float(to);
   }
-  // A literal local with no type so far takes a number type of its kind.
   if let ast.ExprIdent(_) = e {
     let held = check_expr(e, s);
-    if is_poly_int(held) && is_integer(to) || is_poly_float(held) && is_float(to) {
+    if holds_poly_literal(held) && open_local_takes(held, to) {
       return true;
     }
   }
@@ -25404,11 +25403,21 @@ function call_args_take(sig: FuncSig, c: ast.ExprCall, from: typeinfo.Type, to: 
   let tps = sig_type_params(sig);
   let (names, have) = gc_bind_param(sig_ret_ref(sig), from, tps, s.type_names(), [], []);
   let (wanted, want) = gc_bind_param(sig_ret_ref(sig), to, tps, s.type_names(), [], []);
-  if names.len() == 0 || names.len() != wanted.len() || names.len() != tps.len() {
+  if names.len() == 0 || names.len() != wanted.len() || names.len() != tps.len() && !c.args.any(open_result_lambda) {
     return false;
   }
   for i in 0..sig.param_type_names.len().min(c.args.len()) {
     let param = sig_param_ref(sig, i);
+    if typeref.ref_is_fn_value(param) && open_result_lambda(c.args[i]) {
+      let result = typeref.ref_fn_result(param);
+      if !type_eq(from, to) && !lambda_literals_take(c.args[i], type_from_ref_subst(result, wanted, want, s.type_names()), s) {
+        return false;
+      }
+      continue;
+    }
+    if !type_ref_names_any(param, names) {
+      continue;
+    }
     let at = type_from_ref_subst(param, names, have, s.type_names());
     if !literal_parts_take(c.args[i], at, type_from_ref_subst(param, wanted, want, s.type_names()), s) {
       return false;
@@ -25538,6 +25547,40 @@ function open_args_take(open: typeinfo.Type[], from: typeinfo.Type[], to: typein
   }
   for i in 0..from.len() {
     if !open_parts_take(open[i], from[i], to[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+// open_local_takes is true when a literal local of the type held can take the
+// type to. Each open number in held takes a number type of its kind.
+function open_local_takes(held: typeinfo.Type, to: typeinfo.Type): bool {
+  if is_poly_int(held) {
+    return is_integer(to);
+  }
+  if is_poly_float(held) {
+    return is_float(to);
+  }
+  if let typeinfo.TypeArray(ha) = held {
+    if let typeinfo.TypeArray(ta) = to {
+      return ha.view == ta.view && open_local_takes(ha.elem, ta.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(ht) = held {
+    if let typeinfo.TypeTuple(tt) = to {
+      return open_locals_take(ht.elements, tt.elements);
+    }
+  }
+  type_eq(held, to) || same_nominal(held, to) && open_locals_take(nominal_args(held), nominal_args(to))
+}
+
+function open_locals_take(held: typeinfo.Type[], to: typeinfo.Type[]): bool {
+  if held.len() == 0 || held.len() != to.len() {
+    return false;
+  }
+  for i in 0..held.len() {
+    if !open_local_takes(held[i], to[i]) {
       return false;
     }
   }
@@ -65599,19 +65642,22 @@ function chain_literal_lambda(e: ast.Expr): bool {
 }
 
 // returns_literals is true for a lambda with no written result type that
-// returns only numbers, or composites with a number literal in them.
+// returns only numbers, or a value that can hold an open number.
 function returns_literals(e: ast.Expr): bool {
   let ast.ExprLambda(lm) = e else {
     return false;
   };
   let values = lit_returned_values(lm.body, []);
-  lm.ret_type.len() == 0 && values.len() > 0 && (values.all((v: ast.Expr) => int_literal_tree(v) || float_literal_tree(v)) || values.any(composite_holds_number))
+  lm.ret_type.len() == 0 && values.len() > 0 && (values.all((v: ast.Expr) => int_literal_tree(v) || float_literal_tree(v)) || values.any((v: ast.Expr) => holds_open_number(v, lm.params)))
 }
 
-// composite_holds_number is true for a tuple, an array, a struct literal or a
-// variant with a number literal in it, and for a value block that yields one.
-function composite_holds_number(e: ast.Expr): bool {
-  let held = (x: ast.Expr) => int_literal_tree(x) || float_literal_tree(x) || composite_holds_number(x);
+// holds_open_number is true for a composite or a call with a number literal or
+// a local in it. A parameter in params has a type, so it does not count.
+function holds_open_number(e: ast.Expr, params: ast.ParamDecl[]): bool {
+  let held = (x: ast.Expr) => int_literal_tree(x) || float_literal_tree(x) || holds_open_number(x, params);
+  if let ast.ExprIdent(id) = e {
+    return !variant_shaped_callee(e) && !params.any((p: ast.ParamDecl) => p.name == id.name);
+  }
   if let ast.ExprTuple(t) = e {
     return t.elements.any(held);
   }
@@ -65621,10 +65667,20 @@ function composite_holds_number(e: ast.Expr): bool {
   if let ast.ExprStructLit(sl) = e {
     return sl.base.is_none() && sl.written.len() == 0 && sl.field_values.any(held);
   }
+  if let ast.ExprBinary(b) = e {
+    return ast.gives_integer(b.op) && (held(b.left) || held(b.right));
+  }
   if let ast.ExprCall(c) = e {
-    return variant_shaped_callee(c.callee) && c.args.any(held) || literals.branch_leaves(e, []).0.any(composite_holds_number);
+    if ast.is_value_block(c) {
+      return literals.branch_leaves(e, []).0.any(held);
+    }
+    return c.args.any((a: ast.Expr) => held(a) || returns_literals(a)) || method_receiver_holds(c, held);
   }
   false
+}
+
+function method_receiver_holds(c: ast.ExprCall, held: (ast.Expr) => bool): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee { held(fa.obj) } else { false }
 }
 
 // lit_ctor_elements_demand gives each variant literal of the array literal e,
@@ -66273,7 +66329,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
     // The walk of the body of a lambda occurs one time, so it must have the result type.
     for i in 0..bn.len() {
       let hi = util.index_of_str(hn, bn[i]);
-      if c.args.any(returns_literals) && (hi < 0 || number_parts_only(ht[hi], bt[i])) {
+      if c.args.any(returns_literals) && (hi < 0 || number_parts_only(ht[hi], bt[i]) && others_take(c, sig, names, types.with(i, bt[i]), lit_typed_scope(ce, s, st))) {
         for k in 0..sig.param_type_names.len().min(c.args.len()) {
           if let ast.ExprLambda(lm) = c.args[k] {
             if let Some(result) = lambda_result_want(c, sig, k, bn[i], bt[i], names, types, lit_typed_scope(c.args[k], s, st)) {
@@ -66441,6 +66497,18 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
   st
 }
 
+// others_take is true when each argument of c that is not a lambda can take
+// the type that its parameter has under the bindings names and types.
+function others_take(c: ast.ExprCall, sig: FuncSig, names: string[], types: typeinfo.Type[], s: Scope): bool {
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    let want = type_from_ref_subst(sig_param_ref(sig, k), names, types, s.type_names());
+    if !open_result_lambda(c.args[k]) && settled_type(want) && !binds_nothing(c.args[k], s) && !literal_parts_take(c.args[k], check_expr(c.args[k], s), want, s) {
+      return false;
+    }
+  }
+  true
+}
+
 // lambda_result_want is the result type that argument k takes where tp is w.
 // The argument is a lambda that returns literals, and its parameter is a
 // function whose result names tp.
@@ -66464,7 +66532,7 @@ function lambda_literals_take(e: ast.Expr, w: typeinfo.Type, s: Scope): bool {
   let ast.ExprLambda(lm) = e else {
     return false;
   };
-  if lm.ret_type.len() > 0 || !lit_returned_values(lm.body, []).any(composite_holds_number) {
+  if !returns_literals(e) {
     return false;
   }
   scoped_returned_values(lm.body, lambda_body_scope(lm, s), []).all((v: ScopedLeaf) => literal_parts_take(v.value, check_expr(v.value, v.scope), w, v.scope))
@@ -66495,9 +66563,23 @@ function scoped_returned_values(stmts: ast.Stmt[], s: Scope, own out: ScopedLeaf
       },
       ast.StmtVar(_) | ast.StmtExpr(_) | ast.StmtAssign(_) | ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) | ast.StmtDefer(_) => {}
     }
-    cur = lit_return_bind(stmt, cur, cur.lit_keys);
+    cur = open_local_bind(stmt, cur);
   }
   out
+}
+
+// open_local_bind is bind_stmt, but a literal local keeps its open type. A
+// literal that i32 does not hold gives its local a type.
+function open_local_bind(stmt: ast.Stmt, s: Scope): Scope {
+  if let ast.StmtVar(v) = stmt {
+    if v.type_name.len() == 0 && !ast.destructures(v) && !ast.var_binds_itself(v) {
+      let held = literal_marked(v.init, s);
+      if holds_poly_literal(held) && !value_leaf_any(v.init, wide_int_tree) {
+        return Scope { ...s.bind(v.name, held), lit_locals: s.lit_locals.added(v.name) };
+      }
+    }
+  }
+  lit_return_bind(stmt, s, s.lit_keys)
 }
 
 // gcall_arg_types is types, the types that the call c gives the type
