@@ -1,0 +1,21 @@
+// A generic call of a literal that does not fit in i32 gives i64 to the array
+// that it returns or is an element of. A written type argument does the same.
+import "std/array";
+import "std/option";
+
+function ident[T](x: T): T {
+  x
+}
+
+function main(): i32 {
+  print(ident([5000000000]).len());
+  print(ident(Some([5000000000, 1])).unwrap_or([1]).len());
+  print(ident([5000000000]).append(1).reverse()[1]);
+  print(ident([5000000000])[0:1].len());
+  print([1, ident(5000000000)].len());
+  print([1, ident(5000000000)][1]);
+  print([ident(1), ident(5000000000)][1]);
+  let typed = [1, ident[i64](5)];
+  print(typed[0] + typed[1] + 5000000000);
+  0
+}

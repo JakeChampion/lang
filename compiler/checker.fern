@@ -11749,7 +11749,7 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
     }
     let scalar = scalar_numeric_join(first, et);
     // Two literals join as a literal, so a later typed value settles both.
-    if !is_unknown(scalar) && first_lit == IntegerLiteral && wide_literal_widens(a.elements[i], et, first) {
+    if !is_unknown(scalar) && first_lit == IntegerLiteral && wide_literal_widens(a.elements[i], et, first, s) {
       first = scalar;
       first_expr = a.elements[i];
       continue;
@@ -11864,8 +11864,12 @@ function open_elements_typed(a: ast.ExprArray, types: typeinfo.Type[], s: Scope)
 }
 
 // wide_literal_widens is true when the integer literal e of the type et fits in neither i32 nor the narrower type beside.
-function wide_literal_widens(e: ast.Expr, et: typeinfo.Type, beside: typeinfo.Type): bool {
-  wide_int_tree(e) && typeinfo.lossless_widen(beside, et) && int_range_diags(e, type_to_irtag(beside), false).len() > 0
+// A generic call such as `ident(5000000000)` has the type of its wide literal.
+function wide_literal_widens(e: ast.Expr, et: typeinfo.Type, beside: typeinfo.Type, s: Scope): bool {
+  if !typeinfo.lossless_widen(beside, et) {
+    return false;
+  }
+  wide_int_tree(e) && int_range_diags(e, type_to_irtag(beside), false).len() > 0 || open_literal_call(e, s)
 }
 
 function struct_lit_gives_way(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
@@ -16779,9 +16783,6 @@ function stdlib_only_wrapper(name: string): string {
   if name == "vsock_connect" {
     return "net.connect_vsock from \"std/net\"";
   }
-  if name == "tcp_listen" {
-    return "net.listen_with from \"std/net\"";
-  }
   if name == "tcp_listen_with" {
     return "net.listen_at from \"std/net\"";
   }
@@ -16808,6 +16809,9 @@ function stdlib_only_wrapper(name: string): string {
   }
   if name == "tcp_addr_into" {
     return "net.addr_into from \"std/net\"";
+  }
+  if name == "wasm_name_lookup" {
+    return "dns.resolve from \"std/dns\"";
   }
   if name == "tcp_send_buf" {
     return "net.write_builder from \"std/net\"";
@@ -47918,7 +47922,7 @@ function ow_fresh_builtins(): string[] {
     "setgid", "setuid",
     "signal_send", "set_extproc", "set_process_group", "set_window_size",
     "stderr", "stdin", "stdout", "target_arch", "target_os",
-    "__socket_from_fd", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "tcp_listen", "tcp_listen_with",
+    "__socket_from_fd", "tcp_accept", "tcp_accept_with", "tcp_connect_with", "tcp_listen_with",
     "udp_bind", "udp_bind_shared", "udp_bind_with", "unix_connect", "unix_listen", "vsock_connect",
     "termios_get", "uname_field", "window_size",
     "__bytes_owned", "__bytes_range", "__bytes_into", "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw_blocks", "__sha256_hw_digest_block", "__sha1_hw_blocks", "__sha1x8_hw_blocks", "__sha256x8_hw_blocks", "__chacha20_xor_into", "__poly1305_blocks",
@@ -62206,7 +62210,8 @@ function joined_leaves(leaves: i32): i32 {
 // lit_call_leaves is lit_number_leaves for a generic call that returns its type
 // parameter T, with an array of leaves for a `T[]` parameter. A literal part,
 // such as `2.5` in `get(Box { v: 2.5 })`, binds T as an argument does. It is
-// OTHER_LEAF when a value that is not a number literal or a float binds T.
+// OTHER_LEAF when a value that is not a number literal or a float binds T, and
+// when the call has a type argument for T.
 function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
   let ast.ExprCall(call) = e else {
     return OTHER_LEAF;
@@ -62217,6 +62222,10 @@ function lit_call_leaves(e: ast.Expr, s: Scope): i32 {
   };
   let tp = sig.ret_type_name;
   if !util.has_str(sig.all_type_params, tp) {
+    return OTHER_LEAF;
+  }
+  let k = util.index_of_str(sig.all_type_params, tp);
+  if k < c.type_args.len() && c.type_args[k].len() > 0 {
     return OTHER_LEAF;
   }
   let all = 0;
