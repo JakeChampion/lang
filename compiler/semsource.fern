@@ -4557,9 +4557,10 @@ function send_root(c: ast.ExprCall, s: State): Value {
   per_type_call(v, ssasem.Contract { name: ssasem.root_helper_name(t), params: [t], modes: [passing.Counted], result: typeinfo.t_usize() })
 }
 
-// The builtin exit never returns, so the block it ends has no successor.
+// The builtin exit and a function with the result `never` do not return, so
+// the block that such a call ends has no successor.
 function exiting(name: string, v: Value): Value {
-  if name != "exit" || !v.s.ok || util.has_str(v.s.shadows, name) {
+  if !v.s.ok || !v.s.contracts.noret.has(name) && (name != "exit" || util.has_str(v.s.shadows, name)) {
     return v;
   }
   Value { s: terminate(v.s, ssa.t_unreachable()), id: v.id }
@@ -9317,7 +9318,13 @@ function contracts(mod: ast.Module, scopes: checker.Scope[], builtins: Builtins)
       out = out.append(builtins.list[j]);
     }
   }
-  ssasem.contracts_of(out)
+  let noret: string[] = [];
+  for i in 0..mod.funcs.len() {
+    if mod.funcs[i].never {
+      noret = noret.append(keys[i]);
+    }
+  }
+  ssasem.Contracts { ...ssasem.contracts_of(out), noret: util.name_index(noret) }
 }
 
 function contract_names(cs: ssasem.Contract[]): string[] {

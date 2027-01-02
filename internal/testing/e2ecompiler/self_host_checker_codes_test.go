@@ -425,6 +425,17 @@ var exitResolutionCases = []struct {
 	{"value-branch-builtin-exit", "function main(): i32 { let c = true; let x: i32 = if (c) { 5 } else { exit(1); }; return x; }\n", nil},
 	{"value-branch-nested-builtin-exit", "function f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { exit(3); } }; return v; }\nfunction main(): i32 { return f(1); }\n", nil},
 	{"value-branch-nested-module-exit", "function exit(c: i32): () {}\nfunction f(n: i32): i32 { let v: i32 = if (n >= 0) { n } else { if (n < -10) { exit(2); } else { return 3; } }; return v; }\nfunction main(): i32 { return f(1); }\n", []string{"E061"}},
+	{"never-result-leaves", "function stop(code: i32): never { exit(code) }\nfunction f(n: i32): i32 { if n > 1 { return 1; } stop(n); }\nfunction g(o: Option[i32]): i32 { let Some(v) = o else { stop(2); }; v }\nfunction h(b: bool): i32 { let x = if b { 5 } else { stop(3); }; x }\nfunction main(): i32 { f(2) + g(Some(1)) + h(true) }\n", nil},
+	{"never-result-of-a-generic-function", "function stop(code: i32): never { exit(code) }\nfunction quit[T](x: T): never { stop(1) }\nfunction f(): i32 { quit(\"a\"); }\nfunction main(): i32 { f() }\n", nil},
+	{"never-result-ends-a-never-body", "function stop(code: i32): never { exit(code) }\nfunction a(n: i32): never { if n > 1 { stop(1); } else { match n { 1 => { stop(2); }, _ => { loop { } } } } }\nfunction main(): i32 { a(1); 0 }\n", nil},
+	{"own-move-into-never", exitPrelude + "function stop(code: i32): never { exit(code) }\nfunction main(): i32 { let w: W = W { d: [1], n: 1 }; if (w.n > 5) { stop(eat(w)); } return w.n; }\n", nil},
+	{"never-result-hidden-by-a-local", "function stop(code: i32): never { exit(code) }\nfunction f(n: i32): i32 { let stop = (k: i32): () => {}; if n > 1 { return 1; } stop(n); }\nfunction main(): i32 { f(2) }\n", []string{"E052"}},
+	{"never-result-hidden-by-a-pattern", "function stop(code: i32): never { exit(code) }\nfunction f(o: Option[(i32) => ()]): i32 { match o { Some(stop) => { stop(1); }, None => { return 1; } } }\nfunction main(): i32 { f(None) }\n", []string{"E052"}},
+	{"never-result-falls-off", "function a(n: i32): never { if n > 1 { exit(1); } }\nfunction main(): i32 { 0 }\n", []string{"E052"}},
+	{"never-result-returns", "function a(n: i32): never { if n > 1 { return; } exit(1); }\nfunction main(): i32 { 0 }\n", []string{"E052"}},
+	{"never-result-gives-the-call-of-a-local", "function stop(code: i32): never { exit(code) }\nfunction a(): never { let stop = (k: i32): () => {}; stop(1) }\nfunction main(): i32 { 0 }\n", []string{"E052"}},
+	{"never-is-not-the-type-of-a-parameter", "function a(n: never): i32 { 1 }\nfunction main(): i32 { 0 }\n", []string{"E064"}},
+	{"never-is-not-the-result-of-a-method", "struct P { n: i32 }\nfunction (p: P) quit(): never { exit(p.n) }\nfunction main(): i32 { 0 }\n", []string{"E064"}},
 }
 
 // literalReceiverPrelude holds the types and functions of the #20750 cases.

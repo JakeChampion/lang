@@ -2431,7 +2431,7 @@ function cast_pointer_shaped(t: typeinfo.Type, source: bool): bool {
   }
 }
 
-pub struct FuncSig { name: string, param_types: typeinfo.Type[], param_own: bool[], ret_own: bool, ret_type: typeinfo.Type, all_type_params: string[], type_params: string[], type_bounds: string[], ret_type_name: string, param_type_names: string[], param_names: string[], is_const: bool, receiver: string, typevars: string[], module: string, refs: typeref.TypeRef[], is_unsafe: bool, is_pub: bool }
+pub struct FuncSig { name: string, param_types: typeinfo.Type[], param_own: bool[], ret_own: bool, ret_type: typeinfo.Type, all_type_params: string[], type_params: string[], type_bounds: string[], ret_type_name: string, param_type_names: string[], param_names: string[], is_const: bool, receiver: string, typevars: string[], module: string, refs: typeref.TypeRef[], is_unsafe: bool, is_pub: bool, never: bool }
 
 function sig_param_ref(sig: FuncSig, i: i32): typeref.TypeRef {
   if sig.refs.len() > 0 {
@@ -2895,6 +2895,8 @@ pub struct SigTable {
   // The positions of the methods of an impl after the first of one trait
   // for one type. Each has a name that parser.claim_method_name qualified.
   qualified: i32[],
+  // The names whose call never returns.
+  noret: util.NameIndex,
 }
 
 function sig_buckets(): i32 {
@@ -2904,13 +2906,19 @@ function sig_buckets(): i32 {
 function sig_table(sigs: FuncSig[]): SigTable {
   let names: string[] = [];
   let qualified: i32[] = [];
+  let noret: string[] = [];
+  let exit_declared = false;
   for i in 0..sigs.len() {
     names = names.append(sigs[i].name);
+    exit_declared = exit_declared || sigs[i].receiver.len() == 0 && sigs[i].name == "exit";
+    if sigs[i].never {
+      noret = noret.append(sigs[i].name);
+    }
     if sigs[i].receiver.len() > 0 && sigs[i].name.contains("$") {
       qualified = qualified.append(i);
     }
   }
-  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true, qualified: qualified }
+  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true, qualified: qualified, noret: util.name_index(builtin_no_return(exit_declared).concat(noret)) }
 }
 
 pub struct StructTable {
@@ -12570,7 +12578,7 @@ function declared_func_sig(fd: ast.FuncDecl, tn: TypeNames, pts: typeinfo.Type[]
     }
   }
   let rtn = typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig);
-  FuncSig { receiver: fd.receiver_type, name: fd.name, param_types: pts, param_own: callable_own_flags(powns, pts.len()), ret_own: fd.ret_own, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, ret_type_name: rtn, param_type_names: ptn, param_names: param_decl_names(fd.params), is_const: fd.is_const, typevars: tvs, module: fd.module, refs: generic_sig_refs(fd.all_type_params, ptn, rtn), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub || fd.is_package }
+  FuncSig { receiver: fd.receiver_type, name: fd.name, param_types: pts, param_own: callable_own_flags(powns, pts.len()), ret_own: fd.ret_own, ret_type: func_ret_type(fd, fd.type_params, erased_tparams(fd.type_params), tn), all_type_params: fd.all_type_params, type_params: fd.type_params, type_bounds: fd.bound_traits, ret_type_name: rtn, param_type_names: ptn, param_names: param_decl_names(fd.params), is_const: fd.is_const, typevars: tvs, module: fd.module, refs: generic_sig_refs(fd.all_type_params, ptn, rtn), is_unsafe: fd.is_unsafe, is_pub: fd.is_pub || fd.is_package, never: fd.never }
 }
 
 function collect_func_sigs(funcs: ast.FuncDecl[], tn: TypeNames): FuncSig[] {
@@ -15981,7 +15989,7 @@ function mc_seq(stmts: ast.Stmt[], from: i32, name: string, tname: string, struc
     match st {
       ast.StmtExpr(x) => {
         // The process ends, so no path leaves the scope.
-        if lu_call_never_returns(x.value, noret, false) {
+        if lu_call_never_returns(x.value, noret) {
           return (true, false, out);
         }
       },
@@ -19573,32 +19581,57 @@ function sugar_arm_bodies(sugar: ast.MatchSugar): ast.Stmt[][] {
   out
 }
 
-// A body that ends in a return or in a call to the builtin exit, for the scope s
-// that holds the body.
+// A body that ends in a return or in a call that never returns, for the scope
+// s that holds the body.
 function block_exits(stmts: ast.Stmt[], s: Scope): bool {
-  block_leaves(stmts, false, s.is_bound("exit"), s.no_return_builtins())
+  block_leaves(stmts, false, s.no_return_calls())
+}
+
+// No path of fd returns. The value of a return can be a call that never
+// returns. In the resolved body, no local keeps the name of a function.
+function never_returns(fd: ast.FuncDecl, noret: util.NameIndex): bool {
+  let body = lexical.resolve_func(fd).func.body;
+  let returns = false;
+  for st in body {
+    returns = astwalk.fold_stmt_nodes(st, returns, (part: ast.Stmt, own found: bool): bool => found || gives_result(part, noret), (e: ast.Expr, own found: bool): bool => found, not_lambda);
+  }
+  !returns && block_leaves(body, false, noret)
+}
+
+function gives_result(st: ast.Stmt, noret: util.NameIndex): bool {
+  if let ast.StmtReturn(r) = st {
+    return !lu_call_never_returns(r.value, noret);
+  }
+  false
 }
 
 function block_diverges(stmts: ast.Stmt[], s: Scope): bool {
-  block_leaves(stmts, true, s.is_bound("exit"), s.no_return_builtins())
+  block_leaves(stmts, true, s.no_return_calls())
 }
 
 // ow_block_diverges is block_diverges for a resolved body, where a call to a
 // function noret names also leaves.
 pub function ow_block_diverges(stmts: ast.Stmt[], noret: util.NameIndex): bool {
-  block_leaves(stmts, true, false, noret)
+  block_leaves(stmts, true, noret)
 }
 
-// exit_bound: a local named `exit` is in scope, so a call to `exit` is not the builtin.
-function block_leaves(stmts: ast.Stmt[], jumps: bool, exit_bound: bool, noret: util.NameIndex): bool {
+// noret without the names that locals take.
+function unbound_names(noret: util.NameIndex, locals: string[]): util.NameIndex {
+  if !locals.any((local: string): bool => noret.has(local)) {
+    return noret;
+  }
+  util.name_index(noret.names.filter((name: string): bool => !util.has_str(locals, name)))
+}
+
+function block_leaves(stmts: ast.Stmt[], jumps: bool, outer: util.NameIndex): bool {
   if stmts.len() == 0 {
     return false;
   }
   let last = stmts[stmts.len() - 1];
-  let bound = exit_bound || lets_bind_exit(stmts);
+  let noret = unbound_names(outer, let_names(stmts));
   match last {
     ast.StmtExpr(x) => {
-      return lu_call_never_returns(x.value, noret, bound);
+      return lu_call_never_returns(x.value, noret);
     },
     ast.StmtBreak(_) => {
       return jumps;
@@ -19610,7 +19643,7 @@ function block_leaves(stmts: ast.Stmt[], jumps: bool, exit_bound: bool, noret: u
       return true;
     },
     ast.StmtIf(f) => {
-      return if_leaves(f, jumps, bound, noret);
+      return if_leaves(f, jumps, noret);
     },
     ast.StmtWhile(w) => {
       match w.cond {
@@ -19623,10 +19656,10 @@ function block_leaves(stmts: ast.Stmt[], jumps: bool, exit_bound: bool, noret: u
       }
     },
     ast.StmtMatch(m) => {
-      return match_leaves(m, jumps, bound, noret);
+      return match_leaves(m, jumps, noret);
     },
     ast.StmtUnknown(_) => {
-      return parser.is_missing_tail(last) && block_leaves(astbuild.without_last(stmts), jumps, exit_bound, noret);
+      return parser.is_missing_tail(last) && block_leaves(astbuild.without_last(stmts), jumps, outer);
     },
     _ => {
       return false;
@@ -19634,63 +19667,58 @@ function block_leaves(stmts: ast.Stmt[], jumps: bool, exit_bound: bool, noret: u
   }
 }
 
-function if_leaves(f: ast.StmtIf, jumps: bool, bound: bool, noret: util.NameIndex): bool {
+function if_leaves(f: ast.StmtIf, jumps: bool, noret: util.NameIndex): bool {
   let bodies = sugar_arm_bodies(f.sugar);
   if bodies.len() > 0 {
-    return sugar_leaves(f.sugar, bodies, jumps, bound || util.has_str(sugar_binders(f.sugar), "exit"), noret);
+    return sugar_leaves(f.sugar, bodies, jumps, unbound_names(noret, sugar_binders(f.sugar)));
   }
   match f.cond {
     ast.ExprBool(b) => {
       if b.value {
-        return block_leaves(f.then_body, jumps, bound, noret);
+        return block_leaves(f.then_body, jumps, noret);
       }
-      return block_leaves(f.else_body, jumps, bound, noret);
+      return block_leaves(f.else_body, jumps, noret);
     },
     _ => {}
   }
-  block_leaves(f.then_body, jumps, bound, noret) && block_leaves(f.else_body, jumps, bound, noret)
+  block_leaves(f.then_body, jumps, noret) && block_leaves(f.else_body, jumps, noret)
 }
 
-function sugar_leaves(sugar: ast.MatchSugar, bodies: ast.Stmt[][], jumps: bool, bound: bool, noret: util.NameIndex): bool {
+function sugar_leaves(sugar: ast.MatchSugar, bodies: ast.Stmt[][], jumps: bool, noret: util.NameIndex): bool {
   if sugar.origin == ast.LetElseMatch {
-    return block_leaves(bodies[0], jumps, bound, noret);
+    return block_leaves(bodies[0], jumps, noret);
   }
   for body in bodies {
-    if !block_leaves(body, jumps, bound, noret) {
+    if !block_leaves(body, jumps, noret) {
       return false;
     }
   }
   true
 }
 
-function match_leaves(m: ast.StmtMatch, jumps: bool, bound: bool, noret: util.NameIndex): bool {
+function match_leaves(m: ast.StmtMatch, jumps: bool, noret: util.NameIndex): bool {
   if m.arms.len() == 0 {
     return false;
   }
   if m.origin == ast.LetElseMatch {
-    return block_leaves(m.arms[0].body, jumps, bound || pattern_binds_exit(m.arms[0].pattern), noret);
+    return block_leaves(m.arms[0].body, jumps, unbound_names(noret, astwalk.pattern_binders(m.arms[0].pattern, [])));
   }
   for arm in m.arms {
-    if !block_leaves(arm.body, jumps, bound || pattern_binds_exit(arm.pattern), noret) {
+    if !block_leaves(arm.body, jumps, unbound_names(noret, astwalk.pattern_binders(arm.pattern, []))) {
       return false;
     }
   }
   true
 }
 
-function lets_bind_exit(stmts: ast.Stmt[]): bool {
+function let_names(stmts: ast.Stmt[]): string[] {
+  let out: string[] = [];
   for st in stmts {
     if let ast.StmtVar(v) = st {
-      if util.has_str(ast.append_var_names([], v), "exit") {
-        return true;
-      }
+      out = ast.append_var_names(out, v);
     }
   }
-  false
-}
-
-function pattern_binds_exit(p: ast.Pattern): bool {
-  util.has_str(astwalk.pattern_binders(p, []), "exit")
+  out
 }
 
 function sugar_binders(sugar: ast.MatchSugar): string[] {
@@ -39749,7 +39777,7 @@ function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): bool {
 
 function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): bool {
   if let ast.StmtExpr(x) = st {
-    return lu_call_never_returns(x.value, noret, false);
+    return lu_call_never_returns(x.value, noret);
   }
   if let ast.StmtReturn(_) = st {
     return true;
@@ -40629,7 +40657,7 @@ function lu_if_always_runs(f: ast.StmtIf): bool {
 // resolved, so no local keeps the name of a function.
 function lu_never_returns(noret: util.NameIndex, st: ast.Stmt): bool {
   if let ast.StmtExpr(x) = st {
-    return lu_call_never_returns(x.value, noret, false);
+    return lu_call_never_returns(x.value, noret);
   }
   false
 }
@@ -40661,7 +40689,7 @@ pub function builtin_exit_calls(mod: ast.Module, fd: ast.FuncDecl): ExitCalls {
   let noret = util.name_index(builtin_no_return(declares_exit(mod)));
   function exit_call(e: ast.Expr, own acc: i64[]): i64[] {
     if let ast.ExprCall(c) = e {
-      if lu_call_never_returns(e, noret, false) {
+      if lu_call_never_returns(e, noret) {
         return acc.append(source_position(c.line, c.col));
       }
     }
@@ -40685,14 +40713,15 @@ pub function (x: ExitCalls) has(e: ast.Expr): bool {
   false
 }
 
-function (s: Scope) no_return_builtins(): util.NameIndex {
-  let i = s.sig_at("exit");
-  util.name_index(builtin_no_return(i >= 0 && s.sigs.sigs[i].receiver.len() == 0))
+// The names whose call never returns, without those that a local of s takes.
+function (s: Scope) no_return_calls(): util.NameIndex {
+  unbound_names(s.sigs.noret, s.sigs.noret.names.filter((name: string): bool => s.is_bound(name)))
 }
 
-// The names whose call never returns: the builtin exit, and each plain
-// function whose body never returns. Such a body ends on every path in a call
-// to one of these names, or in a loop that never breaks.
+// The names whose call never returns: the builtin exit, each function with the
+// result `never`, and each plain function whose body never returns. Such a
+// body ends on every path in a call to one of these names, or in a loop that
+// never breaks.
 function lu_no_return_funcs(mod: ast.Module, fixed: bool[], known: BodyFacts): util.NameIndex {
   let out = util.name_index(util.append_all(builtin_no_return(declares_exit(mod)), fixed_names(mod, fixed, known.noret)));
   let changed = true;
@@ -40704,7 +40733,7 @@ function lu_no_return_funcs(mod: ast.Module, fixed: bool[], known: BodyFacts): u
         continue;
       }
       // A local can take the name of a function. Only the resolved body tells.
-      if lu_stmts_exit(fn.body, out) && lu_stmts_exit(lexical.resolve_func(fn).func.body, out) {
+      if fn.never || lu_stmts_exit(fn.body, out) && lu_stmts_exit(lexical.resolve_func(fn).func.body, out) {
         out = util.grown(out, fn.name);
         changed = true;
       }
@@ -40720,7 +40749,7 @@ function lu_stmts_exit(stmts: ast.Stmt[], noret: util.NameIndex): bool {
 function lu_stmt_exits(st: ast.Stmt, noret: util.NameIndex): bool {
   match st {
     ast.StmtExpr(x) => {
-      return lu_call_never_returns(x.value, noret, false);
+      return lu_call_never_returns(x.value, noret);
     },
     ast.StmtIf(f) => {
       if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
@@ -40748,15 +40777,15 @@ function lu_stmt_exits(st: ast.Stmt, noret: util.NameIndex): bool {
   }
 }
 
-// A call of a name that noret holds, which no local takes. exit_bound: a local
-// named exit is in scope. A desugar's call names the builtin itself.
-function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex, exit_bound: bool): bool {
+// A call of a name that noret holds, which no local takes. A desugar's call
+// names the builtin itself.
+function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
       if id.builtin {
         return id.name == "exit";
       }
-      return noret.has(id.name) && !(exit_bound && id.name == "exit");
+      return noret.has(id.name);
     }
   }
   false
@@ -49381,6 +49410,9 @@ function unknown_type_hint(name: string, traits: string[]): string {
   if util.has_str(traits, name) {
     return " (`" + util.demangle(name) + "` is a trait: a parameter of trait type makes the function generic over it; anywhere else write `dyn " + util.demangle(name) + "`)";
   }
+  if name == "never" {
+    return " (`never` is only the result of a function that is not a method and not nested)";
+  }
   let meant = meant_type(name);
   if meant.len() > 0 {
     return " (did you mean `" + meant + "`?)";
@@ -53336,6 +53368,9 @@ function function_checks(work: PassWork, env: ModuleEnv, functions: SlcFunction[
     let function_diags: util.Diag[] = [];
     if mod.funcs[i].ret_type == "()" {
       function_diags = util.append_diags(function_diags, void_ret_diags(dbody, dsc, unions));
+      if mod.funcs[i].never && mod.funcs[i].import_iface.len() == 0 && !never_returns(mod.funcs[i], fsc.sigs.noret) {
+        function_diags = function_diags.append(dg_at("E052", "\"" + mod.funcs[i].name + "\" has the result type never, but it can return", mod.funcs[i].line, mod.funcs[i].col));
+      }
     } else if mod.funcs[i].ret_type.len() > 0 {
       let rty = fsc.ret_type;
       // A return type that names an unknown type has its E064 only.
@@ -66493,7 +66528,7 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
     }
   }
   let pts = msig.param_types.append(t_unknown("receiver"));
-  FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub }
+  FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub, never: false }
 }
 
 // lit_bound_typevar is true when literal arguments of c bind tp, and no other
