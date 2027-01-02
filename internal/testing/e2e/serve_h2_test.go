@@ -660,7 +660,13 @@ func (w *serveH2World) driveParked(t *testing.T, cmd *exec.Cmd) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	resp, err := client.Get(base + "/meanwhile")
+	// A timeout of more nanoseconds than an i64 holds is no deadline.
+	long, err := http.NewRequest("GET", base+"/meanwhile", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	long.Header.Set("Grpc-Timeout", "99999999H")
+	resp, err := client.Do(long)
 	if err != nil {
 		t.Fatalf("GET /meanwhile while four handlers are parked: %v", err)
 	}
