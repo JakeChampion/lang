@@ -32,7 +32,7 @@ function emit(single: bool, runtime: bool): ssaprepare.Output {
   let m = boxed.parsed(record + " function main(): i32 { return 0; }", ["parent"]);
   require(!asmcore.refuse_parse_errors([m]), "parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
-  let sw = asmcore.no_switches();
+  let sw = asmcore.off_switches();
   asm_ir.emit_module_ir_unit_prepared(g.im, runtime, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, None, sw, true)
 }
 

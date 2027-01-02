@@ -41,7 +41,7 @@ function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] 
   let mod = boxed.parsed(src, ["parent", "replace", "handoff"]);
   require(!asmcore.refuse_parse_errors([mod]), 61);
   let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
-  let sw = asmcore.Switches { ...asmcore.no_switches(), sanitize: debug };
+  let sw = asmcore.Switches { ...asmcore.off_switches(), sanitize: debug };
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }

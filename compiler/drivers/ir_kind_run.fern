@@ -23,7 +23,6 @@ function main(): i32 {
   }
 
   let out = "";
-  out = out + "kinds=" + util.i32_to_string(kinds.len()) + "\n";
   out = out + "failures=" + util.i32_to_string(failures) + "\n";
 
   let neg_names: string[] = [
@@ -148,22 +147,14 @@ function main(): i32 {
     "mulhi_u", "writer_splice_forever", "utf8_blocks", "sha1_hw", "sha1_hw_blocks", "aes_gcm_seal_into", "aes_gcm_open_into", "mismatch_bytes_str", "opt_set_payload", "vbitmask",
     "crc32_ieee", "crc32_ieee_array", "count_below_u64", "prctl_query", "secret_map", "secret_lock", "secret_unmap", "mulhi_s", "map_file", "scan_masks", "scan_masks_bytes", "ffma", "reader_from_fd", "ffma32", "aes_dec_blocks", "wasm_name_lookup", "sha256x8_hw", "sha256x8_hw_blocks", "sha256_hw_digest_block",
     "pty_open", "proc_new_session", "listxattr", "llistxattr",
-    "viadd", "visub", "viadds", "viaddu", "visubs", "visubu", "vimins", "viminu", "vimaxs", "vimaxu", "viavg", "vieq", "vine", "vilts", "viltu",
-    "vineg", "viabs", "visplat", "viextracts", "viextractu", "vibitmask", "vireplace",
-    "vimul", "vishl", "vishrs", "vishru", "sha1x8_hw", "sha1x8_hw_blocks", "chacha20_xor_into", "poly1305_blocks", "chacha20_poly1305_seal_into", "chacha20_poly1305_open_into", "mont_mul", "scrypt_block_mix", "half_of", "half_rows", "block_rows", "attend_dots", "attend_sums", "nibble_rows", "bf16_rows",
-    "viwidenlos", "viwidenlou", "viwidenhis", "viwidenhiu", "vinarrows", "vinarrowu", "viswizzle",
   ];
-  let tag_ok = 0;
-  let tag_bad = 0;
-  for j in 0..probe.len() {
-    if ir.kind_name(probe[j].kind_tag) == names[j] {
-      tag_ok += 1;
-    } else {
+  let tag_bad = (names.len() - probe.len()).abs();
+  for j in 0..probe.len().min(names.len()) {
+    if ir.kind_name(probe[j].kind_tag) != names[j] {
       tag_bad += 1;
     }
   }
-  out = out + "tag_consistency ok=" + util.i32_to_string(tag_ok)
-    + " bad=" + util.i32_to_string(tag_bad) + "\n";
+  out = out + "tag_consistency bad=" + util.i32_to_string(tag_bad) + "\n";
 
   write(out);
 

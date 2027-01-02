@@ -31,7 +31,7 @@ function emit(): ssaprepare.Output {
   let m = parser.parse_module(lexer.tokenize(source));
   require(!asmcore.refuse_parse_errors([m]), "source parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
-  let sw = asmcore.no_switches();
+  let sw = asmcore.off_switches();
   asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, None, sw, true)
 }
 

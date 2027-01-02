@@ -896,10 +896,14 @@ pub function shows(m: Model, dev: Device): Option[look.Look] {
 }
 
 // The names of the makers of the data that the map shows.
-pub function credits(m: Model): string {
+pub function credits(m: Model, dev: Device): string {
   let out = if m.online && m.crew.is_some() { cloud.CREDIT + ", " + WORLD_CREDIT } else { WORLD_CREDIT };
   if m.ground != look.Plain {
     out = cloud.EARTH_CREDIT + ", " + out;
+  }
+  let sharp = dev.cloud.map((c: cloud.Cloud): string => cloud.makers(c)).unwrap_or("");
+  if m.ground == look.Photos && sharp != "" {
+    out = sharp + ", " + out;
   }
   for r in m.regions {
     if r.file.credit.len() > 0 && !out.contains(r.file.credit) {
@@ -949,7 +953,7 @@ function card(c: Chosen, j: journey.Journey, kept: bool): ui.El[Msg] {
 
 // What the sheet of the views tells about the hills and the photos.
 function (m: Model) view_note(): string {
-  if m.online { "The hills and the photos come from mapterhorn.com. The app asks only for the area on the map, and keeps it on the phone." } else { "The internet is off in Map files, so only the hills and the photos that are on the phone show." }
+  if m.online { "The hills and the photos come from mapterhorn.com, and the phone keeps them. Near the ground, photos with more detail come from arcgis.com, and the phone does not keep those. The app asks only for the area on the map." } else { "The internet is off in Map files, so only the hills and the photos that are on the phone show." }
 }
 
 // The top and the bottom of the map: the search and the card of a place, or the
@@ -985,7 +989,7 @@ function map_page(m: Model, s: ui.Screen, dev: Device): ui.El[Msg] {
     _ => [],
   };
   let low = [ui.row(side.append(ui.space[Msg]().grow(1.0)).append(tools(m, s))).aligned(ui.End).wide()].concat(cards);
-  low = low.append(ui.row([ui.text[Msg](credits(m)).sized(11.0).colored(ui.Muted).padding_xy(6.0, 2.0).background(ui.Surface).rounded(6.0)]));
+  low = low.append(ui.row([ui.text[Msg](credits(m, dev)).sized(11.0).colored(ui.Muted).padding_xy(6.0, 2.0).background(ui.Surface).rounded(6.0)]));
   let over = ui.column(high.append(ui.space[Msg]().grow(1.0)).append(ui.column(low).spaced(12.0).wide())).padding(12.0).wide().tall();
   ui.stack([ui.box[Msg]().wide().tall().on_fingers("map", (fs: ui.Finger[]): Msg => Fingers(fs)), over]).wide().tall()
 }
@@ -1050,7 +1054,7 @@ function region_row(r: Region, i: i32): ui.El[Msg] {
 
 // The permission for the internet, and what goes there.
 function online_row(m: Model): ui.El[Msg] {
-  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org, and its hills and photos from mapterhorn.com when you choose the terrain or the satellite view. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io as soon as you typed all of it.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
+  let words = ui.column([ui.text[Msg]("Map, search and routes from the internet"), ui.text[Msg]("The app gets the map that you look at from openfreemap.org, and its hills and photos from mapterhorn.com when you choose the terrain or the satellite view. Photos with more detail come from arcgis.com, and fern-fun.netlify.app tells the app how to ask for them. When you ask for a route, it sends the start and the end to valhalla1.openstreetmap.de, or to transitous.org for public transport. When you search the internet, it sends the text and the area of the map to transitous.org and to the address service of your phone, which is that of Google on most phones. It sends a UK postcode to postcodes.io as soon as you typed all of it.").sized(13.0).wrapped().colored(ui.Muted)]).spaced(4.0).grow(1.0);
   ui.row([words, ui.toggle(m.online, "Use the internet", Online)]).aligned(ui.Center).spaced(12.0).padding_xy(20.0, 12.0).wide()
 }
 

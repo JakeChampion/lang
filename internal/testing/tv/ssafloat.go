@@ -111,10 +111,22 @@ func (q *query) widen(n string) string {
 
 func (q *query) round(x string) string { return q.widen(q.narrow(x)) }
 
-// number says what the f32 bits of the float with the bits `n` are. Only a
-// number that an f32 holds with no change has such bits.
+// ordered says what the tests of the float `x` with itself give. `x` is not a
+// NaN.
+func (q *query) ordered(x string) {
+	for _, t := range [][2]string{{"feq", "#b1"}, {"fle", "#b1"}, {"flt", "#b0"}} {
+		q.fact("(= " + q.call(t[0], 1, x, x) + " " + t[1] + ")")
+	}
+}
+
+// number says what the f32 bits of the float with the bits `n` are, and that it
+// is equal to itself. Only a number that an f32 holds with no change has such
+// bits.
 func (q *query) number(n int64) {
 	f := math.Float64frombits(uint64(n))
+	if !math.IsNaN(f) {
+		q.ordered(word(n))
+	}
 	if s := float32(f); float64(s) == f {
 		q.fact("(= " + q.widen(fmt.Sprintf("#x%08x", math.Float32bits(s))) + " " + word(n) + ")")
 	}

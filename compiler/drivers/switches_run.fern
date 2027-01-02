@@ -11,7 +11,7 @@ function main(): i32 {
   if !env.leak_check || !env.rc_free_debug {
     return 1;
   }
-  let off = asmcore.no_switches();
+  let off = asmcore.off_switches();
   let s = asmcore.with_switches(asmcore.new_state(), off);
   if s.leak_check || s.rc_free_debug || wasm_ir.census_on(off) {
     return 2;

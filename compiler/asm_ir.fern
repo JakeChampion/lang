@@ -5,6 +5,7 @@ import "./ast";
 import "./atomics";
 import "./aborts";
 import "./asmcore";
+import "./rtcache";
 import "./rtprofile";
 import "./cfikind";
 import "./rtmodule";
@@ -15287,13 +15288,8 @@ function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalb
   if weak {
     s = s.write(".weak __fn_" + asmcore.sanitize_label(label_name) + "\n.weak __fn_" + asmcore.sanitize_label(label_name) + ".r\n");
   }
-  let heap = s.has_need("heap");
-  for dop in 0..body.ops.len() {
-    let dopop = body.ops[dop];
-    if !heap && ir.op_needs_heap(dopop) {
-      s = s.need("heap");
-      heap = true;
-    }
+  if body.ops.any((op: ir.Op): bool => ir.op_needs_heap(op)) {
+    s = s.need("heap");
   }
 
   irverifygate.verify_or_refuse(label_name, body, vgate);
@@ -15867,13 +15863,24 @@ function emit_array_helpers(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_runtime(roots: string, s: asmcore.EmitState): asmcore.EmitState {
+  let held = s.runtime_units.part_roots.find(roots);
+  if held >= 0 && !s.rt_owned_allocs && rtcache.fits(s, s.runtime_units.parts[held]) {
+    return place_runtime_unit(s.runtime_units.parts[held], s);
+  }
   let at = s.runtime_units.roots.find(roots);
   if at >= 0 {
-    return emit_runtime_module(s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+    return emit_runtime_unit(roots, s.runtime_units.mods[at], s.runtime_units.lowered[at], s);
+  }
+  if held < 0 {
+    if let Some(p) = rtcache.find(s, roots) {
+      if rtcache.fits(s, p) {
+        return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+      }
+    }
   }
   let m = rtmodule.load(asmcore.runtime_files(s, asmcore.X86LinuxKernel), roots);
   let lowered = s.lower_runtime(m);
-  emit_runtime_module(m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
+  emit_runtime_unit(roots, m, lowered, asmcore.with_runtime_unit(s, roots, m, lowered))
 }
 
 // A target with no host has no terminals, so the answer there is no.
@@ -15896,12 +15903,32 @@ function emit_log_write(name: string, s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  for fd in m.funcs {
+    asmcore.refuse_runtime_name(s, fd.name);
+  }
+  let from = unit_tables(s);
+  emit_unit_tables(from, emit_runtime_fns(m, lowered, s))
+}
+
+function place_runtime_unit(p: asmcore.RuntimePart, s: asmcore.EmitState): asmcore.EmitState {
+  let from = unit_tables(s);
+  emit_unit_tables(from, asmcore.with_placed_unit(s, p))
+}
+
+// Emits a unit as a part when it can be one, and keeps the part.
+function emit_runtime_unit(roots: string, m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
+  if rtcache.divides(s, m, lowered) {
+    let t = emit_runtime_fns(m, lowered, asmcore.runtime_part_state(s));
+    if let Some(p) = asmcore.runtime_part(t, m.funcs.len(), lowered.bodies.map((b: irtables.Lowered): string => b.name)) {
+      rtcache.keep(s, roots, p);
+      return place_runtime_unit(p, asmcore.with_runtime_part(s, roots, p));
+    }
+  }
+  emit_runtime_module(m, lowered, s)
+}
+
+function emit_runtime_fns(m: ast.Module, lowered: physicalbody.Lowered, s: asmcore.EmitState): asmcore.EmitState {
   let fns = m.funcs;
-  asmcore.refuse_runtime_name(s, fns);
-  let lit0 = s.string_lits.len();
-  let agg0 = s.const_aggs.len();
-  let sa0 = s.sym_addrs.len();
-  let cf0 = s.cfi_stubs.len();
   let bodies = irtables.lowered_results(lowered.bodies);
   let physical = physicalbody.collection(lowered);
   let previous_regs = s.reg_entries;
@@ -15925,23 +15952,34 @@ function emit_runtime_module(m: ast.Module, lowered: physicalbody.Lowered, s: as
   s = asmcore.EmitState { ...s, ssa_deny: deny };
   s = emit_named_bodies(bodies, physical, unit.pre, fns.len(), s, vgate);
   irverifygate.report_census(vgate);
-  s = emit_cfi_stubs_from(s, cf0);
-  if s.string_lits.len() > lit0 {
+  asmcore.EmitState { ...s, reg_entries: previous_regs, leaves: previous_leaves, float_abi: previous_float.names, float_abi_masks: previous_float.masks }
+}
+
+// The length of each table of the output before a runtime unit.
+struct UnitTables { lits: i32, aggs: i32, addrs: i32, stubs: i32 }
+
+function unit_tables(s: asmcore.EmitState): UnitTables {
+  UnitTables { lits: s.string_lits.len(), aggs: s.const_aggs.len(), addrs: s.sym_addrs.len(), stubs: s.cfi_stubs.len() }
+}
+
+// Writes the table entries that a runtime unit added.
+function emit_unit_tables(from: UnitTables, s: asmcore.EmitState): asmcore.EmitState {
+  s = emit_cfi_stubs_from(s, from.stubs);
+  if s.string_lits.len() > from.lits {
     s = s.write("    .section .rodata\n");
-    let li = lit0;
+    let li = from.lits;
     while li < s.string_lits.len() {
       s = s.write(asmcore.str_lit_label(s, li) + ": .ascii \"" + asmcore.escape_for_ascii(s.string_lits[li]) + "\"\n");
       li += 1;
     }
-    s = asmcore.emit_str_box_data_from(s, lit0);
+    s = asmcore.emit_str_box_data_from(s, from.lits);
     s = s.write("    .text\n");
   }
-  if s.const_aggs.len() > agg0 {
-    s = asmcore.emit_const_agg_data_from(s, agg0);
+  if s.const_aggs.len() > from.aggs {
+    s = asmcore.emit_const_agg_data_from(s, from.aggs);
     s = s.write("    .text\n");
   }
-  s = emit_sym_addrs_from(s, sa0);
-  asmcore.EmitState { ...s, reg_entries: previous_regs, leaves: previous_leaves, float_abi: previous_float.names, float_abi_masks: previous_float.masks }
+  emit_sym_addrs_from(s, from.addrs)
 }
 
 // The functions of a unit, ready for emission.
@@ -16142,6 +16180,7 @@ function emit_seccomp_install(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_entry_runtime_settled(s0: asmcore.EmitState): asmcore.EmitState {
+  s0 = rtcache.opened(s0, asmcore.X86LinuxKernel);
   let s = s0;
   let settled = false;
   let out = s0;

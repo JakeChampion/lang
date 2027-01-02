@@ -44,6 +44,7 @@ func letElseRuntimeSource(t *testing.T, src string) string {
 }
 
 func TestSelfHostLetElseIRX86_64(t *testing.T) {
+	heapBoxes(t)
 	boxedProbes(t)
 	gcc, runner := x86_64Tooling(t)
 	l := newStdlibLoader(t)

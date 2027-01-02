@@ -129,7 +129,7 @@ function single(): () {
   let m = boxed.parsed(source, ["parent"]);
   require(!asmcore.refuse_parse_errors([m]), "single source parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
-  let sw = asmcore.no_switches();
+  let sw = asmcore.off_switches();
   let output = asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, None, sw, true);
   let bound = check(output, true, "actual one-field constructor");
   require(bound.words == 1 && bound.fields.len() == 1 && bound.fields[0] == "only", "single-field extent");

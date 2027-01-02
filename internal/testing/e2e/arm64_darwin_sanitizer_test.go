@@ -31,6 +31,7 @@ func darwinAtomicSrc(offset int, call string) string {
 }
 
 func TestArm64DarwinSanitize(t *testing.T) {
+	e2eharness.HeapBoxes(t)
 	bin := buildFernCLI(t)
 	cases := []darwinSanCase{
 		{name: "clean_run_is_silent", src: sanCleanSrc, sanitize: true, wantExit: 0, census: true},

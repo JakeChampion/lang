@@ -5,6 +5,7 @@ import (
 )
 
 func TestSelfHostStructDeepDropIRArm64(t *testing.T) {
+	heapBoxes(t)
 	arm64gcc, qemu := arm64Tooling(t)
 	x86gcc, x86runner := x86_64Tooling(t)
 	dir := t.TempDir()

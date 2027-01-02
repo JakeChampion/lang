@@ -37,7 +37,7 @@ function actual(): () {
   let m = parser.parse_module(lexer.tokenize("struct Parent { left: i32, right: i32 } @noinline function parent(left: i32, right: i32): Parent { return Parent { left: left, right: right }; } function main(): i32 { return 0; }"));
   require(!asmcore.refuse_parse_errors([m]), "parsed");
   let g = semlower.program(semlower.driven(m, platforms.X86LinuxTarget));
-  let sw = asmcore.no_switches();
+  let sw = asmcore.off_switches();
   let output = asm_ir.emit_module_ir_unit_prepared(g.im, true, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, None, sw, true);
   let body = text.allocator(output.text);
   let p = isa.allocator_program(output.text);
