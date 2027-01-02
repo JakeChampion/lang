@@ -1483,7 +1483,7 @@ func testPhysicalRC(t *testing.T, selfhost bool) {
 						cmd.Stderr = &diagnostics
 						output, err := cmd.Output()
 						if omitRetains && certify == "1" {
-							if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 5 {
+							if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 70 {
 								t.Fatalf("certifier did not refuse the omitted retain: %v\n%s", err, diagnostics.String())
 							}
 							if !strings.Contains(diagnostics.String(), "produce emits unbalanced reference counting") {

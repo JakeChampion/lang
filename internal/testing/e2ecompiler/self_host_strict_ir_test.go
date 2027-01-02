@@ -513,8 +513,8 @@ func TestSelfHostStrictIRRefusesBail(t *testing.T) {
 	cli := newStrictCLI(t)
 	tc := strictIRBailReasons[0]
 	_, diags, err := cli.tryEmit(t, "x86-64-linux", tc.src)
-	if code := strictExit(t, err); code != 3 {
-		t.Fatalf("exited %d, want a refusal (3)\n%s", code, diags)
+	if code := strictExit(t, err); code != 70 {
+		t.Fatalf("exited %d, want a refusal (70)\n%s", code, diags)
 	}
 	if !strings.Contains(diags, "FERN_SEM_IR: "+tc.fn+": ") || !strings.Contains(diags, "FERN_SEM_IR: the typed lowering refused") {
 		t.Errorf("refusal did not name the refused function:\n%s", diags)
@@ -551,8 +551,8 @@ func TestSelfHostStrictIRNamesBailReason(t *testing.T) {
 				t.Fatalf("the oracle checker rejects this fixture, so its refusal says nothing about the typed lowering: %v\n%s", err, out)
 			}
 			_, diags, err := cli.tryEmit(t, "x86-64-linux", tc.src)
-			if code := strictExit(t, err); code != 3 {
-				t.Fatalf("exited %d, want a refusal (3)\n%s", code, diags)
+			if code := strictExit(t, err); code != 70 {
+				t.Fatalf("exited %d, want a refusal (70)\n%s", code, diags)
 			}
 			if !strings.Contains(diags, "FERN_SEM_IR: "+tc.fn+": ") {
 				t.Errorf("refusal did not name %q as the refused function:\n%s", tc.fn, diags)
@@ -601,8 +601,8 @@ func TestSelfHostStrictIRNamesUnresolvedFunctionValue(t *testing.T) {
 
 	t.Run("missing", func(t *testing.T) {
 		out, stderr, code := runDriver(t, runner, driverBin, []byte(apply), true)
-		if code != 3 {
-			t.Fatalf("driver exited %d with %d bytes, want a refusal (3)\n%s", code, len(out), stderr)
+		if code != 70 {
+			t.Fatalf("driver exited %d with %d bytes, want a refusal (70)\n%s", code, len(out), stderr)
 		}
 		if !strings.Contains(stderr, "FERN_SEM_IR: main: ") {
 			t.Errorf("refusal did not name main as the bailing function:\n%s", stderr)

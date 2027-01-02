@@ -76,7 +76,7 @@ A hardware mitigation row says where the fault test ran. A host without the feat
 
 | Claim | Test or case | Hosts |
 |---|---|---|
-| Hostile source, a hostile op stream, hostile assembly text and a hostile image never crash or hang the toolchain | `FuzzSelfHostFrontEnd`, `FuzzSelfHostIRVerify`, `FuzzSelfHostX86Assembler`, `FuzzSelfHostArm64Assembler`, `FuzzSelfHostManifest` | x86 |
+| Hostile source, a hostile op stream, hostile assembly text and a hostile image never crash or hang the toolchain | `FuzzSelfHostCompiler`, `FuzzSelfHostIRVerify`, `FuzzSelfHostX86Assembler`, `FuzzSelfHostArm64Assembler`, `FuzzSelfHostManifest` | x86 |
 | An archive whose bytes do not match the declared hash, or whose entries escape the root, is refused before anything is unpacked | `TestShippedFernFetchRefusals`, `TestFetchRejectsHashMismatch`, `TestFetchRejectsEscapingEntries` | x86, host |
 | A lock below the manifest's demand is refused | `TestSelfHostStaleLockRefused`, `TestLoadStaleLockErrors` | x86, host |
 | An index whose signature does not verify against the manifest's `index_key` is refused before the index is read | `TestSelfHostSignedIndexResolve`, `TestResolveSignedIndex` | x86, host |

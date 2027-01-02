@@ -189,9 +189,9 @@ func TestSelfHostJobsKeepTheLaneRefusal(t *testing.T) {
 		return fmt.Sprintf("@noinline function late_%d(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32, g: i32, h: i32, v: f64x2): f64 { return __f64x2_lane(v, 1) + ((a + h) as f64); }\n", i)
 	})
 	call := func(i int) string {
-		return fmt.Sprintf("  if (late_%d(1, 2, 3, 4, 5, 6, 7, 8, __f64x2_splat(0.5)) < 0.0) { return 2; }\n", i)
+		return fmt.Sprintf("  if (late_%d(k, k + 1, k + 2, k + 3, k + 4, k + 5, k + 6, k + 7, __f64x2_splat(0.5)) < 0.0) { return 2; }\n", i)
 	}
-	prog = strings.Replace(prog, "  let n = 0;\n", "  let n = 0;\n"+call(20)+call(380), 1)
+	prog = strings.Replace(prog, "  let n = 0;\n", "  let n = 0;\n  let k = args().len();\n"+call(20)+call(380), 1)
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatal(err)
 	}

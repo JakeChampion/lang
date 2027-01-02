@@ -1,0 +1,60 @@
+import "./asmcore";
+import "./ssa";
+import "./util";
+
+// The notes that FERN_DEBUG_SSA_NOTES=1 puts in the text of a function. A note
+// is a comment line that starts with `#@`, or with `//@` on arm64.
+// internal/testing/ssatext reads the notes and the text together, and checks
+// that each instruction reads the values that the SSA instruction reads.
+//
+//   #@ func v@place ...            the place where each parameter arrives
+//   #@ block ID p,... v@home=a,... ...   the predecessors, and each phi with
+//                                  its operands
+//   #@ skip ID ...                 the same for a block that has no text
+//   #@ at v@home : a ...           the result of an instruction and its
+//                                  operands
+//   #@ call NAME v@home : a ...    the same for a call of NAME
+//   #@ end : a                     the operand of the terminator
+//
+// The home `-` is a value with no home, and the operand `kN` is the immediate N.
+//
+// `backward` is for a call that passes its last argument first.
+pub function at(ins: ssa.SInst, backward: bool, homes: string[]): string {
+  let out = (if ins.kind_tag == ssa.CallIns { "call " + asmcore.sanitize_label(ins.str) } else { "at" }) + result(ins.result, homes) + " :";
+  let n = ins.args.len();
+  for i in 0..n {
+    out = out + " " + util.i32_to_string(ins.args[if backward { n - 1 - i } else { i }]);
+  }
+  out
+}
+
+pub function end(t: ssa.STerm): string {
+  let v = ssa.term_operand(t);
+  if v < 0 { "end :" } else { "end : " + util.i32_to_string(v) }
+}
+
+pub function block(kind: string, blk: ssa.SBlock, homes: string[], imm: ssa.Imms): string {
+  let out = kind + " " + util.i32_to_string(blk.id) + " " + numbers(blk.preds.map(util.i32_to_string));
+  for ins in blk.insts {
+    if ins.kind_tag == ssa.PhiIns && homes[ins.result] != "-" {
+      out = out + result(ins.result, homes) + "=" + numbers(operands(ins.args, imm));
+    }
+  }
+  out
+}
+
+function result(v: i32, homes: string[]): string {
+  if v < 0 { "" } else { " " + util.i32_to_string(v) + "@" + homes[v] }
+}
+
+function numbers(xs: string[]): string {
+  if xs.len() == 0 { "-" } else { xs.join(",") }
+}
+
+function operands(args: i32[], imm: ssa.Imms): string[] {
+  let out: string[] = [];
+  for a in args {
+    out = out.append(if imm.is_imm[a] { "k" + util.i64_to_string(imm.value[a]) } else { util.i32_to_string(a) });
+  }
+  out
+}

@@ -96,6 +96,16 @@ class EmulatorTest(unittest.TestCase):
         self.assertFalse(emulator.root(timeout=5))
         self.assertFalse(self.calls.exists())
 
+    def test_button_of(self):
+        # A frame of 40 by 20 with a button of 20 by 10 at (10, 5), a line
+        # of text in the button, and a mark of the same color in a corner.
+        fill, page = b"\x67\x50\xa4\xff", b"\xfe\xf7\xff\xff"
+        frame = [fill if 10 <= x < 30 and 5 <= y < 15 and not (y == 9 and x % 2) else page for y in range(20) for x in range(40)]
+        frame[0] = frame[1] = fill
+        x, y = emulator.button_of(40, b"".join(frame), (0x67, 0x50, 0xA4), 100)
+        self.assertTrue(18 <= x <= 21 and 8 <= y <= 11, (x, y))
+        self.assertIsNone(emulator.button_of(40, page * 800, (0x67, 0x50, 0xA4), 100))
+
     def test_crashes(self):
         log = "I/fern ( 1): ok\nF/libc ( 1): Fatal signal 11 (SIGSEGV)\nE/AndroidRuntime ( 1): FATAL EXCEPTION: main\n"
         self.assertEqual(len(emulator.crashes(log)), 2)

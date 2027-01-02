@@ -398,7 +398,7 @@ out again.
 | `-backtrace=false` | A report names its cause but not its location. |
 | `-shared` | Compatible. The thread that holds the busy lock owns the heap (see "One context per heap"). |
 | `-quarantine SIZE` | Sets the quarantine budget. Without `-sanitize` the compiler refuses it. |
-| `FERN_RC_CERTIFY` | The certifier runs first. A program that miscounts on purpose is refused at compile time (exit 5) and never reaches the detectors. `FERN_RC_CERTIFY=0` lets it compile. |
+| `FERN_RC_CERTIFY` | The certifier runs first. A program that miscounts on purpose is refused at compile time (exit 70) and never reaches the detectors. `FERN_RC_CERTIFY=0` lets it compile. |
 | `exit()` | The census prints, but there is no leak verdict (see "What it turns on"). |
 | a kernel or freestanding target | Refused (see "A kernel image"). |
 | `wasm32-wasi-http` | A warning: a request handler does not exit, so no census prints. |

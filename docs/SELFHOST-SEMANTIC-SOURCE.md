@@ -1663,7 +1663,7 @@ feeds `caller_sigs` to the remaining AST callers is below.
 `compiler/semlower.fern` is where a whole-program emit path asks for
 this pipeline instead of a test driver. It is the only lowering a
 whole-program emit has: a module is produced whole or the compile fails
-(exit 3), and the emit reads the produced bodies (`ircore.gate`). `FERN_DEBUG_SEM_IR_REPORT=1` prints a per-module tally.
+(exit 70), and the emit reads the produced bodies (`ircore.gate`). `FERN_DEBUG_SEM_IR_REPORT=1` prints a per-module tally.
 
 All three whole-program paths take one: `asm_ir`, `asm_arm64_ir` and `wasm_ir`
 each thread an `ircore.Sub` through their gated entry. The registry set
@@ -2262,7 +2262,7 @@ that still runs for the eligibility verdict.
 **Production is whole.** A module with a refused declaration or a refused
 instance fails the compile: `semlower.substitution` prints a `FERN_SEM_IR:
 <name>: <reason>` line per refusal, then `FERN_SEM_IR: the typed lowering
-refused K declarations and instances`, and exits 3. A produced body beside an AST-lowered one is
+refused K declarations and instances`, and exits 70. A produced body beside an AST-lowered one is
 two memory conventions on one module — every crash this path has had was a
 mixed module — and the contracts `prune` read covered the crossings it could
 see, not every data structure that crosses. A TEMPLATE's row is no body of
@@ -2353,9 +2353,9 @@ function type nested in a function value's signature.
 The typed path is the only lowering a compile has, and a refusal is a compile
 error, for a program's module and for each runtime helper it appends: the
 refusals are printed as `FERN_DEBUG_SEM_IR_REPORT` would print them, and the compile
-exits 3. There is no off switch and no bisect knob, and no AST lowering: every
+exits 70. There is no off switch and no bisect knob, and no AST lowering: every
 emit path and the FIP claim checks read the produced body of each
-declaration, and a declaration without one is an internal error that exits 3
+declaration, and a declaration without one is an internal error that exits 70
 naming it (`ircore.produced`).
 
 What the typed path produced whole, 2026-09-24:

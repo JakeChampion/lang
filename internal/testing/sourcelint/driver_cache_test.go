@@ -13,9 +13,9 @@ const driverCacheAction = "./.github/actions/selfhost-driver-cache"
 
 func TestDriverBuildingJobsRestoreTheDriverCache(t *testing.T) {
 	savers := map[string]string{
-		"test-e2e-selfhost.yml/driver-sizes": `save: "true"`,
-		"test-e2e-selfhost.yml/test":         "matrix.host == 'aarch64' && matrix.shard == 0 && 'true'",
-		"macos.yml/test-arm64-darwin":        "matrix.shard == 0 && 'true'",
+		"test-e2e-selfhost.yml/drivers": `save: "true"`,
+		"test-e2e-selfhost.yml/test":    "matrix.host == 'aarch64' && matrix.shard == 0 && 'true'",
+		"macos.yml/test-arm64-darwin":   "matrix.shard == 0 && 'true'",
 	}
 	seenSavers := map[string]bool{}
 	header := regexp.MustCompile(`(?m)^  ([A-Za-z0-9_-]+):\s*$`)

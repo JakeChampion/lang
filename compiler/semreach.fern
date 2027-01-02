@@ -1488,9 +1488,10 @@ function task_free(b: ssa.SBlock, wk: Walk): (ssa.SBlock, bool) {
 
 // Block `b` with a constant for each pure value that the walk knows, and
 // whether it changed. The test of a variant stays, because later passes read
-// guards off it. The constant of a phi goes after the other phis.
-function known_values(f: ssasem.Func, b: ssa.SBlock, wk: Walk): (ssa.SBlock, bool) {
-  if !b.insts.any((ins: ssa.SInst): bool => is_known_value(f, wk, ins)) {
+// guards off it. `kept` marks the reads that stay. The constant of a phi goes
+// after the other phis.
+function known_values(f: ssasem.Func, b: ssa.SBlock, wk: Walk, kept: bool[]): (ssa.SBlock, bool) {
+  if !b.insts.any((ins: ssa.SInst): bool => is_known_value(f, wk, ins) && !is_kept(kept, ins)) {
     return (b, false);
   }
   let insts: ssa.SInst[] = [];
@@ -1500,7 +1501,7 @@ function known_values(f: ssasem.Func, b: ssa.SBlock, wk: Walk): (ssa.SBlock, boo
       insts = util.append_all(insts, joined);
       joined = [];
     }
-    if !is_known_value(f, wk, ins) {
+    if !is_known_value(f, wk, ins) || is_kept(kept, ins) {
       insts = insts.append(ins);
       continue;
     }
@@ -1521,6 +1522,38 @@ function is_known_value(f: ssasem.Func, wk: Walk, ins: ssa.SInst): bool {
     return false;
   }
   known(wk.vals[ins.result]) && is_scalar(f.values[ins.result])
+}
+
+function is_kept(kept: bool[], ins: ssa.SInst): bool {
+  kept.len() > 0 && kept[ins.result]
+}
+
+// Marks each known field that a new record of the same type has in the same
+// slot, or has no marks. An update in place does not write that slot, and the
+// read keeps the old record live until the update. With a constant, the old
+// record can die in an earlier block, and the new one is then an allocation.
+function kept_slots(f: ssasem.Func, wk: Walk): bool[] {
+  let g = f.graph;
+  let none: bool[] = [];
+  if !g.blocks.any((b: ssa.SBlock): bool => b.insts.any((ins: ssa.SInst): bool => ins.kind_tag == ssa.RecordGetSem && is_known_value(f, wk, ins))) {
+    return none;
+  }
+  let defs = ssa.inst_defs(g);
+  let kept = __alloc_bool(g.nvals);
+  for b in g.blocks {
+    for ins in b.insts {
+      if ins.kind_tag != ssa.RecordNewSem {
+        continue;
+      }
+      for slot in 0..ins.args.len() {
+        let d = defs[ins.args[slot]];
+        if d.kind_tag == ssa.RecordGetSem && d.imm == slot && semtypes.equal(f.values[d.args[0]], f.values[ins.result]) {
+          kept = kept.with(d.result, true);
+        }
+      }
+    }
+  }
+  kept
 }
 
 // Block `pos` cut after a call that cannot continue, or with a branch the
@@ -1545,12 +1578,13 @@ function block_rewrite(b: ssa.SBlock, wk: Walk, pos: i32, dead: i32): (ssa.SBloc
 function rewritten(f: ssasem.Func, wk: Walk): Rewritten {
   let g = f.graph;
   let dead = fresh_block_id(g);
+  let own_slots = kept_slots(f, wk);
   let blocks = g.blocks;
   let changed = false;
   for pos in 0..g.blocks.len() {
     let (b, moved) = block_rewrite(g.blocks[pos], wk, pos, dead);
     let (free, no_task) = task_free(b, wk);
-    let (known, written) = if wk.exec[pos] { known_values(f, free, wk) } else { (free, false) };
+    let (known, written) = if wk.exec[pos] { known_values(f, free, wk, own_slots) } else { (free, false) };
     if moved || no_task || written {
       blocks = blocks.with(pos, known);
       changed = true;

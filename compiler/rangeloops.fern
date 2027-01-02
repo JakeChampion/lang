@@ -180,7 +180,7 @@ function range_loop(written: ast.StmtFor, body: ast.Stmt[], rargs: ast.Expr[]): 
   let dbody = body;
   // A nested `for _` must not step this counter.
   let fr = ast.StmtFor { ...written, var_name: parser.discard_name(written.var_name, written.line, written.col, 0) };
-  let rty = range_bound_type(rargs);
+  let rty = if fr.iter_ty.len() > 0 { fr.iter_ty } else { range_bound_type(rargs) };
   if makes_closure(dbody) {
     // Each turn binds its own index, so a closure keeps the index of its turn.
     let counter = "$turn_" + fr.var_name;

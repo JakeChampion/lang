@@ -32,6 +32,11 @@ func TestAndroidNotesGPU(t *testing.T) {
 	runGLCheck(t, "examples/android/notes/gpu_test.fern", "1111111111")
 }
 
+// send_test.fern reads the picture and the PDF file of a note back.
+func TestAndroidNotesSend(t *testing.T) {
+	runAppSuite(t, notesApp, "send_test.fern")
+}
+
 // notes_test.fern runs the pages on the simulator of std/android/ui with the
 // files of the notes in a directory of the test.
 func TestAndroidNotesPages(t *testing.T) {

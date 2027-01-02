@@ -350,6 +350,18 @@ def count(pixels, rgb, step=1):
     return n
 
 
+def button_of(width, pixels, rgb, least=1000):
+    """A point on the largest shape with the colour `rgb`: the median of the
+    columns and of the rows of its pixels. None when the frame has fewer
+    than `least` of them. UI Automator reads a screen only after a second
+    with no change, so a screen with a clock needs a different way to a
+    button."""
+    at = [i // 4 for i in range(0, len(pixels), 4) if pixels[i:i + 3] == bytes(rgb)]
+    if len(at) < least:
+        return None
+    return sorted(i % width for i in at)[len(at) // 2], at[len(at) // 2] // width
+
+
 def save_log(out, name):
     """Writes the log of each tag to OUT/NAME."""
     with open(f"{out}/{name}", "w") as f:
