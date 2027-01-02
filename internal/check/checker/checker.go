@@ -15239,6 +15239,31 @@ func (c *checker) errE040StructUninferred(p ast.Position, tp, name string) {
 		tp, name, name, name)
 }
 
+// noTypeParams reports the type arguments that the call n writes for a callee
+// with no type parameter.
+func (c *checker) noTypeParams(n *ast.Call, callee string) {
+	if n.TypeArgsWritten && len(n.TypeArgs) > 0 {
+		c.errfCode(n.P, "E040", "%s", arityMsg(callee, 0, len(n.TypeArgs), "type argument"))
+	}
+}
+
+// calleeLabel names the function id that the call n calls, with the receiver
+// type of a method.
+func calleeLabel(n *ast.Call, id *ast.Ident) string {
+	if n.Method != nil {
+		if _, ok := n.Method.Receiver.(ast.ArrayType); ok {
+			return "Array." + n.Method.Field
+		}
+		if recv, ok := methodTypeName(n.Method.Receiver); ok {
+			return demangle(recv) + "." + n.Method.Field
+		}
+	}
+	if n.SourceCallee != "" {
+		return n.SourceCallee
+	}
+	return demangle(id.Name)
+}
+
 func callSiteName(fn *ast.FuncDecl) (display, spelling string) {
 	if fn.MethodRecv == "" || fn.MethodSimpleName == "" {
 		return fn.Name, fn.Name
@@ -16195,6 +16220,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if id, ok := n.Callee.(*ast.Ident); ok && len(n.Args) == 1 && !c.boundLocally(id.Name, s) {
 			switch id.Name {
 			case "print", "write", "eprint":
+				c.noTypeParams(n, id.Name)
 				at := c.checkExpr(n.Args[0], s)
 				at = c.postSettleType(n.Args[0], at)
 				if at == nil {
@@ -17005,6 +17031,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						writtenParams[fn.TypeParams[offset+i]] = true
 					}
 				}
+			} else {
+				c.noTypeParams(n, calleeLabel(n, id))
 			}
 		}
 		var calleeOwnFlags []bool
