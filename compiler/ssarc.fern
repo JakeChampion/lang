@@ -6096,7 +6096,7 @@ function marked_load(op: ir.Op, t: typeinfo.Type, f: ssasem.Func): ir.Op {
 }
 
 function variant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
-  if ins.kind_tag == ssa.DynAsSem && ssasem.dyn_scalar(f.values[ins.result]) {
+  if ins.kind_tag == ssa.DynAsSem && (ssasem.dyn_scalar(f.values[ins.result]) || ssasem.immediate_enum(f, f.values[ins.result])) {
     return field_get(r, f, ssa.SInst { ...ins, imm: 0 });
   }
   if identity_op(ins.kind_tag) {

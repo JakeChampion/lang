@@ -4230,6 +4230,9 @@ func (c *checker) readType(e ast.Expr) ast.Type {
 			return decl.Type
 		}
 	case *ast.StructLit:
+		if x.EnumName != "" && len(x.TypeArgs) == 0 {
+			return nil
+		}
 		return writtenLitType(x)
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		for _, leaf := range valueLeaves(e) {

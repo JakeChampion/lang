@@ -213,7 +213,7 @@ func (s semToken) String() string {
 
 func tok(line, char, n int, kind string) semToken { return semToken{line, char, n, kind} }
 
-var semTypes = []string{"function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace"}
+var semTypes = []string{"function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace", "interface"}
 
 func decodeSemantic(t *testing.T, data []int) []semToken {
 	t.Helper()

@@ -1,0 +1,169 @@
+// The declarations of the files of a workspace, for a symbol search. A scan of
+// the lines finds them, because a parse of each file takes too long for a
+// request on each key.
+import "./lsp";
+import "./util";
+import "std/string";
+
+// A declaration. `line` starts at 1, and `col` is the byte column from 1.
+// `owner` is the type of a method.
+pub struct Entry { name: string, owner: string, kind: lsp.SymbolKind, line: i32, col: i32, rank: i32 }
+
+// How well `name` agrees with what the user wrote, with 0 for no agreement. The
+// letters of `query` must come in `name` in their order.
+pub function rank(name: string, query: string): i32 {
+  if query.len() == 0 {
+    return 1;
+  }
+  if name == query {
+    return 5;
+  }
+  let (low, want) = (name.to_ascii_lower(), query.to_ascii_lower());
+  if low.starts_with(want) {
+    return 4;
+  }
+  if util.contains(low, want) {
+    return 3;
+  }
+  let at = 0;
+  for i in 0..want.len() {
+    at = __memchr(low, want[i], at) + 1;
+    if at == 0 {
+      return 0;
+    }
+  }
+  2
+}
+
+// The declarations of `text` that agree with `query`.
+pub function declared(text: string, query: string): Entry[] {
+  let out: Entry[] = [];
+  let start = 0;
+  for line in 1..text.len() + 1 {
+    if start >= text.len() {
+      break;
+    }
+    let end = __memchr(text, 10, start);
+    if end < 0 {
+      end = text.len();
+    }
+    if let Some(e) = entry(text, start, end, line, query) {
+      out = out.append(e);
+    }
+    start = end + 1;
+  }
+  out
+}
+
+const MODIFIERS: string[] = ["pub", "opaque", "async", "unsafe", "fip", "fbip", "package"];
+
+// The declaration at the head of a line. Only a method is in a block, so only a
+// function can have spaces before it.
+function entry(text: string, start: i32, end: i32, line: i32, query: string): Option[Entry] {
+  let at = past_spaces(text, start, end);
+  if at >= end || __memchr(DECLARATION_STARTS, text[at], 0) < 0 {
+    return None;
+  }
+  let stop = word_end(text, at, end);
+  while util.has_str(MODIFIERS, slice_unchecked(text, at, stop)) {
+    at = past_spaces(text, past_group(text, stop, end), end);
+    stop = word_end(text, at, end);
+  }
+  let kind = declared_kind(slice_unchecked(text, at, stop))?;
+  if kind != lsp.FunctionSymbol && at > start && text[start] == b' ' {
+    return None;
+  }
+  let owner = "";
+  at = past_spaces(text, stop, end);
+  if kind == lsp.FunctionSymbol && at < end && text[at] == b'(' {
+    let close = past_group(text, at, end);
+    owner = receiver(slice_unchecked(text, at, close).to_owned());
+    at = past_spaces(text, close, end);
+  }
+  stop = word_end(text, at, end);
+  let next = past_spaces(text, stop, end);
+  if at == stop || next >= end || !follows_name(text[next]) {
+    return None;
+  }
+  let name = slice_unchecked(text, at, stop).to_owned();
+  let found = rank(name, query);
+  if found == 0 {
+    return None;
+  }
+  Some(Entry { name: name, owner: owner, kind: if owner.len() > 0 { lsp.MethodSymbol } else { kind }, line: line, col: at - start + 1, rank: found })
+}
+
+// The first bytes of the modifiers and of the declaration words.
+const DECLARATION_STARTS: string = "fpsetcuao";
+
+function declared_kind(word: str): Option[lsp.SymbolKind] {
+  if word == "function" {
+    return Some(lsp.FunctionSymbol);
+  }
+  if word == "struct" {
+    return Some(lsp.StructSymbol);
+  }
+  if word == "enum" {
+    return Some(lsp.EnumSymbol);
+  }
+  if word == "trait" {
+    return Some(lsp.TraitSymbol);
+  }
+  if word == "const" { Some(lsp.ConstantSymbol) } else { None }
+}
+
+// What can come after the name of a declaration. A word of prose can start a
+// line of a literate document with the word `function`.
+function follows_name(b: u8): bool {
+  b == b'(' || b == b'[' || b == b'{' || b == b':' || b == b'='
+}
+
+// The type in `(self: Box[T])`, with no type arguments.
+function receiver(group: string): string {
+  let colon = __memchr(group, 58, 0);
+  if colon < 0 {
+    return "";
+  }
+  let at = past_spaces(group, colon + 1, group.len());
+  slice_unchecked(group, at, type_end(group, at)).to_owned()
+}
+
+function type_end(text: string, at: i32): i32 {
+  for i in at..text.len() {
+    if !is_word(text[i]) && text[i] != b'.' {
+      return i;
+    }
+  }
+  text.len()
+}
+
+function past_spaces(text: string, at: i32, end: i32): i32 {
+  for i in at..end {
+    if text[i] != b' ' {
+      return i;
+    }
+  }
+  at.max(end)
+}
+
+function word_end(text: string, at: i32, end: i32): i32 {
+  for i in at..end {
+    if !is_word(text[i]) {
+      return i;
+    }
+  }
+  at.max(end)
+}
+
+function is_word(b: u8): bool {
+  b == b'_' || b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b >= b'0' && b <= b'9'
+}
+
+// The place after the `(…)` at `at`, or `at` when there is none.
+function past_group(text: string, at: i32, end: i32): i32 {
+  if at >= end || text[at] != b'(' {
+    return at;
+  }
+  let close = __memchr(text, 41, at);
+  if close < 0 || close >= end { end } else { close + 1 }
+}

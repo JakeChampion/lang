@@ -80,7 +80,7 @@ function timeout_text(v: string): string {
 }
 
 function test_timeout(): test.TestOutcome {
-  let got = timeout_text("1H") + " " + timeout_text("2M") + " " + timeout_text("3S") + " " + timeout_text("150m") + " " + timeout_text("7u") + " " + timeout_text("99999999n") + " " + timeout_text("1") + " " + timeout_text("123456789S") + " " + timeout_text("1x") + " " + timeout_text("a1S");
+  let got = timeout_text("1H") + " " + timeout_text("2M") + " " + timeout_text("3S") + " " + timeout_text("150m") + " " + timeout_text("7u") + " " + timeout_text("99999999n") + " " + timeout_text("1") + " " + timeout_text("123456789S") + " " + timeout_text("1x") + " " + timeout_text("a1S") + " " + timeout_text("99999999H") + " " + timeout_text("5124096H");
   let none = "none";
   match grpc.timeout(headers.new()) {
     Some(d) => {
@@ -88,7 +88,7 @@ function test_timeout(): test.TestOutcome {
     },
     None => {}
   }
-  test.assert_eq(got + " " + none, "3600000000000 120000000000 3000000000 150000000 7000 99999999 none none none none none")
+  test.assert_eq(got + " " + none, "3600000000000 120000000000 3000000000 150000000 7000 99999999 none none none none 9223372036854775807 9223372036854775807 none")
 }
 
 function request_with(ct: string): HttpRequest {

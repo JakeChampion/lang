@@ -705,6 +705,9 @@ The next table uses `-jobs 1`.
 | The split of live ranges, the question whether an enum has no fields, and the search for the implementation of a trait do less work | `compiler/fern.fern` | 269,488,092,874 | 268,061,895,230 | -0.53% |
 | The same change | The program that imports `std/fetch` | 40,986,614,848 | 40,951,994,916 | -0.08% |
 | The same change | `compiler/drivers/checker_check_run.fern` | 66,787,192,328 | 66,724,886,192 | -0.09% |
+| The register allocator reads the live ranges of two values together to find if they can share a register | `compiler/fern.fern` | 275,640,438,006 | 273,080,929,045 | -0.93% |
+| The same change | The program that imports `std/fetch` | 41,471,671,318 | 41,392,890,469 | -0.19% |
+| The same change | `compiler/drivers/checker_check_run.fern` | 69,330,770,310 | 69,168,265,379 | -0.23% |
 
 Negative results:
 

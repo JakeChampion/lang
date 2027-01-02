@@ -10,10 +10,11 @@ import (
 
 const enumKeysDriver = `import "../ast";
 import "../astpasses";
+import "../checker";
 import "./rundriver";
 
 function main(): i32 {
-    let m: ast.Module = astpasses.module_with_builtins(rundriver.parse_stdin("enum_keys"));
+    let m: ast.Module = astpasses.module_with_builtins(checker.annotate_module(rundriver.parse_stdin("enum_keys")));
     for e in m.enums { print(e.name + "|" + e.instance + "\n"); }
     return 0;
 }

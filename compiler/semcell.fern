@@ -3,6 +3,7 @@ import "./ssa";
 import "./ssasem";
 import "./typeinfo";
 import "./ir";
+import "./util";
 
 pub struct Taken { f: ssasem.Func, taken: i32 }
 
@@ -19,7 +20,7 @@ pub function take_cells(f: ssasem.Func): Taken {
   }
   let uses = ssa.use_counts(f.graph);
   let values = f.values;
-  let blocks = f.graph.blocks;
+  let blocks = lowered_reads(f, uses);
   for i in 0..blocks.len() {
     let b = blocks[i];
     if !takes_any(f, b.insts, uses) {
@@ -43,6 +44,102 @@ pub function take_cells(f: ssasem.Func): Taken {
     return Taken { f: f, taken: 0 };
   }
   Taken { f: ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, taken: taken }
+}
+
+// The blocks of `f`, where a cell read whose one use is an update in a later
+// block comes directly before that update. An operand of the update that
+// branches puts the read in an earlier block. The read moves only when
+// no cell op and no call are on a path from it to the update, and when the
+// block of the update stores the result in the same cell.
+function lowered_reads(f: ssasem.Func, uses: i32[]): ssa.SBlock[] {
+  let g = f.graph;
+  let at = ssa.block_positions(g);
+  // For each value, the position of the block that reads it from a cell.
+  let read_in = util.minus_ones(g.nvals);
+  for i in 0..g.blocks.len() {
+    for ins in g.blocks[i].insts {
+      if one_use_read(f, ins, uses) {
+        read_in = read_in.with(ins.result, i);
+      }
+    }
+  }
+  let moves = __alloc_bool(g.nvals);
+  let any = false;
+  for i in 0..g.blocks.len() {
+    let insts = g.blocks[i].insts;
+    for q in 0..insts.len() {
+      if !updates(insts[q].kind_tag) || insts[q].args.len() == 0 {
+        continue;
+      }
+      let v = insts[q].args[0];
+      if v >= 0 && read_in[v] >= 0 && read_in[v] != i && moves_to(g, at, read_in[v], v, i, q) {
+        moves = moves.with(v, true);
+        any = true;
+      }
+    }
+  }
+  if !any {
+    return g.blocks;
+  }
+  let reads = ssa.inst_defs(g);
+  g.blocks.map((b: ssa.SBlock): ssa.SBlock => ssa.SBlock { ...b, insts: with_reads_moved(b.insts, moves, reads) })
+}
+
+// Whether the read of `v` in the block at `from` can come directly before the
+// update at `q` in the block at `to`.
+function moves_to(g: ssa.SFunc, at: i32[], from: i32, v: i32, to: i32, q: i32): bool {
+  let insts = g.blocks[to].insts;
+  let first = g.blocks[from].insts;
+  let read = -1;
+  for k in 0..first.len() {
+    if first[k].result == v {
+      read = k;
+    }
+  }
+  if !stored_back(insts, q, first[read].args[0], insts[q].result) || any_reaches(insts, 0, q) || any_reaches(first, read + 1, first.len()) {
+    return false;
+  }
+  let seen = __alloc_bool(g.blocks.len()).with(from, true);
+  let work = util.stack_push(util.stack(), to);
+  while util.stack_len(work) > 0 {
+    let i = util.stack_at(work, 0);
+    work = util.stack_pop(work, 1);
+    for id in g.blocks[i].preds {
+      let p = at[id];
+      if seen[p] {
+        continue;
+      }
+      seen = seen.with(p, true);
+      if any_reaches(g.blocks[p].insts, 0, g.blocks[p].insts.len()) {
+        return false;
+      }
+      work = util.stack_push(work, p);
+    }
+  }
+  true
+}
+
+function any_reaches(insts: ssa.SInst[], from: i32, to: i32): bool {
+  for k in from..to {
+    if reaches_cells(insts[k].kind_tag) {
+      return true;
+    }
+  }
+  false
+}
+
+function with_reads_moved(insts: ssa.SInst[], moves: bool[], reads: ssa.SInst[]): ssa.SInst[] {
+  let out: ssa.SInst[] = [];
+  for ins in insts {
+    if ins.result >= 0 && moves[ins.result] {
+      continue;
+    }
+    if updates(ins.kind_tag) && ins.args.len() > 0 && ins.args[0] >= 0 && moves[ins.args[0]] {
+      out = out.append(reads[ins.args[0]]);
+    }
+    out = out.append(ins);
+  }
+  out
 }
 
 function reads_cells(f: ssasem.Func): bool {
@@ -74,7 +171,7 @@ function sem_inst(kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst {
 // come between the read and the store.
 function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bool {
   let ins = insts[p];
-  if ins.kind_tag != ssa.CellGetSem || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result]) {
+  if !one_use_read(f, ins, uses) {
     return false;
   }
   for q in p + 1..insts.len() {
@@ -87,6 +184,11 @@ function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bo
     }
   }
   false
+}
+
+// A read of an array from a cell, with one use.
+function one_use_read(f: ssasem.Func, ins: ssa.SInst, uses: i32[]): bool {
+  ins.kind_tag == ssa.CellGetSem && ins.args.len() == 1 && ins.result >= 0 && ins.result < uses.len() && uses[ins.result] == 1 && owned_array(f.values[ins.result])
 }
 
 function stored_back(insts: ssa.SInst[], q: i32, cell: i32, v: i32): bool {

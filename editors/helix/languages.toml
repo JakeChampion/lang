@@ -1,0 +1,23 @@
+[language-server.fern]
+command = "fern"
+args = ["-lsp"]
+
+[[language]]
+name = "fern"
+scope = "source.fern"
+injection-regex = "fern"
+file-types = ["fern"]
+roots = ["fern.toml"]
+comment-token = "//"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["fern"]
+auto-format = true
+
+[[language]]
+name = "fern-markdown"
+scope = "source.md.fern"
+file-types = [{ glob = "*.fern.md" }]
+roots = ["fern.toml"]
+grammar = "markdown"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["fern"]

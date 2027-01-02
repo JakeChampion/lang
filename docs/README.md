@@ -312,7 +312,7 @@ which ones.
 | `SECURITY-TESTING.md` | [reference] | Cross-target security smoke tests, strict prerequisites, JSON evidence, and hardware limits. |
 | `SANITIZER.md` | [reference] | `-sanitize` / `FERN_SANITIZE=1`: rc over-release, use-after-free quarantine and leak census, with output and exit codes. |
 | `TEST-GATES.md` | [reference] | Which suites prove what for which kind of change, which look authoritative and are not, and what nothing gates. |
-| `TRANSLATION-VALIDATION.md` | [reference] | SMT (Z3) translation validation of compiler rewrites, Alive2-style: strength reduction, removed bounds checks, and the local passes of the machine SSA. |
+| `TRANSLATION-VALIDATION.md` | [reference] | SMT (Z3) translation validation of compiler rewrites, Alive2-style: strength reduction, removed bounds checks, and the passes of the machine SSA. |
 | `DIAGNOSTIC-UX-RESEARCH.md` | [research] | Survey of compiler diagnostics (Elm, Rust, ReasonML, TypeScript) and what Fern's would need to match them (#4413). |
 | `IDE-COMPILATION-RESEARCH.md` | [research] | Survey of rust-analyzer-style incremental compilation for `fern -lsp`: what to port and in what order (#4415). |
 | `READING-NOTES-2026-10-21.md` | [research] | Seven outside sources (CRAP, Highlights, packslip, STE, MultiTable, constmap, usage) read against the code on 2026-10-21, with the decision each led to. |
