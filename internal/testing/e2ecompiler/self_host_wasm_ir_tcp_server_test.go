@@ -83,7 +83,7 @@ func TestSelfHostWasmIRTcpServer(t *testing.T) {
     return 0;
 }`
 		comp := compile(t, "tcp_server", src,
-			[]string{"call $__fern_tcp_listen", "call $__fern_tcp_accept"})
+			[]string{"call $__fern_tcp_listen_with", "call $__fern_tcp_accept"})
 		out, reply := serveAndDial(t, comp, "ping")
 		if want := "recv=ping sent=4"; out != want {
 			t.Errorf("guest stdout = %q, want %q", out, want)
