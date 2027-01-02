@@ -425,7 +425,7 @@ a file's path relative to `DIR` with `/` separators. Like `filesystem.read` and
 | `__fern_assets()` | every file as a `(name, text)` pair, sorted by name; any file that is not valid UTF-8 is a compile error |
 | `__fern_assets_bytes()` | every file as a `(name, bytes)` pair, sorted by name |
 
-```fern
+```fern fragment
 const PAGE: string = __fern_asset("html/index.html");
 const ICON: u8[] = __fern_asset_bytes("img/favicon.png");
 
