@@ -97,7 +97,7 @@ function choice[M](p: guide.Plan, on: bool, pick: M, u: units.Units): ui.El[M] {
 
 // A color between two colors: a third of `a`, and the rest of `b`.
 function mix(a: i32, b: i32): i32 {
-  let part = (shift: i32): i32 => ((((a >> shift) & 255) + 2 * ((b >> shift) & 255)) / 3) << shift;
+  let part = (shift: i32): i32 => ((a >> shift & 255) + 2 * (b >> shift & 255)) / 3 << shift;
   part(0) | part(8) | part(16) | part(24)
 }
 

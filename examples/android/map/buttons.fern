@@ -57,7 +57,7 @@ pub function lane(ink: i32, faint: i32, ways: i32, on: i32): (draw.Frame, i32, i
     for bright in [false, true] {
       let color = if bright { ink } else { faint };
       for (bit, degrees) in WAYS {
-        if (ways & bit) == 0 && !(bit == 2 && ways < 2) || ((on & bit) != 0) != bright {
+        if (ways & bit) == 0 && !(bit == 2 && ways < 2) || (on & bit) != 0 != bright {
           continue;
         }
         let a = degrees * math.PI / 180.0;

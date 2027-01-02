@@ -207,10 +207,10 @@ pub function (d: Drive) spoken(u: units.Units): (Drive, Option[string]) {
   }
   let (s, far) = d.next();
   if d.said < 2 && far <= d.last_call() {
-    return (Drive { ...d, said: 2 }, Some(capital(action(s)) + (match d.then() {
+    return (Drive { ...d, said: 2 }, Some(capital(action(s)) + match d.then() {
       Some(next) => " Then " + action(next) + ".",
       None => "",
-    })));
+    }));
   }
   if d.said < 1 && far <= d.first_call() {
     return (Drive { ...d, said: 1 }, Some(f"In {u.distance(far, true)}, {action(s)}." + (if s.lanes.len() == 0 { "" } else { " " + capital(lane_words(s.lanes)) })));

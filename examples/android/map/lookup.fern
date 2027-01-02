@@ -209,7 +209,7 @@ function estimate(all: Hit[], house: string): Estimate {
   }
   if low >= 0 && high >= 0 && near(all[low].place, Some(all[high].place)) {
     let (a, b) = (all[low].place, all[high].place);
-    let part = if gap(low) + gap(high) == 0 { 0.0 } else { gap(low) as f64 / (gap(low) + gap(high)) as f64 };
+    let part = if gap(low) + gap(high) == 0 { 0.0 } else { gap(low) as f64 / ((gap(low) + gap(high)) as f64) };
     return Estimate { place: places.Place { ...a, latitude: a.latitude + part * (b.latitude - a.latitude), longitude: a.longitude + part * (b.longitude - a.longitude) }, close: true };
   }
   if gap(next) <= NEXT {

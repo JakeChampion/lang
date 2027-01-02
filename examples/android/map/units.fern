@@ -27,7 +27,7 @@ const MILE: f64 = 1609.344;
 
 // The number nearest to `v` that is a multiple of `step`, and at least `least`.
 function to_step(v: f64, step: i32, least: i32): i32 {
-  ((v / step as f64).round() as i32 * step).max(least)
+  ((v / (step as f64)).round() as i32 * step).max(least)
 }
 
 // A large distance with its unit. `one` and `many` are the words of the unit.
