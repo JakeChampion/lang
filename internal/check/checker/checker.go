@@ -6721,7 +6721,9 @@ type checker struct {
 	// faultedArms holds each arm of a value `if` or `match` that has no type
 	// because of an error. armFaults counts the checks of such arms.
 	faultedArms map[ast.Expr]bool
-	armFaults   int
+	// armTypes is the type of each arm of a value `if` or `match` before the join.
+	armTypes  map[ast.Expr]ast.Type
+	armFaults int
 	// unknownReturnFuncs holds each function whose return type names an
 	// unknown type. Its return values are checked without a destination.
 	unknownReturnFuncs map[*ast.FuncDecl]bool
@@ -11925,6 +11927,10 @@ func (c *checker) checkBlockExprAt(n *ast.BlockExpr, parent *scope, want ast.Typ
 func (c *checker) checkArmAt(holder *ast.Expr, s *scope, want ast.Type) ast.Type {
 	arm, before := *holder, len(c.errors)
 	t := c.armTypeAt(holder, s, want)
+	if c.armTypes == nil {
+		c.armTypes = map[ast.Expr]ast.Type{}
+	}
+	c.armTypes[*holder] = t
 	if t == nil && (len(c.errors) > before || c.faultedArms[arm]) {
 		if c.faultedArms == nil {
 			c.faultedArms = map[ast.Expr]bool{}
@@ -15967,7 +15973,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.expectedType = elemExpected
 			t := c.checkExpr(el, s)
 			c.expectedType = nil
-			if c.joinExpects(elemExpected) && c.takeDest(el, t, elemExpected) {
+			if c.joinExpects(elemExpected) && !c.keepsBarePart(el, elemExpected, t) && c.takeDest(el, t, elemExpected) {
 				return elemExpected
 			}
 			return t
@@ -16012,7 +16018,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					et = c.postSettleType(el, et)
 				}
 				settled[i] = et
-				if et != nil && !c.assignable(eu, et) {
+				if et != nil && !c.valueFits(el, eu, et) {
 					misfits = append(misfits, i)
 				}
 			}
@@ -16173,6 +16179,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			elemT = w
 		}
 		n.ElemType = elemT
+		for i, el := range n.Elems {
+			if p := c.barePartValue(el, elemT, elemTypes[i]); p != nil {
+				c.errfCode(p.value.Pos(), "E034", "array element: expected %s, got %s", p.want, p.got)
+			}
+		}
 		for _, el := range n.Elems {
 			c.settleNumeric(el, elemT)
 		}
@@ -18342,6 +18353,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
 			result = cmp.Or(thenT, tt)
 		}
+		c.errBarePartArm([]ast.Expr{n.Then, n.Else}, result)
 		c.linkArmParts([]ast.Expr{n.Then, n.Else}, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -18349,12 +18361,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 	case *ast.MatchExpr:
 		want := c.expectedType
 		c.expectedType = nil
-		var bodies []ast.Expr
-		for _, arm := range n.Arms {
-			if arm != nil {
-				bodies = append(bodies, arm.Body)
-			}
-		}
+		bodies := armBodies(n)
 		var joined openValues
 		if !c.joinExpects(want) {
 			joined = c.openJoin(bodies, s)
@@ -18389,6 +18396,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
 			result = first
 		}
+		c.errBarePartArm(bodies, result)
 		c.linkArmParts(bodies, result, n.P)
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -22001,7 +22009,97 @@ func (c *checker) valueFits(e ast.Expr, want, got ast.Type) bool {
 }
 
 func (c *checker) keepsBarePart(e ast.Expr, want, got ast.Type) bool {
-	return c.fillsBarePart(want, got) && c.hasFixedType(e)
+	return c.barePartValue(e, want, got) != nil
+}
+
+type barePart struct {
+	value     ast.Expr
+	want, got ast.Type
+}
+
+// barePartValue is the value in e whose type from the source text has a bare
+// enum in a part where want has type arguments. It can be e, an element of an
+// array or a tuple, a payload of a variant or the value of a branch. got is the
+// type of e.
+func (c *checker) barePartValue(e ast.Expr, want, got ast.Type) *barePart {
+	if got == nil || !c.fillsBarePart(want, got) {
+		return nil
+	}
+	if c.hasFixedType(e) {
+		return &barePart{e, want, got}
+	}
+	wants, gots := typeChildren(want), typeChildren(got)
+	switch x := e.(type) {
+	case *ast.ArrayLit:
+		for _, el := range x.Elems {
+			if p := c.barePartValue(el, wants[0], gots[0]); p != nil {
+				return p
+			}
+		}
+	case *ast.TupleLit:
+		for i, el := range x.Elems {
+			if p := c.barePartValue(el, wants[i], gots[i]); p != nil {
+				return p
+			}
+		}
+	case *ast.Call:
+		id, ok := x.Callee.(*ast.Ident)
+		if !ok || id.EnumName == "" {
+			return nil
+		}
+		wants, _ := c.variantPayloadsAt(want.(ast.EnumType), id.Name)
+		gots, _ := c.variantPayloadsAt(got.(ast.EnumType), id.Name)
+		for i := range min(len(x.Args), len(wants), len(gots)) {
+			if p := c.barePartValue(x.Args[i], wants[i], gots[i]); p != nil {
+				return p
+			}
+		}
+	case *ast.BlockExpr:
+		return c.barePartValue(x.Tail, want, got)
+	case *ast.IfExpr:
+		return c.barePartArm([]ast.Expr{x.Then, x.Else}, want)
+	case *ast.MatchExpr:
+		return c.barePartArm(armBodies(x), want)
+	}
+	return nil
+}
+
+// barePartArm is the first barePartValue of the arms at the type want.
+func (c *checker) barePartArm(arms []ast.Expr, want ast.Type) *barePart {
+	for _, arm := range arms {
+		if p := c.barePartValue(arm, want, c.armTypes[arm]); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+func armBodies(n *ast.MatchExpr) []ast.Expr {
+	var bodies []ast.Expr
+	for _, arm := range n.Arms {
+		if arm != nil {
+			bodies = append(bodies, arm.Body)
+		}
+	}
+	return bodies
+}
+
+// errBarePartArm reports each arm with a fixed type that does not fit the type
+// joined of the arms.
+func (c *checker) errBarePartArm(arms []ast.Expr, joined ast.Type) {
+	for _, arm := range arms {
+		switch x := arm.(type) {
+		case *ast.IfExpr:
+			c.errBarePartArm([]ast.Expr{x.Then, x.Else}, joined)
+			continue
+		case *ast.MatchExpr:
+			c.errBarePartArm(armBodies(x), joined)
+			continue
+		}
+		if p := c.barePartValue(arm, joined, c.armTypes[arm]); p != nil {
+			c.errfCode(p.value.Pos(), "E031", "branch value: expected %s, got %s", p.want, p.got)
+		}
+	}
 }
 
 // fillsBarePart is true when want gives type arguments to a bare enum that is a
@@ -22033,7 +22131,7 @@ func (c *checker) hasFixedType(e ast.Expr) bool {
 	case *ast.Index:
 		return c.hasFixedType(x.Array)
 	case *ast.Call:
-		if id, ok := x.Callee.(*ast.Ident); ok && c.info.GenericFuncs[id.Name] == nil && !isCellNew(x) {
+		if id, ok := x.Callee.(*ast.Ident); ok && x.GenericCallee == "" && c.info.GenericFuncs[id.Name] == nil && !isCellNew(x) {
 			sig := c.info.FuncSigs[id.Name]
 			return sig != nil && !containsParamType(sig.Result)
 		}

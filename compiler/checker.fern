@@ -6826,7 +6826,126 @@ function coercible(from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
 // not fit `Box[E[i64]]`. A literal or a generic call takes its parts from the
 // destination.
 function value_fits(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): bool {
-  coercible(from, to, s) && !(fills_bare_part(from, to) && has_fixed_type(e, s))
+  coercible(from, to, s) && !keeps_bare_part(e, to, s)
+}
+
+// keeps_bare_part is true when bare_part_value finds a value in e.
+function keeps_bare_part(e: ast.Expr, to: typeinfo.Type, s: Scope): bool {
+  typeinfo.any_child(to, holds_enum_instance) && bare_part_value(e, check_expr(e, s), to, s).is_some()
+}
+
+// holds_enum_instance is true when a part of t is an enum with type arguments.
+function holds_enum_instance(t: typeinfo.Type): bool {
+  typeinfo.union_name(t).len() > 0 && !bare_type(t) || typeinfo.any_child(t, holds_enum_instance)
+}
+
+// bare_field_diags reports the fields of the struct literal sl that have a
+// bare_part_value at the type to of the join that holds sl.
+function bare_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  let dests = lit_field_dests(sl, to, s);
+  for i in 0..dests.len() {
+    if let Some(dest) = dests[i] {
+      let v = sl.field_values[i];
+      if let Some(part) = bare_part_value(v, check_expr(v, s), dest, s) {
+        out = util.append_diags(out, bare_part_diags([part], "E043", "field \"" + sl.field_names[i] + "\""));
+      }
+    }
+  }
+  out
+}
+
+// bare_element_diags reports the elements of a that have a bare_part_value at
+// the element type of a.
+function bare_element_diags(a: ast.ExprArray, s: Scope): util.Diag[] {
+  let out: util.Diag[] = [];
+  for elem in type_parts(check_expr(ast.ExprArray(a), s)) {
+    let dests = a.elements.map((_: ast.Expr): typeinfo.Type => elem);
+    out = util.append_diags(out, bare_part_diags(bare_parts_in(a.elements, dests, [s]), "E034", "array element"));
+    for element in a.elements {
+      if let ast.ExprStructLit(sl) = element {
+        out = util.append_diags(out, bare_field_diags(sl, elem, s));
+      }
+    }
+  }
+  out
+}
+
+// bare_arm_diags reports the values of the value block c, which have the given
+// types, that have a bare_part_value at the type of c.
+function bare_arm_diags(c: ast.ExprCall, types: typeinfo.Type[], s: Scope): util.Diag[] {
+  if !types.any(holds_bare_enum) {
+    return [];
+  }
+  bare_part_diags(bare_part_arms(c, check_expr(ast.ExprCall(c), s), s), "E031", "branch value")
+}
+
+function holds_enum(t: typeinfo.Type): bool {
+  typeinfo.union_name(t).len() > 0 || typeinfo.any_child(t, holds_enum)
+}
+
+struct BarePart { e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type }
+
+// bare_part_value is the value in e whose type from the source text has a bare
+// enum in a part where to has type arguments. It can be e, an element of an
+// array or a tuple, a payload of a variant or the value of a branch.
+function bare_part_value(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): Option[BarePart] {
+  if !fills_bare_part(from, to) {
+    return None;
+  }
+  if has_fixed_type(e, s) {
+    return Some(BarePart { e: e, from: from, to: to });
+  }
+  if let ast.ExprArray(a) = e {
+    return first_part(bare_parts_in(a.elements, a.elements.map((_: ast.Expr): typeinfo.Type => type_parts(to)[0]), [s]));
+  }
+  if let ast.ExprTuple(t) = e {
+    return first_part(bare_parts_in(t.elements, type_parts(to), [s]));
+  }
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  if ast.is_value_block(c) {
+    return first_part(bare_part_arms(c, to, s));
+  }
+  if variant_ctor_call(c, s) { first_part(bare_parts_in(c.args, payload_dests(c, to, s), [s])) } else { None }
+}
+
+// bare_parts_in is the bare_part_value of each of the values es at the types
+// dests. Each value has its own scope, or scopes has one entry.
+function bare_parts_in(es: ast.Expr[], dests: typeinfo.Type[], scopes: Scope[]): BarePart[] {
+  let out: BarePart[] = [];
+  for i in 0..es.len().min(dests.len()) {
+    let s = join_scope(scopes, i);
+    if let Some(found) = bare_part_value(es[i], check_expr(es[i], s), dests[i], s) {
+      out = out.append(found);
+    }
+  }
+  out
+}
+
+function first_part(found: BarePart[]): Option[BarePart] {
+  if found.len() > 0 { Some(found[0]) } else { None }
+}
+
+// bare_part_arms is bare_parts_in for the values that the value block c gives.
+function bare_part_arms(c: ast.ExprCall, to: typeinfo.Type, s: Scope): BarePart[] {
+  let body = ast.vb_body(c);
+  let inner = block_scope(c, s);
+  let none = t_unknown("no destination");
+  let local = vb_local_name(body);
+  if local.len() > 0 {
+    let leaves = vb_leaf_stores(body, local, none, inner);
+    let es = leaves.exprs();
+    return bare_parts_in(es, es.map((_: ast.Expr): typeinfo.Type => to), leaves.scopes);
+  }
+  let es = mx_body_result_exprs(body);
+  bare_parts_in(es, es.map((_: ast.Expr): typeinfo.Type => to), with_body_types(BranchValues { types: [], scopes: [] }, body, none, inner).scopes)
+}
+
+// bare_part_diags reports the values that bare_parts_in found in a join.
+function bare_part_diags(found: BarePart[], code: string, label: string): util.Diag[] {
+  found.map((v: BarePart): util.Diag => dg_at(code, label + ": expected " + type_label(v.to) + ", got " + type_label(v.from), expr_line(v.e), expr_col(v.e)))
 }
 
 // fills_bare_part is true when to gives type arguments to a bare enum that is
@@ -19166,7 +19285,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
   let out: util.Diag[] = [];
   let local = vb_local_name(lm.body);
   if lm.params.len() == 0 && typeinfer.is_value_local_name(local) {
-    out = mx_value_local_arms(lm.body, local, want, s, unions, enums, c.line, c.col);
+    out = util.append_diags(bare_arm_diags(c, vb_leaf_stores(lm.body, local, want, s).types(), s), mx_value_local_arms(lm.body, local, want, s, unions, enums, c.line, c.col));
   }
   if lm.params.len() == 0 && lm.body.len() == 1 {
     let arms = mx_body_result_exprs(lm.body);
@@ -19179,6 +19298,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
         }
+        out = util.append_diags(out, bare_arm_diags(c, mts, s));
         let settled = mx_arm_types(mts, arms, want, values.scopes);
         out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, values.scopes));
         if !enum_match {
@@ -19195,6 +19315,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
       ast.StmtIf(f) => {
         let values = mx_branch_types(lm.body[0], want, s);
         let fts = values.types;
+        out = util.append_diags(out, bare_arm_diags(c, fts, s));
         let settled = mx_arm_types(fts, arms, want, values.scopes);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, values.scopes));
         if lm.origin == ast.IfLambda && f.sugar.lits.len() == 0 {
@@ -21996,6 +22117,9 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
 }
 
 function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
+  if keeps_bare_part(e, want, s) {
+    return false;
+  }
   // The operands come first. The type of e itself takes a walk of all of e, and
   // a long sum has as many levels as terms.
   if is_float(want) && block_arithmetic_settles(e, want, s) {
@@ -25510,6 +25634,9 @@ function array_mix_diags(a: ast.ExprArray, s: Scope, out: util.Diag[]): util.Dia
 function array_mix_diags_at(a: ast.ExprArray, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   if a.elements.len() >= 2 {
     let anchor = check_expr(a.elements[0], s);
+    if holds_enum(anchor) {
+      out = util.append_diags(out, bare_element_diags(a, s));
+    }
     if type_contains_unknown(anchor) {
       for index in 1..a.elements.len() {
         let candidate = check_expr(a.elements[index], s);
