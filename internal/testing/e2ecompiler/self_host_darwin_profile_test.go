@@ -12,6 +12,7 @@ import (
 )
 
 func TestSelfHostDarwinProfile(t *testing.T) {
+	heapBoxes(t)
 	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" {
 		t.Fatal("native Darwin profiling requires an Apple Silicon runner")
 	}
